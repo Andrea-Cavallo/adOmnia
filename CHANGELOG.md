@@ -6,6 +6,19 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.33] — 2026-11-29
+
+- One Go load testing engine for requests, flows, gRPC and `adomnia stress`: virtual users or fixed arrival rate, HDR percentiles, coordinated-omission correction, per-step results.
+- Reproducible runs: `.adomnia/loadtests/*.loadtest.json` scenario files without resolved secrets, seed, run manifest with masked variables and generator saturation.
+- Run history, comparison with a regression verdict, live p95/error thresholds that stop the run, reports in JSON, HTML, Markdown, JUnit and CSV (also from the CLI, exit 1 on a failed gate).
+- MongoDB explorer history, completion, bulk actions, schema insights and query options; Code Studio live templates and workspace undo/redo.
+- Main window fits small or scaled screens; Vice Sunset skin; welcome banner.
+- Load tests from the collection tree (Load test, Prepare load tests) and from MCP agents (`loadtest_prepare`, `loadtest_list`, `stress_run` with the collection environment).
+- Kafka: faster Publish (topic in the producer, JSON check and format, Ctrl+Enter), MCP tools to list, produce, read and load test, and Browse no longer hangs on multi-partition topics.
+- gRPC stream completion fix, GO-2026-6278 (gorilla/websocket) and dependency updates.
+
+See [release notes](docs/releases/v1.0.33.md) for details and verification limits.
+
 ## [1.0.32] — 2026-11-16
 
 - Agent IDE control through MCP: source navigation, tests, installed debuggers, recent logs and bounded read-only SQL queries, with project authorization and AI-policy checks.

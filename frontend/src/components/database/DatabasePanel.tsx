@@ -805,6 +805,7 @@ export function DatabasePanel() {
         onSelect={selectConnection}
         onAdd={addConnection}
         onDelete={deleteConnection}
+        onRename={(id, name) => { void persistConnections(connectionDrafts.current.map((connection) => connection.id === id ? { ...connection, name } : connection)) }}
         onUpdate={updateActive}
         onSetDriver={setDriver}
         onTest={testConnection}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, MoreVertical, Plus, Search, Shield, Trash2, Wand2 } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, MoreVertical, Pencil, Plus, Search, Shield, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import './connectionsSidebar.css'
 import {
@@ -19,6 +19,7 @@ interface ConnectionsSidebarProps {
   onSelect: (id: string) => void
   onAdd: () => void
   onDelete: (id: string) => void
+  onRename: (id: string, name: string) => void
   onUpdate: (patch: Partial<DbConnection>) => void
   onSetDriver: (driver: DbDriver) => void
   onTest: () => void
@@ -68,6 +69,10 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [vaultPassphrase, setVaultPassphrase] = useState('')
   const [menuId, setMenuId] = useState('')
+  const [renameId, setRenameId] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
+  const beginRename = (id: string, name: string) => { setMenuId(''); setRenameDraft(name); setRenameId(id) }
+  const finishRename = () => { if (renameDraft.trim() && renameId) props.onRename(renameId, renameDraft.trim()); setRenameId('') }
   const credentialState = databaseCredentialState(active)
 
   const filtered = connections.filter((c) =>
@@ -116,15 +121,15 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
           const state = statuses[conn.id]?.state ?? 'disconnected'
           const sub = conn.driver === 'sqlite' ? `${meta.short} · local` : `${meta.short} · ${conn.host || '—'}`
           return (
-            <div key={conn.id} className="dbc-item" data-active={isActive}>
-              <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} className="dbc-item-main">
+            <div key={conn.id} className="dbc-item" data-active={isActive} data-a11y-click-exempt onContextMenu={(event) => { event.preventDefault(); setMenuId(conn.id) }} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenuId('') }}>
+              {renameId === conn.id ? <input className="dbc-input m-2" aria-label={`Rename connection ${conn.name}`} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onBlur={finishRename} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishRename() } if (event.key === 'Escape') { event.stopPropagation(); setRenameId('') } }} /> : <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} onDoubleClick={() => beginRename(conn.id, conn.name)} className="dbc-item-main">
                 <DbDriverIcon driver={conn.driver} size={16} />
                 <span className="min-w-0 flex-1">
                   <span className="dbc-item-name">{conn.name}</span>
                   <span className="dbc-item-sub">{sub}{state === 'connected' ? ` · ${statuses[conn.id].latencyMs} ms` : ''}</span>
                 </span>
                 <span className="dbc-dot" data-state={state} title={state} />
-              </button>
+              </button>}
               <button
                 aria-label={`Connection actions for ${conn.name}`}
                 aria-expanded={menuId === conn.id}
@@ -137,6 +142,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
                 <>
                   <div className="fixed inset-0 z-20" role="presentation" onClick={(event) => { event.stopPropagation(); setMenuId('') }} />
                   <div className="dbc-menu" role="presentation" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" onClick={() => beginRename(conn.id, conn.name)}><Pencil size={12} /> Rename <span className="ml-auto text-text-4">F2</span></button>
                     <button onClick={() => { onDelete(conn.id); setMenuId('') }} disabled={connections.length <= 1}>
                       <Trash2 size={12} /> Delete
                     </button>

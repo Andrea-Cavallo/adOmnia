@@ -1,0 +1,36 @@
+.mongo-search-builder { padding: 8px 4px 6px; font-family: var(--skin-font-ui, var(--font-sans)); }
+.mongo-search-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+.mongo-search-heading strong { display: block; font-size: 15px; font-weight: 650; letter-spacing: -.25px; color: var(--color-text-1); }
+.mongo-search-heading span { display: block; margin-top: 4px; font-size: 11px; color: var(--color-text-3); }
+.mongo-search-builder button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid var(--color-border-2); border-radius: 5px; color: var(--color-text-2); font-size: 11px; background: var(--color-surface-0); }
+.mongo-search-builder button:disabled { opacity: .4; cursor: not-allowed; }
+.mongo-search-builder button:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-accent); }
+.mongo-search-match { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; color: var(--color-text-3); font-size: 11px; }
+.mongo-search-builder input, .mongo-search-builder select { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--color-border-2); border-radius: 5px; background: var(--color-surface-0); color: var(--color-text-1); font-size: 12px; }
+.mongo-search-rule { display: grid; grid-template-columns: minmax(120px, 1fr) 150px minmax(120px, 1fr) 100px 32px; gap: 8px; margin-bottom: 8px; }
+.mongo-search-no-value { grid-column: span 2; align-self: center; font-size: 11px; color: var(--color-text-4); }
+.mongo-search-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+.mongo-search-actions > span { flex: 1; color: var(--color-text-4); font-size: 10px; }
+.mongo-search-actions .mongo-search-submit { min-height: 36px; background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast, var(--color-surface-0)); font-weight: 600; }
+.mongo-search-actions .mongo-search-submit:hover:not(:disabled) { color: var(--color-accent-contrast, var(--color-surface-0)); filter: brightness(1.1); }
+.mongo-search-error { font-size: 12px; color: var(--color-error); margin-top: 12px; }
+.mongo-search-existing { padding: 14px; border: 1px solid var(--color-border-2); border-radius: 6px; color: var(--color-text-3); font-size: 12px; }
+.mongo-search-existing button { margin-top: 12px; }
+.mongo-search-builder :is(input, select, button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.mongo-document-grid { min-width: 100%; font-variant-numeric: tabular-nums; }
+.mongo-document-grid thead th { height: 48px; background: var(--color-surface-2); }
+.mongo-column-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-width: 130px; }
+.mongo-column-heading > span { font: 600 12px var(--skin-font-ui, var(--font-sans)); }
+.mongo-column-heading small { font: 9px var(--font-mono); color: var(--color-text-4); border: 1px solid var(--color-border-2); border-radius: 3px; padding: 2px 4px; }
+.mongo-document-grid tbody tr:nth-child(even) > td { background-color: color-mix(in srgb, var(--color-surface-1) 50%, var(--color-surface-0)); }
+.mongo-document-grid tbody tr:hover > td { background-color: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface-1)); }
+.mongo-document-grid td:focus-within { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+.mongo-document-grid tbody td:first-child { z-index: 1; }
+.mongo-document-grid tbody td:first-child button { min-width: 28px; min-height: 26px; }
+@container (max-width: 700px) {
+  .mongo-search-rule { grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) 32px; }
+  .mongo-search-rule > input:first-child { grid-column: 1; }
+  .mongo-search-rule > select:nth-child(2) { grid-column: 2; }
+  .mongo-search-rule > button:last-child { grid-column: 3; grid-row: 1 / 3; }
+  .mongo-search-actions > span { display: none; }
+}

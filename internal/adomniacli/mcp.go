@@ -17,6 +17,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde"
 	"github.com/Andrea-Cavallo/adOmnia/internal/flowintel"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/kafka"
 	"github.com/Andrea-Cavallo/adOmnia/internal/mock"
 )
 
@@ -85,6 +86,7 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	server := &mcpServer{defaultFolder: defaultFolder, workspace: workspace, allowWrite: allowWrite, mux: http.NewServeMux(), osgiReports: map[string]*eclipsepde.ExplorerReport{}, runtimes: map[string]*osgiRuntimeProcess{}, flowIndexes: map[string]*flowintel.Index{}}
 	defer server.stopAllRuntimes()
 	mock.RegisterHandlers(server.mux)
+	kafka.RegisterHandlers(server.mux)
 	scanner := bufio.NewScanner(stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {

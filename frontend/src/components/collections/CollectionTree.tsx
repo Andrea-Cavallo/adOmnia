@@ -20,6 +20,7 @@ import {
   UploadCloud,
   X,
   Cable,
+  Gauge,
 } from 'lucide-react'
 import type { Collection, FolderItem, HttpMethod, RequestItem, TreeNode } from '@/lib/types'
 import { methodLabel } from '@/lib/protocolModules'
@@ -37,6 +38,9 @@ import {
   type ExportFormat,
 } from '@/lib/collectionTransfer'
 import { exportCollectionInBackground } from '@/lib/collectionExport'
+import { httpRequestsOf, prepareLoadTests } from '@/lib/loadTestPrepare'
+import { rememberScenarioFolder, scenarioFolder } from '@/lib/loadtest-api'
+import { pickFolder } from '@/lib/fileDialogs'
 import type { CollectionExportJob } from '@/lib/collectionExport.worker'
 
 interface CollectionTreeProps {
@@ -479,6 +483,32 @@ export function CollectionTree({
   const [folderPrompt, setFolderPrompt] = useState<{ collectionId: string; parentId: string | null } | null>(null)
   const [moveTarget, setMoveTarget] = useState<{ collectionId: string; requestId: string; folders: FolderItem[] } | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  const [loadTestNotice, setLoadTestNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
+
+  /** One scenario file per HTTP request under these nodes, in the workspace's .adomnia/loadtests. */
+  const prepareLoadTestsFor = async (nodes: TreeNode[]) => {
+    setContext(null)
+    const hydrate = useCollectionsStore.getState().hydratedRequest
+    const requests = httpRequestsOf(nodes).map((request) => hydrate(request.id) ?? request)
+    if (requests.length === 0) { setLoadTestNotice({ text: tr('No HTTP request here to load test.'), tone: 'error' }); return }
+    let folder = scenarioFolder()
+    if (!folder) {
+      folder = await pickFolder('Workspace folder for load test scenarios (.adomnia/loadtests)')
+      if (!folder) return
+      rememberScenarioFolder(folder)
+    }
+    const { saved, failed } = await prepareLoadTests(folder, requests)
+    setLoadTestNotice({
+      tone: failed.length ? 'error' : 'ok',
+      text: `${tr('Prepared')} ${saved.length} ${tr('load tests in')} ${folder}/.adomnia/loadtests (10 VUs · 30 s · p95 < 1000 ms · errors < 1%). ${tr('Open a request → Load test to tune and run them, or run them in CI with adomnia stress.')}${failed.length ? ` ${tr('Failed')}: ${failed.join('; ')}` : ''}`,
+    })
+  }
+  const openLoadTest = (request: RequestItem, collectionId: string) => {
+    setContext(null)
+    onOpenRequest(request, collectionId)
+    // MainArea opens the drawer once the tab is active.
+    window.setTimeout(() => document.dispatchEvent(new CustomEvent('adomnia:open-load-test')), 0)
+  }
   const [exporting, setExporting] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ItemContextTarget | null>(null)
   const [selectedCollectionIds, setSelectedCollectionIds] = useState<Set<string>>(() => new Set())
@@ -1159,6 +1189,7 @@ export function CollectionTree({
                   ))}
                 </div>
               )}
+              {!newItem && <MenuButton onClick={() => void prepareLoadTestsFor(context.collection.children)}><Gauge size={12} /> {tr('Prepare load tests')}</MenuButton>}
               {contextExportMenu(context)}
               <MenuButton danger onClick={() => { setDeleteTarget(context); setContext(null) }}><Trash2 size={12} /> {tr('Delete')}</MenuButton>
             </>
@@ -1170,6 +1201,7 @@ export function CollectionTree({
               <MenuButton onClick={() => { setFolderPrompt({ collectionId: context.collectionId, parentId: context.node.id }); setContext(null) }}><FolderPlus size={12} /> {tr('New Subfolder')}</MenuButton>
               {!newItem && <MenuButton onClick={() => { onAddRequestToFolder(context.collectionId, context.node.id); setOpenIds((s) => { const n = new Set(s); n.add(context.node.id); return n }); setContext(null) }}><Plus size={12} /> {tr('New Request')}</MenuButton>}
               {newItem && <MenuButton onClick={() => { onAddRequestToFolder(context.collectionId, context.node.id, newItem.method); setOpenIds((s) => { const n = new Set(s); n.add(context.node.id); return n }); setContext(null) }}><Cable size={12} /> {newItem.label}</MenuButton>}
+              {!newItem && <MenuButton onClick={() => void prepareLoadTestsFor(context.node.children)}><Gauge size={12} /> {tr('Prepare load tests')}</MenuButton>}
               {contextExportMenu(context)}
               <MenuButton danger onClick={() => { setDeleteTarget(context); setContext(null) }}><Trash2 size={12} /> {tr('Delete')}</MenuButton>
             </>
@@ -1182,6 +1214,7 @@ export function CollectionTree({
               <MenuButton onClick={() => { const full = useCollectionsStore.getState().hydratedRequest(context.node.id) ?? context.node; void copyToClipboard(generateCode(full, 'curl')); setContext(null) }}><Code size={12} /> {tr('Copy as cURL')}</MenuButton>
               <MenuButton onClick={() => { void copyToClipboard(context.node.url); setContext(null) }}><Link size={12} /> {tr('Copy URL')}</MenuButton>
               <MenuButton onClick={() => { onOpenRequest(context.node, context.collectionId); setContext(null) }}><Plus size={12} /> {tr('Open in New Tab')}</MenuButton>
+              {httpRequestsOf([context.node]).length > 0 && <MenuButton onClick={() => openLoadTest(context.node, context.collectionId)}><Gauge size={12} /> {tr('Load test')}</MenuButton>}
               {contextExportMenu(context)}
               <MenuButton danger onClick={() => { setDeleteTarget(context); setContext(null) }}><Trash2 size={12} /> {tr('Delete')}</MenuButton>
             </>
@@ -1195,6 +1228,12 @@ export function CollectionTree({
           <button onClick={() => setImportError(null)} className="shrink-0 opacity-70 hover:opacity-100 transition-opacity">
             <X size={12} />
           </button>
+        </div>
+      )}
+      {loadTestNotice && (
+        <div role="status" className={cn('absolute bottom-10 left-2 right-2 z-50 flex items-start gap-2 rounded-md border px-3 py-2 text-xs shadow-xl', loadTestNotice.tone === 'error' ? 'border-error/30 bg-error/15 text-error' : 'border-border-2 bg-surface-2 text-text-2')}>
+          <span className="flex-1 break-words">{loadTestNotice.text}</span>
+          <button onClick={() => setLoadTestNotice(null)} aria-label={tr('Dismiss')} className="shrink-0 opacity-70 hover:opacity-100 transition-opacity"><X size={12} /></button>
         </div>
       )}
       {exporting && <div role="status" className="absolute bottom-2 left-2 right-2 z-50 rounded border border-border-2 bg-surface-2 px-3 py-2 text-xs text-text-2 shadow-lg">{tr('Exporting collection...')}</div>}

@@ -664,6 +664,12 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const takeRecording = useFlowRecorderStore((s) => s.take)
 
   const [showLoadTest, setShowLoadTest] = useState(false)
+  useEffect(() => {
+    // "Load test" from the collection tree's context menu.
+    const open = () => setShowLoadTest(true)
+    document.addEventListener('adomnia:open-load-test', open)
+    return () => document.removeEventListener('adomnia:open-load-test', open)
+  }, [])
   // Hidden fan-out: opened only by Ctrl+Shift+Enter, never by a visible control.
   const [parallelOpen, setParallelOpen] = useState(false)
   const [recordName, setRecordName] = useState('')

@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.33 — One load testing engine, reproducible runs, MongoDB tools
+
+[Release notes](releases/v1.0.33.md). Requests, flows, gRPC and `adomnia stress` share one Go engine with scenario files, seed, history, comparison, live thresholds and reports; MongoDB explorer and Code Studio additions; the window fits scaled screens. Covered by automated tests and CI on all three platforms; the in-app load testing checks (LT-M1…LT-M8) and macOS/Linux acceptance remain manual.
+
 ## v1.0.32 — Agent IDE control, selective AI review and visual editing
 
 [Release notes](releases/v1.0.32.md). MCP control of Code Studio, review by line/function/file, React Live Preview Design Mode, editable legend colors and four architectural/sequence examples. Version metadata is prepared; publication still requires the release tag and successful artifact workflows. Native visual editing, live database-driver enforcement and macOS/Linux acceptance remain manual.

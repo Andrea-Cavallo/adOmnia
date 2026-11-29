@@ -200,6 +200,14 @@ function Metric({ icon: Icon, label, value, tone = 'default' }: { icon: LucideIc
   )
 }
 
+/** Whether the payload is JSON (shown, and formattable) or plain text (sent as is). */
+function jsonPayloadState(value: string): { kind: 'empty' } | { kind: 'json'; value: unknown } | { kind: 'invalid'; error: string } {
+  const trimmed = value.trim()
+  if (!trimmed) return { kind: 'empty' }
+  if (!/^[[{"]/.test(trimmed)) return { kind: 'invalid', error: 'plain text' }
+  try { return { kind: 'json', value: JSON.parse(trimmed) as unknown } } catch (err) { return { kind: 'invalid', error: err instanceof Error ? err.message : String(err) } }
+}
+
 function HeadersEditor({ rows, onChange }: { rows: KVRow[]; onChange: (rows: KVRow[]) => void }) {
   // Rows have no identity of their own and are edited in place, so each gets a stable slot id (not its position, not its content).
   const [slots, setSlots] = useState(() => ({ ids: rows.map((_, slot) => slot), next: rows.length }))
@@ -351,6 +359,7 @@ export function KafkaPanel({
   }, [])
 
   const brokers = useMemo(() => cfg.brokers.split(',').map((broker) => broker.trim()).filter(Boolean), [cfg.brokers])
+  const payloadJson = useMemo(() => jsonPayloadState(value), [value])
   const headerPayload = useMemo(() => Object.fromEntries(headers.filter((header) => header.key).map((header) => [header.key, header.value])), [headers])
   const configPayload = useMemo(() => ({
     brokers,
@@ -806,11 +815,21 @@ export function KafkaPanel({
                     <button onClick={() => setProduceMode('bulk')} className={cn('rounded px-3 py-1 text-xs', produceMode === 'bulk' ? 'bg-accent text-white' : 'text-text-3')}>Bulk</button>
                   </div>
                 </div>
-                <div className="grid grid-cols-[1fr_140px] gap-3">
-                  <Field label="Message key"><input value={key} onChange={(event) => setKey(event.target.value)} className={inputClass} /></Field>
+                <div className="grid grid-cols-[1fr_1fr_120px] gap-3">
+                  <Field label="Topic">
+                    <input value={cfg.topic} onChange={(event) => setCfg((current) => ({ ...current, topic: event.target.value }))} list="kafka-produce-topics" className={inputClass} placeholder="orders" />
+                    <datalist id="kafka-produce-topics">{(topicsResult?.topics ?? overview?.topics ?? []).map((topic) => <option key={topic} value={topic} />)}</datalist>
+                  </Field>
+                  <Field label="Message key"><input value={key} onChange={(event) => setKey(event.target.value)} className={inputClass} placeholder="optional" /></Field>
                   <Field label="Partition"><input value={partition} onChange={(event) => setPartition(event.target.value)} className={inputClass} placeholder="optional" /></Field>
                 </div>
-                <Field label="Value"><textarea value={value} onChange={(event) => setValue(event.target.value)} rows={9} className={cn(textAreaClass, 'mt-1')} /></Field>
+                <div className="mt-3 flex items-center gap-2">
+                  <span className={labelClass}>Value</span>
+                  {payloadJson.kind === 'json' && <span className="text-[10px] text-success">valid JSON</span>}
+                  {payloadJson.kind === 'invalid' && <span className="text-[10px] text-warning" title={payloadJson.error}>not valid JSON: sent as text</span>}
+                  <button type="button" disabled={payloadJson.kind !== 'json'} onClick={() => { if (payloadJson.kind === 'json') setValue(JSON.stringify(payloadJson.value, null, 2)) }} className="ml-auto rounded border border-border-2 px-2 py-0.5 text-[10px] text-text-2 hover:text-accent disabled:opacity-40">Format JSON</button>
+                </div>
+                <textarea aria-label="Message value" value={value} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !loading && cfg.topic && brokers.length > 0) { event.preventDefault(); void runProduce() } }} rows={9} spellCheck={false} className={cn(textAreaClass, 'mt-1 font-mono')} />
                 <div className="mt-3">
                   <span className={labelClass}>Headers</span>
                   <div className="mt-1"><HeadersEditor rows={headers} onChange={setHeaders} /></div>
@@ -825,6 +844,7 @@ export function KafkaPanel({
                 <button onClick={runProduce} disabled={!!loading || !cfg.topic || brokers.length === 0} className="mt-4 inline-flex items-center gap-2 rounded bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
                   <Send size={14} /> {busy('produce') ? 'Sending...' : produceMode === 'bulk' ? 'Bulk produce' : 'Produce'}
                 </button>
+                <span className="ml-2 text-[10px] text-text-4">Ctrl+Enter in the value sends it</span>
               </div>
             </section>
           )}

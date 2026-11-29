@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { buildLoadPlan, type LoadInputs } from './loadTestPlan'
+import { buildLoadPlan, validateLoadInputs, type LoadInputs } from './loadTestPlan'
 
 const base: LoadInputs = { concurrency: 10, totalReqs: 100, durationS: 30, useDuration: false, warmupReqs: 5, rampUpS: 0, thinkTimeMs: 0, burst: 5, gapRequests: 2, gapMs: 200, rps: 50, maxVUs: 100 }
 
 describe('buildLoadPlan', () => {
+  it('rejects invalid active inputs rather than silently running a different workload', () => {
+    expect(validateLoadInputs('gap', { ...base, gapRequests: 51 })).toContain('Requests')
+    expect(validateLoadInputs('load', { ...base, concurrency: 2.5 })).toContain('whole number')
+    expect(validateLoadInputs('rate', { ...base, rps: NaN })).toContain('Requests/s')
+    expect(validateLoadInputs('burst', { ...base, burst: 0 })).toContain('Parallel requests')
+  })
+  it('accepts fractional rates and ignores fields belonging to inactive modes', () => {
+    expect(validateLoadInputs('rate', { ...base, rps: 0.5 })).toBeUndefined()
+    expect(validateLoadInputs('burst', { ...base, concurrency: NaN })).toBeUndefined()
+  })
   it('fires a burst all at once as a probe', () => {
     expect(buildLoadPlan('burst', base)).toEqual({ executor: 'probe', count: 5 })
   })

@@ -69,8 +69,14 @@ func mcpTools() []mcpTool {
 		{"mock_hits", "Mock hits", "Return the requests the mock server received (use it to verify what the code under development sent).", object(map[string]any{}), readOnly},
 		{"mock_clear_hits", "Clear mock hits", "Forget the recorded mock hits.", object(map[string]any{}), local},
 		{"mock_stop", "Stop the mock server", "Stop the mock server.", object(map[string]any{}), local},
-		{"stress_run", "Run a stress plan", "Execute a .stress.json flow plan exported from adOmnia and return p50/p95/p99, RPS, APDEX and release gate pass/fail.", object(map[string]any{
-			"plan": str("Absolute or relative path to the .stress.json plan file."),
+		{"stress_run", "Run a load test", "Run a .loadtest.json scenario file (see loadtest_prepare / loadtest_list) or a .stress.json flow plan on adOmnia's load testing engine. Returns p50/p95/p99, RPS, APDEX, errors, gate failures (passed=false when a gate breaks), the run manifest (seed, scenario hash) and, with reporter, the rendered report.", object(map[string]any{
+			"plan":       str("Path to the .loadtest.json scenario file or .stress.json plan."),
+			"collection": str("Collection folder whose .env and environments provide the variables ({{baseUrl}}, tokens)."),
+			"env":        str("Environment name loaded from <collection>/environments/<name>.json."),
+			"vars":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Variable overrides."},
+			"seed":       map[string]any{"type": "integer", "description": "Seed for think time, random dataset rows and {{__uuid}} (0 = the file's or a new one)."},
+			"reporter":   str("json (default), html, md, csv or junit."),
+			"out":        str("Write the rendered report to this file instead of returning it."),
 		}, "plan"), network},
 		{"collection_benchmark", "Benchmark a collection", "Run the collection N times (1–20) and return latency percentiles p50/p95/p99, min/max/avg and per-request fail rate. Use for regression checks after deployments.", object(map[string]any{
 			"collection": collection,
@@ -96,6 +102,7 @@ func mcpTools() []mcpTool {
 			"outputDir":  str("Directory to save the .md report (optional; content always returned even if omitted)."),
 		}), network},
 	}
+	tools = append(append(tools, mcpLoadTestTools()...), mcpKafkaTools()...)
 	return append(append(append(append(tools, mcpWorkspaceTools()...), mcpFlowTools()...), mcpDiagramTools()...), mcpIDETools()...)
 }
 
@@ -147,6 +154,12 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	if diagramTool(name) {
 		return s.callDiagramTool(name, raw)
 	}
+	if loadTestTool(name) {
+		return s.callLoadTestTool(name, raw)
+	}
+	if kafkaTool(name) {
+		return s.callKafkaTool(name, raw)
+	}
 	switch name {
 	case "project_list_routes":
 		return s.projectListRoutes(args.Project)
@@ -190,7 +203,7 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	case "mock_stop":
 		return s.mock(http.MethodPost, "/mock/stop", nil)
 	case "stress_run":
-		return s.stressRun(args.Plan)
+		return s.stressRunTool(raw)
 	case "collection_benchmark":
 		return s.collectionBenchmark(args.Collection, args.Runs, args.Env, args.Vars)
 	case "app_startup_time":
