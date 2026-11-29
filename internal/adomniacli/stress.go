@@ -108,7 +108,7 @@ func Stress(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *outPath != "" {
-		if err := os.WriteFile(*outPath, rendered, 0644); err != nil {
+		if err := os.WriteFile(*outPath, rendered, 0o644); err != nil { // #nosec G703 -- --out is the report path chosen by the CLI user
 			fmt.Fprintf(stderr, "adomnia stress: write report: %v\n", err)
 			return 2
 		}
