@@ -307,7 +307,10 @@ Claude Desktop, Cursor and other clients take the same command in their JSON con
 | `collection_benchmark` | Repeat a collection 1–20 times and report latency percentiles and per-request failure rates |
 | `mock_start` / `mock_stop` / `mock_status` | Start the local mock server from a config (`port`, `endpoints`), stop it, check it |
 | `mock_hits` / `mock_clear_hits` | See what your code actually sent to the mock, or reset the log |
-| `stress_run` | Execute an exported `.stress.json` plan and report performance and release-gate results |
+| `loadtest_prepare` | Write one `.adomnia/loadtests/*.loadtest.json` scenario per HTTP request of a collection or folder (variables kept, no secrets), with workload and gates |
+| `loadtest_list` | List the collection's load test scenario files |
+| `stress_run` | Run a `.loadtest.json` scenario or `.stress.json` plan with the collection's environment; returns percentiles, gate pass/fail, the run manifest and an optional HTML/Markdown/JUnit/CSV report |
+| `kafka_topics` / `kafka_produce` / `kafka_browse` / `kafka_load_test` | List topics, send a record with key, headers and a JSON payload, read records back with filters, and load test a topic |
 | `app_startup_time` | Measure cold-start latency of a fresh `adomnia mcp` process |
 | `performance_report` | Build a Markdown performance report from startup, collection and stress measurements |
 

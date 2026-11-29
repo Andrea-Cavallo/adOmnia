@@ -157,6 +157,7 @@ export function MongoNavigator(props: MongoNavigatorProps) {
                     return (
                       <div
                         key={c.name}
+                        data-a11y-click-exempt
                         onContextMenu={(event) => { event.preventDefault(); setContextMenu({ db: db.name, name: c.name, x: Math.min(event.clientX, window.innerWidth - 190), y: Math.min(event.clientY, window.innerHeight - 48) }) }}
                         className={cn(
                           'group/coll flex h-7 w-full items-center rounded-md transition-colors',

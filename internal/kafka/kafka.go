@@ -1219,45 +1219,9 @@ func kafkaBrowseMessagesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	deadline := time.After(time.Duration(req.MaxWait) * time.Second)
-	messages := make([]KafkaMessage, 0, req.MaxMsgs)
-	for _, partition := range partitions {
-		startOffset := sarama.OffsetOldest
-		if req.Tail {
-			startOffset = sarama.OffsetNewest
-		}
-		if req.Offset != nil {
-			startOffset = *req.Offset
-		}
-		if req.TimestampMs != nil {
-			if offset, err := client.GetOffset(req.Topic, partition, *req.TimestampMs); err == nil {
-				startOffset = offset
-			}
-		}
-		pc, err := consumer.ConsumePartition(req.Topic, partition, startOffset)
-		if err != nil {
-			continue
-		}
-		defer pc.Close()
-	collect:
-		for len(messages) < req.MaxMsgs {
-			select {
-			case msg := <-pc.Messages():
-				if msg == nil {
-					break collect
-				}
-				candidate := kafkaMessageFromSarama(msg)
-				if kafkaMessageMatches(candidate, req) {
-					messages = append(messages, candidate)
-				}
-			case <-deadline:
-				break collect
-			}
-		}
-		if len(messages) >= req.MaxMsgs {
-			break
-		}
-	}
+	waitCtx, cancelWait := context.WithTimeout(r.Context(), time.Duration(req.MaxWait)*time.Second)
+	defer cancelWait()
+	messages := browsePartitions(waitCtx, client, consumer, req, partitions)
 	sort.Slice(messages, func(i, j int) bool {
 		if messages[i].Partition == messages[j].Partition {
 			return messages[i].Offset < messages[j].Offset
@@ -1267,6 +1231,71 @@ func kafkaBrowseMessagesHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	jsonutil.MarshalWrite(w, map[string]any{"ok": true, "topic": req.Topic, "messages": messages, "count": len(messages)})
+}
+
+// browsePartitions reads every partition at once, under one deadline. Without Tail a partition
+// stops at its high-water mark, so records already in the topic come back right away; with
+// Tail it waits for new records until the deadline. Stops at MaxMsgs matches.
+func browsePartitions(ctx context.Context, client sarama.Client, consumer sarama.Consumer, req KafkaBrowseRequest, partitions []int32) []KafkaMessage {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	messages := make([]KafkaMessage, 0, req.MaxMsgs)
+	for _, partition := range partitions {
+		start := browseStartOffset(client, req, partition)
+		end, err := client.GetOffset(req.Topic, partition, sarama.OffsetNewest)
+		if err != nil || (!req.Tail && (end == 0 || (start >= 0 && start >= end))) {
+			continue // nothing to read in this partition
+		}
+		pc, err := consumer.ConsumePartition(req.Topic, partition, start)
+		if err != nil {
+			continue
+		}
+		wg.Go(func() {
+			defer pc.Close()
+			for {
+				select {
+				case msg := <-pc.Messages():
+					if msg == nil {
+						return
+					}
+					candidate := kafkaMessageFromSarama(msg)
+					mu.Lock()
+					if kafkaMessageMatches(candidate, req) && len(messages) < req.MaxMsgs {
+						messages = append(messages, candidate)
+						if len(messages) >= req.MaxMsgs {
+							cancel()
+						}
+					}
+					mu.Unlock()
+					if !req.Tail && msg.Offset+1 >= end {
+						return
+					}
+				case <-ctx.Done():
+					return
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return messages
+}
+
+func browseStartOffset(client sarama.Client, req KafkaBrowseRequest, partition int32) int64 {
+	start := sarama.OffsetOldest
+	if req.Tail {
+		start = sarama.OffsetNewest
+	}
+	if req.Offset != nil {
+		start = *req.Offset
+	}
+	if req.TimestampMs != nil {
+		if offset, err := client.GetOffset(req.Topic, partition, *req.TimestampMs); err == nil {
+			start = offset
+		}
+	}
+	return start
 }
 
 func flattenGroupOffsets(resp *sarama.OffsetFetchResponse) []map[string]any {

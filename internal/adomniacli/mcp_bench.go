@@ -13,31 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Andrea-Cavallo/adOmnia/internal/loadtest"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 // ─── stress_run ────────────────────────────────────────────────────────────
-
-// stressRun reads a .stress.json plan from disk and executes it in-process.
-func (s *mcpServer) stressRun(planPath string) (string, error) {
-	if strings.TrimSpace(planPath) == "" {
-		return "", fmt.Errorf("plan path is required")
-	}
-	data, err := os.ReadFile(planPath)
-	if err != nil {
-		return "", fmt.Errorf("read plan: %w", err)
-	}
-	var plan loadtest.Plan
-	if err := json.Unmarshal(data, &plan); err != nil || plan.Format != loadtest.PlanFormat || plan.Version != 1 {
-		return "", fmt.Errorf("invalid or unsupported stress plan")
-	}
-	result, err := executeStressPlan(plan, nil, nil)
-	if err != nil {
-		return "", err
-	}
-	return jsonText(result)
-}
 
 // ─── collection_benchmark ──────────────────────────────────────────────────
 

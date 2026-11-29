@@ -191,16 +191,6 @@ func readStressInput(data []byte) (loadtest.ScenarioFile, error) {
 	return loadtest.ScenarioFileOf(plan)
 }
 
-// executeStressPlan runs a CI plan (the tests and the MCP bench call it).
-func executeStressPlan(plan loadtest.Plan, baseVars map[string]string, dataset []map[string]string) (stressCLIResult, error) {
-	file, err := loadtest.ScenarioFileOf(plan)
-	if err != nil {
-		return stressCLIResult{}, err
-	}
-	result, _, err := executeStressFile(file, baseVars, dataset)
-	return result, err
-}
-
 // executeStressFile runs the scenario; Ctrl+C stops it and reports what was measured.
 func executeStressFile(file loadtest.ScenarioFile, baseVars map[string]string, dataset []map[string]string) (stressCLIResult, loadtest.Result, error) {
 	vars, err := headless.ResolveVaultVars(baseVars)

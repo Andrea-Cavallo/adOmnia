@@ -121,7 +121,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
           const state = statuses[conn.id]?.state ?? 'disconnected'
           const sub = conn.driver === 'sqlite' ? `${meta.short} · local` : `${meta.short} · ${conn.host || '—'}`
           return (
-            <div key={conn.id} className="dbc-item" data-active={isActive} onContextMenu={(event) => { event.preventDefault(); setMenuId(conn.id) }} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenuId('') }}>
+            <div key={conn.id} className="dbc-item" data-active={isActive} data-a11y-click-exempt onContextMenu={(event) => { event.preventDefault(); setMenuId(conn.id) }} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenuId('') }}>
               {renameId === conn.id ? <input className="dbc-input m-2" aria-label={`Rename connection ${conn.name}`} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onBlur={finishRename} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishRename() } if (event.key === 'Escape') { event.stopPropagation(); setRenameId('') } }} /> : <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} onDoubleClick={() => beginRename(conn.id, conn.name)} className="dbc-item-main">
                 <DbDriverIcon driver={conn.driver} size={16} />
                 <span className="min-w-0 flex-1">
