@@ -12,7 +12,7 @@ import {
 } from '@/lib/loadtest-api'
 import { appRunInput } from '@/lib/flowStress'
 import { pickFolder } from '@/lib/fileDialogs'
-import { buildLoadPlan, MAX_PROBE, MAX_RPS, MAX_VUS, type LoadMode } from './loadTestPlan'
+import { buildLoadPlan, validateLoadInputs, MAX_PROBE, MAX_RPS, MAX_VUS, type LoadMode } from './loadTestPlan'
 import { PercentileRow, ThroughputChart, Waterfall, type ThroughputBucket } from './loadTestParts'
 import { LoadTestInspector } from './LoadTestInspector'
 import { restoreLoadScenario } from './loadTestScenario'
@@ -75,6 +75,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
   const resolvedUrl = substVars(request.url, vars)
   const unresolved = resolvedUrl.match(/\{\{[^{}]+\}\}/)?.[0]
   const inputs = { concurrency, totalReqs, durationS, useDuration, warmupReqs, rampUpS, thinkTimeMs, burst, gapRequests, gapMs, rps, maxVUs }
+  const configProblem = validateLoadInputs(mode, inputs)
   // A run still going when the drawer closes is stopped: nobody would see its result.
   useEffect(() => () => runRef.current?.stop(), [])
 
@@ -148,6 +149,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
 
   const runFile = async (entry: LoadTestScenarioFileEntry) => {
     if (loading) return
+    if (configProblem) { setError(configProblem); return }
     setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
     try {
       const file = await readScenarioFile(entry.path)
@@ -205,7 +207,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
   const numberField = (label: string, value: number, set: (n: number) => void, min = 1, max?: number) => (
     <label className="ltd-field">
       <span className="ltd-label">{label}</span>
-      <input type="number" className="ltd-input" value={value} min={min} max={max} disabled={loading} onChange={(e) => set(Number(e.target.value))} />
+      <input type="number" step="any" className="ltd-input" value={value} min={min} max={max} disabled={loading} onChange={(e) => set(Number(e.target.value))} />
     </label>
   )
 
@@ -231,7 +233,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
 
       <div className="ltd-config">
         {mode === 'burst' && numberField('At once', burst, setBurst, 1, MAX_PROBE)}
-        {mode === 'gap' && <>{numberField('Requests', gapRequests, setGapRequests, 2)}{numberField('Gap (ms)', gapMs, setGapMs, 0)}</>}
+        {mode === 'gap' && <>{numberField('Requests', gapRequests, setGapRequests, 2, 50)}{numberField('Gap (ms)', gapMs, setGapMs, 0, 60000)}</>}
         {mode === 'load' && <>
           {numberField('Virtual users', concurrency, setConcurrency, 1, MAX_VUS)}
           <div className="ltd-field">
@@ -243,7 +245,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
           {numberField('Think (ms)', thinkTimeMs, setThinkTimeMs, 0)}
         </>}
         {mode === 'rate' && <>
-          {numberField('Requests/s', rps, setRps, 1, MAX_RPS)}
+          {numberField('Requests/s', rps, setRps, 0.1, MAX_RPS)}
           {numberField('Duration (s)', durationS, setDurationS)}
           {numberField('Ramp-up (s)', rampUpS, setRampUpS, 0)}
           {numberField('Max VUs', maxVUs, setMaxVUs, 1, MAX_VUS)}
@@ -258,8 +260,10 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
         </>}
         {loading
           ? <button type="button" className="ltd-run" data-running onClick={() => runRef.current?.stop()}><Square size={11} /> <span className="ltd-run-label">Stop</span></button>
-          : <button type="button" className="ltd-run" onClick={() => void handleRun()} disabled={!resolvedUrl || Boolean(unresolved)}><Play size={14} fill="currentColor" /><span className="ltd-run-label">Start test</span></button>}
+          : <button type="button" className="ltd-run" onClick={() => void handleRun()} disabled={!resolvedUrl || Boolean(unresolved) || Boolean(configProblem)}><Play size={14} fill="currentColor" /><span className="ltd-run-label">Start test</span></button>}
       </div>
+      {configProblem && <p className="ltd-note" data-tone="error" role="status">{configProblem}</p>}
+      {!configProblem && <div className="ltd-plan-summary" aria-live="polite"><strong>Planned workload</strong><p>{mode === 'burst' ? `${burst} requests start in parallel.` : mode === 'gap' ? `${gapRequests} requests, starting ${gapMs} ms apart.` : mode === 'rate' ? `${rps} requests/s for ${durationS} s, with a pool of up to ${maxVUs} users.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ''}` : useDuration ? `${concurrency} users for ${durationS} s.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ` ${warmupReqs} initial requests excluded from metrics.`}` : `${totalReqs} total requests across ${concurrency} users. ${Math.min(warmupReqs, Math.max(0, totalReqs - 1))} warm-up requests excluded; ${totalReqs - Math.min(warmupReqs, Math.max(0, totalReqs - 1))} measured.`}</p></div>}
       <div className="ltd-plan-summary"><strong>Request context included</strong><p>Uses the active request’s authentication, headers, variables, cookies and TLS settings.</p><strong>Local execution</strong><p>Results stay on this machine. Save a scenario to repeat the same workload.</p></div>
       </aside>
 
@@ -276,12 +280,12 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
             {(result.schedulerLagP99Ms ?? 0) > 10 && <div className="ltd-note" data-tone="warn">Requests started up to {result.schedulerLagP99Ms?.toFixed(0)} ms late (p99): this machine is saturated, so the latencies include its own delay. Lower the rate or the VUs.</div>}
             {result.abortReason
               ? <div className="ltd-note" data-tone="error">Stopped by a threshold: {result.abortReason}. These are the results up to the stop.</div>
-              : result.aborted && <div className="ltd-note" data-tone="warn">Stopped before the end: these are the results up to the stop.</div>}
+              : result.aborted && <div className="ltd-note" data-tone="warn">Stopped before the end. Requests cancelled in flight are excluded from the recorded results and are not counted as API failures.</div>}
             {result.manifest?.saturated && <div className="ltd-note" data-tone="warn">This machine was saturated during the run: treat these latencies as unreliable.</div>}
             {result.failed > 0 && result.successful === 0 && firstError && <div className="ltd-note" data-tone="error">Every request failed: {firstError}</div>}
             <div className="ltd-stats">
               {[
-                { label: 'Sent', value: String(result.totalRequests), bad: false },
+                { label: 'Recorded', value: String(result.totalRequests), bad: false },
                 { label: 'Success', value: String(result.successful), bad: false },
                 { label: 'Failed', value: String(result.failed), bad: result.failed > 0 },
                 { label: 'Avg', value: `${result.avgMs.toFixed(1)}ms`, bad: false },

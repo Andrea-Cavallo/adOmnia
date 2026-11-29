@@ -25,6 +25,22 @@ const MAX_DURATION_S = 24 * 60 * 60
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number.isFinite(n) ? n : min)))
 
+export function validateLoadInputs(mode: LoadMode, input: LoadInputs): string | undefined {
+  const fields: Array<[string, number, number, number, boolean?]> = []
+  if (mode === 'burst') fields.push(['Parallel requests', input.burst, 1, MAX_PROBE, true])
+  if (mode === 'gap') fields.push(['Requests', input.gapRequests, 2, 50, true], ['Gap (ms)', input.gapMs, 0, 60000, true])
+  if (mode === 'load') {
+    fields.push(['Virtual users', input.concurrency, 1, MAX_VUS, true], ['Think time (ms)', input.thinkTimeMs, 0, 60000, true])
+    if (input.useDuration) fields.push(['Duration (s)', input.durationS, 1, MAX_DURATION_S, true], ['Ramp-up (s)', input.rampUpS, 0, MAX_DURATION_S, true])
+    else fields.push(['Requests', input.totalReqs, 1, 10_000_000, true])
+    if (!(input.useDuration && input.rampUpS > 0)) fields.push(['Warm-up requests', input.warmupReqs, 0, 100000, true])
+  }
+  if (mode === 'rate') fields.push(['Requests/s', input.rps, 0.1, MAX_RPS], ['Max VUs', input.maxVUs, 1, MAX_VUS, true], ['Duration (s)', input.durationS, 1, MAX_DURATION_S, true], ['Ramp-up (s)', input.rampUpS, 0, MAX_DURATION_S, true])
+  for (const [name, value, min, max, integer] of fields) {
+    if (!Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) return `${name} must be ${integer ? 'a whole number' : 'a number'} between ${min.toLocaleString()} and ${max.toLocaleString()}.`
+  }
+}
+
 /**
  * The engine workload for each drawer mode. Burst/gap are probes: every request is measured.
  * Load is the closed model: VUs repeat the request for N iterations or for a duration, with

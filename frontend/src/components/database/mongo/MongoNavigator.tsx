@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Database, FolderPlus, Loader2, RefreshCw, Search, Table2, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Database, FolderPlus, Loader2, Pencil, RefreshCw, Search, Table2, Trash2 } from 'lucide-react'
 import { confirm } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
 import { isValidDbObjectName } from '../dbShared'
@@ -23,6 +23,7 @@ interface MongoNavigatorProps {
   onSelect: (db: string, collection: string) => void
   onCreateCollection: (db: string, name: string) => Promise<void>
   onDropCollection: (db: string, name: string) => Promise<void>
+  onRenameCollection: (db: string, name: string, nextName: string) => Promise<void>
 }
 
 export function MongoNavigator(props: MongoNavigatorProps) {
@@ -31,6 +32,19 @@ export function MongoNavigator(props: MongoNavigatorProps) {
   const [creatingIn, setCreatingIn] = useState('')
   const [newName, setNewName] = useState('')
   const [createError, setCreateError] = useState('')
+  const [contextMenu, setContextMenu] = useState<{ db: string; name: string; x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState<{ db: string; name: string; draft: string } | null>(null)
+  const [renameError, setRenameError] = useState('')
+  const [renameBusy, setRenameBusy] = useState(false)
+  const commitRename = async () => {
+    if (!renaming || renameBusy) return
+    const next = renaming.draft.trim()
+    if (!isValidDbObjectName(next)) { setRenameError('Use letters, numbers and underscores for the new collection name.'); return }
+    setRenameBusy(true); setRenameError('')
+    try { await props.onRenameCollection(renaming.db, renaming.name, next); setRenaming(null) }
+    catch (error) { setRenameError(error instanceof Error ? error.message : String(error)) }
+    finally { setRenameBusy(false) }
+  }
   const newCollectionInput = useRef<HTMLInputElement>(null)
 
   // Il nome della nuova collezione compare dopo il comando "new": il focus lo diamo qui.
@@ -143,19 +157,20 @@ export function MongoNavigator(props: MongoNavigatorProps) {
                     return (
                       <div
                         key={c.name}
+                        onContextMenu={(event) => { event.preventDefault(); setContextMenu({ db: db.name, name: c.name, x: Math.min(event.clientX, window.innerWidth - 190), y: Math.min(event.clientY, window.innerHeight - 48) }) }}
                         className={cn(
                           'group/coll flex h-7 w-full items-center rounded-md transition-colors',
                           isSelected ? 'bg-accent/15 text-text-1' : 'text-text-2 hover:bg-surface-2 hover:text-text-1',
                         )}
                       >
-                        <button type="button" aria-current={isSelected} onClick={() => onSelect(db.name, c.name)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left">
+                        {renaming?.db === db.name && renaming.name === c.name ? <input aria-label={`Rename collection ${c.name}`} value={renaming.draft} disabled={renameBusy} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} onChange={(event) => setRenaming({ ...renaming, draft: event.target.value })} onKeyDown={(event) => { if (event.key === 'Enter') void commitRename(); if (event.key === 'Escape') { setRenaming(null); setRenameError('') } }} className="mx-1 h-7 min-w-0 flex-1 rounded border border-accent bg-surface-0 px-2 text-xs text-text-1" /> : <button type="button" aria-current={isSelected} onClick={() => onSelect(db.name, c.name)} onKeyDown={(event) => { if (event.key === 'F2') { event.preventDefault(); setRenameError(''); setRenaming({ db: db.name, name: c.name, draft: c.name }) } }} className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left">
                           <Table2 size={12} className={cn('flex-none', isSelected ? 'text-accent' : 'text-text-4 group-hover/coll:text-accent')} />
                           <span className="min-w-0 flex-1 truncate text-[11.5px]">{c.name}</span>
                           {c.kind === 'view' && <Badge title="Read-only view">view</Badge>}
                           {c.kind === 'timeseries' && <Badge title="Time-series collection">TS</Badge>}
                           {c.capped && <Badge title="Capped collection">capped</Badge>}
                           {c.count != null && <span className="flex-none text-[10px] tabular-nums text-text-4 group-hover/coll:hidden">{c.count.toLocaleString()}</span>}
-                        </button>
+                        </button>}
                         <button
                           type="button"
                           title={`Drop ${c.name}`}
@@ -174,6 +189,8 @@ export function MongoNavigator(props: MongoNavigatorProps) {
           )
         })}
       </div>
+      {renameError && <p className="p-2 text-xs text-error" role="alert">{renameError}</p>}
+      {contextMenu && <><div className="fixed inset-0 z-40" role="presentation" onClick={() => setContextMenu(null)} onContextMenu={(event) => { event.preventDefault(); setContextMenu(null) }} /><div role="menu" aria-label="Collection actions" className="fixed z-50 min-w-44 rounded-md border border-border-2 bg-surface-2 p-1 shadow-lg" style={{ left: contextMenu.x, top: contextMenu.y }} onKeyDown={(event) => { if (event.key === 'Escape') setContextMenu(null) }}><button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded px-3 py-2 text-xs text-text-1 hover:bg-surface-3" onClick={() => { setRenameError(''); setRenaming({ db: contextMenu.db, name: contextMenu.name, draft: contextMenu.name }); setContextMenu(null) }}><Pencil size={13} /> Rename collection <span className="ml-auto text-text-4">F2</span></button></div></>}
     </aside>
   )
 }

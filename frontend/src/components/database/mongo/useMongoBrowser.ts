@@ -308,11 +308,18 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
     selectCollection(db, name)
   }
 
+  const renameCollection = async (db: string, name: string, nextName: string) => {
+    if (name === nextName) return
+    await runMongo({ operation: 'runCommand', database: 'admin', command: { renameCollection: `${db}.${name}`, to: `${db}.${nextName}`, dropTarget: false } }, { confirm: true })
+    await loadCollections(db)
+    if (selected?.db === db && selected.collection === name) selectCollection(db, nextName)
+  }
+
   return {
     databases, expanded, treeLoading, treeError, selected,
     query, setQuery, page, docs, total, loading, busy, error, durationMs,
     refreshDatabases, toggleDb, selectCollection, runFind, resetQuery, goToPage, runQuery, bulkUpdate, bulkDelete,
     replaceDocument, updateField, deleteDocument, insertDocuments, importDocuments, exportDocuments,
-    createCollection, dropCollection,
+    createCollection, dropCollection, renameCollection,
   }
 }

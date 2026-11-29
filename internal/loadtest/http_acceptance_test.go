@@ -108,55 +108,64 @@ func TestHTTPAcceptance(t *testing.T) {
 			}
 			reports = append(reports, evidence{tc.name, received.Load(), peak.Load(), result})
 			t.Logf("received=%d peak=%d sent=%d ok=%d failed=%d warmup=%d dropped=%d rps=%.1f p95=%.1fms aborted=%v progress=%d", received.Load(), peak.Load(), result.TotalRequests, result.Successful, result.Failed, result.WarmupSkipped, result.DroppedIterations, result.Throughput, result.P95Ms, result.Aborted, ticks)
-			if received.Load() != int64(result.TotalRequests) {
+			if !result.Aborted && received.Load() != int64(result.TotalRequests) {
 				t.Errorf("server received %d, report sent %d", received.Load(), result.TotalRequests)
+			}
+			if result.Aborted && (received.Load() < int64(result.TotalRequests) || received.Load()-int64(result.TotalRequests) > int64(tc.workload.VUs)) {
+				t.Error("stopping may exclude only requests in flight, bounded by the VU pool")
 			}
 			if result.Successful+result.Failed+result.WarmupSkipped != result.TotalRequests {
 				t.Error("measured and excluded counts do not add up")
 			}
-			switch tc.name {
-			case "parallel_25":
-				if result.Successful != 25 || peak.Load() < 10 {
-					t.Error("25 requests must genuinely overlap")
-				}
-			case "paced_6_100ms":
-				if result.Successful != 6 || peak.Load() != 1 {
-					t.Error("paced requests were lost or overlapped")
-				}
-				for i := 1; i < len(arrivals); i++ {
-					if arrivals[i].Sub(arrivals[i-1]) < 70*time.Millisecond {
-						t.Error("request gap was not respected")
-					}
-				}
-			case "users_20_500_requests_50_warmup":
-				if result.TotalRequests != 500 || result.Successful != 450 || result.WarmupSkipped != 50 || peak.Load() < 2 || peak.Load() > 20 {
-					t.Error("iteration count, warm-up or concurrency is wrong")
-				}
-			case "rate_80_per_second":
-				if result.TotalRequests < 225 || result.TotalRequests > 245 || result.DroppedIterations != 0 || ticks < 2 {
-					t.Error("fixed rate or live progress was not maintained")
-				}
-			case "overload_pool_2":
-				if result.DroppedIterations < 200 || peak.Load() > 2 {
-					t.Error("overload must be reported without exceeding the pool")
-				}
-			case "http_503_20_percent":
-				if result.Failed != 20 || result.ErrorRate != 20 || result.StatusCodes[503] != 20 || len(result.GateFailures) == 0 {
-					t.Error("HTTP errors and failing SLO must be visible")
-				}
-			case "timeout_50ms":
-				if result.Failed != 10 || len(result.ErrorGroups) == 0 {
-					t.Error("timeouts must fail every request")
-				}
-			case "stop_during_load":
-				if !result.Aborted || result.Successful == 0 || time.Since(started) > 3*time.Second {
-					t.Error("stop must promptly return partial results")
-				}
-			case "ramp_and_steady":
-				if result.WarmupSkipped == 0 || result.Successful == 0 || peak.Load() > 12 || ticks < 2 {
-					t.Error("ramp must generate excluded warm-up and measured steady load")
-				}
-			}
+			checkHTTPAcceptanceCase(t, tc.name, result, peak.Load(), arrivals, ticks, started)
 		})
+	}
+}
+
+// checkHTTPAcceptanceCase holds the expectations specific to each acceptance case.
+func checkHTTPAcceptanceCase(t *testing.T, name string, result Result, peak int64, arrivals []time.Time, ticks int, started time.Time) {
+	t.Helper()
+	switch name {
+	case "parallel_25":
+		if result.Successful != 25 || peak < 10 {
+			t.Error("25 requests must genuinely overlap")
+		}
+	case "paced_6_100ms":
+		if result.Successful != 6 || peak != 1 {
+			t.Error("paced requests were lost or overlapped")
+		}
+		for i := 1; i < len(arrivals); i++ {
+			if arrivals[i].Sub(arrivals[i-1]) < 70*time.Millisecond {
+				t.Error("request gap was not respected")
+			}
+		}
+	case "users_20_500_requests_50_warmup":
+		if result.TotalRequests != 500 || result.Successful != 450 || result.WarmupSkipped != 50 || peak < 2 || peak > 20 {
+			t.Error("iteration count, warm-up or concurrency is wrong")
+		}
+	case "rate_80_per_second":
+		if result.TotalRequests < 225 || result.TotalRequests > 245 || result.DroppedIterations != 0 || ticks < 2 {
+			t.Error("fixed rate or live progress was not maintained")
+		}
+	case "overload_pool_2":
+		if result.DroppedIterations < 200 || peak > 2 {
+			t.Error("overload must be reported without exceeding the pool")
+		}
+	case "http_503_20_percent":
+		if result.Failed != 20 || result.ErrorRate != 20 || result.StatusCodes[503] != 20 || len(result.GateFailures) == 0 {
+			t.Error("HTTP errors and failing SLO must be visible")
+		}
+	case "timeout_50ms":
+		if result.Failed != 10 || len(result.ErrorGroups) == 0 {
+			t.Error("timeouts must fail every request")
+		}
+	case "stop_during_load":
+		if !result.Aborted || result.Successful == 0 || time.Since(started) > 3*time.Second {
+			t.Error("stop must promptly return partial results")
+		}
+	case "ramp_and_steady":
+		if result.WarmupSkipped == 0 || result.Successful == 0 || peak > 12 || ticks < 2 {
+			t.Error("ramp must generate excluded warm-up and measured steady load")
+		}
 	}
 }

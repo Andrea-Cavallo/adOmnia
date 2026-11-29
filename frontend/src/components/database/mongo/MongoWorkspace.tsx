@@ -31,6 +31,8 @@ import { flattenRow, normalizeCell } from '../dbValue'
 import { useWindowedRows } from '../useWindowedRows'
 import { useColumnWidths } from '../useColumnWidths'
 import { JsonTree } from '@/components/loginspector/JsonTree'
+import type { MongoQueryState } from './MongoQueryBar'
+import './mongoExplorer.css'
 
 type ViewMode = 'list' | 'table' | 'json'
 type WorkspaceTab = 'documents' | 'aggregations' | 'schema' | 'indexes' | 'validation' | 'performance'
@@ -74,7 +76,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const navigator = useResizableSize({ storageKey: 'adomnia.database.mongoNavigatorWidth', defaultSize: 240, min: 180, maxRatio: 0.35 })
   const m = useMongoBrowser(connection, runMongo, reloadToken)
   const [tab, setTab] = useState<WorkspaceTab>('documents')
-  const [view, setView] = useState<ViewMode>('list')
+  const [view, setView] = useState<ViewMode>('table')
   const [insertText, setInsertText] = useState<string | null>(null)
   const [insertError, setInsertError] = useState('')
   const [notice, setNotice] = useState('')
@@ -182,9 +184,9 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
     setTab('documents')
   }
 
-  const runFind = () => {
-    if (selected) updateHistory(recordQuery(history, selected.db, selected.collection, m.query))
-    m.runFind()
+  const runFind = (query: MongoQueryState = m.query) => {
+    if (selected) updateHistory(recordQuery(history, selected.db, selected.collection, query))
+    m.runQuery(query)
   }
 
   const filterLabel = () => (m.query.filter.trim() ? 'matching the current filter' : 'in the collection (no filter)')
@@ -248,6 +250,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
         onSelect={(db, collection) => { m.selectCollection(db, collection); setTab('documents') }}
         onCreateCollection={m.createCollection}
         onDropCollection={m.dropCollection}
+        onRenameCollection={m.renameCollection}
       />
       <ResizeHandle label="Drag to resize databases" onMouseDown={navigator.startResize} />
 
@@ -540,7 +543,7 @@ function DocumentTable({ allRows, rows, start, paddingTop, paddingBottom, widthO
     [expandNested, allRows, rawDocs],
   )
   return (
-    <table className="border-separate border-spacing-0 text-left">
+    <table className="mongo-document-grid border-separate border-spacing-0 text-left" aria-label="MongoDB documents">
       <colgroup>
         <col style={{ width: 40 }} />
         {columns.map((col) => (
@@ -552,7 +555,7 @@ function DocumentTable({ allRows, rows, start, paddingTop, paddingBottom, widthO
           <th className="sticky left-0 z-20 w-10 border-b border-r border-border-1 bg-surface-2" />
           {columns.map((col) => (
             <th key={col} className="relative h-8 whitespace-nowrap border-b border-r border-border-1 bg-surface-2 px-3 text-[11.5px] font-semibold text-text-1" style={{ width: widthOf(col) }}>
-              {col}
+              <div className="mongo-column-heading"><span>{col}</span><small>{(() => { const sample = allRows.find((row) => row[col] != null)?.[col]; if (sample === undefined) return 'empty'; if (Array.isArray(sample)) return 'array'; if (sample && typeof sample === 'object') return '$oid' in sample ? 'ObjectId' : '$date' in sample ? 'date' : 'object'; return typeof sample })()}</small></div>
               <div {...gripProps(col)} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-accent/40" aria-hidden="true" />
             </th>
           ))}
