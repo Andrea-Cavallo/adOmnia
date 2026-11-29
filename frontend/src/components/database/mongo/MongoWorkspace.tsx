@@ -72,6 +72,14 @@ function withoutId(doc: BsonDoc): BsonDoc {
   return rest
 }
 
+function columnType(value: unknown): string {
+  if (value == null) return 'empty'
+  if (Array.isArray(value)) return 'array'
+  if (typeof value !== 'object') return typeof value
+  const types: Record<string, string> = { $oid: 'ObjectId', $date: 'date', $numberInt: 'int32', $numberLong: 'int64', $numberDouble: 'double', $numberDecimal: 'decimal', $binary: 'binary' }
+  return Object.entries(types).find(([key]) => key in value)?.[1] ?? 'object'
+}
+
 export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }: MongoWorkspaceProps) {
   const navigator = useResizableSize({ storageKey: 'adomnia.database.mongoNavigatorWidth', defaultSize: 240, min: 180, maxRatio: 0.35 })
   const m = useMongoBrowser(connection, runMongo, reloadToken)
@@ -318,6 +326,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
         ) : (
           <>
             <MongoQueryBar
+              key={`${selected.db}.${selected.collection}`}
               value={m.query}
               running={m.loading}
               disabled={false}
@@ -555,7 +564,7 @@ function DocumentTable({ allRows, rows, start, paddingTop, paddingBottom, widthO
           <th className="sticky left-0 z-20 w-10 border-b border-r border-border-1 bg-surface-2" />
           {columns.map((col) => (
             <th key={col} className="relative h-8 whitespace-nowrap border-b border-r border-border-1 bg-surface-2 px-3 text-[11.5px] font-semibold text-text-1" style={{ width: widthOf(col) }}>
-              <div className="mongo-column-heading"><span>{col}</span><small>{(() => { const sample = allRows.find((row) => row[col] != null)?.[col]; if (sample === undefined) return 'empty'; if (Array.isArray(sample)) return 'array'; if (sample && typeof sample === 'object') return '$oid' in sample ? 'ObjectId' : '$date' in sample ? 'date' : 'object'; return typeof sample })()}</small></div>
+              <div className="mongo-column-heading"><span>{col}</span><small>{columnType(allRows.find((row) => row[col] != null)?.[col])}</small></div>
               <div {...gripProps(col)} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-accent/40" aria-hidden="true" />
             </th>
           ))}

@@ -42,7 +42,7 @@ export function MongoNavigator(props: MongoNavigatorProps) {
     if (!isValidDbObjectName(next)) { setRenameError('Use letters, numbers and underscores for the new collection name.'); return }
     setRenameBusy(true); setRenameError('')
     try { await props.onRenameCollection(renaming.db, renaming.name, next); setRenaming(null) }
-    catch (error) { setRenameError(error instanceof Error ? error.message : String(error)) }
+    catch (reason) { setRenameError(reason instanceof Error ? reason.message : String(reason)) }
     finally { setRenameBusy(false) }
   }
   const newCollectionInput = useRef<HTMLInputElement>(null)

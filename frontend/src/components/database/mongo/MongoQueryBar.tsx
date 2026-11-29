@@ -134,6 +134,8 @@ function BarInput({ label, value, placeholder, onChange, onEnter, mono = true, c
 
 export function MongoQueryBar({ value, running, disabled, onChange, onFind, onReset, history, onPickHistory, onToggleFavorite, onRemoveHistory, fields = NO_FIELDS }: MongoQueryBarProps) {
   const [guided, setGuided] = useState(true)
+  const [builderKey, setBuilderKey] = useState(0)
+  const reset = () => { setBuilderKey((key) => key + 1); onReset() }
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const errors = { filter: docError(value.filter, 'Filter'), project: docError(value.project, 'Project'), sort: docError(value.sort, 'Sort'), collation: docError(value.collation ?? '', 'Collation'), hint: hintError(value.hint ?? '') }
@@ -144,8 +146,8 @@ export function MongoQueryBar({ value, running, disabled, onChange, onFind, onRe
 
   return (
     <div className="@container flex-none space-y-2 border-b border-border-1 bg-surface-1 px-3 py-2.5">
-      {guided && <MongoFilterBuilder filter={value.filter} fields={fields} disabled={disabled || running} onApply={(filter) => { if (!errors.project && !errors.sort && !errors.collation && !errors.hint) onFind({ ...value, filter, skip: '' }) }} onAdvanced={() => setGuided(false)} onClear={onReset} />}
-      {guided && <div className="flex items-center gap-3 text-[11px] text-text-3"><button type="button" onClick={() => setOptionsOpen((open) => !open)} aria-expanded={optionsOpen}>Projection, sorting & page size {hasOptions ? '· configured' : ''}</button><button type="button" disabled={disabled || running} onClick={onReset}>Reset search</button><span className="ml-auto">{value.limit || '20'} documents per page</span></div>}
+      {guided && <MongoFilterBuilder key={builderKey} filter={value.filter} fields={fields} disabled={disabled || running} onApply={(filter) => { if (!errors.project && !errors.sort && !errors.collation && !errors.hint) onFind({ ...value, filter, skip: '' }) }} onAdvanced={() => setGuided(false)} onClear={reset} />}
+      {guided && <div className="flex items-center gap-3 text-[11px] text-text-3"><button type="button" onClick={() => setOptionsOpen((open) => !open)} aria-expanded={optionsOpen}>Projection, sorting & page size {hasOptions ? '· configured' : ''}</button><button type="button" disabled={disabled || running} onClick={reset}>Reset search</button><span className="ml-auto">{value.limit || '20'} documents per page</span></div>}
       {!guided && <button type="button" className="text-xs text-accent" onClick={() => setGuided(true)}>← Guided search</button>}
       {!guided && <div className="flex items-center gap-2">
         <Filter size={13} className="flex-none text-text-4" />
