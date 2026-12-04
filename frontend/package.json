@@ -94,7 +94,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "@vitest/coverage-v8": "^5.0.5",
-    "autoprefixer": "^10.6.2",
+    "autoprefixer": "^10.7.1",
     "happy-dom": "21.0.4",
     "oxlint": "^1.94.0",
     "postcss": "^8.5.33",
