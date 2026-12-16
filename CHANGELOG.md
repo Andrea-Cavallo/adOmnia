@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- Code Studio opens files of projects on WSL or network shares (`\\wsl.localhost\...` UNC paths) instead of failing with a UriError (#354).
+
 ## [1.0.33] — 2026-11-29
 
 - One Go load testing engine for requests, flows, gRPC and `adomnia stress`: virtual users or fixed arrival rate, HDR percentiles, coordinated-omission correction, per-step results.

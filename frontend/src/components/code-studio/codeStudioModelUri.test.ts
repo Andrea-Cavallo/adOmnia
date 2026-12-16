@@ -85,3 +85,12 @@ it('hibernates reconstructible models but protects dirty text, undo, redo and at
     expect(dispose).toHaveBeenCalledTimes(protection === 'none' ? 1 : 0)
   }
 })
+
+it('keeps a WSL/UNC file URI with its server as authority (issue #354)', async () => {
+  const { editorModelUri, fileUri } = await import('./codeStudioModelUri')
+  const uri = 'file://wsl.localhost/Ubuntu-26.04/home/user/main.go'
+  expect(fileUri(uri)).toBe(uri)
+  expect(editorModelUri({ uri, sessionId: 's1' })).toBe(`${uri}#session%3Ds1`)
+  // The old backend form had no authority and a "//" path: Monaco refuses it with UriError.
+  expect(() => fileUri('file:////wsl.localhost/Ubuntu-26.04/main.go')).toThrow()
+})

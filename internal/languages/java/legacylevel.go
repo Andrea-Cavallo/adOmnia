@@ -1,7 +1,6 @@
 package java
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,13 +61,5 @@ func projectFolderOf(path string) string {
 }
 
 func pathFromFileURI(uri string) string {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
-		return ""
-	}
-	path := parsed.Path
-	if len(path) >= 3 && path[0] == '/' && path[2] == ':' {
-		path = path[1:]
-	}
-	return filepath.FromSlash(strings.TrimSuffix(path, "/"))
+	return strings.TrimSuffix(lsp.PathFromFileURI(uri), string(filepath.Separator))
 }

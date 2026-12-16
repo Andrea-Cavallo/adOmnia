@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
@@ -62,7 +63,7 @@ func (p movePlan) workspaceChange(root string) langserver.WorkspaceChange {
 	change := langserver.WorkspaceChange{Label: fmt.Sprintf("Move %s to %s", p.symbol, p.target), Files: []langserver.FileChange{}}
 	for _, file := range p.files {
 		relative := filepath.ToSlash(project.RelativeWithin(root, file.path))
-		item := langserver.FileChange{URI: "file://" + filepath.ToSlash(file.path), Path: file.path, RelativePath: relative, NewContent: file.content, OriginalContent: file.original, Created: file.created, Edits: []langserver.EditorTextEdit{}}
+		item := langserver.FileChange{URI: lsp.FileURI(file.path), Path: file.path, RelativePath: relative, NewContent: file.content, OriginalContent: file.original, Created: file.created, Edits: []langserver.EditorTextEdit{}}
 		if !file.created {
 			endLine, endColumn := langserver.EditorPositionAt(file.original, len(file.original))
 			item.Edits = []langserver.EditorTextEdit{{Range: langserver.EditorRange{StartLine: 1, StartColumn: 1, EndLine: endLine, EndColumn: endColumn}, Text: file.content}}
