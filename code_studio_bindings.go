@@ -2191,6 +2191,11 @@ func (g *GoIDE) JavaStopJFR(sessionID string, pid int, name string) error {
 	return g.service.JavaStopJFR(sessionID, pid, name)
 }
 
+// CamelIndex descrive le route Apache Camel del progetto senza eseguirlo.
+func (g *GoIDE) CamelIndex(sessionID string) (java.CamelIndex, error) {
+	return g.service.CamelIndex(sessionID)
+}
+
 // SpringEndpoints elenca gli endpoint HTTP MVC del progetto (route, metodo, posizione).
 func (g *GoIDE) SpringEndpoints(sessionID string) ([]java.SpringEndpoint, error) {
 	return g.service.SpringEndpoints(sessionID)

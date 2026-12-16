@@ -6,6 +6,367 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * CamelDiagnostic è un problema visibile senza avviare il CamelContext.
+ */
+export class CamelDiagnostic {
+    /**
+     * "error" | "warning"
+     */
+    "severity": string;
+    "message": string;
+    "route"?: string;
+    "file"?: string;
+    "line"?: number;
+    "column"?: number;
+
+    /** Creates a new CamelDiagnostic instance. */
+    constructor($$source: Partial<CamelDiagnostic> = {}) {
+        if (!("severity" in $$source)) {
+            this["severity"] = "";
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelDiagnostic instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelDiagnostic {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CamelDiagnostic($$parsedSource as Partial<CamelDiagnostic>);
+    }
+}
+
+/**
+ * CamelIndex è ciò che si sa delle integrazioni Apache Camel di un progetto leggendo solo il filesystem:
+ * nessun build, nessun avvio, nessuna rete. Il sorgente resta la fonte di verità; l'indice lo descrive.
+ */
+export class CamelIndex {
+    /**
+     * Detected è falso per un progetto senza Camel: la UI non mostra nulla di Camel.
+     */
+    "detected": boolean;
+    "modules": CamelModule[];
+    "routes": CamelRoute[];
+    "rest": CamelRest[];
+    "links": CamelLink[];
+    "diagnostics": CamelDiagnostic[];
+    "skipped"?: number;
+
+    /** Creates a new CamelIndex instance. */
+    constructor($$source: Partial<CamelIndex> = {}) {
+        if (!("detected" in $$source)) {
+            this["detected"] = false;
+        }
+        if (!("modules" in $$source)) {
+            this["modules"] = [];
+        }
+        if (!("routes" in $$source)) {
+            this["routes"] = [];
+        }
+        if (!("rest" in $$source)) {
+            this["rest"] = [];
+        }
+        if (!("links" in $$source)) {
+            this["links"] = [];
+        }
+        if (!("diagnostics" in $$source)) {
+            this["diagnostics"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelIndex instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelIndex {
+        const $$createField1_0 = $$createType1;
+        const $$createField2_0 = $$createType3;
+        const $$createField3_0 = $$createType5;
+        const $$createField4_0 = $$createType7;
+        const $$createField5_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("modules" in $$parsedSource) {
+            $$parsedSource["modules"] = $$createField1_0($$parsedSource["modules"]);
+        }
+        if ("routes" in $$parsedSource) {
+            $$parsedSource["routes"] = $$createField2_0($$parsedSource["routes"]);
+        }
+        if ("rest" in $$parsedSource) {
+            $$parsedSource["rest"] = $$createField3_0($$parsedSource["rest"]);
+        }
+        if ("links" in $$parsedSource) {
+            $$parsedSource["links"] = $$createField4_0($$parsedSource["links"]);
+        }
+        if ("diagnostics" in $$parsedSource) {
+            $$parsedSource["diagnostics"] = $$createField5_0($$parsedSource["diagnostics"]);
+        }
+        return new CamelIndex($$parsedSource as Partial<CamelIndex>);
+    }
+}
+
+/**
+ * CamelLink collega un passo producer alla route che consuma lo stesso endpoint interno (direct, seda…).
+ * È un collegamento statico: endpoint dinamici e broker esterni (Kafka, JMS) non producono link certi.
+ */
+export class CamelLink {
+    "from": string;
+    "step": number;
+    "to": string;
+    "uri": string;
+
+    /** Creates a new CamelLink instance. */
+    constructor($$source: Partial<CamelLink> = {}) {
+        if (!("from" in $$source)) {
+            this["from"] = "";
+        }
+        if (!("step" in $$source)) {
+            this["step"] = 0;
+        }
+        if (!("to" in $$source)) {
+            this["to"] = "";
+        }
+        if (!("uri" in $$source)) {
+            this["uri"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelLink instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelLink {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CamelLink($$parsedSource as Partial<CamelLink>);
+    }
+}
+
+/**
+ * CamelModule è un modulo Maven/Gradle con Camel tra le dipendenze dichiarate.
+ */
+export class CamelModule {
+    /**
+     * Root è la cartella del modulo relativa al progetto ("." per la radice).
+     */
+    "root": string;
+    "buildFile": string;
+
+    /**
+     * Runtime è "spring-boot", "quarkus", "main" o "core" (solo camel-core o componenti).
+     */
+    "runtime": string;
+
+    /**
+     * Version è la versione Camel risolta dal build file (o ereditata dal modulo padre); vuota se non si risolve.
+     */
+    "version"?: string;
+    "components"?: string[];
+
+    /** Creates a new CamelModule instance. */
+    constructor($$source: Partial<CamelModule> = {}) {
+        if (!("root" in $$source)) {
+            this["root"] = "";
+        }
+        if (!("buildFile" in $$source)) {
+            this["buildFile"] = "";
+        }
+        if (!("runtime" in $$source)) {
+            this["runtime"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelModule instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelModule {
+        const $$createField4_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("components" in $$parsedSource) {
+            $$parsedSource["components"] = $$createField4_0($$parsedSource["components"]);
+        }
+        return new CamelModule($$parsedSource as Partial<CamelModule>);
+    }
+}
+
+/**
+ * CamelRest è un endpoint REST DSL con la route che lo serve.
+ */
+export class CamelRest {
+    "method": string;
+    "path": string;
+    "target"?: string;
+
+    /**
+     * Route è la Key della route consumer di Target, se si risolve.
+     */
+    "route"?: string;
+    "module": string;
+    "file": string;
+    "line": number;
+    "column": number;
+
+    /** Creates a new CamelRest instance. */
+    constructor($$source: Partial<CamelRest> = {}) {
+        if (!("method" in $$source)) {
+            this["method"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("module" in $$source)) {
+            this["module"] = "";
+        }
+        if (!("file" in $$source)) {
+            this["file"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("column" in $$source)) {
+            this["column"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelRest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelRest {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CamelRest($$parsedSource as Partial<CamelRest>);
+    }
+}
+
+/**
+ * CamelRoute è una route trovata nei sorgenti, con i suoi passi nell'ordine scritto.
+ */
+export class CamelRoute {
+    /**
+     * Key identifica la route nel progetto: due moduli possono avere lo stesso route ID.
+     */
+    "key": string;
+    "id": string;
+    "generatedId"?: boolean;
+    "module": string;
+
+    /**
+     * "java" | "yaml" | "xml"
+     */
+    "dsl": string;
+    "template"?: boolean;
+    "from": string;
+    "fromDynamic"?: boolean;
+    "steps": CamelStep[];
+    "file": string;
+    "line": number;
+    "column": number;
+
+    /** Creates a new CamelRoute instance. */
+    constructor($$source: Partial<CamelRoute> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("module" in $$source)) {
+            this["module"] = "";
+        }
+        if (!("dsl" in $$source)) {
+            this["dsl"] = "";
+        }
+        if (!("from" in $$source)) {
+            this["from"] = "";
+        }
+        if (!("steps" in $$source)) {
+            this["steps"] = [];
+        }
+        if (!("file" in $$source)) {
+            this["file"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("column" in $$source)) {
+            this["column"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelRoute instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelRoute {
+        const $$createField8_0 = $$createType12;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("steps" in $$parsedSource) {
+            $$parsedSource["steps"] = $$createField8_0($$parsedSource["steps"]);
+        }
+        return new CamelRoute($$parsedSource as Partial<CamelRoute>);
+    }
+}
+
+/**
+ * CamelStep è un EIP o un endpoint della route. Depth è l'annidamento (rami di choice, corpo di split…).
+ */
+export class CamelStep {
+    "kind": string;
+
+    /**
+     * Label è l'argomento come scritto (URI, espressione, bean), accorciato.
+     */
+    "label"?: string;
+
+    /**
+     * URI è l'endpoint statico del passo, solo quando è risolvibile senza eseguire nulla.
+     */
+    "uri"?: string;
+
+    /**
+     * Dynamic è vero quando la destinazione si decide a runtime (toD, recipientList, concatenazioni…).
+     */
+    "dynamic"?: boolean;
+    "depth": number;
+    "line": number;
+    "column": number;
+
+    /** Creates a new CamelStep instance. */
+    constructor($$source: Partial<CamelStep> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("depth" in $$source)) {
+            this["depth"] = 0;
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("column" in $$source)) {
+            this["column"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelStep instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelStep {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CamelStep($$parsedSource as Partial<CamelStep>);
+    }
+}
+
+/**
  * JDK descrive il JDK trovato. Un JDK mancante non è fatale: l'editor funziona, ma build e run no.
  */
 export class JDK {
@@ -44,7 +405,7 @@ export class JDK {
      * Creates a new JDK instance from a string or object.
      */
     static createFrom($$source: any = {}): JDK {
-        const $$createField8_0 = $$createType0;
+        const $$createField8_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remedies" in $$parsedSource) {
             $$parsedSource["remedies"] = $$createField8_0($$parsedSource["remedies"]);
@@ -205,7 +566,7 @@ export class Library {
      * Creates a new Library instance from a string or object.
      */
     static createFrom($$source: any = {}): Library {
-        const $$createField5_0 = $$createType0;
+        const $$createField5_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("modules" in $$parsedSource) {
             $$parsedSource["modules"] = $$createField5_0($$parsedSource["modules"]);
@@ -269,7 +630,7 @@ export class MyBatisIndex {
      * Creates a new MyBatisIndex instance from a string or object.
      */
     static createFrom($$source: any = {}): MyBatisIndex {
-        const $$createField0_0 = $$createType2;
+        const $$createField0_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("links" in $$parsedSource) {
             $$parsedSource["links"] = $$createField0_0($$parsedSource["links"]);
@@ -449,8 +810,8 @@ export class SpringBean {
      * Creates a new SpringBean instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringBean {
-        const $$createField4_0 = $$createType0;
-        const $$createField6_0 = $$createType0;
+        const $$createField4_0 = $$createType10;
+        const $$createField6_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("qualifiers" in $$parsedSource) {
             $$parsedSource["qualifiers"] = $$createField4_0($$parsedSource["qualifiers"]);
@@ -549,7 +910,7 @@ export class SpringEndpoint {
      * Creates a new SpringEndpoint instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringEndpoint {
-        const $$createField10_0 = $$createType4;
+        const $$createField10_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("params" in $$parsedSource) {
             $$parsedSource["params"] = $$createField10_0($$parsedSource["params"]);
@@ -627,13 +988,13 @@ export class SpringIndex {
      * Creates a new SpringIndex instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringIndex {
-        const $$createField1_0 = $$createType6;
-        const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType10;
-        const $$createField4_0 = $$createType12;
-        const $$createField5_0 = $$createType14;
-        const $$createField6_0 = $$createType16;
-        const $$createField7_0 = $$createType18;
+        const $$createField1_0 = $$createType18;
+        const $$createField2_0 = $$createType20;
+        const $$createField3_0 = $$createType22;
+        const $$createField4_0 = $$createType24;
+        const $$createField5_0 = $$createType26;
+        const $$createField6_0 = $$createType28;
+        const $$createField7_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("properties" in $$parsedSource) {
             $$parsedSource["properties"] = $$createField1_0($$parsedSource["properties"]);
@@ -1024,22 +1385,34 @@ export class VersionInfo {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = MyBatisLink.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = SpringParam.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = SpringProperty.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = SpringValue.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = SpringPropertyReference.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = SpringDiagnostic.createFrom;
+const $$createType0 = CamelModule.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = CamelRoute.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = CamelRest.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = CamelLink.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = CamelDiagnostic.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $Create.Array($Create.Any);
+const $$createType11 = CamelStep.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = SpringBean.createFrom;
+const $$createType13 = MyBatisLink.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = SpringInjection.createFrom;
+const $$createType15 = SpringParam.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = SpringEndpoint.createFrom;
+const $$createType17 = SpringProperty.createFrom;
 const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = SpringValue.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = SpringPropertyReference.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = SpringDiagnostic.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = SpringBean.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = SpringInjection.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = SpringEndpoint.createFrom;
+const $$createType30 = $Create.Array($$createType29);
