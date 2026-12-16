@@ -2,8 +2,6 @@ package langserver
 
 import (
 	"fmt"
-	"net/url"
-	"path/filepath"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
@@ -178,17 +176,7 @@ func (m *LSPManager) snapshot(sessionID SessionID, documentID DocumentID) (track
 	return *document, state.process, nil
 }
 
-func PathFromURI(uri string) string {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme != "file" {
-		return ""
-	}
-	path := parsed.Path
-	if len(path) >= 3 && path[0] == '/' && path[2] == ':' {
-		path = path[1:]
-	}
-	return filepath.FromSlash(path)
-}
+func PathFromURI(uri string) string { return lsp.PathFromFileURI(uri) }
 
 // relativeWithin restituisce il percorso relativo con "/" se path è dentro root, altrimenti stringa vuota.
 func relativeWithin(root, path string) string { return project.RelativeWithin(root, path) }
