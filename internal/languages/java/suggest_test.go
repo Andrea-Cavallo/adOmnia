@@ -121,3 +121,20 @@ func TestSuggestRecognizesQuarkusAndMicronaut(t *testing.T) {
 		t.Fatalf("a plain project must not get a framework run: %s", got)
 	}
 }
+
+// Il pom della fixture è quello di un'applicazione Camel Main eseguita davvero con `mvn compile camel:run`.
+func TestSuggestCamelMainRunsCompileCamelRun(t *testing.T) {
+	withSystemTools(t, "mvn")
+	root, err := filepath.Abs("testdata/camel-main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	suggestions := suggestFor(root, UnitMaven, "pom.xml")
+	if len(suggestions) == 0 || suggestions[0].Action != "run" || strings.Join(suggestions[0].Configuration.ProgramArguments, " ") != "compile camel:run" {
+		t.Fatalf("Camel Main run should lead: %s", titles(suggestions))
+	}
+	plain := writeFixture(t, map[string]string{"pom.xml": "<project><dependencies><dependency><artifactId>camel-main</artifactId></dependency></dependencies></project>"})
+	if strings.Contains(titles(suggestFor(plain, UnitMaven, "pom.xml")), "camel:run") {
+		t.Fatal("without camel-maven-plugin the camel: prefix does not resolve: no Camel Main run")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -286,6 +287,9 @@ func camelModuleOf(root, buildFile string, data []byte) CamelModule {
 			components[name] = true
 		}
 	}
+	if module.Version == "" && module.Runtime == "quarkus" {
+		module.Version = camelVersionOfQuarkusPlatform(dependencies)
+	}
 	for name := range components {
 		module.Components = append(module.Components, name)
 	}
@@ -302,7 +306,8 @@ func camelComponentName(artifact string) string {
 	name = strings.TrimPrefix(name, "quarkus-")
 	name = strings.TrimSuffix(name, "-starter")
 	switch name {
-	case "", "bom", "core", "main", "spring-boot", "spring-boot-bom", "spring-boot-dependencies", "dependencies", "parent", "quarkus-bom", "test", "test-junit5", "test-spring-junit5", "junit5":
+	case "", "bom", "core", "main", "spring-boot", "spring-boot-bom", "spring-boot-dependencies", "dependencies", "parent", "quarkus-bom", "test", "test-junit5", "test-spring-junit5", "junit5",
+		"maven-plugin", "debug", "management", "package-maven-plugin", "report-maven-plugin":
 		return ""
 	}
 	return name
@@ -375,4 +380,34 @@ func (index CamelIndex) WithCatalog(toolsRoot string) CamelIndex {
 	}
 	index.Catalog = state
 	return index
+}
+
+// Le versioni Camel dentro il BOM della piattaforma Quarkus: camel-quarkus ha una numerazione sua (3.x).
+var camelVersionInBOM = regexp.MustCompile(`<artifactId>camel-(?:core-engine|api)</artifactId>\s*<version>([^<$]+)</version>`)
+
+// camelVersionOfQuarkusPlatform legge la versione di Camel dal BOM Camel della piattaforma Quarkus già presente
+// nella repository Maven locale (dopo il primo build). Nessuna rete: senza il BOM in locale resta vuota.
+func camelVersionOfQuarkusPlatform(dependencies []PomDependency) string {
+	repository := DefaultSpringRepository()
+	if repository == "" {
+		return ""
+	}
+	for _, dependency := range dependencies {
+		if (dependency.ArtifactID != "quarkus-camel-bom" && dependency.ArtifactID != "camel-quarkus-bom") || dependency.Resolved == "" || strings.Contains(dependency.Resolved, "$") {
+			continue
+		}
+		pom := filepath.Join(repository, filepath.FromSlash(strings.ReplaceAll(dependency.GroupID, ".", "/")), dependency.ArtifactID, dependency.Resolved, dependency.ArtifactID+"-"+dependency.Resolved+".pom")
+		info, err := os.Stat(pom)
+		if err != nil || info.Size() > 8<<20 {
+			continue
+		}
+		data, err := os.ReadFile(pom)
+		if err != nil {
+			continue
+		}
+		if match := camelVersionInBOM.FindSubmatch(data); match != nil {
+			return string(match[1])
+		}
+	}
+	return ""
 }

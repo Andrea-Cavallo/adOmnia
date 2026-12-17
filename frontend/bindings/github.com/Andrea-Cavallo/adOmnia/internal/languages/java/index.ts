@@ -4,6 +4,9 @@
 export {
     CamelCatalogState,
     CamelComponent,
+    CamelDebugDependency,
+    CamelDebugModule,
+    CamelDebugTarget,
     CamelDiagnostic,
     CamelIndex,
     CamelLink,

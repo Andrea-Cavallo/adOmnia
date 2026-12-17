@@ -105,6 +105,7 @@ import { CodeStudioFlowExplorer } from './CodeStudioFlowExplorer'
 import { CodeStudioJavaJvm } from './CodeStudioJavaJvm'
 import { CodeStudioSpringGraph } from './CodeStudioSpringGraph'
 import { CodeStudioCamelRoutes } from './CodeStudioCamelRoutes'
+import { CodeStudioCamelDebug } from './CodeStudioCamelDebug'
 import { CodeStudioSearchEverywhere } from './CodeStudioSearchEverywhere'
 import { createDoubleShiftDetector } from './codeStudioSearchRanking'
 import { rememberCommand } from './codeStudioSearchExtras'
@@ -1135,6 +1136,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioJavaJvm />
       <CodeStudioSpringGraph />
       <CodeStudioCamelRoutes />
+      <CodeStudioCamelDebug />
       {sharedDialogs}
       {store.activeSessionId && <CodeStudioRunConfigurations open={configureOpen} sessionId={store.activeSessionId} initialDraft={configDraft} onClose={() => { setConfigureOpen(false); setConfigDraft(null) }} />}
       <CodeStudioSecretsPrompt

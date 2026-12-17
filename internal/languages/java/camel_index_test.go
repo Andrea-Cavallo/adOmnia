@@ -207,3 +207,36 @@ func TestNonCamelProjectIsNotDetected(t *testing.T) {
 		t.Fatalf("non-Camel project detected: %+v", index)
 	}
 }
+
+// Un progetto Camel Quarkus dichiara la piattaforma Quarkus, non Camel: la versione di Camel (per il catalogo)
+// si legge dal BOM della piattaforma già scaricato nella repository Maven locale.
+func TestCamelQuarkusVersionFromLocalPlatformBOM(t *testing.T) {
+	home := t.TempDir()
+	previous := osHomeDir
+	osHomeDir = func() (string, error) { return home, nil }
+	t.Cleanup(func() { osHomeDir = previous })
+	root := t.TempDir()
+	writeCamelFile(t, root, "pom.xml", `<project>
+  <properties><quarkus.platform.version>3.40.2</quarkus.platform.version></properties>
+  <dependencyManagement><dependencies>
+    <dependency><groupId>io.quarkus.platform</groupId><artifactId>quarkus-camel-bom</artifactId><version>${quarkus.platform.version}</version><type>pom</type><scope>import</scope></dependency>
+  </dependencies></dependencyManagement>
+  <dependencies>
+    <dependency><groupId>org.apache.camel.quarkus</groupId><artifactId>camel-quarkus-timer</artifactId></dependency>
+    <dependency><groupId>org.apache.camel.quarkus</groupId><artifactId>camel-quarkus-debug</artifactId></dependency>
+  </dependencies>
+  <build><plugins><plugin><groupId>org.apache.camel</groupId><artifactId>camel-maven-plugin</artifactId></plugin></plugins></build>
+</project>`)
+	if version := BuildCamelIndex(root).Modules[0].Version; version != "" {
+		t.Fatalf("without the BOM in the local repository the version stays unknown, got %q", version)
+	}
+	writeCamelFile(t, home, ".m2/repository/io/quarkus/platform/quarkus-camel-bom/3.40.2/quarkus-camel-bom-3.40.2.pom",
+		"<project><dependencyManagement><dependencies><dependency>\n  <groupId>org.apache.camel</groupId>\n  <artifactId>camel-core-engine</artifactId>\n  <version>4.22.2</version>\n</dependency></dependencies></dependencyManagement></project>")
+	module := BuildCamelIndex(root).Modules[0]
+	if module.Version != "4.22.2" || module.Runtime != "quarkus" {
+		t.Fatalf("module = %+v", module)
+	}
+	if strings.Join(module.Components, ",") != "timer" {
+		t.Fatalf("components = %v (debug and the Maven plugin are not components)", module.Components)
+	}
+}

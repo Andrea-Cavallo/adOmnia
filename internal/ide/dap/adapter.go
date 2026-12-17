@@ -40,6 +40,14 @@ type AdapterSpec struct {
 	// ChildSession costruisce lo spec della sessione figlia che l'adapter chiede con la richiesta
 	// inversa startDebugging (js-debug: il processo controllato vive lì). Nil = non supportata.
 	ChildSession func(request string, configuration map[string]any) (AdapterSpec, error)
+	// AcceptsSource limita i breakpoint inviati all'adapter ai file che sa gestire. Serve agli adapter che
+	// abbinano la riga senza guardare il file (Camel: un breakpoint alla riga 13 di una classe qualunque
+	// fermerebbe il nodo Camel alla riga 13). Nil = tutti i file.
+	AcceptsSource func(path string) bool
+	// ResumeBeforeDetach toglie i breakpoint e riprende tutto il programma (continue, threadId 0) prima di
+	// staccarsi: il detach di Camel non lo fa, e l'exchange resterebbe sospeso (step o breakpoint) fino al
+	// timeout di sicurezza.
+	ResumeBeforeDetach bool
 }
 
 type Launch struct {

@@ -70,6 +70,9 @@ func TestDAPAdapterProcess(t *testing.T) {
 		if json.Unmarshal(frame, &request) != nil {
 			os.Exit(4)
 		}
+		if path := os.Getenv("ADOMNIA_DAP_LOG"); path != "" {
+			recordFakeRequest(path, request.Command, request.Arguments)
+		}
 		body := any(map[string]any{})
 		success := true
 		message := ""
@@ -376,4 +379,84 @@ func writeStub(t *testing.T, name, body string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// recordFakeRequest scrive una riga per richiesta (comando e il dettaglio che i test controllano).
+func recordFakeRequest(path, command string, arguments map[string]any) {
+	detail := ""
+	switch command {
+	case "setBreakpoints":
+		if source, ok := arguments["source"].(map[string]any); ok {
+			detail = fmt.Sprint(source["path"])
+		}
+	case "continue":
+		detail = fmt.Sprint(arguments["threadId"])
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintln(file, strings.TrimSpace(command+" "+detail))
+	_ = file.Close()
+}
+
+// Un adapter che abbina i breakpoint per riga (Camel) riceve solo i file che accetta, e prima del distacco il
+// programma riparte (continue con threadId 0): altrimenti resterebbe sospeso.
+func TestAcceptsSourceAndResumeBeforeDetach(t *testing.T) {
+	root := t.TempDir()
+	log := filepath.Join(t.TempDir(), "requests.log")
+	route := filepath.Join(root, "routes.camel.yaml")
+	other := filepath.Join(root, "Other.java")
+	manager := NewDebugManager()
+	t.Cleanup(manager.Shutdown)
+	states := make(chan DebugSessionInfo, 20)
+	manager.SetEmitter(func(kind string, _ SessionID, _ string, payload any) {
+		if kind == "debug.state" {
+			states <- payload.(DebugSessionInfo)
+		}
+	})
+	manager.SetBreakpoints("camel", root, route, []Breakpoint{{Line: 13}})
+	manager.SetBreakpoints("camel", root, other, []Breakpoint{{Line: 13}})
+	spec := AdapterSpec{
+		AdapterID: "fake-language", Executable: os.Args[0], Arguments: []string{"-test.run=^TestDAPAdapterProcess$"},
+		Environment: append(os.Environ(), "ADOMNIA_DAP_HELPER=stdio", "ADOMNIA_DAP_LOG="+log), WorkingDirectory: root, Transport: Stdio,
+		Detach: true, ResumeBeforeDetach: true,
+		AcceptsSource: func(path string) bool { return path == route },
+		Launch:        func(string) (string, map[string]any) { return "launch", map[string]any{"program": "fake-program"} },
+	}
+	started, err := manager.Start(Launch{SessionID: "camel", Root: root, Spec: spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.After(10 * time.Second); ; {
+		select {
+		case state := <-states:
+			if state.State == DebugTerminated {
+				t.Fatalf("startup failed: %+v", state)
+			}
+			if state.State != DebugRunning {
+				continue
+			}
+		case <-deadline:
+			t.Fatal("handshake timed out")
+		}
+		break
+	}
+	if err := manager.Stop(started.ID); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests := string(data)
+	if !strings.Contains(requests, "setBreakpoints "+route) || strings.Contains(requests, "Other.java") {
+		t.Fatalf("only the accepted file gets breakpoints: %s", requests)
+	}
+	// Prima del distacco i breakpoint del file si svuotano (secondo setBreakpoints), poi il programma riparte.
+	cleared := strings.LastIndex(requests, "setBreakpoints "+route)
+	resume, disconnect := strings.Index(requests, "continue 0"), strings.Index(requests, "disconnect")
+	if strings.Count(requests, "setBreakpoints "+route) != 2 || resume < cleared || resume < 0 || disconnect < resume {
+		t.Fatalf("the program must be resumed before the disconnect: %s", requests)
+	}
 }

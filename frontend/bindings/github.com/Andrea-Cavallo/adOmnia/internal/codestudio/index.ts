@@ -12,6 +12,7 @@ export {
     Bookmark,
     Breakpoint,
     BreakpointState,
+    CamelDebugStatus,
     Capabilities,
     CodeActionEntry,
     CodeGenRequest,

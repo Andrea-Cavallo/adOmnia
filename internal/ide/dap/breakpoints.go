@@ -333,6 +333,9 @@ func (m *DebugManager) sendBreakpoints(session *debugger, path string, breakpoin
 
 // sendBreakpointsReport invia i breakpoint di un file e dice anche se debug adapter ha accettato la riga di Run to Cursor.
 func (m *DebugManager) sendBreakpointsReport(session *debugger, path string, breakpoints []Breakpoint) ([]BreakpointState, bool) {
+	if session.spec.AcceptsSource != nil && !session.spec.AcceptsSource(path) {
+		return nil, false
+	}
 	session.mu.Lock()
 	runTo := 0
 	if session.runTo != nil && session.runTo.path == path {

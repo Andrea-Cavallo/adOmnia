@@ -116,6 +116,9 @@ func (*Language) Suggest(_ context.Context, _ string, unit project.Unit) []run.S
 			}, entries...)
 		case pom.usesGroup("io.micronaut"):
 			entries = append([]suggestEntry{{action: "run", name: "Micronaut", arguments: []string{"mn:run"}}}, entries...)
+		case usesCamelMainPlugin(unit.Manifest):
+			// `camel:run` da solo non ricopia le risorse (application.properties resterebbe vecchio): compile prima.
+			entries = append([]suggestEntry{{action: "run", name: "Camel Main", arguments: []string{"compile", "camel:run"}, id: ":camel-main"}}, entries...)
 		}
 		entries = append(entries, mainEntries(unit)...)
 	} else {
@@ -212,4 +215,15 @@ var applicationPlugin = regexp.MustCompile(`(?m)(\bid\s*\(?\s*["']application["'
 func gradleUsesApplication(manifest string) bool {
 	data, err := readLimited(manifest)
 	return err == nil && applicationPlugin.Match(data)
+}
+
+// usesCamelMainPlugin è vero per un'applicazione Camel Main avviabile con `camel:run`: il prefisso `camel:` si
+// risolve solo se camel-maven-plugin è dichiarato nel pom (org.apache.camel non è un pluginGroup di default).
+func usesCamelMainPlugin(manifest string) bool {
+	data, err := readLimited(manifest)
+	if err != nil {
+		return false
+	}
+	text := string(data)
+	return strings.Contains(text, "<artifactId>camel-maven-plugin</artifactId>") && strings.Contains(text, "<artifactId>camel-main</artifactId>")
 }

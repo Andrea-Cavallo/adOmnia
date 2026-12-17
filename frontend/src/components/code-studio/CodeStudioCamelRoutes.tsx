@@ -4,11 +4,20 @@ import { CodeStudioModal } from './CodeStudioModal'
 import { CodeStudioCamelTopology } from './CodeStudioCamelTopology'
 import { runVisibleInstall } from './codeStudioVisibleInstall'
 import { useCodeStudioStore } from '@/stores/codeStudio'
-import { getCamelIndex, installCamelCatalog, previewCamelCatalogInstall } from '@/lib/code-studio-api'
+import { getCamelIndex, installCamelCatalog, listGoIDERunConfigurations, previewCamelCatalogInstall, saveGoIDERunConfiguration } from '@/lib/code-studio-api'
+import * as GoIDEBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goide'
 import { camelDiagnosticCounts, camelRouteRelations, camelRuntimeSummary, filterCamelRoutes } from '@/lib/code-studio/camelRoutes'
 import type { CamelIndex, CamelRoute, CamelStep } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 
 let openRequest: ((sessionId: string, routeKey?: string) => void) | null = null
+
+/** Salva la run configuration Camel JBang del progetto (la riusa se c'è già) e la avvia nella console Run. */
+async function runWithJBang(sessionId: string): Promise<void> {
+  const proposed = await GoIDEBindings.CamelJBangConfiguration(sessionId)
+  const existing = (await listGoIDERunConfigurations(sessionId)).find((config) => config.name === proposed.name && config.kind === proposed.kind)
+  const saved = existing ?? await saveGoIDERunConfiguration(sessionId, proposed)
+  await useCodeStudioStore.getState().startConfiguredRun(saved.id, {})
+}
 
 /** Apre l'esploratore delle route Apache Camel del progetto, eventualmente su una route. */
 export function openCamelRoutes(sessionId: string, routeKey?: string): void {
@@ -108,6 +117,16 @@ export function CodeStudioCamelRoutes() {
         {catalog && !catalog.installed && (
           <button type="button" onClick={downloadCatalog} className="gs-badge flex cursor-pointer items-center gap-1" title={`Download the official Camel ${catalog.version} catalog from Maven Central: component documentation, URI option completion and validation, offline afterwards`}>
             <BookOpen size={11} />Catalog {catalog.version}
+          </button>
+        )}
+        {index?.detected && state && index.modules.length === 0 && index.routes.length > 0 && (
+          <button type="button" onClick={() => void runWithJBang(state.sessionId).then(close, (reason: unknown) => setState((current) => current && { ...current, error: reason instanceof Error ? reason.message : String(reason) }))} className="gs-badge cursor-pointer" title="Run these route files with Camel JBang (camel run …), with camel-debug so the route debugger can attach">
+            Run with JBang
+          </button>
+        )}
+        {index?.detected && state && (
+          <button type="button" onClick={() => { const id = state.sessionId; setState(null); void import('./CodeStudioCamelDebug').then(({ openCamelDebug }) => openCamelDebug(id)) }} className="gs-badge cursor-pointer" title="Stop the running application on route nodes and inspect the Exchange">
+            Debug routes
           </button>
         )}
         {catalog?.installed && <span className="gs-badge flex items-center gap-1 text-success" title={`${catalog.components ?? 0} components: URIs are validated against Camel ${catalog.version}`}><BookOpen size={11} />Catalog {catalog.version}</span>}

@@ -5,9 +5,9 @@ import { subscribeGoIDEEvents, type GoIDEEvent } from '@/lib/code-studio-api'
 import {
   detectGoIDEDelve, evaluateGoIDEDebug, getGoIDEDebugGoroutines, getGoIDEDebugScopes, getGoIDEDebugStack, getGoIDEDebugVariables, installGoIDEDelve,
   listGoIDEBreakpoints, listGoIDEDebugThreads, listGoIDEExceptionBreakpoints, listGoIDEFunctionBreakpoints, runGoIDEDebugToCursor, setGoIDEBreakpoints,
-  setGoIDEExceptionBreakpoints, setGoIDEFunctionBreakpoints, startGoIDEDebug, startGoIDEJavaDebug, startJavaOsgiDebug, startNativeDebug, startPythonDebug, startRustDebug, startWebDebug, stepGoIDEDebug, stopGoIDEDebug,
+  setGoIDEExceptionBreakpoints, setGoIDEFunctionBreakpoints, startGoIDEDebug, startGoIDEJavaDebug, startCamelDebug, startJavaOsgiDebug, startNativeDebug, startPythonDebug, startRustDebug, startWebDebug, stepGoIDEDebug, stopGoIDEDebug,
   type GoIDEBreakpoint, type GoIDEBreakpointState, type GoIDEExceptionBreakpoints, type GoIDEExceptionBreakpointSettings, type GoIDEFunctionBreakpoints, type GoIDEFunctionBreakpointSettings, type GoIDEDebugFrame, type GoIDEDebugOutput, type GoIDEDebugRequest, type GoIDEDebugScope,
-  type GoIDEDebugSession, type GoIDEJavaDebugRequest, type GoIDEPythonDebugRequest, type GoIDERustDebugRequest, type GoIDENativeDebugRequest, type GoIDEWebDebugRequest, type GoIDEDebugStepAction, type GoIDEGoroutineOverview, type GoIDEDelveInfo, type GoIDEDebugThread, type GoIDEDebugVariable, type GoIDEFileBreakpoints,
+  type CamelDebugTarget, type GoIDEDebugSession, type GoIDEJavaDebugRequest, type GoIDEPythonDebugRequest, type GoIDERustDebugRequest, type GoIDENativeDebugRequest, type GoIDEWebDebugRequest, type GoIDEDebugStepAction, type GoIDEGoroutineOverview, type GoIDEDelveInfo, type GoIDEDebugThread, type GoIDEDebugVariable, type GoIDEFileBreakpoints,
 } from '@/lib/code-studio-debug-api'
 import { useCodeStudioStore } from './codeStudio'
 import { useCodeStudioLspStore } from './codeStudioLsp'
@@ -62,6 +62,8 @@ export interface GoIDEDebugView {
   request: GoIDEDebugRequest | null
   /** Richiesta di una sessione Java: serve al riavvio, che per Java non passa da Delve. */
   javaRequest?: GoIDEJavaDebugRequest | null
+  /** Route debugger Camel: il riavvio si ricollega alla stessa JVM. */
+  camelTarget?: { sessionId: string; target: CamelDebugTarget } | null
   /** Sessione OSGi (Equinox con JDWP): il riavvio rilancia il framework. */
   osgiSessionId?: string
   /** .product/.launch della sessione OSGi ('' = i bundle nel framework). */
@@ -111,6 +113,8 @@ interface GoIDEDebugState {
   error: string | null
   start: (request: GoIDEDebugRequest) => Promise<void>
   startJava: (request: GoIDEJavaDebugRequest) => Promise<void>
+  /** Route debugger Camel collegato a una JVM in esecuzione (nodi della route, Exchange). */
+  startCamel: (sessionId: string, target: CamelDebugTarget) => Promise<void>
   /** Debug dei bundle OSGi: Equinox parte in attesa del debugger, che si collega da solo. */
   startOsgi: (sessionId: string, file?: string) => Promise<void>
   startRust: (request: GoIDERustDebugRequest) => Promise<void>
@@ -426,6 +430,23 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
       }
     },
 
+    startCamel: async (sessionId, target) => {
+      ensureSubscribed((event) => get().handleEvent(event))
+      set({ error: null })
+      try {
+        const info = await startCamelDebug(sessionId, target)
+        set((state) => ({
+          debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), camelTarget: { sessionId, target } } },
+          activeBySession: { ...state.activeBySession, [sessionId]: info.id },
+        }))
+        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
+        useCodeStudioLspStore.getState().showToolWindow('debug')
+      } catch (error) {
+        set({ error: errorMessage(error) })
+        throw error
+      }
+    },
+
     startOsgi: async (sessionId, file = '') => {
       ensureSubscribed((event) => get().handleEvent(event))
       set({ error: null })
@@ -526,13 +547,14 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
 
     restart: async (debugId) => {
       const view = get().debuggers[debugId]
-      if (!view?.request && !view?.javaRequest && !view?.osgiSessionId && !view?.pythonRequest && !view?.rustRequest && !view?.nativeRequest && !view?.webRequest) return
+      if (!view?.request && !view?.javaRequest && !view?.camelTarget && !view?.osgiSessionId && !view?.pythonRequest && !view?.rustRequest && !view?.nativeRequest && !view?.webRequest) return
       if (view.info.state !== 'terminated') await get().stop(debugId)
       if (view.webRequest) await get().startWeb(view.webRequest)
       else if (view.rustRequest) await get().startRust(view.rustRequest)
       else if (view.nativeRequest) await get().startNative(view.nativeRequest)
       else if (view.pythonRequest) await get().startPython(view.pythonRequest)
       else if (view.javaRequest) await get().startJava(view.javaRequest)
+      else if (view.camelTarget) await get().startCamel(view.camelTarget.sessionId, view.camelTarget.target)
       else if (view.osgiSessionId) await get().startOsgi(view.osgiSessionId, view.osgiFile)
       else if (view.request) await get().start(view.request)
     },
