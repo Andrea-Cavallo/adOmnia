@@ -836,16 +836,28 @@ func (m *DebugManager) Step(id DebugSessionID, action string, threadID int) erro
 	if !ok {
 		return fmt.Errorf("unsupported debug action")
 	}
-	if err := m.call(id, command, map[string]any{"threadId": threadID}, nil); err != nil {
+	if action == "pause" {
+		return m.call(id, command, map[string]any{"threadId": threadID}, nil)
+	}
+	session, err := m.get(id)
+	if err != nil {
 		return err
 	}
-	if action != "pause" {
-		if session, err := m.get(id); err == nil {
-			session.mu.Lock()
-			session.info.State, session.info.StopReason = DebugRunning, ""
-			session.mu.Unlock()
-			m.publishState(session)
+	// Running va impostato prima della richiesta: l'evento "stopped" può arrivare prima della risposta e
+	// deve vincere lui, altrimenti un programma già fermo resterebbe "running".
+	session.mu.Lock()
+	previousState, previousReason := session.info.State, session.info.StopReason
+	session.info.State, session.info.StopReason = DebugRunning, ""
+	session.mu.Unlock()
+	m.publishState(session)
+	if err := m.call(id, command, map[string]any{"threadId": threadID}, nil); err != nil {
+		session.mu.Lock()
+		if session.info.State == DebugRunning {
+			session.info.State, session.info.StopReason = previousState, previousReason
 		}
+		session.mu.Unlock()
+		m.publishState(session)
+		return err
 	}
 	return nil
 }

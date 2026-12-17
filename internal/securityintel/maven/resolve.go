@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -358,14 +359,12 @@ func parseDependencyTree(output, rootDirectory string) ([]securityintel.Componen
 		if level <= 0 {
 			level = 1
 		}
-		for len(stack) > level {
-			stack = stack[:len(stack)-1]
+		// stack[0] è la radice: al livello L restano la radice e gli antenati fino a L-1.
+		if len(stack) > level {
+			stack = stack[:level]
 		}
-		if len(stack) < level {
-			stack = append(stack, entry)
-		} else {
-			stack[len(stack)-1] = entry
-		}
+		ancestors := slices.Clone(stack)
+		stack = append(stack, entry)
 		parts := dependencyEntryPattern.FindStringSubmatch(entry)
 		if parts == nil {
 			continue
@@ -387,7 +386,7 @@ func parseDependencyTree(output, rootDirectory string) ([]securityintel.Componen
 		if component.Direct {
 			component.Origin = securityintel.OriginDeclared
 		}
-		component.DependencyPath = append(append([]string{}, stack[:min(level, len(stack))]...), component.Name)
+		component.DependencyPath = append(ancestors, component.Name)
 		if seen[component.Key()] {
 			continue
 		}
@@ -397,21 +396,12 @@ func parseDependencyTree(output, rootDirectory string) ([]securityintel.Componen
 	return components, warnings
 }
 
-// treeLevel conta il livello di indentazione di una riga dell'albero di Maven.
+// treeLevel è il livello di una riga dell'albero di Maven: ogni livello rientra di tre caratteri
+// ("+- ", "|  ", "   "), dopo lo spazio che segue "[INFO]". 0 se la riga non ha marcatore.
 func treeLevel(indent string) int {
-	level := 0
-	for _, char := range indent {
-		switch char {
-		case '+', '\\':
-			level++
-		case ' ', '|', '\t':
-		}
+	marker := strings.IndexAny(strings.TrimPrefix(indent, " "), `+\`)
+	if marker < 0 {
+		return 0
 	}
-	// Ogni marcatore di livello è preceduto da due spazi o da "| ".
-	prefix := indent
-	prefix = strings.ReplaceAll(prefix, "|", " ")
-	prefix = strings.ReplaceAll(prefix, "+", "")
-	prefix = strings.ReplaceAll(prefix, "-", "")
-	prefix = strings.ReplaceAll(prefix, "\\", "")
-	return len(prefix)/2 + 1
+	return marker/3 + 1
 }

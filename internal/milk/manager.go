@@ -687,6 +687,8 @@ func (m *Manager) Stop() {
 		m.forgetSessionsLocked()
 	}
 	m.mu.Unlock()
+	// Running dipende da current: senza ricalcolarlo la UI vedrebbe ancora acceso un agente spento (es. per inattività).
+	m.setStatus(func(*Status) {})
 }
 
 func (m *Manager) abandon(running *process) {
