@@ -26,3 +26,17 @@ func TestRead(t *testing.T) {
 		}
 	}
 }
+
+func TestReadDroppedDocuments(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"README.MD", "help.markdown", "query.sql", "service.proto", "graph.mmd"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("# Caffè"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files, err := Read([]string{path})
+		if err != nil || len(files) != 1 || files[0].Name != name || files[0].Text != "# Caffè" {
+			t.Fatalf("%s: %+v %v", name, files, err)
+		}
+	}
+}

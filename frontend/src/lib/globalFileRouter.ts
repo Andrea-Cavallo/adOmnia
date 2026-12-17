@@ -1,7 +1,9 @@
+export type DroppedDocument = { kind: 'markdown'; name: string; text: string } | { kind: 'mermaid'; name: string; text: string }
+
 export type RoutedToolFile =
   | { kind: 'har'; name: string; text: string }
   | { kind: 'wsdl'; name: string; text: string }
-  | { kind: 'mermaid'; name: string; text: string }
+  | DroppedDocument
   | { kind: 'latex'; name: string; text: string }
   | { kind: 'proto'; name: string; text: string }
   | { kind: 'sql'; name: string; text: string }
@@ -39,14 +41,14 @@ export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
   }
 
   const text = await file.text()
+  // A README may contain HAR or WSDL examples. Explicit document types win.
+  if (/\.(md|markdown)$/.test(lower)) return { kind: 'markdown', name: file.name, text }
+  if (/\.(mmd|mermaid)$/.test(lower)) return { kind: 'mermaid', name: file.name, text }
   if (lower.endsWith('.har') || isHarDocument(text)) {
     return { kind: 'har', name: file.name, text }
   }
   if (lower.endsWith('.wsdl') || isWsdlDocument(text)) {
     return { kind: 'wsdl', name: file.name, text }
-  }
-  if (/\.(mmd|mermaid)$/i.test(lower)) {
-    return { kind: 'mermaid', name: file.name, text }
   }
   if (lower.endsWith('.tex')) {
     return { kind: 'latex', name: file.name, text }
@@ -64,5 +66,5 @@ export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
     return { kind: 'collection', name: file.name, text }
   }
 
-  throw new Error('Unsupported file. Drop env.yaml, a collection JSON/YAML/.bru, Mermaid .mmd/.mermaid, LaTeX .tex, .proto, .sql, .har, .wsdl, .pdf, or Java .class file.')
+  throw new Error('Unsupported file. Drop Markdown .md/.markdown, env.yaml, a collection JSON/YAML/.bru, Mermaid .mmd/.mermaid, LaTeX .tex, .proto, .sql, .har, .wsdl, .pdf, or Java .class file.')
 }

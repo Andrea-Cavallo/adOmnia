@@ -821,8 +821,10 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     safeSetItem(REQUEST_RESPONSE_LAYOUT_KEY, layout)
   }, [])
 
-  // Clamp width on window resize
+  // HTTP uses pane-relative CSS limits. Keep the saved dimensions when moving
+  // a window to a smaller screen and back.
   useEffect(() => {
+    if (rail === 'collections') return
     const onResize = () => {
       if (!isDraggingRef.current) {
         setComposerWidth((w) => w === null ? null : clampComposerWidth(w))
@@ -831,7 +833,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [])
+  }, [rail])
   // ── End resizable split ─────────────────────────────────────────────────────
 
   const activeTab = moduleTabs.find((t) => t.id === activeTabId)
@@ -1298,7 +1300,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               'shrink-0 min-h-0 overflow-hidden flex flex-col',
               requestResponseLayout === 'horizontal' ? 'border-r border-border-1' : 'min-w-0 border-b border-border-1',
             )}
-            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: rail === 'collections' ? 'min(65%, max(48%, 100% - 380px))' : '65%' } : { height: composerHeight, maxHeight: 'max(42%, 100% - 210px)' }}
+            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: rail === 'collections' ? 'min(65%, max(48%, 100% - 380px))' : '65%' } : { height: composerHeight, maxHeight: rail === 'collections' ? 'max(42%, 100% - 210px)' : undefined }}
           >
             {isWebSocketTab ? (
               <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />

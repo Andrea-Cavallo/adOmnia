@@ -7,7 +7,7 @@ interface DropOverlayProps {
 }
 
 function PreviewIcon({ kind, ...props }: { kind: string; size: number; strokeWidth: number; className: string }) {
-  if (kind === 'PDF' || kind === 'LaTeX' || kind === 'WSDL') return <FileText {...props} />
+  if (kind === 'Markdown' || kind === 'PDF' || kind === 'LaTeX' || kind === 'WSDL') return <FileText {...props} />
   if (kind === 'HAR' || kind === 'Collection' || kind === 'Workspace') return <FileJson {...props} />
   if (kind === 'Proto' || kind === 'Java Class') return <FileCode2 {...props} />
   if (kind === 'SQL') return <Database {...props} />
@@ -15,7 +15,7 @@ function PreviewIcon({ kind, ...props }: { kind: string; size: number; strokeWid
   return <UploadCloud {...props} />
 }
 
-const primaryDropTypes = ['.har', '.wsdl', '.adomnia', '.json', '.yaml', '.pdf']
+const primaryDropTypes = ['.md', '.har', '.wsdl', '.adomnia', '.json', '.yaml', '.pdf']
 
 export function DropOverlay({ preview }: DropOverlayProps) {
   const tr = useUiTranslation()
@@ -35,7 +35,7 @@ export function DropOverlay({ preview }: DropOverlayProps) {
             {preview?.supported === false ? tr('This file type is not supported') : preview ? `${tr('Drop to open in')} ${preview.target}` : tr('Drop a file to open it')}
           </p>
           <p className="mt-1 max-w-[440px] truncate font-mono text-[11px] text-text-3">
-            {preview ? preview.name : 'Postman / OpenAPI / Insomnia / Mermaid / LaTeX / PDF / HAR / WSDL / Java Class'}
+            {preview ? preview.name : 'Markdown / Postman / OpenAPI / Insomnia / Mermaid / LaTeX / PDF / HAR / WSDL / Java Class'}
           </p>
         </div>
         <div className="relative flex items-center gap-2 text-[10px] text-text-4">
