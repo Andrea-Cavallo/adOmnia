@@ -608,6 +608,9 @@ func (m *LSPManager) launch(state *lspSession, reason string) error {
 
 	command := procutil.Command(options.Binary, options.Arguments...)
 	command.Dir = root
+	if options.LauncherDir != "" {
+		command.Dir = options.LauncherDir
+	}
 	command.Env = options.Environment
 	ideprocess.Configure(command, false)
 	stdin, err := command.StdinPipe()
@@ -629,6 +632,7 @@ func (m *LSPManager) launch(state *lspSession, reason string) error {
 	process.conn = lsp.NewConn(stdout, stdin, &lspHandler{manager: m, session: state, process: process})
 	// Backpressure: oltre MaxPendingLSPRequests le nuove richieste falliscono
 	// subito invece di accumularsi ed esaurire i timeout.
+	process.conn.SetURIMapper(options.MapURI)
 	process.conn.SetPendingLimit(MaxPendingLSPRequests)
 	go process.conn.Run()
 	go m.collectStderr(state, process, stderr)

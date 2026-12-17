@@ -1,16 +1,15 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ChevronRight, Code2, Database, FileText, Info, Send, Settings, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Home, Hexagon, Code2, Database, FileText, Info, Send, Settings, Wrench, type LucideIcon } from 'lucide-react'
 import { getFeatureLabel, isFeatureVisible, visibleRailCategories } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
-import { loadRecentFiles, recentFileFolder, timeAgo, type RecentFile } from '@/lib/recentFiles'
+import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
 import { recentRequests, type RecentRequest } from '@/lib/recentRequests'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
 import { useNavigationTranslation, useUiTranslation, type UiMessage } from '@/lib/uiI18n'
 import { CATEGORY_ICONS, FEATURE_ICONS } from './Rail'
-import { loadHubPhrase } from './hubPhrases'
-import GradientASCII from './GradientASCII'
+import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
 import './WelcomePanel.css'
@@ -22,7 +21,7 @@ const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon'
 // Start actions on the Hub page; the sidebar reads the full rail registry.
 const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; icon: LucideIcon }> = [
   { id: 'codestudio', label: 'Code Studio', icon: Code2 },
-  { id: 'collections', label: 'API Client', icon: Send },
+  { id: 'collections', label: 'API Core', icon: Send },
   { id: 'database', label: 'Database', icon: Database },
 ]
 const RECENT_ROWS = 5
@@ -34,11 +33,11 @@ function useNow() {
   return now
 }
 
-function zoneLabel(now: Date) {
+function zoneLabel(now: Date, language: string) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
   const city = zone.split('/').pop()?.replace(/_/g, ' ') ?? ''
   const short = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(now).find((part) => part.type === 'timeZoneName')?.value ?? ''
-  return [city, short].filter(Boolean)
+  return [language === 'it' && city === 'Rome' ? 'Roma' : city, short].filter(Boolean)
 }
 
 function openSettings(section?: 'about') {
@@ -72,23 +71,34 @@ function HubSidebar() {
   const nav = useNavigationTranslation()
   const open = useAppStore((state) => state.setActiveRail)
   const flags = useSettingsStore((state) => state.settings.features)
-  const categories = useMemo(() => visibleRailCategories(flags), [flags])
+  const categories = useMemo(() => {
+    const visible = visibleRailCategories(flags)
+    const primary = ['development', 'api', 'data', 'protocols']
+    const tools = visible.filter(cat => !primary.includes(cat.key))
+    return [
+      ...primary.flatMap(key => visible.filter(cat => cat.key === key)),
+      ...(tools.length ? [{ key: 'tools', label: 'Tools', directItem: undefined, groups: tools.flatMap(cat => cat.groups) }] : []),
+    ]
+  }, [flags])
   const [expanded, setExpanded] = useState<string | null>(null)
   return (
     <aside className="hub-side">
+      <div className="hub-brand"><span className="hub-workspace-mark" aria-hidden="true" />adOmnia</div>
       <nav className="hub-nav" aria-label={t('Primary navigation')}>
+        <button type="button" aria-current="page" onClick={() => setExpanded(null)}><Home size={21} strokeWidth={1.5} />Hub</button>
         {categories.map((cat) => {
-          const Icon = CATEGORY_ICONS[cat.key] ?? Wrench
+          const Icon = cat.key === 'tools' ? Hexagon : CATEGORY_ICONS[cat.key] ?? Wrench
+          const label = ({ data: 'Database', protocols: 'Messaging', tools: t('Tools'), api: 'API Core' } as Record<string, string>)[cat.key] ?? nav(cat.label)
           const items = cat.groups.flatMap((group) => group.items)
           const direct = cat.directItem ?? (items.length === 1 ? items[0].id : undefined)
           if (direct) return (
-            <button key={cat.key} type="button" onClick={() => open(direct)}><Icon size={20} strokeWidth={1.6} />{nav(cat.label)}</button>
+            <button key={cat.key} type="button" onClick={() => open(direct)}><Icon size={20} strokeWidth={1.6} />{label}</button>
           )
           const isOpen = expanded === cat.key
           return (
             <div key={cat.key} className="hub-nav-group">
               <button type="button" aria-expanded={isOpen} aria-controls={`hub-nav-${cat.key}`} onClick={() => setExpanded(isOpen ? null : cat.key)}>
-                <Icon size={20} strokeWidth={1.6} />{nav(cat.label)}<ChevronRight aria-hidden="true" size={14} className="hub-nav-chevron" />
+                <Icon size={20} strokeWidth={1.6} />{label}
               </button>
               {isOpen && (
                 <ul id={`hub-nav-${cat.key}`} className="hub-nav-items">
@@ -121,12 +131,17 @@ export function WelcomePanel() {
   const now = useNow()
   const [recent] = useState(loadRecentFiles)
   const history = useTabsStore((state) => state.responseHistory)
-  const requests = useMemo(() => recentRequests(history, RECENT_ROWS), [history])
-  const [phrase] = useState(loadHubPhrase)
+  const requests = useMemo(() => recentRequests(history, 3), [history])
+  const language = useTranslationLanguage()
+  const elapsed = (timestamp: number) => {
+    const age = timeAgo(timestamp, now.getTime())
+    if (language !== 'it') return age
+    return age === 'now' ? 'ora' : age.replace('d ago', 'g fa').replace(' ago', ' fa')
+  }
   const flags = useSettingsStore((state) => state.settings.features)
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const date = now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/[.,]/g, '').toUpperCase()
-  const zone = zoneLabel(now)
+  const zone = zoneLabel(now, language)
 
   useEffect(() => {
     // La Hub non ha una barra di ricerca visibile: Ctrl/Cmd+F apre la command palette.
@@ -145,55 +160,36 @@ export function WelcomePanel() {
       <HubSidebar />
       <main className="hub-main">
         <header className="hub-hero">
-          <div className="hub-hero-background" aria-hidden="true">
-            <GradientASCII
-              colors={['#1e3fd8', '#f6f8ff', '#a5d8ff', '#38bdf8']}
-              shape="horizon"
-              characters=" =+xX0S8#@"
-              cellSize={18}
-              density={0.8}
-              dpr={1}
-              mouseInteraction={false}
-              clickEffect="none"
-            />
-          </div>
-          <div className="hub-greeting">
-            <p className="hub-eyebrow hub-workspace-label"><span className="hub-workspace-mark" aria-hidden="true" />{t('Workspace')}</p>
-            <h1>{t(phrase.title)}</h1>
-            <p className="hub-lede">{t(phrase.subtitle)}</p>
-          </div>
-          <div className="hub-clock">
+          <h1>{language === 'it' ? 'Workspace' : t('Workspace')}</h1>
+          <div className="hub-clock" title={date}>
             <time dateTime={now.toISOString()}>{clock}</time>
-            <p>{date}</p>
-            <p className="hub-zone">{zone.map((part, index) => <span key={part}>{index > 0 && <i>•</i>}{part}</span>)}</p>
+            <span className="hub-zone">{zone.join('  •  ')}</span>
           </div>
         </header>
 
-        {recent.length === 0 && <section className="hub-start" aria-labelledby="hub-start-title">
-          <h2 id="hub-start-title" className="hub-eyebrow">{t('Start here')}</h2>
-          <div className="hub-start-actions">
-            {START_ACTIONS.filter((item) => isFeatureVisible(item.id, flags)).map(({ id, label, icon: Icon }) => (
-              <button type="button" key={id} onClick={() => open(id)}>
-                <Icon size={22} strokeWidth={1.5} />
-                <span><strong>{t(label)}</strong><small>{t(id === 'codestudio' ? 'Open a folder or create a project.' : id === 'collections' ? 'Send a request or import a collection.' : 'Connect to a database.')}</small></span>
-              </button>
-            ))}
-          </div>
-        </section>}
+        <section className="hub-start-actions" aria-label={t('Start here')}>
+          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} data-action={id} onClick={() => open(id)}>
+              <span><Icon size={24} strokeWidth={1.6} /></span>
+              {label}
+              <ArrowUpRight size={21} strokeWidth={1.5} />
+            </button>
+          ))}
+        </section>
 
         <section className="hub-recent" aria-labelledby="hub-recent-title">
           <header>
-            <p id="hub-recent-title" className="hub-eyebrow">{t('Recent')}</p>
-            {recent.length > 0 && <button type="button" onClick={() => open('codestudio')}>{t('View all')}<ArrowRight size={16} strokeWidth={1.5} /></button>}
+            <p id="hub-recent-title" className="hub-eyebrow">{t('Recent files')}</p>
+            {recent.length > 0 && <button type="button" onClick={() => open('codestudio')}>{t('View all')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>}
           </header>
           {recent.length > 0
             ? <ul>{recent.slice(0, RECENT_ROWS).map((file) => (
                 <li key={`${file.projectRoot}:${file.relativePath}`}>
                   <button type="button" onClick={() => void openRecentFile(file)} title={`${file.projectRoot}/${file.relativePath}`}>
-                    <span className="hub-file-icon"><Suspense fallback={<FileText size={22} strokeWidth={1.4} />}><FileIcon name={file.name} relativePath={file.relativePath} size={28} /></Suspense></span>
+                    <span className="hub-file-icon"><Suspense fallback={<FileText size={22} strokeWidth={1.4} />}><FileIcon name={file.name} relativePath={file.relativePath} size={26} /></Suspense></span>
                     <span className="hub-file-name">{file.name}</span>
-                    <span className="hub-file-path">{recentFileFolder(file)}</span>
-                    <time dateTime={new Date(file.openedAt).toISOString()}>{timeAgo(file.openedAt, now.getTime())}</time>
+                    <span className="hub-file-path">{file.projectName}/{file.relativePath}</span>
+                    <time dateTime={new Date(file.openedAt).toISOString()}>{elapsed(file.openedAt)}</time>
                   </button>
                 </li>
               ))}</ul>
@@ -203,8 +199,8 @@ export function WelcomePanel() {
         {requests.length > 0 && (
           <section className="hub-recent hub-requests" aria-labelledby="hub-requests-title">
             <header>
-              <p id="hub-requests-title" className="hub-eyebrow">{t('Recent requests')}</p>
-              <button type="button" onClick={() => open('history')}>{t('History')}<ArrowRight size={16} strokeWidth={1.5} /></button>
+              <p id="hub-requests-title" className="hub-eyebrow">{t('Recent Requests')}</p>
+              <button type="button" onClick={() => open('history')}>{t('History')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>
             </header>
             <ul>
               {requests.map((entry) => (
@@ -215,7 +211,7 @@ export function WelcomePanel() {
                     <span className="hub-file-path">{entry.url}</span>
                     <span className="hub-request-meta">
                       <b className={entry.failed ? 'is-error' : 'is-ok'}>{entry.status || 'ERR'}</b>
-                      <time dateTime={entry.recordedAt ? new Date(entry.recordedAt).toISOString() : undefined}>{entry.recordedAt ? timeAgo(entry.recordedAt, now.getTime()) : '—'}</time>
+                      <time dateTime={entry.recordedAt ? new Date(entry.recordedAt).toISOString() : undefined}>{entry.recordedAt ? elapsed(entry.recordedAt) : '—'}</time>
                     </span>
                   </button>
                 </li>

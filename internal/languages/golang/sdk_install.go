@@ -291,6 +291,14 @@ func (i *ToolchainInstaller) run(ctx context.Context, id string, release Toolcha
 		completed("", err)
 		return
 	}
+	// Publish success only after the staging directory has been cleaned up.
+	var installedBinary string
+	defer func() {
+		if installedBinary != "" {
+			completed(installedBinary, nil)
+			i.finish(id, "installed", "Installazione completata", installedBinary, nil)
+		}
+	}()
 	defer os.RemoveAll(temporary)
 	archivePath := filepath.Join(temporary, release.Filename)
 	if err = i.download(ctx, id, release, archivePath); err != nil {
@@ -341,9 +349,7 @@ func (i *ToolchainInstaller) run(ctx context.Context, id string, release Toolcha
 		completed("", err)
 		return
 	}
-	binary = filepath.Join(target, "go", "bin", GoExecutableName())
-	completed(binary, nil)
-	i.finish(id, "installed", "Installazione completata", binary, nil)
+	installedBinary = filepath.Join(target, "go", "bin", GoExecutableName())
 }
 
 func (i *ToolchainInstaller) download(ctx context.Context, id string, release ToolchainRelease, destination string) error {

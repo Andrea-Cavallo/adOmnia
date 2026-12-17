@@ -16,6 +16,12 @@ func (s *Service) DetectGopls(sessionID string) (GoplsInfo, error) {
 	if err != nil {
 		return GoplsInfo{}, err
 	}
+	if target, ok := golang.WSLWorkspace(session.Project.RootPath); ok {
+		if session.Project.Authorization != AuthorizationPermitted {
+			return GoplsInfo{Source: "wsl", Error: "Authorize this workspace before detecting WSL tools"}, nil
+		}
+		return target.Detect(), nil
+	}
 	s.goplsMu.RLock()
 	custom := s.goplsBinaries[session.ID]
 	s.goplsMu.RUnlock()
@@ -32,8 +38,12 @@ func (s *Service) sessionGOPATH(sessionID SessionID) string {
 
 // ConfigureGopls imposta un binario gopls personalizzato per la sessione; stringa vuota ripristina la ricerca automatica.
 func (s *Service) ConfigureGopls(sessionID, binary string) error {
-	if _, err := s.session(sessionID); err != nil {
+	session, err := s.session(sessionID)
+	if err != nil {
 		return err
+	}
+	if _, ok := golang.WSLWorkspace(session.Project.RootPath); ok && strings.TrimSpace(binary) != "" {
+		return fmt.Errorf("configure gopls on PATH inside the WSL distribution")
 	}
 	binary = strings.TrimSpace(binary)
 	if binary != "" {
@@ -59,6 +69,13 @@ func (s *Service) ConfigureGopls(sessionID, binary string) error {
 
 // InstallGopls esegue `go install` di gopls nella cartella strumenti di adOmnia dopo conferma esplicita.
 func (s *Service) InstallGopls(sessionID string, confirmed bool) (Execution, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return Execution{}, err
+	}
+	if target, ok := golang.WSLWorkspace(session.Project.RootPath); ok {
+		return Execution{}, fmt.Errorf("install gopls inside WSL (%s) with go install %s", target.Distro, golang.GoplsModule)
+	}
 	return s.installTool(sessionID, golang.GoplsModule, confirmed)
 }
 

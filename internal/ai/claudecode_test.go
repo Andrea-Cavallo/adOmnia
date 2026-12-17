@@ -19,6 +19,10 @@ import (
 
 // TestMain isolates the package from the developer's real ~/.claude files.
 func TestMain(m *testing.M) {
+	if os.Getenv(fakeOllamaEnv) == "1" && len(os.Args) > 1 && os.Args[1] == "serve" {
+		runFakeOllama()
+		os.Exit(0)
+	}
 	dir, err := os.MkdirTemp("", "adomnia-claude-empty")
 	if err != nil {
 		panic(err)

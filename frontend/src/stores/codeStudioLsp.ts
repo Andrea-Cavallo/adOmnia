@@ -347,7 +347,11 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
     } catch {
       return
     }
-    const info = get().gopls[sessionId] ?? await get().detectGopls(sessionId)
+    // WSL detection is blocked before trust, and tools may be installed directly in Linux.
+    const cached = get().gopls[sessionId]
+    const info = !cached || (cached.source === 'wsl' && !cached.available)
+      ? await get().detectGopls(sessionId)
+      : cached
     if (info?.available) await get().start(sessionId, false)
   },
 
