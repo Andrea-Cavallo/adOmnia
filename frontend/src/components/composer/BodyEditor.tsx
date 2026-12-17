@@ -1,7 +1,7 @@
 import { JsonColorsMenu } from '@/components/ui/JsonColorsMenu'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import type { MutableRefObject, ReactNode } from 'react'
-import { Ban, ChevronDown, ChevronRight, ChevronUp, AlertCircle, CheckCircle2, GitBranch, Database, Loader2, RefreshCw, Search, X, Braces, FileText, Link2, Files, Share2, Maximize2, Minimize2 } from 'lucide-react'
+import { Sparkles, Ban, ChevronDown, ChevronRight, ChevronUp, AlertCircle, CheckCircle2, GitBranch, Database, Loader2, RefreshCw, Search, X, Braces, FileText, Link2, Files, Share2, Maximize2, Minimize2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { RequestBody } from '@/lib/types'
 import { KVEditor } from './KVEditor'
@@ -278,7 +278,7 @@ function JsonRawEditor({ body, onChange, search }: { body: RequestBody; onChange
         placeholder={'{\n  "key": "value"\n}'}
         error={hasErrors ? tr('Invalid JSON') : undefined}
         className="flex-1"
-        minHeight="280px"
+        minHeight="90px"
         resolvedVars={resolvedVars}
         hasActiveEnv={hasActiveEnv}
         searchTerm={search.query}
@@ -733,10 +733,11 @@ export function BodyEditor({ body, onChange, isWebSocket, requestUrl, variantCon
           <>
             <JsonColorsMenu />
             <button
+              title={tr('Beautify')}
               onClick={beautifyJson}
               className="shrink-0 rounded px-2 py-1 text-[10.5px] font-medium text-accent outline-none transition-colors hover:bg-accent/10 hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent"
             >
-              {tr('Beautify')}
+              <Sparkles className="api-format-icon" size={13} /><span>{tr('Beautify')}</span>
             </button>
             <button
               onClick={() => setShowGraph(true)}
@@ -744,7 +745,7 @@ export function BodyEditor({ body, onChange, isWebSocket, requestUrl, variantCon
               className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-[10.5px] font-medium text-text-2 outline-none transition-colors hover:bg-accent/10 hover:text-accent focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 disabled:hover:text-text-3"
               title={tr('Open JSON graph')}
             >
-              <GitBranch size={11} /> {tr('Graph')}
+              <GitBranch size={12} /><span>{tr('Graph')}</span>
             </button>
             {jsonHasErrors ? (
               <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-mono text-error">
@@ -752,9 +753,9 @@ export function BodyEditor({ body, onChange, isWebSocket, requestUrl, variantCon
                 {jsonDiagnostics.length} {jsonDiagnostics.length === 1 ? tr('issue') : tr('issues')}
               </span>
             ) : jsonHasContent && (
-              <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-success">
+              <span title={tr('Valid JSON')} className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-success">
                 <CheckCircle2 size={12} />
-                {tr('Valid JSON')}
+                <span>{tr('Valid JSON')}</span>
               </span>
             )}
           </>

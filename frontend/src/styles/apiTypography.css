@@ -244,3 +244,38 @@ html:is([data-theme="builtin-dark"],[data-theme="builtin-light"]):not([data-cust
 @container request-context (max-width: 680px) {
   .api-tools-strip > button > span { display: none; }
 }
+
+/* Use pane widths, since either divider may have been saved on a larger monitor. */
+.api-format-icon { display: none; }
+[data-api-rail="collections"] {
+  & .api-body-toolbar { flex: none; flex-wrap: wrap; row-gap: 3px; }
+  & .api-body-toolbar [aria-haspopup="menu"] { max-width: 100px; }
+  & .api-result { white-space: nowrap; }
+  & .api-result button:disabled { opacity: .35; cursor: not-allowed; }
+  & .api-body-tools button { flex-shrink: 0; }
+}
+@container (max-width: 650px) {
+  [data-api-rail="collections"] .api-body-toolbar {
+    column-gap: 3px; padding: 4px 6px;
+    & > button, & > div > button { padding-inline: 5px; }
+    & > button > span, & > div:first-child > button + button > span, & > .text-success > span { display: none; }
+    & .api-format-icon { display: block; }
+    & [aria-haspopup="menu"] { max-width: 74px; }
+    & select { max-width: 90px; }
+  }
+}
+@container (max-width: 400px) {
+  [data-api-rail="collections"] .api-result {
+    gap: 5px; padding-inline: 6px;
+    & > div { gap: 4px; font-size: 11px; }
+    & > span:not(.api-http-status):not(.text-error) { display: none; }
+  }
+  [data-api-rail="collections"] .api-response-tabs {
+    padding-inline: 5px;
+    & > button { padding: 4px 6px; font-size: 12px; }
+    & .api-body-tools { justify-content: flex-start; gap: 1px; flex-wrap: wrap; }
+    & .api-body-tools button { min-width: 23px; min-height: 24px; }
+  }
+  [data-api-rail="collections"] .api-payload .api-numbered { padding-left: 3.8ch; }
+  [data-api-rail="collections"] .api-payload .api-numbered::before { width: 3.5ch; font-size: .79em; line-height: 2; }
+}

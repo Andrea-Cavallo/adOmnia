@@ -118,7 +118,7 @@ function HubSidebar() {
   ]
   return (
     <aside className="hub-side" data-expanded={expanded || undefined}>
-      <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title="adOmnia" onClick={() => setExpanded(value => !value)} />
+      <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title={t('adOmnia')} onClick={() => setExpanded(value => !value)} />
       <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
       {extensionSession !== null && <Suspense fallback={null}><Extensions open sessionId={extensionSession} onClose={() => setExtensionSession(null)} /></Suspense>}
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>

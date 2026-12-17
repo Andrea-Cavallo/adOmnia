@@ -301,9 +301,9 @@ func TestMatchPathParams(t *testing.T) {
 
 func TestMockHitsHandlerAndFileLog(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("AppData", dir)          // Windows
-	t.Setenv("XDG_CONFIG_HOME", dir)  // Linux
-	t.Setenv("HOME", dir)             // macOS (Library/Application Support)
+	t.Setenv("AppData", dir)         // Windows
+	t.Setenv("XDG_CONFIG_HOME", dir) // Linux
+	t.Setenv("HOME", dir)            // macOS (Library/Application Support)
 	useMockConfig(t, mockServerConfig{LogHitsToFile: true})
 
 	serveMock(httptest.NewRequest(http.MethodGet, "/nothing", nil))

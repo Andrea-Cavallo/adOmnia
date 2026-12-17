@@ -247,7 +247,8 @@ function loadRequestResponseLayout(): RequestResponseLayout {
  * Request/Response arrangement switch. It lives in the response header so the
  * whole workflow keeps a single row of layout controls at the top right.
  */
-function LayoutSwitcher({ layout, onLayoutChange, onDetach }: {
+function LayoutSwitcher({ layout, onLayoutChange, onDetach, compact }: {
+  compact?: boolean
   layout: RequestResponseLayout
   onLayoutChange: (layout: RequestResponseLayout) => void
   onDetach?: () => void
@@ -267,6 +268,7 @@ function LayoutSwitcher({ layout, onLayoutChange, onDetach }: {
       </button>
       <button
         type="button"
+        disabled={compact}
         onClick={() => onLayoutChange('horizontal')}
         title={tr('Show Request and Response side by side')}
         aria-label={tr('Show Request and Response side by side')}
@@ -758,7 +760,15 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const composerScrollRef = useRef<HTMLDivElement>(null)
 
   // ── Resizable horizontal split: Composer (left) | drag | Response (right) ──
-  const [requestResponseLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
+  const [preferredLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
+  const [compact, setCompact] = useState(false)
+  const observeSplit = useCallback((element: HTMLDivElement | null) => {
+    if (!element || rail !== 'collections') return
+    const resize = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 660))
+    resize.observe(element)
+    return () => resize.disconnect()
+  }, [rail])
+  const requestResponseLayout = compact ? 'vertical' : preferredLayout
   const [composerWidth, setComposerWidth] = useState(() => {
     const saved = loadComposerWidth()
     if (saved !== null || rail === 'collections') return saved
@@ -774,7 +784,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      startSize: requestResponseLayout === 'horizontal' ? (composerScrollRef.current?.offsetWidth ?? COMPOSER_WIDTH_MIN) : composerHeight,
+      startSize: requestResponseLayout === 'horizontal' ? (composerScrollRef.current?.offsetWidth ?? COMPOSER_WIDTH_MIN) : (composerScrollRef.current?.offsetHeight ?? composerHeight),
     }
     isDraggingRef.current = true
 
@@ -1276,7 +1286,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 		  </div>
 		) : (
         /* ── Horizontal split: Composer (left, fixed width) | drag | Response (right, flex-1) ── */
-        <div className={cn(
+        <div ref={observeSplit} className={cn(
           'flex-1 min-h-0 flex overflow-hidden',
           requestResponseLayout === 'horizontal' ? 'flex-row' : 'flex-col',
         )}>
@@ -1288,7 +1298,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               'shrink-0 min-h-0 overflow-hidden flex flex-col',
               requestResponseLayout === 'horizontal' ? 'border-r border-border-1' : 'min-w-0 border-b border-border-1',
             )}
-            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: '65%' } : { height: composerHeight }}
+            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: rail === 'collections' ? 'min(65%, max(48%, 100% - 380px))' : '65%' } : { height: composerHeight, maxHeight: 'max(42%, 100% - 210px)' }}
           >
             {isWebSocketTab ? (
               <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />
@@ -1353,6 +1363,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                   assertions={activeTab.request.assertions}
                   headerActions={
                     <LayoutSwitcher
+                      compact={compact}
                       layout={requestResponseLayout}
                       onLayoutChange={changeRequestResponseLayout}
                       onDetach={standaloneTabId ? undefined : () => { void detachRequestAndResponse() }}

@@ -990,7 +990,7 @@ export function Composer({ tabId, request, onChange, onSend, onSave, onLoadTest,
                     title={tr('Add body variant')}
                     className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border-2 bg-surface-2 px-2 text-[10.5px] font-medium text-text-2 outline-none transition-colors hover:border-accent/60 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    <Plus size={11} className="text-accent" /> {tr('Variant')}
+                    <Plus size={12} className="text-accent" /><span>{tr('Variant')}</span>
                   </button>
                 </div>
               }
