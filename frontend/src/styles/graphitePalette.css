@@ -37,13 +37,5 @@ html[data-theme="builtin-light"]:not([data-custom-base]) body {
   --color-method-get: #147649;
 }
 
-/* The navigation stays black: the app rail and the Hub sidebar. */
-html[data-theme="builtin-dark"]:not([data-custom-base]) :is([data-app-rail], .hub-side) {
-  --color-surface-0: #000000;
-  --color-surface-1: #080808;
-  --color-surface-2: #111111;
-  --color-surface-3: #191919;
-  --color-border-1: #242424;
-  --color-border-2: #363636;
-  --hub-bg: #000000;
-}
+/* The app rail and the Hub sidebar share the page graphite: a hairline separates them,
+   not a darker block, so API Core, Code Studio and the Hub read as one surface. */

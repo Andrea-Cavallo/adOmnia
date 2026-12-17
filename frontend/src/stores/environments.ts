@@ -5,6 +5,7 @@ import { uid, blankEnvVar } from '@/lib/types'
 import { StorageGet, StoragePut } from '@/wailsjs/go/main/App'
 import { debouncedSave } from '@/lib/storeSave'
 import { decodePersistedJSON } from '@/lib/persistedJson'
+import { standardEnvironments } from '@/lib/envMatrix'
 
 const BUCKET = 'environments'
 const KEY = 'all'
@@ -131,4 +132,10 @@ export function useResolvedVars(): Record<string, string> {
   const environments = useEnvironmentsStore((s) => s.environments)
   const activeEnvId = useEnvironmentsStore((s) => s.activeEnvId)
   return useMemo(() => resolveVars(environments, activeEnvId), [environments, activeEnvId])
+}
+
+/** Seeds Development/Testing/Staging/Production when the manager opens on an empty list. */
+export function ensureStandardEnvironments(): void {
+  const s = useEnvironmentsStore.getState()
+  if (s.loaded && !s.loadError && s.environments.length === 0) s.setEnvironments(standardEnvironments())
 }

@@ -13,6 +13,12 @@ env:
   WAILS_VERSION: v3.1.0
   NODE_VERSION: '22.13.0'
 
+# A newer push to the same branch or PR replaces the run still going: stale runs only held
+# runners. Tag builds publish a release and are never cancelled.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 # Least-privilege default for GITHUB_TOKEN; the publishing job raises contents: write.
 permissions:
   contents: read
@@ -240,7 +246,13 @@ jobs:
   macos:
     name: macOS dmg
     needs: checks
-    runs-on: macos-latest
+    # macOS runners are scarce and a dmg takes ~15 min: build it only where it ships or gates a
+    # release (tags, main, PRs to main, manual runs). Develop pushes and Dependabot PRs are
+    # covered by Checks, Windows and Linux; queuing a dmg for each of them starved the release.
+    if: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
+    # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -344,7 +356,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           files: dist/*
           body_path: ${{ steps.notes.outputs.path }}

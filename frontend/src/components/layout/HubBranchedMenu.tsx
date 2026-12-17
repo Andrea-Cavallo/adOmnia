@@ -2,13 +2,15 @@ import { useLayoutEffect, useRef, useState, type ElementType } from 'react'
 import { ChevronDown } from 'lucide-react'
 import './HubBranchedMenu.css'
 
-export interface BranchLeaf { id: string; label: string; icon: ElementType; onSelect: () => void }
+export interface BranchLeaf { id: string; label: string; icon: ElementType; current?: boolean; onSelect: () => void }
 export interface BranchSection {
   key: string
   label: string
   icon: ElementType
   /** The page the user is on: the rail marker rests here. */
   current?: boolean
+  /** A background service of this section is running (mock, proxy, sockets…). */
+  running?: boolean
   onSelect?: () => void
   children?: BranchLeaf[]
 }
@@ -80,6 +82,7 @@ export function HubBranchedMenu({ sections, label, onExpand }: { sections: Branc
             >
               <Icon size={20} strokeWidth={1.6} />
               <span className="hub-tree-label">{section.label}</span>
+              {section.running && <i className="hub-tree-running" aria-label="running" />}
               {kids && <ChevronDown className="hub-tree-chevron" size={16} strokeWidth={2} />}
             </button>
             {kids && (
@@ -102,6 +105,7 @@ export function HubBranchedMenu({ sections, label, onExpand }: { sections: Branc
                           type="button"
                           className="hub-tree-item"
                           data-hot={hot === kid.id || undefined}
+                          aria-current={kid.current ? 'page' : undefined}
                           tabIndex={isOpen ? 0 : -1}
                           onMouseEnter={() => setHot(kid.id)}
                           onFocus={() => setHot(kid.id)}

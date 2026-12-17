@@ -7,6 +7,8 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { APP_VERSION } from '@/lib/buildInfo'
+import { useUiTranslation } from '@/lib/uiI18n'
+import { openEnvironmentManager } from '@/components/environment/EnvironmentManagerHost'
 import { parseLogLine, remoteLabel, type HubCommit } from './hubCommit'
 
 export function Build({ italian }: { italian: boolean }) {
@@ -97,12 +99,14 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
 }
 
 export function HubContext() {
+  const tr = useUiTranslation()
   const id = useCodeStudioStore(s => s.activeSessionId)
   const branch = useCodeStudioVCSStore(s => id && s.status[id]?.branch)
   const env = useEnvironmentsStore(s => s.environments.find(e => e.id === s.activeEnvId)?.name)
   return <div className="hub-context">
     <span>adOmnia {APP_VERSION}</span>
     {branch && <span><GitBranch size={16} />{branch}</span>}
-    {env && <span><Layers size={16} />{env}</span>}
+    <span><button type="button" className="hub-context-env" onClick={openEnvironmentManager}
+      title={tr('Open environment matrix')}><Layers size={16} />{env ?? tr('Environments')}</button></span>
   </div>
 }

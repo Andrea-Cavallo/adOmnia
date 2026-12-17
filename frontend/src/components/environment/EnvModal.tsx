@@ -18,6 +18,7 @@ import { closeOnBackdropClick } from '@/lib/dialogBackdrop'
 interface EnvModalProps {
   environments: Environment[]
   activeEnvId: string | null
+  initialView?: 'list' | 'matrix'
   onClose: () => void
   onAdd: (name: string) => void
   onDelete: (id: string) => void
@@ -29,6 +30,7 @@ interface EnvModalProps {
 export function EnvModal({
   environments,
   activeEnvId,
+  initialView = 'list',
   onClose,
   onAdd,
   onDelete,
@@ -48,7 +50,7 @@ export function EnvModal({
   const newEnvInputRef = useRef<HTMLInputElement>(null)
   const modalRef = useRef<HTMLDivElement>(null)
   const importFileRef = useRef<HTMLInputElement>(null)
-  const [view, setView] = useState<'list' | 'matrix'>('list')
+  const [view, setView] = useState<'list' | 'matrix'>(initialView)
   const [notice, setNotice] = useState('')
   const [envMenu, setEnvMenu] = useState<{ x: number; y: number; id: string | null } | null>(null)
   const startRename = (env: Environment) => { setEditingName(env.id); setEditValue(env.name) }
@@ -67,7 +69,7 @@ export function EnvModal({
     if (action === 'delete') setConfirmDelete({ id: env.id, name: env.name })
   }
   const setEnvironments = useEnvironmentsStore((s) => s.setEnvironments)
-  const missingStages = STANDARD_STAGES.map((stage) => tr(stage)).filter((stage) => !environments.some((e) => e.name.toLowerCase() === stage.toLowerCase()))
+  const missingStages = STANDARD_STAGES.filter((stage) => !environments.some((e) => [stage, tr(stage)].some((name) => e.name.toLowerCase() === name.toLowerCase())))
 
   const importFile = async (file: File) => {
     try {
@@ -195,7 +197,7 @@ export function EnvModal({
             <span className="min-w-0 flex-1 truncate text-[11px] text-text-3" role="status">{notice}</span>
             {missingStages.length > 0 && (
               <button type="button" onClick={() => setEnvironments([...environments, ...missingStages.map((name) => ({ id: uid(), name, variables: [] }))])}
-                title={missingStages.join(', ')} className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-text-2 hover:bg-surface-2 hover:text-text-1">
+                title={missingStages.map((stage) => tr(stage)).join(', ')} className="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-text-2 hover:bg-surface-2 hover:text-text-1">
                 <Layers size={12} />{tr('Add stages')}
               </button>
             )}
@@ -245,7 +247,7 @@ export function EnvModal({
             </button>
           </div>
 
-          {view === 'matrix' && <EnvMatrix />}
+          {view === 'matrix' && <EnvMatrix onDeleteEnvironment={(env) => setConfirmDelete({ id: env.id, name: env.name })} onAddEnvironment={() => { setAddingNew(true); setNewEnvName('') }} />}
           {/* Body */}
           <div className={cn('flex-1 min-h-0', view === 'matrix' ? 'hidden' : 'flex')}>
             {/* Left: Environment List */}

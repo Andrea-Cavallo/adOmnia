@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Environment } from '@/lib/types'
-import { addMatrixKey, deleteMatrixKey, exportEnvironments, matrixRows, mergeEnvironments, parseEnvironmentsImport, renameMatrixKey, setMatrixValue } from './envMatrix'
+import { addMatrixKey, deleteMatrixKey, exportEnvironments, matrixRows, mergeEnvironments, parseEnvironmentsImport, renameMatrixKey, setMatrixValue, stageTone, standardEnvironments } from './envMatrix'
 
 const env = (id: string, name: string, vars: Array<[string, string, ('text' | 'secret')?]>, extra: Partial<Environment> = {}): Environment => ({
   id, name, variables: vars.map(([key, value, type], i) => ({ id: `${id}-${i}`, key, value, enabled: true, type: type ?? 'text' })), ...extra,
@@ -49,5 +49,12 @@ describe('environment matrix', () => {
     expect(rows.find((r) => r.key === 'BASE_URL')?.values.dev).toBe('http://new')
     expect(rows.find((r) => r.key === 'TOKEN')?.values.dev).toBe('t1')
     expect(rows.find((r) => r.key === 'EXTRA')?.values.dev).toBe('1')
+  })
+})
+
+describe('stages', () => {
+  it('seeds the four standard stages and colours production as the risky one', () => {
+    expect(standardEnvironments().map((env) => env.name)).toEqual(['Development', 'Testing', 'Staging', 'Production'])
+    expect(['Development', 'Testing', 'Staging', 'Production', 'Sandbox'].map((name) => stageTone(name))).toEqual(['success', 'info', 'warning', 'error', 'accent'])
   })
 })

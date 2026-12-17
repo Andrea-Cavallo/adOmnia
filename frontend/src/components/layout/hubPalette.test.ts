@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(resolve(process.cwd(), 'src/components/layout/WelcomePanel.css'), 'utf8')
+// The Hub tokens are shared with the app sidebar and live in its stylesheet.
+const css = readFileSync(resolve(process.cwd(), 'src/components/layout/AppSidebar.css'), 'utf8')
 
 describe('Hub palette', () => {
   it('takes every text tone from the primary (accent) palette', () => {
