@@ -183,3 +183,20 @@ html:is([data-theme="builtin-dark"],[data-theme="builtin-light"]):not([data-cust
   [data-api-rail="collections"] .api-section-strip [role=tab] { padding-inline: 5px; font-size: 12px; gap: 2px; }
   [data-api-rail="collections"] .api-section-more { margin-inline: 2px; padding: 0 3px; max-width: 65px; }
 }
+
+[data-api-rail="collections"] .api-body-tools {
+  gap: 2px;
+  & button { min-height: 28px; min-width: 28px; display: grid; place-items: center; }
+  & svg { width: 14px; height: 14px; }
+  & button:focus-visible { outline: 2px solid var(--api-action, var(--color-accent)); outline-offset: -2px; }
+}
+@container (max-width: 565px) {
+  [data-api-rail="collections"] .api-response-tabs { flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+  [data-api-rail="collections"] .api-body-tools { width: 100%; justify-content: flex-end; }
+}
+
+.api-create-request {
+  background: var(--api-action, var(--color-accent));
+  color: var(--api-ink, var(--color-on-accent));
+}
+.api-create-request:hover { filter: brightness(1.07); }

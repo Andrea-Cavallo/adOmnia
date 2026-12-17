@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Copy, Maximize2, GitBranch, GitCompare, Sparkles, X, ShieldCheck, ShieldAlert, ShieldOff, AlertTriangle, Check, XCircle, FileText, FileCode, FileJson, Search, ChevronUp, ChevronDown } from 'lucide-react'
 import type { ResponseData, ContractValidationResult, AssertionResult, ScriptRunResult } from '@/lib/types'
@@ -179,9 +179,6 @@ function tokenizeJSON(text: string): Token[] {
     const val = m[0]
     let type: Token['type'] = 'punct'
     if (val.startsWith('"')) {
-      type = /:$/.test(text.slice(m.index + val.length).match(/^\s*/)![0] + text[m.index + val.length + (text.slice(m.index + val.length).match(/^\s*/)![0].length)]) || /"(?:\\.|[^"\\])*"\s*:/.test(text.slice(m.index, m.index + val.length + 10))
-        ? 'key' : 'string'
-      // Re-check: key if followed by ':'
       const after = text.slice(m.index + val.length).trimStart()
       type = after.startsWith(':') ? 'key' : 'string'
     } else if (val === 'true' || val === 'false') {
@@ -561,6 +558,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const [matchIndex, setMatchIndex] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (searchOpen) searchRef.current?.focus()
+  }, [searchOpen, tab, view])
 
   useEffect(() => {
     if (bodyRef.current) {
@@ -615,7 +615,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
         if (tab === 'body' && view !== 'graph' && bodyRef.current?.contains(e.target as Node)) {
           e.preventDefault()
           setSearchOpen(true)
-          setTimeout(() => searchRef.current?.focus(), 30)
+          searchRef.current?.focus()
         }
       }
       if (e.key === 'Escape' && searchOpen) {
@@ -733,7 +733,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
       target.style.outline = '2px solid var(--color-accent, #7c3aed)'
       target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
-  }, [matchIndex, matchCount, searchQuery])
+  }, [matchIndex, matchCount, searchQuery, responseFlash, view, tab])
 
   if (loading) {
     return <ResponseWaitingState loading headerActions={headerActions} />
@@ -909,12 +909,15 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           )}
 
           {tab === 'body' && (
-            <div className="flex items-center gap-1 ml-auto">
+            <div className="api-body-tools flex items-center gap-1 ml-auto">
               {view !== 'graph' && (
                 <button
                   onClick={() => {
-                    setSearchOpen((o) => !o)
-                    setTimeout(() => searchRef.current?.focus(), 30)
+                    setSearchOpen(!searchOpen)
+                    if (searchOpen) {
+                      setSearchInput('')
+                      setSearchQuery('')
+                    }
                   }}
                   className={cn('p-1 rounded hover:bg-surface-2', searchOpen ? 'text-accent' : 'text-text-4 hover:text-text-2')}
                   title={tr('Find in response (Ctrl+F)')}
@@ -942,10 +945,11 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
                     setSearchQuery('')
                   }
                 }}
-                className={cn('p-1 rounded hover:bg-surface-2', view === 'graph' ? 'text-accent' : 'text-text-4 hover:text-text-2')}
+                disabled={!graphData}
+                className={cn('p-1 rounded hover:bg-surface-2 disabled:opacity-40', view === 'graph' ? 'text-accent' : 'text-text-4 hover:text-text-2')}
                 title={tr('Graph')}
               >
-                <GitBranch size={12} />
+                <GitBranch size={14} />
               </button>
               <button
                 onClick={() => setShowDiffPicker(true)}

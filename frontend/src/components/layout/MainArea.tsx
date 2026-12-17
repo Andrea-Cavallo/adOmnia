@@ -1,6 +1,6 @@
 import { reportWorkspaceInteractive } from '@/lib/startupPerformance'
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react'
-import { ArrowLeft, Check, ChevronsRight, Circle, Columns2, MoreHorizontal, PanelsTopLeft, Plus, Rows2, Save, Square, Trash2, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronsRight, Circle, Columns2, MoreHorizontal, PanelsTopLeft, Plus, Rows2, Save, Send, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { useCollectionsStore } from '@/stores/collections'
@@ -1131,17 +1131,15 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   if (moduleTabs.length === 0) {
     if (protocolModule) return <ProtocolModuleEmpty module={protocolModule} />
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 bg-surface-0 select-none"
+      <div data-request-workspace data-api-rail={rail} className="flex-1 flex flex-col items-center justify-center gap-2 bg-surface-0 select-none"
         onDragOver={event => { if (event.dataTransfer.types.includes(REQUEST_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'move' } }}
         onDrop={event => { if (event.dataTransfer.types.includes(REQUEST_DRAG_TYPE)) { event.preventDefault(); openDroppedRequests(event.dataTransfer.getData(REQUEST_DRAG_TYPE)) } }}>
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" className="text-text-4 mb-1">
-          <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.17 10.8 19.79 19.79 0 01.1 2.18 2 2 0 012.07.01h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/>
-        </svg>
-        <p className="text-[13px] font-medium text-text-3">{tr('No request open')}</p>
-        <p className="text-[11px] text-text-4">
-          {tr('Select one from the sidebar or press')}{' '}
-          <kbd className="px-1.5 py-0.5 bg-surface-2 border border-border-2 rounded text-[10px] font-mono text-text-3">Ctrl+N</kbd>
-        </p>
+        <div className="api-response-orbit mb-3"><Send size={25} strokeWidth={1.5} /></div>
+        <h2 className="api-nothing-headline text-text-1">{tr('No request open')}</h2>
+        <p className="text-xs text-text-3">{tr('Select one from the sidebar or press')} <kbd className="api-nothing-shortcut rounded border border-border-2 px-1.5 py-0.5 font-mono text-[11px]">Ctrl+N</kbd></p>
+        {!standaloneTabId && <button type="button" className="api-create-request mt-4 flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold" onClick={() => newTab()}>
+          <Plus size={15} />{tr('New Request')}
+        </button>}
       </div>
     )
   }
