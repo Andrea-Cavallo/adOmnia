@@ -175,6 +175,8 @@
 [data-hub-footer] { height: clamp(38px, 5vh, 60px); padding: 0 1.35vw; font-size: clamp(12px, .9vw, 16px); }
 .hub-context, .hub-context span { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .hub-context span { border-right: 1px solid var(--color-border-2); padding-right: 14px; }
+.hub-context-env { display: flex; align-items: center; gap: 8px; margin: -2px -6px; padding: 2px 6px; border-radius: 4px; color: inherit; transition: background-color .15s, color .15s; }
+.hub-context-env:hover, .hub-context-env:focus-visible { background: var(--color-surface-3); color: var(--color-text-1); outline: none; }
 .hub-context span:first-child::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--color-success); }
 
 @media (prefers-reduced-motion: reduce) {

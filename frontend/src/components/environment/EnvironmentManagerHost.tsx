@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useEnvironmentsStore } from '@/stores/environments'
+import { ensureStandardEnvironments, useEnvironmentsStore } from '@/stores/environments'
 
 const EnvModal = lazy(() => import('./EnvModal').then((module) => ({ default: module.EnvModal })))
 
 /** Opens the environment manager from anywhere (Hub, collections, palette): dispatch `adomnia:open-environments`. */
 export function openEnvironmentManager(): void {
+  ensureStandardEnvironments()
   document.dispatchEvent(new CustomEvent('adomnia:open-environments'))
 }
 
@@ -23,6 +24,7 @@ export function EnvironmentManagerHost() {
       <EnvModal
         environments={env.environments}
         activeEnvId={env.activeEnvId}
+        initialView="matrix"
         onClose={() => setOpen(false)}
         onAdd={(name) => env.addEnvironment(name)}
         onDelete={env.deleteEnvironment}

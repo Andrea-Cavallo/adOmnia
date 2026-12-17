@@ -3,7 +3,24 @@ import { uid } from '@/lib/types'
 import { isVaultRef } from '@/lib/vaultRefs'
 
 /** Usual delivery stages; each one is an environment, so the stored format never changes. */
-export const STANDARD_STAGES = ['Development', 'Testing', 'Certification', 'Production'] as const
+export const STANDARD_STAGES = ['Development', 'Testing', 'Staging', 'Production'] as const
+
+/** Environments seeded when the user has none yet. */
+export function standardEnvironments(): Environment[] {
+  return STANDARD_STAGES.map((name) => ({ id: uid(), name, variables: [] }))
+}
+
+export type StageTone = 'success' | 'info' | 'warning' | 'error' | 'accent'
+
+/** Colour of a stage by its usual name, so production always reads as the risky one. */
+export function stageTone(name: string): StageTone {
+  const n = name.toLowerCase()
+  if (/prod|live/.test(n)) return 'error'
+  if (/stag|cert|uat|pre/.test(n)) return 'warning'
+  if (/test|qa|coll/.test(n)) return 'info'
+  if (/dev|local|svil/.test(n)) return 'success'
+  return 'accent'
+}
 
 export interface MatrixRow {
   key: string

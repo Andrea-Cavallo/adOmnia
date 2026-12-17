@@ -4,6 +4,7 @@ import { Plus, Check, X, ChevronDown } from 'lucide-react'
 import type { Environment, EnvVariable } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
+import { ensureStandardEnvironments } from '@/stores/environments'
 
 const EnvModal = lazy(() => import('./EnvModal').then((module) => ({ default: module.EnvModal })))
 
@@ -51,6 +52,7 @@ export function EnvBar({
     return () => document.removeEventListener('mousedown', handler)
   }, [dropOpen])
 
+  const openManager = () => { ensureStandardEnvironments(); setShowModal(true) }
   const handleAdd = () => { setNewName(''); setAdding(true) }
   const confirmAdd = () => {
     if (newName.trim()) onAdd(newName.trim())
@@ -72,17 +74,14 @@ export function EnvBar({
 
         <div ref={dropRef} className={cn('relative flex', compact && 'min-w-0 flex-1')}>
           <button
-            onClick={() => compact ? setDropOpen((value) => !value) : setShowModal(true)}
-            aria-haspopup="menu"
-            aria-expanded={dropOpen}
+            onClick={openManager}
             className={cn(
               'flex h-6 min-w-0 items-center gap-1.5 px-2 text-[11px] transition-colors outline-none',
               'bg-surface-2 border border-border-2 text-text-1',
-              'hover:border-border-3 hover:bg-surface-3',
-              compact ? 'api-context-trigger h-7 w-full rounded' : 'rounded-l',
-              dropOpen && 'border-accent'
+              'hover:border-border-3 hover:bg-surface-3 focus-visible:border-accent',
+              compact ? 'api-context-trigger h-7 flex-1 rounded-l' : 'rounded-l',
             )}
-            title={compact ? tr('Switch environment') : tr('Open environment editor')}
+            title={tr('Open environment matrix')}
           >
             {compact && <span className="api-context-label shrink-0 text-[9px] font-semibold uppercase tracking-wide text-text-4">{tr('Environments')}</span>}
             <span className={cn('truncate', compact ? 'min-w-0 flex-1 text-left' : 'max-w-[160px]')}>{activeLabel}</span>
@@ -91,34 +90,30 @@ export function EnvBar({
                 {activeVarCount}
               </span>
             )}
-            {compact && <ChevronDown size={11} className={cn('shrink-0 text-text-4 transition-transform', dropOpen && 'rotate-180')} />}
           </button>
-          {!compact && (
-            <button
-              onClick={() => setDropOpen(v => !v)}
-              aria-haspopup="menu"
-              aria-expanded={dropOpen}
-              className={cn(
-                '-ml-px flex h-6 w-6 items-center justify-center rounded-r border border-border-2 bg-surface-2 text-text-4 transition-colors outline-none',
-                'hover:border-border-3 hover:bg-surface-3 hover:text-text-1',
-                dropOpen && 'border-accent text-accent'
-              )}
-              title={tr('Switch environment')}
-            >
-              <ChevronDown size={11} className={cn('shrink-0 text-text-4 transition-transform', dropOpen && 'rotate-180')} />
-            </button>
-          )}
+          <button
+            onClick={() => setDropOpen(v => !v)}
+            aria-haspopup="menu"
+            aria-expanded={dropOpen}
+            className={cn(
+              '-ml-px flex w-6 shrink-0 items-center justify-center rounded-r border border-border-2 bg-surface-2 text-text-4 transition-colors outline-none',
+              'hover:border-border-3 hover:bg-surface-3 hover:text-text-1 focus-visible:border-accent',
+              compact ? 'h-7' : 'h-6',
+              dropOpen && 'border-accent text-accent'
+            )}
+            title={tr('Switch environment')}
+          >
+            <ChevronDown size={11} className={cn('shrink-0 transition-transform', dropOpen && 'rotate-180')} />
+          </button>
 
           {dropOpen && (
             <div className="absolute top-full left-0 mt-0.5 z-50 min-w-full w-max max-w-56 rounded-md border border-border-2 bg-surface-2 shadow-xl py-0.5 overflow-hidden">
-              {(compact || activeEnv) && (
-                <button
-                  onClick={() => { setShowModal(true); setDropOpen(false) }}
-                  className="w-full border-b border-border-1 px-3 py-1.5 text-left text-xs text-accent transition-colors hover:bg-surface-3 hover:text-accent-light"
-                >
-                  {compact ? tr('Manage environments') : tr('Edit current environment')}
-                </button>
-              )}
+              <button
+                onClick={() => { openManager(); setDropOpen(false) }}
+                className="w-full border-b border-border-1 px-3 py-1.5 text-left text-xs text-accent transition-colors hover:bg-surface-3 hover:text-accent-light"
+              >
+                {tr('Manage environments')}
+              </button>
               <button
                 onClick={() => { onSetActive(null); setDropOpen(false) }}
                 className={cn(
@@ -178,7 +173,7 @@ export function EnvBar({
           </button>
         ))}
 
-        {!compact && <button onClick={() => setShowModal(true)} className="ml-auto text-[11px] text-accent hover:text-accent-light" title={tr('Manage environments')}>{tr('Environments')}</button>}
+        {!compact && <button onClick={openManager} className="ml-auto text-[11px] text-accent hover:text-accent-light" title={tr('Manage environments')}>{tr('Environments')}</button>}
       </div>
 
       {/* Portal: the bar can live in the window titlebar (drag region, clipped layout). */}
@@ -187,6 +182,7 @@ export function EnvBar({
           <EnvModal
             environments={environments}
             activeEnvId={activeEnvId}
+            initialView="matrix"
             onClose={() => setShowModal(false)}
             onAdd={onAdd}
             onDelete={onDelete}
