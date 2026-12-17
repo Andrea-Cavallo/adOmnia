@@ -574,9 +574,9 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 			respHeaders := map[string]string{"Content-Type": ct, "X-Map-Local": rule.FilePath}
 			w.Header().Set("Content-Type", ct)
 			w.Header().Set("X-Map-Local", rule.FilePath)
+			recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), 200, respHeaders, truncateBody(string(fileData), 64*1024), time.Since(start), "", matched)
 			w.WriteHeader(200)
 			writeWithThrottle(w, fileData)
-			recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), 200, respHeaders, truncateBody(string(fileData), 64*1024), time.Since(start), "", matched)
 			return
 		}
 	}
@@ -691,10 +691,9 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), resp.StatusCode, respHeaders, string(respBodyBytes), time.Since(start), "", matched, timing)
 	w.WriteHeader(resp.StatusCode)
 	writeWithThrottle(w, respBodyBytes)
-
-	recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), resp.StatusCode, respHeaders, string(respBodyBytes), time.Since(start), "", matched, timing)
 }
 
 // --- HTTPS CONNECT Handler ---
@@ -815,8 +814,8 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 			}
 			respHeaders := map[string]string{"Content-Type": ct, "X-Map-Local": rule.FilePath}
 			response := buildHTTPResponse(200, respHeaders, fileData)
-			tlsConn.Write(response)
 			recordEntry(targetURL, req.Method, reqHeaders, string(reqBodyBytes), 200, respHeaders, truncateBody(string(fileData), 64*1024), time.Since(startTime), "", matched)
+			tlsConn.Write(response)
 			return
 		}
 	}
@@ -864,9 +863,8 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 	applyThrottleLatency()
 
 	response := buildHTTPResponse(upstreamResp.StatusCode, respHeaders, respBodyBytes)
-	tlsConn.Write(response)
-
 	recordEntry(targetURL, req.Method, reqHeaders, string(reqBodyBytes), upstreamResp.StatusCode, respHeaders, string(respBodyBytes), time.Since(startTime), "", matched)
+	tlsConn.Write(response)
 }
 
 func buildHTTPResponse(status int, headers map[string]string, body []byte) []byte {

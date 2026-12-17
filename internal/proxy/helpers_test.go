@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // resetProxyState puts every package-level proxy global back to its default and
@@ -125,6 +126,23 @@ func lastEntry(t *testing.T) trafficEntry {
 		t.Fatal("no traffic recorded")
 	}
 	return entries[len(entries)-1]
+}
+
+// waitLastEntry waits for the newest traffic entry to match: the HTTPS tunnel records an
+// exchange after the client already has its answer, so a direct read can see the previous one.
+func waitLastEntry(t *testing.T, match func(trafficEntry) bool) trafficEntry {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		entries := trafficSnapshot()
+		if len(entries) > 0 && match(entries[len(entries)-1]) {
+			return entries[len(entries)-1]
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected traffic entry not recorded; have %+v", entries)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func mustContain(t *testing.T, got, want string) {

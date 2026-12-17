@@ -181,7 +181,7 @@ func TestHTTPSInterception(t *testing.T) {
 	if status, body, err := get("/remote/abc"); err != nil || status != 200 || !strings.HasPrefix(body, "GET /abc") {
 		t.Fatalf("https map remote = %d %q %v", status, body, err)
 	}
-	if e := lastEntry(t); e.URL != up.URL+"/abc" || e.Status != 200 {
+	if e := waitLastEntry(t, func(e trafficEntry) bool { return e.URL == up.URL+"/abc" }); e.Status != 200 {
 		t.Errorf("https entry = %+v", e)
 	}
 
@@ -189,11 +189,11 @@ func TestHTTPSInterception(t *testing.T) {
 	if _, _, err := get("/broken"); err == nil {
 		t.Error("broken map local returned a response")
 	}
-	mustContain(t, lastEntry(t).Error, "map-local")
+	mustContain(t, waitLastEntry(t, func(e trafficEntry) bool { return strings.Contains(e.Error, "map-local") }).Error, "map-local")
 	if _, _, err := get("/unreachable"); err == nil {
 		t.Error("unreachable upstream returned a response")
 	}
-	if lastEntry(t).Error == "" {
+	if waitLastEntry(t, func(e trafficEntry) bool { return strings.Contains(e.URL, "/unreachable") }).Error == "" {
 		t.Error("upstream failure not recorded")
 	}
 
