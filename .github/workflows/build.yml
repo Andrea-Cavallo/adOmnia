@@ -13,6 +13,12 @@ env:
   WAILS_VERSION: v3.1.0
   NODE_VERSION: '22.13.0'
 
+# A newer push to the same branch or PR replaces the run still going: stale runs only held
+# runners. Tag builds publish a release and are never cancelled.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 # Least-privilege default for GITHUB_TOKEN; the publishing job raises contents: write.
 permissions:
   contents: read
