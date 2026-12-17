@@ -176,8 +176,20 @@ export function shapeForStyle(style: Style, width: number, height: number): stri
 /** draw.io labels are often HTML: keep the text and the line breaks. */
 export function plainText(value: string): string {
   if (!/[<&]/.test(value)) return value
-  const html = value.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<hr[^>]*>/gi, '\n')
-  const text = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent ?? ''
+  const withBreaks = value
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(div|p|li)>/gi, '\n')
+    .replace(/<hr[^>]*>/gi, '\n')
+  const withoutTags = withBreaks.replace(/<[^>]*>/g, '')
+  const text = withoutTags
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
   return text.replace(/\n{3,}/g, '\n\n').trim()
 }
 
