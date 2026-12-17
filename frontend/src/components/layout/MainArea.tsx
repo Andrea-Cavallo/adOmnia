@@ -193,12 +193,6 @@ function composerWidthMaxRatio(): number {
   return 0.74
 }
 
-function defaultComposerWidthRatio(): number {
-  if (window.innerWidth < 1180) return 0.54
-  if (window.innerWidth < 1440) return 0.60
-  return 0.66
-}
-
 const METHODS: HttpMethod[] = ['GET', 'QUERY', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE']
 
 const METHOD_COLORS: Record<HttpMethod, string> = {
@@ -225,12 +219,12 @@ function clampComposerHeight(h: number): number {
   return Math.max(COMPOSER_HEIGHT_MIN, Math.min(h, Math.round(window.innerHeight * 0.68)))
 }
 
-function loadComposerWidth(): number {
+function loadComposerWidth(): number | null {
   try {
     const stored = localStorage.getItem(COMPOSER_WIDTH_KEY)
-    if (stored) return clampComposerWidth(Number.parseInt(stored, 10))
+    if (stored && Number.isFinite(Number(stored))) return clampComposerWidth(Number(stored))
   } catch { /* ignore */ }
-  return Math.round(window.innerWidth * defaultComposerWidthRatio())
+  return null
 }
 
 function loadComposerHeight(): number {
@@ -373,42 +367,44 @@ function ActiveRequestBar({
 
   return (
     <div className="api-request-bar border-b border-border-1">
-      <div className="api-request-caption"><span className="api-dot-label">{tr('Request')}</span><span className="truncate">{request.name}</span></div>
-      <div className="flex min-w-0 items-center gap-2">
-        <select
-          value={request.method}
-          onChange={(e) => onChange({ ...request, method: e.target.value as HttpMethod })}
-          className={cn(
-            'api-method h-[var(--ui-control-h)] w-[90px] rounded-md border border-border-2 bg-surface-2 px-2 text-[12px] font-mono font-bold outline-none transition-colors focus:border-accent',
-            METHOD_COLORS[request.method] ?? 'text-text-1',
-          )}
-          title={tr('HTTP method')}
-        >
-          {METHODS.map((method) => (
-            <option key={method} value={method}>{method}</option>
-          ))}
-        </select>
+      <span className="sr-only">{request.name}</span>
+      <div className="api-command flex min-w-0 items-center gap-2">
+        <div className="api-address flex min-w-0 flex-1 items-center">
+          <select
+            value={request.method}
+            onChange={(e) => onChange({ ...request, method: e.target.value as HttpMethod })}
+            className={cn(
+              'api-method h-[var(--ui-control-h)] w-[90px] rounded-md border border-border-2 bg-surface-2 px-2 text-[12px] font-mono font-bold outline-none transition-colors focus:border-accent',
+              METHOD_COLORS[request.method] ?? 'text-text-1',
+            )}
+            title={tr('HTTP method')}
+          >
+            {METHODS.map((method) => (
+              <option key={method} value={method}>{method}</option>
+            ))}
+          </select>
 
-        <div className="api-url h-[var(--ui-control-h)] min-w-0 flex-1 overflow-hidden rounded-md border border-border-2 bg-surface-2 transition-colors focus-within:border-accent">
-          <VarHighlightInput
-            value={liveUrl}
-            onChange={(url) => onChange(requestWithUrlInput(request, url))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
-                e.preventDefault()
-                e.stopPropagation()
-                if (request.url && !loading) onSend()
-              }
-            }}
-            resolvedVars={vars}
-            hasActiveEnv={hasActiveEnv}
-            placeholder="https://api.your-domain.com/v1/users or {{base_url}}/health"
-            className="h-full"
-            inputRef={urlInputRef}
-          />
+          <div className="api-url h-[var(--ui-control-h)] min-w-0 flex-1 overflow-hidden rounded-md border border-border-2 bg-surface-2 transition-colors focus-within:border-accent">
+            <VarHighlightInput
+              value={liveUrl}
+              onChange={(url) => onChange(requestWithUrlInput(request, url))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (request.url && !loading) onSend()
+                }
+              }}
+              resolvedVars={vars}
+              hasActiveEnv={hasActiveEnv}
+              placeholder="https://api.your-domain.com/v1/users or {{base_url}}/health"
+              className="h-full"
+              inputRef={urlInputRef}
+            />
+          </div>
+
+          <RequestCodeLinkButton tabId={tabId} request={request} />
         </div>
-
-        <RequestCodeLinkButton tabId={tabId} request={request} />
 
         <details ref={actionsRef} className="api-actions">
           <summary aria-label={tr('Request actions')} title={tr('Request actions')}><MoreHorizontal size={18} /></summary>
@@ -763,7 +759,12 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   // ── Resizable horizontal split: Composer (left) | drag | Response (right) ──
   const [requestResponseLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
-  const [composerWidth, setComposerWidth] = useState<number>(loadComposerWidth)
+  const [composerWidth, setComposerWidth] = useState(() => {
+    const saved = loadComposerWidth()
+    if (saved !== null || rail === 'collections') return saved
+    const width = window.innerWidth
+    return Math.round(width * (width < 1180 ? 0.54 : width < 1440 ? 0.60 : 0.66))
+  })
   const [composerHeight, setComposerHeight] = useState<number>(loadComposerHeight)
   const dragRef = useRef<{ startX: number; startY: number; startSize: number } | null>(null)
   const isDraggingRef = useRef(false)
@@ -773,7 +774,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      startSize: requestResponseLayout === 'horizontal' ? composerWidth : composerHeight,
+      startSize: requestResponseLayout === 'horizontal' ? (composerScrollRef.current?.offsetWidth ?? COMPOSER_WIDTH_MIN) : composerHeight,
     }
     isDraggingRef.current = true
 
@@ -814,7 +815,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   useEffect(() => {
     const onResize = () => {
       if (!isDraggingRef.current) {
-        setComposerWidth((w) => clampComposerWidth(w))
+        setComposerWidth((w) => w === null ? null : clampComposerWidth(w))
         setComposerHeight((h) => clampComposerHeight(h))
       }
     }
@@ -1146,7 +1147,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }
 
   return (
-    <div data-request-workspace className="relative flex-1 flex flex-col min-w-0 overflow-hidden">
+    <div data-request-workspace data-api-rail={rail} className="relative flex-1 flex flex-col min-w-0 overflow-hidden">
       {mockFeedback && <DropToast feedback={mockFeedback} />}
       {parallelOpen && activeTab && !activeTab.tool && !isProtocolTab && (
         <ParallelSendPanel
@@ -1285,7 +1286,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               'shrink-0 min-h-0 overflow-hidden flex flex-col',
               requestResponseLayout === 'horizontal' ? 'border-r border-border-1' : 'min-w-0 border-b border-border-1',
             )}
-            style={requestResponseLayout === 'horizontal' ? { width: composerWidth, maxWidth: '65%' } : { height: composerHeight }}
+            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: '65%' } : { height: composerHeight }}
           >
             {isWebSocketTab ? (
               <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />

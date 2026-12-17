@@ -238,7 +238,7 @@ export function KVEditor({ rows, onChange, keyPlaceholder = 'Key', valuePlacehol
   }
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="api-kv flex flex-col gap-0.5">
       <div className="grid grid-cols-[28px_1fr_1fr_28px] gap-1 px-2 py-1 text-[10px] uppercase tracking-wider text-text-4">
         <span />
         <span>{keyPlaceholder}</span>

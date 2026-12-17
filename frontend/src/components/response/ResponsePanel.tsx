@@ -288,8 +288,9 @@ function HighlightedResponseBody({
   highlightJson: boolean
   changedLines: Set<number>
 }) {
+  const lineNumbers = useSettingsStore(s => s.settings.editor.lineNumbers)
   const lines = text.split('\n')
-  if (changedLines.size === 0) {
+  if (changedLines.size === 0 && (!highlightJson || !lineNumbers || lines.length > 1600)) {
     return highlightJson
       ? <JsonHighlight text={text} searchTerm={searchTerm} />
       : <TextHighlight text={text} searchTerm={searchTerm} />
@@ -301,6 +302,7 @@ function HighlightedResponseBody({
           key={`${index}-${line.slice(0, 12)}`}
           className={cn(
             'response-line block min-h-[1lh] rounded-sm px-1 -mx-1',
+            highlightJson && lineNumbers && 'api-numbered',
             changedLines.has(index) && 'response-line-mutated',
           )}
         >
@@ -504,7 +506,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   // Ctrl+wheel zoom for the response body — shares the editor font px with the request body.
   const [respFontPx, setRespFontPx] = useState(() => {
     const n = Number(localStorage.getItem('adomnia.editor.bodyFontPx'))
-    return n >= 9 && n <= 28 ? n : 12
+    return n >= 9 && n <= 28 ? n : 14
   })
   const [copiedBody, setCopiedBody] = useState(false)
   const copyBody = () => {
@@ -522,6 +524,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const [diffRightBody, setDiffRightBody] = useState('')
   const [diffRightLabel, setDiffRightLabel] = useState('')
   const [showDiffPicker, setShowDiffPicker] = useState(false)
+  const [timelineOpen, setTimelineOpen] = useState(false)
   const [responseFlash, setResponseFlash] = useState(false)
   const previousBodyRef = useRef<string | null>(null)
   const previousMetaRef = useRef<{ status: number; ms: number; size: number } | null>(null)
@@ -804,8 +807,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
     <>
       <div data-api-response className={cn('flex-1 flex flex-col min-h-0', responseFlash && 'response-arrived')}>
         {/* Status bar with validation badge */}
-        <div className="flex h-9 shrink-0 items-center gap-3 overflow-hidden border-b border-border-1 bg-surface-1 px-3">
-          <span className={cn('shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', statusClass(response.status), responseFlash && (statusChanged || !previousMeta) && 'status-pulse-once')}>
+        <div className="api-result flex h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-border-1 bg-surface-1 px-3">
+          <span className="api-dot-label">{tr('Response')}</span>
+          <span className={cn('api-http-status shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', statusClass(response.status), responseFlash && (statusChanged || !previousMeta) && 'status-pulse-once')}>
             {response.status} {response.statusText}
           </span>
           {validationBadge && (
@@ -829,10 +833,10 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           </div>
         </div>
 
-        <NetworkTimeline response={response} />
+        {timelineOpen && <NetworkTimeline response={response} />}
 
         {/* Tabs with action buttons */}
-        <div className="flex items-center gap-0.5 px-3 border-b border-border-1">
+        <div className="api-response-tabs flex items-center gap-0.5 px-3 border-b border-border-1">
           <button
             onClick={() => { setTab('body'); updateViewState(tabId, { responseSection: 'body' }) }}
             className={cn('px-3 py-2 text-xs relative', tab === 'body' ? 'text-text-1' : 'text-text-3 hover:text-text-2')}
@@ -883,6 +887,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
             </button>
           )}
 
+          <button type="button" aria-expanded={timelineOpen} className="px-3 py-2 text-xs text-text-3 hover:text-text-1 aria-expanded:text-text-1" onClick={() => setTimelineOpen(open => !open)}>
+            {tr('Timeline')}
+          </button>
           {testResultCount > 0 && (
             <button
               onClick={() => { setTab('assertions'); updateViewState(tabId, { responseSection: 'assertions' }) }}
@@ -1116,7 +1123,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
                     </pre>
                   </>
                 ) : (
-                  <pre className="text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
+                  <pre className="api-payload text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
                     <HighlightedResponseBody
                       text={prettyBody}
                       searchTerm={searchQuery}

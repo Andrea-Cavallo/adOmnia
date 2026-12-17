@@ -35,7 +35,11 @@ function injectThemeVariables(theme: Theme) {
   const customAccent = chosen.accentColor
   document.documentElement.toggleAttribute('data-custom-accent', validAccent(customAccent))
   root.setProperty('--brand-palette-filter', validAccent(customAccent) ? `hue-rotate(${accentHue(customAccent) - 190}deg)` : 'none')
-  const colors = { ...personalColors(theme.colors, chosen, inferThemeMode(theme)), ...jsonColorTokens(store.settings.appearance.jsonColors?.[effectiveMode(theme)]) }
+  const syntax = jsonColorTokens(store.settings.appearance.jsonColors?.[effectiveMode(theme)])
+  const colors = { ...personalColors(theme.colors, chosen, inferThemeMode(theme)), ...syntax }
+  document.documentElement.toggleAttribute('data-custom-base', validAccent(chosen.baseColor))
+  // API Core has its own defaults. Explicit token choices still take precedence.
+  for (const [token, value] of Object.entries(syntax)) colors[`api-${token}`] = value
 
   // Remove tokens owned by the previous theme so missing values fall back
   // to the current mode instead of retaining the previous palette.

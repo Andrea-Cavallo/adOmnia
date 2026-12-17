@@ -340,7 +340,7 @@ export function VarHighlightInput({
 
   const SHARED: React.CSSProperties = {
     fontFamily:    'var(--skin-font-mono, var(--font-mono))',
-    fontSize:      '12px',
+    fontSize:      'var(--api-input-size, 12px)',
     lineHeight:    '1.5',
     padding:       '0 8px',
     letterSpacing: 'normal',
