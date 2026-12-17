@@ -37,10 +37,10 @@ const report = {
 }
 console.log(JSON.stringify(report, null, 2))
 if (!process.argv.includes('--report-only')) {
-  // 655 kB (was 650): lazy Code Studio tool windows (2026-11-01) removed ~800 kB from the Code Studio
-  // startup but add their preload names to the entry's dependency map (a few hundred bytes).
-  if (report.initialJavaScriptBytes > 655_000 || report.deferredModulesStillOnStartup.length || report.eagerOptionalStyles.length) {
-    console.error('Startup budget failed: keep initial JavaScript below 655 kB and optional tools/skin styles outside the static entry graph.')
+  // 660 kB (was 655): the environment matrix entry points (2026-12-17) add eager UI strings and the
+  // standard-stage seed (~1 kB). Before that, 655 kB (was 650) for the lazy Code Studio tool windows' preload map.
+  if (report.initialJavaScriptBytes > 660_000 || report.deferredModulesStillOnStartup.length || report.eagerOptionalStyles.length) {
+    console.error('Startup budget failed: keep initial JavaScript below 660 kB and optional tools/skin styles outside the static entry graph.')
     process.exitCode = 1
   }
 }
