@@ -24,7 +24,7 @@ func WSLWorkspace(root string) (WSLTarget, bool) {
 		return WSLTarget{}, false
 	}
 	parts := strings.SplitN(filepath.ToSlash(root), "/", 5)
-	if len(parts) < 4 || parts[0] != "" || parts[1] != "" || !(strings.EqualFold(parts[2], "wsl.localhost") || strings.EqualFold(parts[2], "wsl$")) {
+	if len(parts) < 4 || parts[0] != "" || parts[1] != "" || !strings.EqualFold(parts[2], "wsl.localhost") && !strings.EqualFold(parts[2], "wsl$") {
 		return WSLTarget{}, false
 	}
 	dir, _ := remote.WSLPath(root)
@@ -38,7 +38,7 @@ func (w WSLTarget) mapURI(raw string, outbound bool) string {
 	}
 	if outbound {
 		distro, rest, _ := strings.Cut(u.Path[1:], "/")
-		if !(strings.EqualFold(u.Host, "wsl.localhost") || strings.EqualFold(u.Host, "wsl$")) || !strings.EqualFold(distro, w.Distro) {
+		if !strings.EqualFold(u.Host, "wsl.localhost") && !strings.EqualFold(u.Host, "wsl$") || !strings.EqualFold(distro, w.Distro) {
 			return raw
 		}
 		u.Host = ""

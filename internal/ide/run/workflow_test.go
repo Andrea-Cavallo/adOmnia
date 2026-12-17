@@ -84,7 +84,9 @@ func TestChainReportsAStartFailure(t *testing.T) {
 	steps := []Step{recorder.step("migrate", "echo", Pre), broken}
 	first, _ := steps[0].Start()
 	Chain(processes, first, steps)
-	waitFor(t, func() bool { return strings.Contains(recorded.text(first.ID, "stderr"), `Avvio di "api" fallito: no binary`) })
+	waitFor(t, func() bool {
+		return strings.Contains(recorded.text(first.ID, "stderr"), `Avvio di "api" fallito: no binary`)
+	})
 }
 
 func TestChainDoesNotContinueAfterAStoppedRun(t *testing.T) {
@@ -161,7 +163,9 @@ func TestCompoundSkipsTheRestWhenTheGateFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { return strings.Contains(recorded.text(first.ID, "stderr"), "backend not ready: port closed") })
+	waitFor(t, func() bool {
+		return strings.Contains(recorded.text(first.ID, "stderr"), "backend not ready: port closed")
+	})
 	if got := recorder.names(); !slices.Equal(got, []string{"backend"}) {
 		t.Fatalf("started = %v", got)
 	}

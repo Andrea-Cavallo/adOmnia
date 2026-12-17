@@ -62,80 +62,9 @@ func TestLanguageServerWrappersRouteThroughTheRunningServer(t *testing.T) {
 	ctx := context.Background()
 	doc := string(document.Document.ID)
 
-	completion, err := service.Completion(ctx, id, doc, 3, 1)
-	if err != nil || len(completion.Items) != 0 || completion.Version != document.Document.Version {
-		t.Fatalf("completion = %+v, %v", completion, err)
-	}
-	if hover, err := service.Hover(ctx, id, doc, 3, 6); err != nil || hover.Markdown != "" {
-		t.Fatalf("hover = %+v, %v", hover, err)
-	}
-	if signature, err := service.SignatureHelp(ctx, id, doc, 3, 6); err != nil || len(signature.Signatures) != 0 {
-		t.Fatalf("signature = %+v, %v", signature, err)
-	}
-	for _, kind := range []string{"definition", "references"} {
-		if locations, err := service.Locations(ctx, id, doc, kind, 3, 6); err != nil || len(locations) != 0 {
-			t.Fatalf("%s = %+v, %v", kind, locations, err)
-		}
-	}
-	if symbols, err := service.DocumentSymbols(ctx, id, doc); err != nil || len(symbols.Symbols) != 0 {
-		t.Fatalf("symbols = %+v, %v", symbols, err)
-	}
-	// The fake server answers workspace/symbol with one symbol in main.go.
-	workspace, err := service.WorkspaceSymbols(ctx, id, "Healthy")
-	if err != nil || len(workspace) != 1 || workspace[0].Name != "HealthySymbol" {
-		t.Fatalf("workspace symbols = %+v, %v", workspace, err)
-	}
-	if _, err := service.PrepareRename(ctx, id, doc, 3, 6); err == nil {
-		t.Fatal("prepare rename on a null answer must explain that nothing can be renamed")
-	}
-	if change, err := service.Rename(ctx, id, doc, 3, 6, "start"); err == nil && len(change.Files) != 0 {
-		t.Fatalf("rename with no edits produced files: %+v", change)
-	}
-	if format, err := service.FormatDocument(ctx, id, doc); err != nil || len(format.Edits) != 0 {
-		t.Fatalf("format = %+v, %v", format, err)
-	}
-	selection := EditorRange{StartLine: 1, StartColumn: 1, EndLine: 1, EndColumn: 1}
-	if actions, err := service.CodeActions(ctx, id, doc, selection, nil); err != nil || len(actions) != 0 {
-		t.Fatalf("code actions = %+v, %v", actions, err)
-	}
-	organized, err := service.OrganizeImports(ctx, id, doc)
-	if err != nil || organized.Label != "Organize imports" || len(organized.Files) != 0 {
-		t.Fatalf("organize imports = %+v, %v", organized, err)
-	}
-	if _, err := service.ResolveCodeAction(ctx, id, "missing-action"); err == nil {
-		t.Fatal("an unknown code action was resolved")
-	}
-	// No change-signature command is offered by the server: the preview is empty, nothing is written.
-	if change, err := service.ChangeSignature(ctx, id, doc, selection, []int{0}, nil); err == nil && len(change.Files) != 0 {
-		t.Fatalf("change signature without server edits produced files: %+v", change)
-	}
-	if tokens, err := service.SemanticTokens(ctx, id, doc); err != nil || len(tokens.Data) != 0 {
-		t.Fatalf("semantic tokens = %+v, %v", tokens, err)
-	}
-	if hints, err := service.InlayHints(ctx, id, doc, EditorRange{StartLine: 1, StartColumn: 1, EndLine: 3, EndColumn: 1}); err != nil || len(hints.Hints) != 0 {
-		t.Fatalf("inlay hints = %+v, %v", hints, err)
-	}
-	if highlights, err := service.DocumentHighlights(ctx, id, doc, 3, 6); err != nil || len(highlights.Highlights) != 0 {
-		t.Fatalf("highlights = %+v, %v", highlights, err)
-	}
-	if recursive, err := service.RecursiveCalls(ctx, id, doc); err != nil || len(recursive.Calls) != 0 {
-		t.Fatalf("recursive calls = %+v, %v", recursive, err)
-	}
-	if items, err := service.PrepareHierarchy(ctx, id, doc, "call", 3, 6); err != nil || len(items) != 0 {
-		t.Fatalf("hierarchy = %+v, %v", items, err)
-	}
-	if _, err := service.ExpandHierarchy(ctx, id, "incoming", "not-a-token"); err == nil {
-		t.Fatal("an invalid hierarchy token was expanded")
-	}
-	if _, err := service.HierarchyPreview(id, "not-a-token"); err == nil {
-		t.Fatal("an invalid hierarchy token was previewed")
-	}
-	if quick, err := service.QuickDefinition(ctx, id, doc, 3, 6); err != nil || quick.Found {
-		t.Fatalf("quick definition without a definition = %+v, %v", quick, err)
-	}
-	if markers, err := service.ImplementationMarkers(ctx, id, doc); err != nil || len(markers) != 0 {
-		t.Fatalf("implementation markers = %+v, %v", markers, err)
-	}
+	checkNavigationQueries(t, service, ctx, id, doc, document.Document.Version)
+	checkEditQueries(t, service, ctx, id, doc)
+	checkDecorationQueries(t, service, ctx, id, doc)
 
 	logLines, err := service.LanguageServerLog(id)
 	if err != nil || !strings.Contains(strings.Join(logLines, "\n"), "OPENED") {
@@ -200,5 +129,94 @@ func TestLanguageServerWrappersRejectUnknownSessionsAndBadSettings(t *testing.T)
 	}
 	if err := service.ProtectLanguageServer("missing", golang.ID); err == nil {
 		t.Fatal("protect accepted an unknown session")
+	}
+}
+
+// checkNavigationQueries: completion, hover, signature, locations, symbols and rename against the fake server.
+func checkNavigationQueries(t *testing.T, service *Service, ctx context.Context, id, doc string, version int) {
+	t.Helper()
+	completion, err := service.Completion(ctx, id, doc, 3, 1)
+	if err != nil || len(completion.Items) != 0 || completion.Version != version {
+		t.Fatalf("completion = %+v, %v", completion, err)
+	}
+	if hover, err := service.Hover(ctx, id, doc, 3, 6); err != nil || hover.Markdown != "" {
+		t.Fatalf("hover = %+v, %v", hover, err)
+	}
+	if signature, err := service.SignatureHelp(ctx, id, doc, 3, 6); err != nil || len(signature.Signatures) != 0 {
+		t.Fatalf("signature = %+v, %v", signature, err)
+	}
+	for _, kind := range []string{"definition", "references"} {
+		if locations, err := service.Locations(ctx, id, doc, kind, 3, 6); err != nil || len(locations) != 0 {
+			t.Fatalf("%s = %+v, %v", kind, locations, err)
+		}
+	}
+	if symbols, err := service.DocumentSymbols(ctx, id, doc); err != nil || len(symbols.Symbols) != 0 {
+		t.Fatalf("symbols = %+v, %v", symbols, err)
+	}
+	// The fake server answers workspace/symbol with one symbol in main.go.
+	workspace, err := service.WorkspaceSymbols(ctx, id, "Healthy")
+	if err != nil || len(workspace) != 1 || workspace[0].Name != "HealthySymbol" {
+		t.Fatalf("workspace symbols = %+v, %v", workspace, err)
+	}
+	if _, err := service.PrepareRename(ctx, id, doc, 3, 6); err == nil {
+		t.Fatal("prepare rename on a null answer must explain that nothing can be renamed")
+	}
+	if change, err := service.Rename(ctx, id, doc, 3, 6, "start"); err == nil && len(change.Files) != 0 {
+		t.Fatalf("rename with no edits produced files: %+v", change)
+	}
+}
+
+// checkEditQueries: formatting, code actions, organize imports and change signature produce no stray edits.
+func checkEditQueries(t *testing.T, service *Service, ctx context.Context, id, doc string) {
+	t.Helper()
+	if format, err := service.FormatDocument(ctx, id, doc); err != nil || len(format.Edits) != 0 {
+		t.Fatalf("format = %+v, %v", format, err)
+	}
+	selection := EditorRange{StartLine: 1, StartColumn: 1, EndLine: 1, EndColumn: 1}
+	if actions, err := service.CodeActions(ctx, id, doc, selection, nil); err != nil || len(actions) != 0 {
+		t.Fatalf("code actions = %+v, %v", actions, err)
+	}
+	organized, err := service.OrganizeImports(ctx, id, doc)
+	if err != nil || organized.Label != "Organize imports" || len(organized.Files) != 0 {
+		t.Fatalf("organize imports = %+v, %v", organized, err)
+	}
+	if _, err := service.ResolveCodeAction(ctx, id, "missing-action"); err == nil {
+		t.Fatal("an unknown code action was resolved")
+	}
+	// No change-signature command is offered by the server: the preview is empty, nothing is written.
+	if change, err := service.ChangeSignature(ctx, id, doc, selection, []int{0}, nil); err == nil && len(change.Files) != 0 {
+		t.Fatalf("change signature without server edits produced files: %+v", change)
+	}
+}
+
+// checkDecorationQueries: semantic tokens, inlay hints, highlights, hierarchy and markers.
+func checkDecorationQueries(t *testing.T, service *Service, ctx context.Context, id, doc string) {
+	t.Helper()
+	if tokens, err := service.SemanticTokens(ctx, id, doc); err != nil || len(tokens.Data) != 0 {
+		t.Fatalf("semantic tokens = %+v, %v", tokens, err)
+	}
+	if hints, err := service.InlayHints(ctx, id, doc, EditorRange{StartLine: 1, StartColumn: 1, EndLine: 3, EndColumn: 1}); err != nil || len(hints.Hints) != 0 {
+		t.Fatalf("inlay hints = %+v, %v", hints, err)
+	}
+	if highlights, err := service.DocumentHighlights(ctx, id, doc, 3, 6); err != nil || len(highlights.Highlights) != 0 {
+		t.Fatalf("highlights = %+v, %v", highlights, err)
+	}
+	if recursive, err := service.RecursiveCalls(ctx, id, doc); err != nil || len(recursive.Calls) != 0 {
+		t.Fatalf("recursive calls = %+v, %v", recursive, err)
+	}
+	if items, err := service.PrepareHierarchy(ctx, id, doc, "call", 3, 6); err != nil || len(items) != 0 {
+		t.Fatalf("hierarchy = %+v, %v", items, err)
+	}
+	if _, err := service.ExpandHierarchy(ctx, id, "incoming", "not-a-token"); err == nil {
+		t.Fatal("an invalid hierarchy token was expanded")
+	}
+	if _, err := service.HierarchyPreview(id, "not-a-token"); err == nil {
+		t.Fatal("an invalid hierarchy token was previewed")
+	}
+	if quick, err := service.QuickDefinition(ctx, id, doc, 3, 6); err != nil || quick.Found {
+		t.Fatalf("quick definition without a definition = %+v, %v", quick, err)
+	}
+	if markers, err := service.ImplementationMarkers(ctx, id, doc); err != nil || len(markers) != 0 {
+		t.Fatalf("implementation markers = %+v, %v", markers, err)
 	}
 }

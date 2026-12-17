@@ -70,7 +70,7 @@ func CamelDebugAdapterSpec(javaBinary, jar string, target CamelDebugTarget, rout
 		return dap.AdapterSpec{}, errors.New("the Camel debugger needs a JDK and the adapter jar")
 	}
 	arguments := map[string]any{}
-	title := "Camel routes"
+	var title string
 	switch {
 	case target.PID > 0:
 		arguments["attach_pid"] = strconv.Itoa(target.PID)

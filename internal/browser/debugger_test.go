@@ -338,10 +338,10 @@ func TestGetSourceFilesMergesScriptsWithResources(t *testing.T) {
 	want := []string{
 		"https://ads.test/", "https://app.test/", // documents
 		"https://app.test/main.js", "https://app.test/vendor.js", "script:2", // scripts
-		"https://app.test/style.css",    // stylesheets
-		"https://ads.test/data",         // xhr
+		"https://app.test/style.css",     // stylesheets
+		"https://ads.test/data",          // xhr
 		"https://app.test/manifest.json", // other
-		"https://app.test/logo.png",     // images
+		"https://app.test/logo.png",      // images
 	}
 	if !reflect.DeepEqual(order, want) {
 		t.Fatalf("order =\n%v\nwant\n%v", order, want)

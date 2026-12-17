@@ -86,7 +86,7 @@ func TestLevelHelpers(t *testing.T) {
 			t.Errorf("LevelOf(%q,%q) = %s", tt.function, tt.pkg, got)
 		}
 	}
-	if !(LevelRank(LevelCalled) > LevelRank(LevelImported) && LevelRank(LevelImported) > LevelRank(LevelRequired)) {
+	if LevelRank(LevelCalled) <= LevelRank(LevelImported) || LevelRank(LevelImported) <= LevelRank(LevelRequired) {
 		t.Fatal("LevelRank order")
 	}
 	if qualifiedSymbol(frameEntry{Function: "F"}) != "F" {

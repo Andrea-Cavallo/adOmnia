@@ -524,7 +524,7 @@ func TestHandlerIgnoresMalformedAndOrphanUpdates(t *testing.T) {
 	if got := summarizeRaw([]byte(`{bad`)); got != "{bad" {
 		t.Fatalf("summarizeRaw(invalid) = %q", got)
 	}
-	if newRequestID() == newRequestID() {
+	if first, second := newRequestID(), newRequestID(); first == second {
 		t.Fatal("request ids repeat")
 	}
 }

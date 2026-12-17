@@ -2,6 +2,7 @@ package golang
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,9 +21,7 @@ func moveTestModule(t *testing.T, files map[string]string) (string, string, []st
 	}
 	dir := t.TempDir()
 	all := map[string]string{"go.mod": "module example.com/m\n\ngo 1.22\n"}
-	for name, content := range files {
-		all[name] = content
-	}
+	maps.Copy(all, files)
 	for name, content := range all {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -110,7 +110,7 @@ func TestAdvisoryCacheDisabledAndCorrupt(t *testing.T) {
 }
 
 func TestCacheKeyIsStableAndDistinct(t *testing.T) {
-	if cacheKey("Go", "a", "1") != cacheKey("Go", "a", "1") {
+	if first, again := cacheKey("Go", "a", "1"), cacheKey("Go", "a", "1"); first != again {
 		t.Fatal("key must be stable")
 	}
 	if cacheKey("Go", "a", "1") == cacheKey("Go", "a1", "") {

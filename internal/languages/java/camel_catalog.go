@@ -222,7 +222,7 @@ func readCatalogComponent(file *zip.File) (*CamelComponent, []string, error) {
 		component.Options = append(component.Options, item.option)
 	}
 	var aliases []string
-	for _, alias := range strings.Split(raw.Component.AlternativeSchemes, ",") {
+	for alias := range strings.SplitSeq(raw.Component.AlternativeSchemes, ",") {
 		if alias = strings.TrimSpace(alias); alias != "" && alias != component.Scheme {
 			aliases = append(aliases, alias)
 		}
@@ -285,7 +285,7 @@ func (c *CamelCatalog) validateURI(uri string, route CamelRoute, line, column in
 			options[option.Name] = option
 		}
 	}
-	for _, pair := range strings.Split(query, "&") {
+	for pair := range strings.SplitSeq(query, "&") {
 		name, value, _ := strings.Cut(pair, "=")
 		if name == "" || strings.ContainsAny(name, "{$") {
 			continue

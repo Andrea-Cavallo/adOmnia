@@ -185,7 +185,7 @@ func streamEvents(t *testing.T, body map[string]any) []map[string]any {
 	t.Helper()
 	recorder := postJSON(t, grpcStreamHandler, body)
 	var events []map[string]any
-	for _, line := range bytes.Split(bytes.TrimSpace(recorder.Body.Bytes()), []byte("\n")) {
+	for line := range bytes.SplitSeq(bytes.TrimSpace(recorder.Body.Bytes()), []byte("\n")) {
 		var event map[string]any
 		if err := json.Unmarshal(line, &event); err != nil {
 			t.Fatalf("line %q: %v", line, err)

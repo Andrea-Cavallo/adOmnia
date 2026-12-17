@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -43,34 +42,6 @@ func runFakeBrowser(args []string) int {
 	return 0
 }
 
-// installFakeBrowser puts a copy of the test binary where buildBrowserCandidates
-// looks for Edge, and points the Windows path variables at it on every OS.
-func installFakeBrowser(t *testing.T) string {
-	t.Helper()
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := t.TempDir()
-	path := filepath.Join(root, "Microsoft", "Edge", "Application", "msedge.exe")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("LOCALAPPDATA", root)
-	t.Setenv("ProgramFiles", "")
-	t.Setenv("ProgramFiles(x86)", "")
-	t.Setenv(fakeBrowserEnv, "1")
-	isolateTempDir(t)
-	return path
-}
-
 // withoutBrowser makes findBrowserExecutable come back empty on every OS.
 func withoutBrowser(t *testing.T) {
 	t.Helper()
@@ -78,13 +49,4 @@ func withoutBrowser(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", empty)
 	t.Setenv("ProgramFiles", empty)
 	t.Setenv("ProgramFiles(x86)", empty)
-}
-
-// isolateTempDir keeps the per-session browser profiles inside the test's own temp dir.
-func isolateTempDir(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("TMPDIR", dir)
-	t.Setenv("TMP", dir)
-	t.Setenv("TEMP", dir)
 }

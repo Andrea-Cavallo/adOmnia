@@ -196,11 +196,9 @@ func TestBreakpointResumeWithEdits(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		interceptHandler(rec, httptest.NewRequest(http.MethodGet, up.URL+"/edit-me", strings.NewReader("original")))
-	}()
+	})
 
 	pending := waitPending(t, 1)
 	bp := pending[0].(map[string]any)

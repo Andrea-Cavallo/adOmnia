@@ -348,8 +348,12 @@ func newToolRunHarness(t *testing.T, authorized bool) *toolRunHarness {
 	processes, recorded := newManager(t)
 	harness := &toolRunHarness{recorded: recorded}
 	harness.tools = &Tools{
-		Processes:  processes,
-		Remember:   func(_ RunID, request ToolRequest) { harness.mu.Lock(); harness.remember = append(harness.remember, request); harness.mu.Unlock() },
+		Processes: processes,
+		Remember: func(_ RunID, request ToolRequest) {
+			harness.mu.Lock()
+			harness.remember = append(harness.remember, request)
+			harness.mu.Unlock()
+		},
 		Authorized: func(SessionID) bool { return authorized },
 	}
 	return harness
@@ -394,7 +398,7 @@ func TestStartToolRunSkipsTheContainer(t *testing.T) {
 		buildExit  string
 		authorized bool
 	}{
-		"when the build fails":           {"1", true},
+		"when the build fails":            {"1", true},
 		"when the project is not trusted": {"0", false},
 	} {
 		t.Run(name, func(t *testing.T) {

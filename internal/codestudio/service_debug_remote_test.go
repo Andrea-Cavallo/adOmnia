@@ -208,42 +208,7 @@ func TestRemoteDebugAttachDrivesTheDebuggerThroughService(t *testing.T) {
 	debugID := string(started.ID)
 	waitDebugInfo(t, service, id, func(info DebugSessionInfo) bool { return info.ID == started.ID && info.State == DebugStopped })
 
-	threads, err := service.DebugThreads(debugID)
-	if err != nil || len(threads) != 1 || threads[0].ID != 1 {
-		t.Fatalf("threads = %+v, %v", threads, err)
-	}
-	frames, err := service.DebugStackTrace(debugID, 1)
-	if err != nil || len(frames) != 1 || frames[0].Name != "main.main" || frames[0].Line != 3 {
-		t.Fatalf("frames = %+v, %v", frames, err)
-	}
-	scopes, err := service.DebugScopes(debugID, frames[0].ID)
-	if err != nil || len(scopes) == 0 || scopes[0].Name != "Locals" {
-		t.Fatalf("scopes = %+v, %v", scopes, err)
-	}
-	variables, err := service.DebugVariables(debugID, scopes[0].VariablesReference)
-	if err != nil || len(variables) != 1 || variables[0].Value != "42" {
-		t.Fatalf("variables = %+v, %v", variables, err)
-	}
-	evaluated, err := service.DebugEvaluate(debugID, "answer", frames[0].ID, "watch")
-	if err != nil || evaluated.Result != "42" {
-		t.Fatalf("evaluate = %+v, %v", evaluated, err)
-	}
-	// Delve's raw error is turned into a short, actionable message.
-	if _, err := service.DebugEvaluate(debugID, "missing", frames[0].ID, "watch"); err == nil || !strings.Contains(err.Error(), "not visible in the selected frame") {
-		t.Fatalf("evaluate of a missing symbol: %v", err)
-	}
-	if memory, err := service.DebugReadMemory(debugID, "0x1000", 8, frames[0].ID); err != nil || memory.Address == "" {
-		t.Fatalf("memory = %+v, %v", memory, err)
-	}
-	if instructions, err := service.DebugDisassemble(debugID, "0x1000", 0, 1); err != nil || len(instructions) == 0 {
-		t.Fatalf("disassemble = %+v, %v", instructions, err)
-	}
-	if err := service.DebugShowRegisters(debugID, true); err != nil {
-		t.Fatalf("show registers: %v", err)
-	}
-	if overview, err := service.DebugGoroutines(debugID); err != nil || len(overview.Goroutines) == 0 {
-		t.Fatalf("goroutines = %+v, %v", overview, err)
-	}
+	inspectStoppedRemoteSession(t, service, debugID)
 	if err := service.DebugRunToCursor(debugID, "../outside.go", 3, 1); err == nil {
 		t.Fatal("run to cursor accepted a path outside the project")
 	}
@@ -257,21 +222,7 @@ func TestRemoteDebugAttachDrivesTheDebuggerThroughService(t *testing.T) {
 	if err := service.StopDebug(debugID); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	// Una sessione fermata esce dall'elenco (o vi resta come terminated): in entrambi i casi non è più attiva.
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		sessions, err := service.ListDebugSessions(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !slices.ContainsFunc(sessions, func(info DebugSessionInfo) bool { return info.ID == started.ID && info.State != DebugTerminated }) {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("debug session still active after stop: %+v", sessions)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitDebugSessionGone(t, service, id, started.ID)
 
 	commands := strings.Join(fake.seen(), " ")
 	for _, expected := range []string{"initialize", "attach", "setFunctionBreakpoints", "configurationDone", "disconnect"} {
@@ -353,5 +304,67 @@ func TestStartDebugValidatesRequestsBeforeLaunching(t *testing.T) {
 	}
 	if _, err := service.InstallDelve(id, false); err == nil {
 		t.Fatal("delve installed without confirmation")
+	}
+}
+
+// inspectStoppedRemoteSession reads every view of a stopped session: threads, stack, scopes, variables,
+// watches, memory, disassembly, registers and goroutines.
+func inspectStoppedRemoteSession(t *testing.T, service *Service, debugID string) {
+	t.Helper()
+	threads, err := service.DebugThreads(debugID)
+	if err != nil || len(threads) != 1 || threads[0].ID != 1 {
+		t.Fatalf("threads = %+v, %v", threads, err)
+	}
+	frames, err := service.DebugStackTrace(debugID, 1)
+	if err != nil || len(frames) != 1 || frames[0].Name != "main.main" || frames[0].Line != 3 {
+		t.Fatalf("frames = %+v, %v", frames, err)
+	}
+	scopes, err := service.DebugScopes(debugID, frames[0].ID)
+	if err != nil || len(scopes) == 0 || scopes[0].Name != "Locals" {
+		t.Fatalf("scopes = %+v, %v", scopes, err)
+	}
+	variables, err := service.DebugVariables(debugID, scopes[0].VariablesReference)
+	if err != nil || len(variables) != 1 || variables[0].Value != "42" {
+		t.Fatalf("variables = %+v, %v", variables, err)
+	}
+	evaluated, err := service.DebugEvaluate(debugID, "answer", frames[0].ID, "watch")
+	if err != nil || evaluated.Result != "42" {
+		t.Fatalf("evaluate = %+v, %v", evaluated, err)
+	}
+	// Delve's raw error is turned into a short, actionable message.
+	if _, err := service.DebugEvaluate(debugID, "missing", frames[0].ID, "watch"); err == nil || !strings.Contains(err.Error(), "not visible in the selected frame") {
+		t.Fatalf("evaluate of a missing symbol: %v", err)
+	}
+	if memory, err := service.DebugReadMemory(debugID, "0x1000", 8, frames[0].ID); err != nil || memory.Address == "" {
+		t.Fatalf("memory = %+v, %v", memory, err)
+	}
+	if instructions, err := service.DebugDisassemble(debugID, "0x1000", 0, 1); err != nil || len(instructions) == 0 {
+		t.Fatalf("disassemble = %+v, %v", instructions, err)
+	}
+	if err := service.DebugShowRegisters(debugID, true); err != nil {
+		t.Fatalf("show registers: %v", err)
+	}
+	if overview, err := service.DebugGoroutines(debugID); err != nil || len(overview.Goroutines) == 0 {
+		t.Fatalf("goroutines = %+v, %v", overview, err)
+	}
+}
+
+// waitDebugSessionGone waits until a stopped session leaves the list or stays only as terminated.
+func waitDebugSessionGone(t *testing.T, service *Service, id string, debugID DebugSessionID) {
+	t.Helper()
+	// Una sessione fermata esce dall'elenco (o vi resta come terminated): in entrambi i casi non è più attiva.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		sessions, err := service.ListDebugSessions(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(sessions, func(info DebugSessionInfo) bool { return info.ID == debugID && info.State != DebugTerminated }) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("debug session still active after stop: %+v", sessions)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
