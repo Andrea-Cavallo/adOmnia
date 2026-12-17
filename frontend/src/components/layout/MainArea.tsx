@@ -14,7 +14,7 @@ import { REQUEST_DRAG_TYPE } from '@/lib/collectionMoves'
 import { openDroppedRequests } from '@/components/collections/useTreeInteraction'
 import { LoadTestDrawer } from '@/components/loadtest/LoadTestDrawer'
 import { executeRequest } from '@/lib/executeRequest'
-import { blankRequest, uid, type EnvVariable, type HttpMethod, type RequestItem, type Tab, type ToolTabId } from '@/lib/types'
+import { blankRequest, uid, type EnvVariable, type HttpMethod, type RequestItem, type Tab } from '@/lib/types'
 import type { TabViewState } from '@/stores/tabs'
 import { useT } from '@/lib/i18n'
 import { safeSetItem } from '@/lib/safeLocalStorage'
@@ -553,11 +553,23 @@ type RequestWindowSnapshot = {
 }
 
 /** Renders a rail tool inside the tab workspace instead of the request UI. */
-function ToolTabPane({ tool }: { tool: ToolTabId }) {
+function ToolTabPane({ tab }: { tab: Tab }) {
+  const closeTab = useTabsStore((s) => s.closeTab)
+  const updateRequest = useTabsStore((s) => s.updateRequest)
+  const markClean = useTabsStore((s) => s.markClean)
+  if (tab.tool === 'performance') {
+    // The lab edits its own copy of the request: it never asks to be saved into the collection.
+    const change = (request: RequestItem) => { updateRequest(tab.id, request); markClean(tab.id) }
+    return (
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <LoadTestDrawer key={tab.id} request={tab.request} onRequestChange={change} onClose={() => closeTab(tab.id)} />
+      </div>
+    )
+  }
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <Suspense fallback={<PanelSkeleton />}>
-        {tool === 'jsonviewer' ? <JsonViewerPanel /> : <ApiDocsPanel />}
+        {tab.tool === 'jsonviewer' ? <JsonViewerPanel /> : <ApiDocsPanel />}
       </Suspense>
     </div>
   )
@@ -661,13 +673,17 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const cancelRecording = useFlowRecorderStore((s) => s.cancel)
   const takeRecording = useFlowRecorderStore((s) => s.take)
 
-  const [showLoadTest, setShowLoadTest] = useState(false)
+  const openPerformanceTab = useTabsStore((s) => s.openPerformanceTab)
+  // The Performance Lab of an API opens in its own tab, next to the request it tests.
+  const openPerformanceLab = useCallback(() => {
+    const tab = useTabsStore.getState().tabs.find((t) => t.id === useTabsStore.getState().activeTabId)
+    if (tab && !tab.tool) openPerformanceTab(tab.request, tab.collectionId)
+  }, [openPerformanceTab])
   useEffect(() => {
-    // "Load test" from the collection tree's context menu.
-    const open = () => setShowLoadTest(true)
-    document.addEventListener('adomnia:open-load-test', open)
-    return () => document.removeEventListener('adomnia:open-load-test', open)
-  }, [])
+    // "Load test" from the collection tree's context menu (the request tab is already active).
+    document.addEventListener('adomnia:open-load-test', openPerformanceLab)
+    return () => document.removeEventListener('adomnia:open-load-test', openPerformanceLab)
+  }, [openPerformanceLab])
   // Hidden fan-out: opened only by Ctrl+Shift+Enter, never by a visible control.
   const [parallelOpen, setParallelOpen] = useState(false)
   const [recordName, setRecordName] = useState('')
@@ -846,10 +862,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const oaMethod = activeTab?.request?.method
 
   useEffect(() => {
-    setShowLoadTest(false)
-  }, [activeTabId])
-
-  useEffect(() => {
     if (activeTab && composerScrollRef.current) {
       composerScrollRef.current.scrollTop = useTabsStore.getState().getViewState(activeTab.id).composerScrollTop
     }
@@ -1022,7 +1034,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   const saveTab = useCallback((tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId)
-    if (!tab || !tab.collectionId) return
+    if (!tab || tab.tool || !tab.collectionId) return
     updateCollectionRequest(tab.collectionId, tab.request)
     markClean(tab.id)
   }, [tabs, updateCollectionRequest, markClean])
@@ -1039,7 +1051,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }, [tabs, updateRequest, updateCollectionRequest, markClean])
 
   const handleSave = () => {
-    if (!activeTab || !activeTab.collectionId) return
+    if (!activeTab || activeTab.tool || !activeTab.collectionId) return
     updateCollectionRequest(activeTab.collectionId, activeTab.request)
     markClean(activeTab.id)
   }
@@ -1237,7 +1249,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
             activeRequest={activeTab && !activeTab.tool ? activeTab.request : null}
             onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
             onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
-            onLoadTest={() => setShowLoadTest((v) => !v)}
+            onLoadTest={openPerformanceLab}
             open={apiToolsOpen && !activeTab?.tool}
           />
           {activeTab && !activeTab.tool && (
@@ -1247,7 +1259,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
       )}
 
       {activeTab?.tool ? (
-        <ToolTabPane tool={activeTab.tool} />
+        <ToolTabPane tab={activeTab} />
       ) : activeTab ? (
 		standalonePane === 'request' ? (
 		  <div className="flex-1 min-h-0 overflow-hidden">
@@ -1255,8 +1267,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 			  <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />
 			) : isGrpcTab ? (
 			  <GrpcComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} />
-			) : showLoadTest ? (
-			  <LoadTestDrawer request={activeTab.request} onClose={() => setShowLoadTest(false)} />
 			) : (
 			  <Composer
 				key={activeTab.id}
@@ -1265,7 +1275,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 				onChange={(req) => updateRequest(activeTab.id, req)}
 				onSend={handleSend}
 				onSave={handleSave}
-				onLoadTest={() => setShowLoadTest((v) => !v)}
+				onLoadTest={openPerformanceLab}
 				loading={activeTab.loading}
 				hideRequestBar
 			  />
@@ -1314,23 +1324,14 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               onChange={(req) => updateRequest(activeTab.id, req)}
               onSend={handleSend}
               onSave={handleSave}
-              onLoadTest={() => setShowLoadTest((v) => !v)}
+              onLoadTest={openPerformanceLab}
               loading={activeTab.loading}
               hideRequestBar
             />
             )}
           </div>
 
-          {showLoadTest && !isProtocolTab ? (
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <LoadTestDrawer
-                request={activeTab.request}
-                onClose={() => setShowLoadTest(false)}
-              />
-            </div>
-          ) : (
-            <>
-              {/* ── Vertical drag handle ────────────────────────────────────── */}
+          {/* ── Vertical drag handle ────────────────────────────────────── */}
               <ResizeHandle
                 label={requestResponseLayout === 'horizontal' ? tr('Drag to resize panels') : tr('Drag to resize Request and Response heights')}
                 onMouseDown={handleResizeMouseDown}
@@ -1375,8 +1376,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                 </LiveResponseFrame>
                 )}
               </div>
-            </>
-          )}
         </div>
         )
       ) : null}

@@ -346,6 +346,9 @@ func readDotEnvCredential(path string, wanted map[string]struct{}) string {
 			return value
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return ""
+	}
 	return ""
 }
 

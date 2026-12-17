@@ -301,11 +301,13 @@ export interface RequestHistoryEntry {
  * Rail panels that can also live as a workspace tab, so a tool can be opened
  * alongside requests instead of replacing the whole main area.
  */
-export type ToolTabId = 'jsonviewer' | 'apidocs'
+/** `performance` is the Performance Lab of one API: its tab carries a copy of that request. */
+export type ToolTabId = 'jsonviewer' | 'apidocs' | 'performance'
 
 export const TOOL_TAB_LABELS: Record<ToolTabId, string> = {
   jsonviewer: 'JSON Studio',
   apidocs: 'API Docs',
+  performance: 'Performance Lab',
 }
 
 export interface Tab {

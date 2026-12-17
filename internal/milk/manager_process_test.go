@@ -188,9 +188,8 @@ func TestCancelPromptStopsTheRunningTurn(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("turn not cancelled")
 	}
-	if !logHas(manager, "cancel sess-") {
-		t.Fatal("session/cancel not received by the agent")
-	}
+	// The turn can end before the agent has written the cancel to its log: wait for it.
+	waitUntil(t, "session/cancel received by the agent", func() bool { return logHas(manager, "cancel sess-") })
 }
 
 func TestPromptTimeLimitAndParentCancellation(t *testing.T) {

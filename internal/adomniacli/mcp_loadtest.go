@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/collectionresolve"
@@ -35,9 +36,12 @@ func mcpLoadTestTools() []mcpTool {
 			"collection": collection,
 			"folder":     str("Only requests under this folder name or slash path."),
 			"ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these request ids (from collection_list_requests)."},
+			"preset":     str("Built-in preset (see loadtest_presets): smoke, load, stress, spike, soak or breakpoint. Sets workload and gates; an explicit workload or gates overrides that part."),
+			"headers":    map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Header Manager: headers added to (or replacing, by name) every prepared request, e.g. {\"X-Load-Test\": \"true\", \"Authorization\": \"Bearer {{token}}\"}. Use {{variables}}, never literal secrets."},
 			"workload":   map[string]any{"type": "object", "description": "Workload for every file. executor \"vus\" (vus, durationS or iterations, stages, thinkTimeMs, warmupS, seed) or \"arrival-rate\" (rps, durationS, maxVUs)."},
 			"gates":      map[string]any{"type": "object", "description": "Release gates: maxP95Ms, maxErrorPct, minRps, minApdex, apdexTMs, abortOnFail (stop the run as soon as p95 or errors break)."},
 		}}, write},
+		{"loadtest_presets", "List load test presets", "The built-in workload presets of the Performance Lab (smoke, average load, stress, spike, soak, breakpoint) with their stages and gates. Pass one as preset to loadtest_prepare.", map[string]any{"type": "object", "properties": map[string]any{}}, readOnly},
 		{"loadtest_list", "List load test scenarios", "List the scenario files in <collection>/.adomnia/loadtests with their target kind and path.", map[string]any{"type": "object", "properties": map[string]any{"collection": collection}}, readOnly},
 	}
 }
@@ -46,11 +50,15 @@ type mcpLoadTestArgs struct {
 	Collection string            `json:"collection"`
 	Folder     string            `json:"folder"`
 	IDs        []string          `json:"ids"`
+	Preset     string            `json:"preset"`
+	Headers    map[string]string `json:"headers"`
 	Workload   jsonv1.RawMessage `json:"workload"`
 	Gates      jsonv1.RawMessage `json:"gates"`
 }
 
-func loadTestTool(name string) bool { return name == "loadtest_prepare" || name == "loadtest_list" }
+func loadTestTool(name string) bool {
+	return name == "loadtest_prepare" || name == "loadtest_list" || name == "loadtest_presets"
+}
 
 func (s *mcpServer) callLoadTestTool(name string, raw jsonv1.RawMessage) (string, error) {
 	var args mcpLoadTestArgs
@@ -58,6 +66,9 @@ func (s *mcpServer) callLoadTestTool(name string, raw jsonv1.RawMessage) (string
 		if err := json.Unmarshal(raw, &args); err != nil {
 			return "", fmt.Errorf("invalid arguments: %w", err)
 		}
+	}
+	if name == "loadtest_presets" {
+		return jsonText(loadtest.Presets())
 	}
 	collection, folder, err := s.loadCollection(args.Collection)
 	if err != nil {
@@ -70,7 +81,7 @@ func (s *mcpServer) callLoadTestTool(name string, raw jsonv1.RawMessage) (string
 		}
 		return jsonText(files)
 	}
-	workload, gates, err := preparedSettings(args.Workload, args.Gates)
+	workload, gates, err := preparedSettings(args.Preset, args.Workload, args.Gates)
 	if err != nil {
 		return "", err
 	}
@@ -78,19 +89,31 @@ func (s *mcpServer) callLoadTestTool(name string, raw jsonv1.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
-	return jsonText(prepareLoadTests(folder, selectLoadTestRequests(resolved, args.Folder, args.IDs), workload, gates))
+	selected := selectLoadTestRequests(resolved, args.Folder, args.IDs)
+	for i := range selected {
+		selected[i].Request.Headers = withHeaders(selected[i].Request.Headers, args.Headers)
+	}
+	return jsonText(prepareLoadTests(folder, selected, workload, gates))
 }
 
-func preparedSettings(rawWorkload, rawGates jsonv1.RawMessage) (loadtest.Workload, *loadtest.Gates, error) {
+// preparedSettings: the preset (or the defaults), then an explicit workload or gates replace that part.
+func preparedSettings(preset string, rawWorkload, rawGates jsonv1.RawMessage) (loadtest.Workload, *loadtest.Gates, error) {
 	workload := defaultPreparedWorkload
+	maxError := defaultPreparedMaxError
+	gates := &loadtest.Gates{MaxP95Ms: 1000, MaxErrorPct: &maxError}
+	if strings.TrimSpace(preset) != "" {
+		chosen, err := loadtest.PresetByID(preset)
+		if err != nil {
+			return workload, nil, err
+		}
+		workload, gates = chosen.Workload, chosen.Gates
+	}
 	if len(rawWorkload) > 0 && string(rawWorkload) != "null" {
 		workload = loadtest.Workload{}
 		if err := json.Unmarshal(rawWorkload, &workload); err != nil {
 			return workload, nil, fmt.Errorf("invalid workload: %w", err)
 		}
 	}
-	maxError := defaultPreparedMaxError
-	gates := &loadtest.Gates{MaxP95Ms: 1000, MaxErrorPct: &maxError}
 	if len(rawGates) > 0 && string(rawGates) != "null" {
 		gates = &loadtest.Gates{}
 		if err := json.Unmarshal(rawGates, gates); err != nil {
@@ -297,4 +320,38 @@ func (s *mcpServer) stressRunVars(args stressRunArgs) (map[string]string, error)
 	}
 	vars, _, err := loadRunVars(folder, args.Env, args.Vars)
 	return vars, err
+}
+
+// withHeaders is the Header Manager: each header replaces an enabled one with the same name
+// (case-insensitive) or is appended. The rows are copied, the collection is never changed.
+func withHeaders(rows []requestcontract.KVRow, headers map[string]string) []requestcontract.KVRow {
+	if len(headers) == 0 {
+		return rows
+	}
+	out := make([]requestcontract.KVRow, 0, len(rows)+len(headers))
+	for _, row := range rows {
+		if _, replaced := headerNamed(headers, row.Key); !replaced {
+			out = append(out, row)
+		}
+	}
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if strings.TrimSpace(name) != "" {
+			out = append(out, requestcontract.KVRow{Key: name, Value: headers[name], Enabled: true})
+		}
+	}
+	return out
+}
+
+func headerNamed(headers map[string]string, key string) (string, bool) {
+	for name, value := range headers {
+		if strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(key)) {
+			return value, true
+		}
+	}
+	return "", false
 }

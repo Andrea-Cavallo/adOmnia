@@ -79,6 +79,8 @@ interface TabsState {
   setActiveTab: (id: string) => void
   newTab: (method?: HttpMethod) => void
   openToolTab: (tool: ToolTabId) => void
+  /** One Performance Lab tab per API: focuses the existing one or opens a new tab on a copy of the request. */
+  openPerformanceTab: (request: RequestItem, collectionId?: string) => void
   duplicateTab: (id: string) => void
   togglePinned: (id: string) => void
   updateRequest: (tabId: string, request: RequestItem) => void
@@ -554,6 +556,28 @@ export const useTabsStore = create<TabsState>((set, get) => ({
       id: uid(),
       tool,
       request,
+      workspaceId: activeWorkspaceId(),
+      dirty: false,
+      response: null,
+      loading: false,
+    }
+    set((s) => ({ tabs: [...s.tabs, tab], activeTabId: tab.id }))
+    get().save()
+  },
+
+  openPerformanceTab: (request, collectionId) => {
+    const existing = get().tabs.find((t) => t.tool === 'performance' && t.request.id === request.id)
+    if (existing) {
+      set({ activeTabId: existing.id })
+      get().save()
+      return
+    }
+    // A copy: headers changed in the lab (Header Manager) never touch the saved request.
+    const tab: Tab = {
+      id: uid(),
+      tool: 'performance',
+      request: structuredClone(request),
+      collectionId,
       workspaceId: activeWorkspaceId(),
       dirty: false,
       response: null,

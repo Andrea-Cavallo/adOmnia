@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import * as Tabs from '@radix-ui/react-tabs'
-import { Plus, X, MoreVertical, ChevronRight, ChevronLeft, Copy, Pencil, Server, Pin, PinOff, MonitorUp, Braces, BookOpen } from 'lucide-react'
+import { Plus, X, MoreVertical, ChevronRight, ChevronLeft, Copy, Pencil, Server, Pin, PinOff, MonitorUp, Braces, BookOpen, Gauge } from 'lucide-react'
 import type { Tab } from '@/lib/types'
 import type { TabDropPosition } from '@/stores/tabs'
 import { cn } from '@/lib/utils'
@@ -329,7 +329,7 @@ export function TabBar({ tabs, activeTabId, onSelect, onClose, onCloseToRight, o
                 would be meaningless — badge the tool instead. */}
             {tab.tool ? (
               <span className="pointer-events-none relative z-10 shrink-0 text-accent" aria-hidden="true">
-                {tab.tool === 'jsonviewer' ? <Braces size={11} /> : <BookOpen size={11} />}
+                {tab.tool === 'jsonviewer' ? <Braces size={11} /> : tab.tool === 'performance' ? <Gauge size={11} /> : <BookOpen size={11} />}
               </span>
             ) : (
               <span className={cn('api-nothing-method pointer-events-none relative z-10 inline-flex items-center gap-1 text-[11px] font-bold shrink-0', METHOD_COLORS[tab.request.method] ?? 'text-text-3')}>

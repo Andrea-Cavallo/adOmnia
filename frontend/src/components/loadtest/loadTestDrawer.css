@@ -176,3 +176,19 @@
 .ltd-compare-steps th { color: var(--color-text-4); font-weight: 500; }
 .ltd-compare-steps td span { color: var(--color-text-4); }
 .ltd-compare-steps td[data-bad="true"] { color: var(--color-error); }
+
+/* Presets: the built-in thread group templates (smoke, load, stress, spike, soak, breakpoint). */
+.ltd-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0 16px; }
+.ltd-preset { height: 32px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--color-text-2); background: var(--color-surface-0); border: 1px solid var(--color-border-1); border-radius: 6px; cursor: pointer; transition: border-color 150ms ease, color 150ms ease; }
+.ltd-preset:hover:not(:disabled) { color: var(--color-text-1); border-color: var(--color-border-2); }
+.ltd-preset[aria-pressed="true"] { border-color: var(--color-accent); color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface-0)); }
+.ltd-preset:disabled { opacity: .5; cursor: default; }
+
+/* HTTP Header Manager of the lab's own request copy. */
+.ltd-headers { display: grid; gap: 6px; padding: 0 16px 8px; border-top: 1px solid var(--color-border-1); }
+.ltd-headers .ltd-plan-heading { padding-inline: 4px; }
+.ltd-headers .ltd-hint { padding: 0 4px 6px; }
+.ltd-header-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 6px; }
+.ltd-header-row .ltd-text { font-family: var(--font-mono); }
+.ltd-headers > .ltd-btn { justify-self: start; }
+.ltd-setup { margin: 10px 20px 0; font-size: 12px; line-height: 1.45; }
