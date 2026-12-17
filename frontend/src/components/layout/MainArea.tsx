@@ -1219,16 +1219,20 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
           onToggleRecording={requestStopRecording}
         />
       )}
-      {activeTab && !activeTab.tool && !isProtocolTab && showRequestPane && (
-        <LiveRequestStrip tabId={activeTab.id} request={activeTab.request} vars={getResolvedVars()} onChange={(request) => updateRequest(activeTab.id, request)} />
+      {showRequestPane && !isProtocolTab && (
+        <div className="api-context-row">
+          <ApiToolsBar
+            activeRequest={activeTab && !activeTab.tool ? activeTab.request : null}
+            onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
+            onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
+            onLoadTest={() => setShowLoadTest((v) => !v)}
+            open={apiToolsOpen && !activeTab?.tool}
+          />
+          {activeTab && !activeTab.tool && (
+            <LiveRequestStrip tabId={activeTab.id} request={activeTab.request} vars={getResolvedVars()} onChange={(request) => updateRequest(activeTab.id, request)} />
+          )}
+        </div>
       )}
-      {showRequestPane && !isProtocolTab && <ApiToolsBar
-          activeRequest={activeTab && !activeTab.tool ? activeTab.request : null}
-          onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
-          onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
-          onLoadTest={() => setShowLoadTest((v) => !v)}
-          open={apiToolsOpen && !activeTab?.tool}
-        />}
 
       {activeTab?.tool ? (
         <ToolTabPane tool={activeTab.tool} />

@@ -132,12 +132,13 @@ export function ApiToolsBar({ activeRequest, onChangeRequest, onApplyRequest, on
   return (
     <>
       {open && (
-      <div className="flex h-[var(--ui-toolbar-h)] items-center gap-1 overflow-x-auto border-b border-border-1 bg-surface-0/80 px-2.5 no-scrollbar">
-        <span className="mr-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-text-4">{tr('API Tools')}</span>
+      <div role="group" aria-label={tr('API Tools')} className="api-tools-strip flex h-[var(--ui-toolbar-h)] items-center gap-1 overflow-x-auto border-b border-border-1 bg-surface-0/80 px-2.5 no-scrollbar">
         {activeRequest && onChangeRequest && (
           <>
             <button
               onClick={() => onChangeRequest({ ...activeRequest, followRedirects: !(activeRequest.followRedirects ?? true) })}
+              aria-label={tr('Follow redirects')}
+              aria-pressed={activeRequest.followRedirects ?? true}
               title={activeRequest.followRedirects ?? true ? tr('Follow redirects: on') : tr('Follow redirects: off')}
               className={cn(
                 'inline-flex h-6 shrink-0 items-center gap-1 rounded border px-2 text-[10px] transition-colors',
@@ -147,16 +148,17 @@ export function ApiToolsBar({ activeRequest, onChangeRequest, onApplyRequest, on
               )}
             >
               <CornerDownRight size={11} />
-              {tr('Follow redirects')}
+              <span>{tr('Follow redirects')}</span>
             </button>
             {onLoadTest && (
               <button
                 onClick={onLoadTest}
                 className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-1 bg-surface-1 px-2 text-[10px] text-text-3 transition-colors hover:border-accent/40 hover:text-text-1"
+                aria-label={tr('Load test')}
                 title={tr('Open load test for the active request')}
               >
                 <Gauge size={11} />
-                {tr('Load test')}
+                <span>{tr('Load test')}</span>
               </button>
             )}
             <label className="ml-1 flex h-6 shrink-0 items-center gap-1 rounded border border-border-1 bg-surface-1 px-2 text-[10px] text-text-4">
@@ -182,11 +184,13 @@ export function ApiToolsBar({ activeRequest, onChangeRequest, onApplyRequest, on
           return (
             <button
               key={tool.id}
+              title={tr(tool.label)}
+              aria-label={tr(tool.label)}
               onClick={() => openTool(tool.id)}
               className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-1 bg-surface-1 px-2 text-[10px] text-text-3 transition-colors hover:border-accent/40 hover:text-text-1"
             >
               <Icon size={11} />
-              {tr(tool.label)}
+              <span>{tr(tool.label)}</span>
             </button>
           )
         })}

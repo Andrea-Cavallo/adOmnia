@@ -45,7 +45,7 @@ export function LiveRequestStrip({ tabId, request, vars, onChange }: { tabId: st
   const localSession = service ? liveSessions(state).find((s) => s.service === service) : null
 
   return (
-    <div className="flex h-7 shrink-0 items-center gap-3 border-b border-border-1 bg-surface-1/60 px-3 text-[11px] text-text-3">
+    <div className="api-live-strip flex h-7 shrink-0 items-center gap-3 border-b border-border-1 bg-surface-1/60 px-3 text-[11px] text-text-3">
       {service ? (
         <label className="flex items-center gap-1.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-4">Target</span>
@@ -72,15 +72,15 @@ export function LiveRequestStrip({ tabId, request, vars, onChange }: { tabId: st
         </span>
       ) : null}
       {route && (
-        <span className="ml-auto flex min-w-0 items-center gap-1.5">
+        <span className="api-handler ml-auto flex min-w-0 items-center gap-1.5" title={route.name}>
           <span className="api-dot-label">HANDLER</span>
           <span className="truncate font-mono text-text-2">{route.name}</span>
-          <span className="shrink-0 font-mono text-text-4">{basename(route.file)}:{route.line}</span>
+          <span className="api-handler-source shrink-0 font-mono text-text-4">{basename(route.file)}:{route.line}</span>
           <button type="button" onClick={() => void import('@/lib/api-code-link/actions').then((module) => module.showLinkedRoute(route.goSessionId, route.route, tabId))}
             title={tr('Open in Code Studio')}
             aria-label={tr('Open in Code Studio')}
             className="api-handler-open flex shrink-0 items-center gap-1.5 rounded px-2 py-1 text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent">
-            <Code2 size={12} aria-hidden="true" />OPEN IN CODE STUDIO
+            <Code2 size={12} aria-hidden="true" /><span>OPEN IN CODE STUDIO</span>
           </button>
           {drift && (
             <span title={`${route.route.label} is served by the code but missing from ${drift}`} className="flex shrink-0 items-center gap-1 text-warning">
