@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useRef } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
-import { Rail } from '@/components/layout/Rail'
+import { AppSidebar } from '@/components/layout/AppSidebar'
 import { MainAreaRouter } from '@/components/layout/MainAreaRouter'
 import { StatusBar } from '@/components/layout/StatusBar'
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
@@ -140,8 +140,8 @@ function App() {
           {/* Nessuna barra del titolo separata: con "Titlebar app" l'header del pannello (o la toolbar di Code Studio massimizzato) fa da barra della finestra. */}
           <StorageQuotaBanner />
           <div className="flex flex-1 min-h-0">
-            {/* La Hub ha la sua barra laterale con logo e sezioni principali. */}
-            {!codeStudioMaximized && activeRail !== 'welcome' && <Rail />}
+            {/* Una sola navigazione per tutta l'app (Hub compresa): rail da 64 px, il logo la apre e la chiude. */}
+            {!codeStudioMaximized && <AppSidebar />}
             {/* Resizable collections sidebar — hidden on welcome hub */}
             {showSidebar && <WorkspaceSidebarColumn />}
             <ErrorBoundary><MainAreaRouter /></ErrorBoundary>

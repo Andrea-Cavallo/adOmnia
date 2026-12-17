@@ -1,0 +1,99 @@
+/* The app's one navigation (AppSidebar): a 64 px rail on every screen, opened from the logo.
+   The tokens are shared with the Hub page, so the rail and the Hub read as one surface. */
+:is([data-hub-page], .hub-side) {
+  --hub-bg: var(--color-surface-0);
+  /* Hub text follows the primary (accent) palette; the muted tone is the same
+     accent stepped towards the surface, still AA on custom bases. */
+  --hub-ink: var(--color-accent);
+  --hub-muted: var(--color-accent-muted, var(--color-text-3));
+  /* Hairlines only: borders are a hint, surfaces carry the structure. */
+  --hub-line: color-mix(in srgb, var(--hub-ink) 10%, transparent);
+  --hub-surface: color-mix(in srgb, var(--hub-ink) 6%, var(--hub-bg));
+  --hub-surface-hover: color-mix(in srgb, var(--hub-ink) 10%, var(--hub-bg));
+  --hub-accent: var(--color-accent);
+  /* Second custom color (Custom > Signal color); set inline from settings. */
+  --hub-signal: #ED121C;
+  --hub-mono: 'Geist Mono', var(--font-mono);
+  --hub-dots: Doto, var(--font-mono);
+  --hub-rail: 64px;
+  --hub-rail-open: 252px;
+  --hub-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+.light :is([data-hub-page], .hub-side) { --hub-line: color-mix(in srgb, var(--hub-ink) 8%, transparent); }
+
+.hub-side {
+  flex: none;
+  align-self: stretch;
+  min-height: 0;
+  background: var(--hub-bg);
+  color: var(--hub-ink);
+  font-family: var(--font-sans);
+}
+:where(.hub-side) button { cursor: pointer; text-align: left; color: inherit; font: inherit; background: none; border: 0; }
+.hub-side button:focus-visible { outline: 2px solid var(--hub-accent); outline-offset: 2px; }
+.hub-side .hub-nav button[aria-current] { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 14%, transparent); }
+.hub-side .hub-tree-item[aria-current] { color: var(--hub-ink); }
+.hub-side .hub-tree-item[aria-current] svg { color: var(--hub-signal); }
+/* A running service (mock, proxy, sockets, browser) keeps a dot on its section, open or closed. */
+.hub-tree-running { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--color-success); }
+.hub-side:not([data-expanded]) .hub-tree-head { position: relative; }
+.hub-side:not([data-expanded]) .hub-tree-running { position: absolute; top: 10px; left: 36px; }
+
+/* Sidebar: a 64px rail; opened from the logo or a section it grows in place and the
+   Hub content slides right with it (the grid column follows the sidebar width). */
+.hub-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--hub-rail);
+  padding: 0 6px 20px;
+  overflow: hidden auto;
+  overflow-x: hidden;
+  border-right: 1px solid var(--hub-line);
+  transition: width 320ms var(--hub-ease);
+}
+.hub-side[data-expanded] { width: var(--hub-rail-open); }
+/* Collapsed: sections stay folded, labels are clipped by the rail. */
+.hub-side:not([data-expanded]) .hub-tree-body { grid-template-rows: 0fr; }
+.hub-side:not([data-expanded]) :is(.hub-tree-chevron, .hub-tree-head[aria-current]::after) { opacity: 0; }
+.hub-tree-head, .hub-nav button { white-space: nowrap; }
+/* Every rail icon (logo, sections, Settings, About) sits on the same 32px axis. */
+.hub-side .hub-tree { padding-left: 0; }
+.hub-side .hub-tree-head { height: 44px; padding-inline: 16px; gap: 16px; border-radius: 10px; font-size: 14px; }
+.hub-side .hub-tree-head svg { width: 20px; height: 20px; }
+.hub-side .hub-tree-rows { margin-left: 12px; }
+.hub-side :is(.hub-tree-label, .hub-nav span) { transition: opacity 200ms ease; }
+.hub-side:not([data-expanded]) :is(.hub-tree-label, .hub-nav span) { opacity: 0; }
+.hub-brand {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: 28px 0 32px 12px;
+  padding: 0;
+  border: 0;
+  background: var(--hub-ink);
+  transition: transform 200ms var(--hub-ease);
+  mask: url('../../../../assets/images/adomnia-mark.svg') center / contain no-repeat;
+}
+.hub-brand:hover { transform: scale(1.1); }
+.hub-nav { display: flex; flex-direction: column; gap: 2px; }
+.hub-nav button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  padding-inline: 16px;
+  gap: 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--hub-muted);
+}
+.hub-nav button svg { flex-shrink: 0; width: 20px; height: 20px; }
+.hub-nav button:hover { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 6%, transparent); }
+.hub-nav-foot { margin-top: auto; padding-top: 12px; }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-side, .hub-brand { transition: none; }
+}

@@ -1,31 +1,26 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
-import { ArrowUpRight, Home, Hexagon, MapPin, Puzzle, FileText, Info, Settings, Wrench } from 'lucide-react'
-import { getFeatureLabel, isFeatureVisible, visibleRailCategories } from '@/lib/featureRegistry'
+import { ArrowUpRight, MapPin, FileText } from 'lucide-react'
+import { isFeatureVisible } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
 import { recentRequests, type RecentRequest } from '@/lib/recentRequests'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
-import { useNavigationTranslation, useUiTranslation, type UiMessage } from '@/lib/uiI18n'
-import { CATEGORY_ICONS, FEATURE_ICONS } from './Rail'
+import { useUiTranslation, type UiMessage } from '@/lib/uiI18n'
 import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
 import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
 import { DotMatrixWave } from './DotMatrixWave'
-import { HubBranchedMenu, type BranchSection } from './HubBranchedMenu'
 import './WelcomePanel.css'
 import codeMark from './assets/hub/module-code.png'
 import apiMark from './assets/hub/module-api.png'
 import databaseMark from './assets/hub/module-database.png'
 import messagingMark from './assets/hub/module-messaging.png'
-
-const Extensions = lazy(() => import('@/components/code-studio/CodeStudioExtensionsDialog').then(m => ({ default: m.CodeStudioExtensionsDialog })))
-
 
 // Code Studio stays lazy: the file icon set loads only when the Hub shows a recent file.
 const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon').then((module) => ({ default: module.CodeStudioFileIcon })))
@@ -54,13 +49,6 @@ function zoneLabel(now: Date, language: string) {
   return [language === 'it' && city === 'Rome' ? 'Roma' : city, short].filter(Boolean)
 }
 
-function openSettings(section?: 'about') {
-  // La sezione richiesta sopravvive al montaggio lazy del pannello Settings.
-  if (section) try { sessionStorage.setItem('adomnia.settings.requested-section', section) } catch { /* solo navigazione */ }
-  useAppStore.getState().setActiveRail('settings')
-  if (section) window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('adomnia:open-settings-section', { detail: section })))
-}
-
 /** Riapre il progetto del file (se serve) e il file stesso in Code Studio. */
 async function openRecentFile(file: RecentFile) {
   useAppStore.getState().setActiveRail('codestudio')
@@ -76,57 +64,6 @@ async function openRecentFile(file: RecentFile) {
 function openRecentRequest(entry: RecentRequest) {
   useTabsStore.getState().openHistoryEntry(entry.id)
   useAppStore.getState().setActiveRail('collections')
-}
-
-/** Same categories and tools as the app rail, so every feature is reachable from the Hub too. */
-function HubSidebar() {
-  const tr = useUiTranslation()
-  const t = (text: string) => tr(text as UiMessage) || text
-  const extensionsLabel = useTranslationLanguage() === 'it' ? 'Estensioni' : t('Extensions')
-  const nav = useNavigationTranslation()
-  const open = useAppStore((state) => state.setActiveRail)
-  const flags = useSettingsStore((state) => state.settings.features)
-  const categories = useMemo(() => {
-    const visible = visibleRailCategories(flags)
-    const primary = ['development', 'api', 'data', 'protocols']
-    const tools = visible.filter(cat => !primary.includes(cat.key))
-    return [
-      ...primary.flatMap(key => visible.filter(cat => cat.key === key)),
-      ...(tools.length ? [{ key: 'tools', label: 'Tools', directItem: undefined, groups: tools.flatMap(cat => cat.groups) }] : []),
-    ]
-  }, [flags])
-  const [extensionSession, setExtensionSession] = useState<string | null>(null)
-  // Collapsed to a 64px rail; opening it pushes the Hub content aside instead of covering it.
-  const [expanded, setExpanded] = useState(false)
-  const sections: BranchSection[] = [
-    { key: 'hub', label: 'Hub', icon: Home, current: true },
-    ...categories.map((cat): BranchSection => {
-      const icon = cat.key === 'tools' ? Hexagon : CATEGORY_ICONS[cat.key] ?? Wrench
-      const label = ({ data: 'Database', protocols: 'Messaging', tools: t('Tools'), api: 'API Core' } as Record<string, string>)[cat.key] ?? nav(cat.label)
-      const items = cat.groups.flatMap((group) => group.items)
-      const direct = cat.directItem ?? (items.length === 1 ? items[0].id : undefined)
-      if (direct) return { key: cat.key, label, icon, onSelect: () => open(direct) }
-      return {
-        key: cat.key, label, icon,
-        children: items.map((item) => ({ id: item.id, label: nav(item.label ?? getFeatureLabel(item.id)), icon: FEATURE_ICONS[item.id] ?? Wrench, onSelect: () => open(item.id) })),
-      }
-    }),
-    { key: 'extensions', label: extensionsLabel, icon: Puzzle, onSelect: async () => {
-      const { useCodeStudioStore } = await import('@/stores/codeStudio')
-      setExtensionSession(useCodeStudioStore.getState().activeSessionId ?? '')
-    } },
-  ]
-  return (
-    <aside className="hub-side" data-expanded={expanded || undefined}>
-      <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title={t('adOmnia')} onClick={() => setExpanded(value => !value)} />
-      <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
-      {extensionSession !== null && <Suspense fallback={null}><Extensions open sessionId={extensionSession} onClose={() => setExtensionSession(null)} /></Suspense>}
-      <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
-        <button type="button" onClick={() => openSettings()} title={t('Settings')}><Settings size={20} strokeWidth={1.6} /><span>{t('Settings')}</span></button>
-        <button type="button" onClick={() => openSettings('about')} title={t('About')}><Info size={20} strokeWidth={1.6} /><span>{t('About')}</span></button>
-      </nav>
-    </aside>
-  )
 }
 
 export function WelcomePanel() {
@@ -164,7 +101,6 @@ export function WelcomePanel() {
 
   return (
     <div data-hub-page style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
-      <HubSidebar />
       <main className="hub-main">
         <header className="hub-hero">
           <DotMatrixWave className="hub-dot-wave" />
