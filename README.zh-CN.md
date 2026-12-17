@@ -35,15 +35,15 @@
 从主工作区开始，查看最近的活动，并打开你需要的区域：Code Studio、API 与协议、数据与消息、文档、版本控制或高级工具。
 
 <p align="center">
-  <img src="assets/images/ado-hub.png" alt="带有模块快捷方式和最近活动的 adOmnia Workspace Hub" width="100%">
+  <img src="assets/screenshots/hub.png" alt="带有模块快捷方式和最近活动的 adOmnia Workspace Hub" width="100%">
 </p>
 
 ### Code Studio
 
-编辑并运行 Go 服务，项目树、源码编辑器、终端和上下文相关的 AI 辅助同时显示在同一个工作区中。
+在 Code Studio 中打开 Go 路由，点击处理函数上方的 **Open in API Workspace** 即可测试订单 API。
 
 <p align="center">
-  <img src="assets/images/ado-ide.png" alt="显示 Go 项目、源码编辑器、正在运行的服务和 Claude Code 面板的 Code Studio" width="100%">
+  <img src="assets/screenshots/code-studio-go.png" alt="Code Studio 中的 Go 订单 API 路由和项目树" width="100%">
 </p>
 
 ### API Workspace
@@ -51,7 +51,7 @@
 用集合整理请求，把它们发送到正在运行的服务并检查响应。被识别的路由会直接链接到对应的 Go 处理函数。
 
 <p align="center">
-  <img src="assets/images/ado-api.png" alt="显示健康检查请求、响应以及指向其 Go 处理函数的链接的 API Workspace" width="100%">
+  <img src="assets/screenshots/api-workspace.png" alt="API Core 中的订单筛选参数和 JSON 响应" width="100%">
 </p>
 
 ### Database Studio

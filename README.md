@@ -136,6 +136,8 @@ Pick one accent color and a dark base from **Settings → Appearance**, or start
 
 ### Code Studio with Go
 
+**First time opening a project?** Choose **Trust Folder** if you know the code and want to run tools such as `gopls`, tests and the debugger. **Browse Only** lets you read and edit files without running project tools.
+
 Open a route directly from Go code with **Open in API Workspace**. Here, the orders service registers GET and POST handlers for the same path. You can try either route without copying its URL.
 
 When you rename a Go module, Code Studio previews changes to local imports, `go.mod` and `go.work` before applying them. On Windows, trusted WSL projects can run `gopls` inside their Linux distribution.

@@ -184,9 +184,9 @@ Las solicitudes, aserciones o umbrales fallidos devuelven un código de salida d
 ## Capturas de pantalla
 
 <details>
-<summary>Apariencias clara y oscura</summary>
+<summary>Tema personalizado y tema oscuro</summary>
 
-![El Hub en la apariencia clara](assets/screenshots/hub.png)
+![El Hub con la barra lateral desplegada y un acento dorado](assets/screenshots/hub-custom-theme.png)
 
 ![API Workspace en la apariencia oscura](assets/screenshots/api-workspace.png)
 
