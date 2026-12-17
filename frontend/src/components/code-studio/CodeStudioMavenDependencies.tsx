@@ -6,7 +6,8 @@ import { dependencyStatuses, updateEdit, type PomDependencyStatus } from '@/lib/
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { usePomStore } from '@/stores/codeStudioPom'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField } from './CodeStudioModal'
-import { applyPomUpdate } from './codeStudioPom'
+import { previewQuarkusExtension } from '@/lib/code-studio-api'
+import { applyQuarkusPreview, applyPomUpdate } from './codeStudioPom'
 
 const EMPTY: ReturnType<typeof usePomStore.getState>['byDocument'][string] = { dependencies: [], versions: [], findings: [], checkingUpdates: false, scanning: false, updatesCheckedAt: '', scannedAt: '', error: '' }
 const normalize = (path: string) => path.replace(/\\/g, '/')
@@ -72,6 +73,8 @@ export function CodeStudioMavenDependencies({ session, units, onClose }: Props) 
         {state.scanning ? <Loader2 size={13} className="animate-spin" /> : <ShieldAlert size={13} />} Scan vulnerabilities
       </CodeStudioButton>
     </div>
+    {documentId && relativePath.endsWith('pom.xml') && buffer.includes('io.quarkus') &&
+      <QuarkusExtension key={documentId} session={session.id} id={documentId} buffer={buffer} />}
     <div className="gs-nothing-summary flex flex-wrap items-center gap-2">
       <span className="gs-badge">{statuses.length} dependenc{statuses.length === 1 ? 'y' : 'ies'}</span>
       {state.scannedAt && <span className={`gs-badge ${vulnerable ? 'text-danger' : 'text-success'}`}>{vulnerable ? `${vulnerable} with vulnerabilities` : 'no known vulnerabilities'}</span>}
@@ -112,3 +115,62 @@ export function CodeStudioMavenDependencies({ session, units, onClose }: Props) 
   </>
 }
 
+
+function QuarkusExtension({ session, id, buffer }: { session: string; id: string; buffer: string }) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [preview, setPreview] = useState<{ before: string; after: string }>()
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    setPreview(undefined)
+    try {
+      const after = await previewQuarkusExtension(session, buffer, name.trim())
+      if (after === buffer) setError('Maven made no changes to pom.xml.')
+      else setPreview({ before: buffer, after })
+    } catch (reason) { setError(String(reason)) }
+    finally { setBusy(false) }
+  }
+  const apply = () => {
+    if (!preview) return
+    if (!applyQuarkusPreview(id, preview.before, preview.after)) setError('pom.xml changed. Preview the extension again.')
+    else setName('')
+    setPreview(undefined)
+  }
+  return <section className="space-y-2 py-2">
+    <div className="flex items-end gap-2">
+      <CodeStudioField label="Quarkus extension" className="flex-1">
+        <input className="gs-input gs-mono" placeholder="smallrye-health" disabled={busy} value={name}
+          onChange={event => { setName(event.target.value); setPreview(undefined); setError('') }} />
+      </CodeStudioField>
+      <CodeStudioButton variant="secondary" disabled={busy || !name.trim()} onClick={run}>
+        {busy ? 'Running Maven…' : 'Preview extension'}
+      </CodeStudioButton>
+    </div>
+    <p className="text-xs text-text-3">Runs mvn quarkus:add-extension on a temporary copy of pom.xml. Maven may download dependencies.</p>
+    {error && <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert>}
+    {preview && <>
+      <pre className="max-h-48 overflow-auto text-xs">{pomDiff(preview.before, preview.after)}</pre>
+      <div className="flex gap-2">
+        <CodeStudioButton onClick={apply} disabled={preview.before !== buffer}>Apply to editor</CodeStudioButton>
+        <CodeStudioButton variant="secondary" onClick={() => setPreview(undefined)}>Cancel</CodeStudioButton>
+        {preview.before !== buffer && <span>pom.xml changed. Preview again.</span>}
+      </div>
+    </>}
+  </section>
+}
+
+function pomDiff(before: string, after: string) {
+  const a = before.split(/\r?\n/)
+  const b = after.split(/\r?\n/)
+  let start = 0
+  while (start < a.length && a[start] === b[start]) start++
+  let end = 0
+  while (end < Math.min(a.length, b.length) - start && a[a.length - end - 1] === b[b.length - end - 1]) end++
+  return ['--- pom.xml', '+++ pom.xml', '@@ line ' + (start + 1) + ' @@',
+    ...a.slice(Math.max(0, start - 2), start).map(line => '  ' + line),
+    ...a.slice(start, a.length - end).map(line => '- ' + line),
+    ...b.slice(start, b.length - end).map(line => '+ ' + line),
+    ...b.slice(b.length - end, b.length - end + 2).map(line => '  ' + line)].join('\n')
+}

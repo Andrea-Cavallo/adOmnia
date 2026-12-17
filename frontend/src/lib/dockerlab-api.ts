@@ -132,3 +132,7 @@ export async function labRestart(projectName: string, containerId = ''): Promise
 export async function labExec(projectName: string, containerId: string, command: string): Promise<string> {
   return await DockerLabBindings.LabExec(projectName, containerId, command)
 }
+
+export async function quarkusDevServices(): Promise<ContainerStatus[]> {
+  return (await DockerLabBindings.QuarkusDevServices()) ?? []
+}

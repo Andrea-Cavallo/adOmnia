@@ -251,3 +251,17 @@ export function registerCodeStudioPom(): void {
     changed.fire(provider)
   })
 }
+
+export function applyQuarkusPreview(id: string, before: string, after: string) {
+  const document = documentById(id)
+  if (!document || document.buffer !== before) return false
+  const model = modelOf(document)
+  if (model) {
+    if (model.getValue() !== before) return false
+    model.pushStackElement()
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: after }], () => null)
+    model.pushStackElement()
+  }
+  useCodeStudioStore.getState().updateDocument(id, after)
+  return true
+}

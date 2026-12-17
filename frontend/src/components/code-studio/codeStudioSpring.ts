@@ -5,7 +5,7 @@ import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import type { SpringProperty, SpringValue } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 import {
   beanForInjection,
-  effectiveValues,
+  effectiveValues, configProfileOf, profileValues, profileSummary, type TypedKey,
   injectionAt,
   isJavaPath,
   isSpringConfigPath,
@@ -89,7 +89,7 @@ function sameFile(left: string, right: string): boolean {
 }
 
 /** La chiave di configurazione su cui si trova il cursore, con l'intervallo da sostituire. */
-function keyAt(model: Monaco.editor.ITextModel, position: Monaco.Position): { key: string; startColumn: number; endColumn: number } {
+function keyAt(model: Monaco.editor.ITextModel, position: Monaco.Position): TypedKey {
   const lines = model.getValue().split('\n')
   const isYaml = /\.(ya?ml)$/i.test(model.uri.path)
   return isYaml ? typedYamlKey(lines, position.lineNumber, position.column) : typedPropertyKey(model.getLineContent(position.lineNumber), position.column)
@@ -150,17 +150,24 @@ export function registerCodeStudioSpring(): void {
 
   for (const language of languages) {
     monaco.languages.registerCompletionItemProvider(language, {
-      triggerCharacters: ['.', '-', '_'],
+      triggerCharacters: ['.', '-', '_', '%'],
       async provideCompletionItems(model, position) {
         const document = documentFor(model)
         if (!document || !isSpringConfigPath(document.document.relativePath)) return { suggestions: [] }
         const index = await indexFor(document)
         if (!index) return { suggestions: [] }
         const typed = keyAt(model, position)
-        const parentPrefix = typed.key.includes('.') ? typed.key.slice(0, typed.key.lastIndexOf('.') + 1) : ''
+        const file = document.document.path || document.document.relativePath
+        const profile = typed.profile ?? configProfileOf(file)
+        const values = /[.]properties$/i.test(file) ? profileValues(index, file, model.getValue(), profile) : effectiveValues(index)
+        const parentPrefix = /[.]ya?ml$/i.test(file) && typed.key.includes('.') ? typed.key.slice(0, typed.key.lastIndexOf('.') + 1) : ''
         const range: Monaco.IRange = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: typed.startColumn, endColumn: Math.max(typed.endColumn, typed.startColumn) }
+        if (/^[%][\w-]*$/.test(typed.key) && /[.]properties$/i.test(file)) {
+          return { suggestions: ['%dev.', '%test.', '%prod.'].filter(label => label.startsWith(typed.key))
+            .map(label => ({ label, insertText: label, range, kind: monaco.languages.CompletionItemKind.Keyword })) }
+        }
         return {
-          suggestions: springCompletions(index, typed.key).map((property) => completionFor(property, effectiveValues(index), parentPrefix, range)),
+          suggestions: springCompletions(index, typed.profile && !typed.key ? 'quarkus.' : typed.key).map((property) => completionFor(property, values, parentPrefix, range)),
         }
       },
     })
@@ -171,11 +178,18 @@ export function registerCodeStudioSpring(): void {
         if (!document || !isSpringConfigPath(document.document.relativePath)) return null
         const index = await indexFor(document)
         if (!index) return null
-        const key = keyAt(model, position).key
-        const property = propertyForValue(index, key)
-        if (!property) return null
+        const line = model.getLineContent(position.lineNumber)
+        const file = document.document.path || document.document.relativePath
+        const props = /[.]properties$/i.test(file)
+        const typed = props ? typedPropertyKey(line, line.length + 1) : keyAt(model, position)
+        const property = propertyForValue(index, typed.key)
+        const profile = typed.profile || configProfileOf(file)
+        const quarkus = props && (typed.profile || typed.key.startsWith('quarkus.') || /^\s*%[\w-]+\./m.test(model.getValue()))
+        const summary = quarkus ? profileSummary(index, file, model.getValue(), typed.key, profile) : ''
+        if (!property && !summary) return null
+        const docs = property ? propertyMarkdown(property, quarkus ? new Map() : effectiveValues(index)) : typed.key
         return {
-          contents: [{ value: propertyMarkdown(property, effectiveValues(index)) }],
+          contents: [{ value: [docs, summary].filter(Boolean).join('\n\n') }],
           range: new monaco.Range(position.lineNumber, 1, position.lineNumber, model.getLineMaxColumn(position.lineNumber)),
         }
       },

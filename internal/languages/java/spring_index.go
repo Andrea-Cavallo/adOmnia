@@ -159,6 +159,10 @@ type SpringIndex struct {
 // BuildSpringIndex costruisce l'indice Spring di un progetto leggendo solo il filesystem:
 // nessun server, nessuna rete, nessuna esecuzione del progetto.
 func BuildSpringIndex(projectRoot string) SpringIndex {
+	return BuildSpringIndexWithExtensions(projectRoot, nil, nil)
+}
+
+func BuildSpringIndexWithExtensions(projectRoot string, manifests []string, metadata func() []SpringProperty) SpringIndex {
 	index := SpringIndex{Status: "ready", MetadataState: metadataStateOf()}
 	javaFiles, configFiles, skipped := springSources(projectRoot)
 	index.Skipped = skipped
@@ -196,7 +200,15 @@ func BuildSpringIndex(projectRoot string) SpringIndex {
 	// Le proprietà `quarkus.*` note entrano solo nei progetti Quarkus: un progetto Spring non deve
 	// vedere chiavi che non lo riguardano. Il segnale è un valore `quarkus.` scritto o un
 	// `@ConfigProperty`, il modo in cui MicroProfile legge la configurazione.
-	if looksLikeQuarkus(index.Values, index.PropertyReferences) {
+	if looksLikeQuarkus(index.Values, index.PropertyReferences) || quarkusManifest(manifests) {
+		if metadata != nil {
+			for _, property := range metadata() {
+				if _, exists := known[property.Name]; !exists {
+					known[property.Name] = property
+					index.Properties = append(index.Properties, property)
+				}
+			}
+		}
 		for _, property := range quarkusProperties() {
 			if _, exists := known[property.Name]; !exists {
 				known[property.Name] = property

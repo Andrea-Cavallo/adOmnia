@@ -63,6 +63,15 @@ export function LabUp(ids: string[]): $CancellablePromise<docker$0.LabRunResult 
     });
 }
 
+/**
+ * QuarkusDevServices lists externally managed services without granting Lab control over them.
+ */
+export function QuarkusDevServices(): $CancellablePromise<docker$0.ContainerStatus[]> {
+    return $Call.ByID(1171403836).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = docker$0.LabOutput.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);

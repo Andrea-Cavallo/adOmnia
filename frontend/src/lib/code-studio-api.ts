@@ -1283,3 +1283,7 @@ export const inspectCertificate = (text: string): Promise<CertificateInfo[]> => 
 
 export const applyAgentReviewSelection = (root: string, file: AgentReviewFile, content: string, accept: boolean): Promise<void> =>
   Call.ByName('main.GoIDE.ApplyAgentReviewSelection', root, file.path, content, file.baseline, file.current, accept, file.status)
+
+export function previewQuarkusExtension(sessionId: string, content: string, extension: string) {
+  return GoIDEBindings.PreviewQuarkusExtension(sessionId, content, extension)
+}

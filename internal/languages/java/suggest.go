@@ -110,7 +110,10 @@ func (*Language) Suggest(_ context.Context, _ string, unit project.Unit) []run.S
 		case pom.usesSpringBoot():
 			entries = append([]suggestEntry{{action: "run", name: "Spring Boot", arguments: []string{"spring-boot:run"}}}, entries...)
 		case pom.usesGroup("io.quarkus"):
-			entries = append([]suggestEntry{{action: "run", name: "Quarkus dev", arguments: []string{"quarkus:dev"}}}, entries...)
+			entries = append([]suggestEntry{
+				{action: "run", name: "Quarkus dev", arguments: []string{"quarkus:dev"}},
+				{action: "build", id: ":quarkus-native", name: "Quarkus native", arguments: []string{"package", "-Pnative"}},
+			}, entries...)
 		case pom.usesGroup("io.micronaut"):
 			entries = append([]suggestEntry{{action: "run", name: "Micronaut", arguments: []string{"mn:run"}}}, entries...)
 		}

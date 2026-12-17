@@ -105,7 +105,7 @@ func TestSuggestNothingWithoutAnyBuildTool(t *testing.T) {
 func TestSuggestRecognizesQuarkusAndMicronaut(t *testing.T) {
 	withSystemTools(t, "mvn", "gradle")
 	quarkus := writeFixture(t, map[string]string{"pom.xml": "<project><artifactId>q</artifactId><dependencies><dependency><groupId>io.quarkus</groupId><artifactId>quarkus-resteasy</artifactId></dependency></dependencies></project>"})
-	if got := titles(suggestFor(quarkus, UnitMaven, "pom.xml")); !strings.HasPrefix(got, "Maven · mvn quarkus:dev|") {
+	if got := titles(suggestFor(quarkus, UnitMaven, "pom.xml")); !strings.HasPrefix(got, "Maven · mvn quarkus:dev|") || !strings.Contains(got, "package -Pnative") {
 		t.Fatalf("quarkus: %s", got)
 	}
 	micronaut := writeFixture(t, map[string]string{"pom.xml": "<project><artifactId>m</artifactId><build><plugins><plugin><groupId>io.micronaut.maven</groupId><artifactId>micronaut-maven-plugin</artifactId></plugin></plugins></build></project>"})

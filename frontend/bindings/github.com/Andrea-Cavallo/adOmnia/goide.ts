@@ -2218,6 +2218,10 @@ export function PreviewJavaOsgiP2(sessionID: string): $CancellablePromise<eclips
     });
 }
 
+export function PreviewQuarkusExtension(sessionID: string, content: string, extension: string): $CancellablePromise<string> {
+    return $Call.ByID(30137449, sessionID, content, extension);
+}
+
 /**
  * PreviewRustComponentInstall mostra il comando esatto che installerebbe un componente rustup.
  */

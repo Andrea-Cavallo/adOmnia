@@ -17,7 +17,21 @@ func (s *Service) SpringIndex(sessionID string) (java.SpringIndex, error) {
 	if root == "" {
 		return java.SpringIndex{}, fmt.Errorf("session has no project folder")
 	}
-	return java.BuildSpringIndex(root), nil
+	session, err := s.session(sessionID)
+	if err != nil {
+		return java.SpringIndex{}, err
+	}
+	var manifests []string
+	for _, unit := range append(mavenUnits(session.Project), gradleUnits(session.Project)...) {
+		manifests = append(manifests, unit.Manifest)
+	}
+	return java.BuildSpringIndexWithExtensions(root, manifests, func() []java.SpringProperty {
+		libs, err := s.javaLibraries(sessionID, false)
+		if err != nil {
+			return nil
+		}
+		return java.QuarkusMetadata(libs.Libraries, libs.Repository, java.GradleUserHome(s.javaEnvironment(session)))
+	}), nil
 }
 
 // SpringMetadataRefresh indicizza i `spring-configuration-metadata.json` degli jar già scaricati

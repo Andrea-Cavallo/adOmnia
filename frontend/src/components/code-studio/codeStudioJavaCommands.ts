@@ -31,6 +31,7 @@ const withoutTrailingSeparators = (value: string): string => {
 const GOALS: Partial<Record<CodeStudioCommandId, string[]>> = {
   'java.mvnCompile': ['compile'],
   'java.mvnTest': ['test'],
+  'java.quarkusNative': ['package', '-Pnative'],
   'java.mvnPackage': ['package'],
   'java.mvnCleanInstall': ['clean', 'install'],
 }

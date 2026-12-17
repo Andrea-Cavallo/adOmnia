@@ -1719,6 +1719,10 @@ func (g *GoIDE) RestartAutomaticLanguageServer(sessionID string, settings codest
 	return g.service.RestartLanguageServer(sessionID, settings)
 }
 
+func (g *GoIDE) PreviewQuarkusExtension(sessionID, content, extension string) (string, error) {
+	return g.service.PreviewQuarkusExtension(sessionID, content, extension)
+}
+
 // PomDependencies elenca le coordinate del pom.xml aperto con le posizioni delle versioni (testo dell'editor).
 func (g *GoIDE) PomDependencies(sessionID, content string) ([]java.PomDependency, error) {
 	return g.service.PomDependencies(sessionID, content)
