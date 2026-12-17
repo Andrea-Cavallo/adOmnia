@@ -8,7 +8,7 @@ The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOP
 
 ## v1.0.34 — Apache Camel and Quarkus in Code Studio, Go on WSL, new Hub
 
-[Release notes](releases/v1.0.34.md). Camel routes, catalog, navigation, topology and the Exchange in the debugger; the Quarkus dev bar; WSL projects open (#354) and use the distribution's gopls (#356); Go module rename; a redesigned Hub; debugger, agent status, Maven tree and language-server startup fixes; Go 1.27.5 security fixes. Covered by automated tests; the in-app Camel/Quarkus checks (CAMEL-M1…M10), a full WSL gopls run with cgo and macOS/Linux acceptance remain manual.
+[Release notes](releases/v1.0.34.md). Camel routes, catalog, navigation, topology and the Exchange in the debugger; the Quarkus dev bar; WSL projects open (#354) and use the distribution's gopls (#356); Go module rename; a redesigned Hub; a Performance Lab tab per API with load presets, Header Manager and setUp script; debugger, agent status, Maven tree and language-server startup fixes; Go 1.27.5 security fixes. Covered by automated tests; the in-app Camel/Quarkus checks (CAMEL-M1…M10), a full WSL gopls run with cgo and macOS/Linux acceptance remain manual.
 
 ## v1.0.33 — One load testing engine, reproducible runs, MongoDB tools
 
