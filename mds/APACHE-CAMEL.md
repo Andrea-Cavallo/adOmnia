@@ -40,7 +40,13 @@
 - [x] Fixture di riferimento `internal/languages/java/testdata/camel-multimodule`: aggregatore con BOM, modulo Camel Spring Boot (Java DSL, REST DSL, placeholder, profilo prod) e modulo Camel Quarkus (YAML + XML DSL, `%dev.`, route ID omonimo → AC-13).
 - [x] **Decisione: niente Camel Language Server per ora.** Hover, completamento opzioni e validazione arrivano dal catalogo della versione esatta del progetto, senza una seconda JVM accanto a JDT LS né un secondo server sullo stesso documento Java (la piattaforma oggi ha un server per lingua). Si riconsidera se serve completamento di EIP/espressioni Simple che il catalogo da solo non dà.
 
+## Incremento 3 (fatto, 2026-12-17) — Exchange in debug, Quarkus dev
+
+- [x] Scheda *Exchange* nel dock del debugger Java (`CodeStudioCamelExchange.tsx`, helper `lib/code-studio/camelExchange.ts`): route, pattern, id, body formattato con tipo, header, property, variable (Camel 4.4+), eccezione. Solo `evaluate` DAP nel frame: nessuna dipendenza nel progetto, body mai consumato, segreti oscurati (AC-15).
+- [x] Barra *Quarkus dev* sopra la console Run (`CodeStudioQuarkusDevBar.tsx`): tasti `r`/`f`/`s`/`l` allo stdin, link a `/q/dev-ui`, `/q/health`, `/q/swagger-ui`, OpenAPI live (`/q/openapi?format=json`) verso API Docs.
+
 ## Prossimi (P1)
+
 
 - [ ] Run/dev mode Camel (Quarkus dev, Spring Boot, Camel Main/JBang) sulle run configuration esistenti.
 - [ ] Route debugger (Camel Debug Adapter / backlog debugger) coordinato con il debugger Java.
@@ -56,6 +62,8 @@
 - [ ] CAMEL-M5: progetto Spring Boot senza Camel → il dialog dice che Camel non c'è, nessun processo avviato.
 - [ ] CAMEL-M6: *Catalog <versione>* → conferma con il comando esatto, output nella console Run, badge verde a fine download; hover su `kafka:x` mostra la scheda, `?` propone le opzioni, un'opzione inventata diventa marker.
 - [ ] CAMEL-M7: Ctrl+clic su `to("direct:x")` e su `to("{{prop}}")` apre la route consumer; il code lens sopra `from(...)` apre il dialog su quella route.
+- [ ] CAMEL-M9: Quarkus Camel in debug (`quarkus:dev`, attach 5005), breakpoint in un `Processor` → scheda *Exchange* con body JSON indentato, header (Authorization oscurato), property; *Refresh* dopo un Evaluate che cambia un header.
+- [ ] CAMEL-M10: `quarkus:dev` nella Run → la barra *Quarkus dev* compare; *Run tests* avvia il continuous testing (verificare che Quarkus legga i tasti dallo stdin non-TTY; altrimenti serve `-Dquarkus.console.basic=true`); *OpenAPI → API Docs* importa `/q/openapi`.
 - [ ] CAMEL-M8: *Topology* sulla fixture `testdata/camel-multimodule`: REST → funding → save, link tratteggiato verso `kafka:funding-requests`, click su una route torna al flusso.
 
 ---

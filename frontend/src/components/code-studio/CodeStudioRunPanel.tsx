@@ -4,6 +4,7 @@ import { CodeStudioToolbarSelect } from './CodeStudioToolbarSelect'
 import { CodeStudioProgramInput } from './CodeStudioProgramInput'
 import { CodeStudioConsoleRow } from './CodeStudioConsoleRow'
 import { CodeStudioExecutionDetails } from './CodeStudioExecutionDetails'
+import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
 import { consoleOutputLines } from './codeStudioConsolePresentation'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { CodeStudioCommandId } from './codeStudioCommands'
@@ -328,6 +329,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
               className={`ml-auto h-6 shrink-0 rounded-md px-2 text-[10.5px] font-semibold ${serviceLogs ? 'bg-accent/15 text-text-1' : 'text-text-3 hover:bg-surface-3'}`}>Logs only</button>
           </div>
         )}
+        <CodeStudioQuarkusDevBar execution={active} serverURL={serverURL} />
         {buildSteps.length > 0 && <details className="max-h-40 shrink-0 overflow-auto border-b border-border-1 px-3 py-2 text-[11px]">
           <summary className="cursor-pointer text-accent">BuildKit · {buildSteps.filter(step=>step.state==='done'||step.state==='cached').length}/{buildSteps.length} steps · {buildSteps.filter(step=>step.state==='cached').length} cached</summary>
           {buildSteps.map(step=><p key={step.id} className={step.state==='error'?'text-danger':'text-text-3'}>#{step.id} · {step.state} · {step.title} {step.duration ?? ''}</p>)}
