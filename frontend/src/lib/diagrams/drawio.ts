@@ -5,6 +5,7 @@
  * compressed pages and maps draw.io styles back to the shape library; anything unknown becomes a
  * rectangle with its text, so nothing is silently dropped.
  */
+import { Parser } from 'htmlparser2'
 import { createEdge, createNode } from './graphOps'
 import { LIFELINE_HEAD, SEQ_BAR_HALF, SEQ_FIRST_ROW, SEQ_ROW, lifelineRows } from './geometry'
 import {
@@ -176,8 +177,26 @@ export function shapeForStyle(style: Style, width: number, height: number): stri
 /** draw.io labels are often HTML: keep the text and the line breaks. */
 export function plainText(value: string): string {
   if (!/[<&]/.test(value)) return value
-  const html = value.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|li)>/gi, '\n').replace(/<hr[^>]*>/gi, '\n')
-  const text = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body.textContent ?? ''
+  // The XML layer has already decoded the attribute. Consume label tokens
+  // directly, without creating DOM nodes or parsing decoded text a second time.
+  const parts: string[] = []
+  let hidden = 0
+  const ignored = new Set(['script', 'style', 'template'])
+  const parser = new Parser({
+    onopentag(name) {
+      if (ignored.has(name)) hidden++
+      if (!hidden && (name === 'br' || name === 'hr')) parts.push('\n')
+    },
+    ontext(text) {
+      if (!hidden) parts.push(text)
+    },
+    onclosetag(name, implied) {
+      if (ignored.has(name)) hidden--
+      if (!implied && !hidden && (name === 'div' || name === 'p' || name === 'li')) parts.push('\n')
+    },
+  })
+  parser.end(value)
+  const text = parts.join('')
   return text.replace(/\n{3,}/g, '\n\n').trim()
 }
 

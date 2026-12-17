@@ -8,7 +8,7 @@ let probe: CanvasRenderingContext2D | null | undefined
 
 export function cssColorToken(name: string): string | undefined {
   if (typeof document === 'undefined') return undefined
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  const value = getComputedStyle(document.body ?? document.documentElement).getPropertyValue(name).trim()
   if (!value) return undefined
   probe ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!probe) return undefined

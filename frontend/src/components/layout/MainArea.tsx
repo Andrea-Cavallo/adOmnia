@@ -1,6 +1,6 @@
 import { reportWorkspaceInteractive } from '@/lib/startupPerformance'
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react'
-import { ArrowLeft, Check, ChevronsRight, Circle, Columns2, MoreHorizontal, PanelsTopLeft, Plus, Rows2, Save, Square, Trash2, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronsRight, Circle, Columns2, MoreHorizontal, PanelsTopLeft, Plus, Rows2, Save, Send, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { useCollectionsStore } from '@/stores/collections'
@@ -14,7 +14,7 @@ import { REQUEST_DRAG_TYPE } from '@/lib/collectionMoves'
 import { openDroppedRequests } from '@/components/collections/useTreeInteraction'
 import { LoadTestDrawer } from '@/components/loadtest/LoadTestDrawer'
 import { executeRequest } from '@/lib/executeRequest'
-import { blankRequest, uid, type EnvVariable, type HttpMethod, type RequestItem, type Tab, type ToolTabId } from '@/lib/types'
+import { blankRequest, uid, type EnvVariable, type HttpMethod, type RequestItem, type Tab } from '@/lib/types'
 import type { TabViewState } from '@/stores/tabs'
 import { useT } from '@/lib/i18n'
 import { safeSetItem } from '@/lib/safeLocalStorage'
@@ -193,12 +193,6 @@ function composerWidthMaxRatio(): number {
   return 0.74
 }
 
-function defaultComposerWidthRatio(): number {
-  if (window.innerWidth < 1180) return 0.54
-  if (window.innerWidth < 1440) return 0.60
-  return 0.66
-}
-
 const METHODS: HttpMethod[] = ['GET', 'QUERY', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE']
 
 const METHOD_COLORS: Record<HttpMethod, string> = {
@@ -225,12 +219,12 @@ function clampComposerHeight(h: number): number {
   return Math.max(COMPOSER_HEIGHT_MIN, Math.min(h, Math.round(window.innerHeight * 0.68)))
 }
 
-function loadComposerWidth(): number {
+function loadComposerWidth(): number | null {
   try {
     const stored = localStorage.getItem(COMPOSER_WIDTH_KEY)
-    if (stored) return clampComposerWidth(Number.parseInt(stored, 10))
+    if (stored && Number.isFinite(Number(stored))) return clampComposerWidth(Number(stored))
   } catch { /* ignore */ }
-  return Math.round(window.innerWidth * defaultComposerWidthRatio())
+  return null
 }
 
 function loadComposerHeight(): number {
@@ -253,7 +247,8 @@ function loadRequestResponseLayout(): RequestResponseLayout {
  * Request/Response arrangement switch. It lives in the response header so the
  * whole workflow keeps a single row of layout controls at the top right.
  */
-function LayoutSwitcher({ layout, onLayoutChange, onDetach }: {
+function LayoutSwitcher({ layout, onLayoutChange, onDetach, compact }: {
+  compact?: boolean
   layout: RequestResponseLayout
   onLayoutChange: (layout: RequestResponseLayout) => void
   onDetach?: () => void
@@ -273,6 +268,7 @@ function LayoutSwitcher({ layout, onLayoutChange, onDetach }: {
       </button>
       <button
         type="button"
+        disabled={compact}
         onClick={() => onLayoutChange('horizontal')}
         title={tr('Show Request and Response side by side')}
         aria-label={tr('Show Request and Response side by side')}
@@ -373,42 +369,44 @@ function ActiveRequestBar({
 
   return (
     <div className="api-request-bar border-b border-border-1">
-      <div className="api-request-caption"><span className="api-dot-label">{tr('Request')}</span><span className="truncate">{request.name}</span></div>
-      <div className="flex min-w-0 items-center gap-2">
-        <select
-          value={request.method}
-          onChange={(e) => onChange({ ...request, method: e.target.value as HttpMethod })}
-          className={cn(
-            'api-method h-[var(--ui-control-h)] w-[90px] rounded-md border border-border-2 bg-surface-2 px-2 text-[12px] font-mono font-bold outline-none transition-colors focus:border-accent',
-            METHOD_COLORS[request.method] ?? 'text-text-1',
-          )}
-          title={tr('HTTP method')}
-        >
-          {METHODS.map((method) => (
-            <option key={method} value={method}>{method}</option>
-          ))}
-        </select>
+      <span className="sr-only">{request.name}</span>
+      <div className="api-command flex min-w-0 items-center gap-2">
+        <div className="api-address flex min-w-0 flex-1 items-center">
+          <select
+            value={request.method}
+            onChange={(e) => onChange({ ...request, method: e.target.value as HttpMethod })}
+            className={cn(
+              'api-method h-[var(--ui-control-h)] w-[90px] rounded-md border border-border-2 bg-surface-2 px-2 text-[12px] font-mono font-bold outline-none transition-colors focus:border-accent',
+              METHOD_COLORS[request.method] ?? 'text-text-1',
+            )}
+            title={tr('HTTP method')}
+          >
+            {METHODS.map((method) => (
+              <option key={method} value={method}>{method}</option>
+            ))}
+          </select>
 
-        <div className="api-url h-[var(--ui-control-h)] min-w-0 flex-1 overflow-hidden rounded-md border border-border-2 bg-surface-2 transition-colors focus-within:border-accent">
-          <VarHighlightInput
-            value={liveUrl}
-            onChange={(url) => onChange(requestWithUrlInput(request, url))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
-                e.preventDefault()
-                e.stopPropagation()
-                if (request.url && !loading) onSend()
-              }
-            }}
-            resolvedVars={vars}
-            hasActiveEnv={hasActiveEnv}
-            placeholder="https://api.your-domain.com/v1/users or {{base_url}}/health"
-            className="h-full"
-            inputRef={urlInputRef}
-          />
+          <div className="api-url h-[var(--ui-control-h)] min-w-0 flex-1 overflow-hidden rounded-md border border-border-2 bg-surface-2 transition-colors focus-within:border-accent">
+            <VarHighlightInput
+              value={liveUrl}
+              onChange={(url) => onChange(requestWithUrlInput(request, url))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.repeat) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (request.url && !loading) onSend()
+                }
+              }}
+              resolvedVars={vars}
+              hasActiveEnv={hasActiveEnv}
+              placeholder="https://api.your-domain.com/v1/users or {{base_url}}/health"
+              className="h-full"
+              inputRef={urlInputRef}
+            />
+          </div>
+
+          <RequestCodeLinkButton tabId={tabId} request={request} />
         </div>
-
-        <RequestCodeLinkButton tabId={tabId} request={request} />
 
         <details ref={actionsRef} className="api-actions">
           <summary aria-label={tr('Request actions')} title={tr('Request actions')}><MoreHorizontal size={18} /></summary>
@@ -555,11 +553,23 @@ type RequestWindowSnapshot = {
 }
 
 /** Renders a rail tool inside the tab workspace instead of the request UI. */
-function ToolTabPane({ tool }: { tool: ToolTabId }) {
+function ToolTabPane({ tab }: { tab: Tab }) {
+  const closeTab = useTabsStore((s) => s.closeTab)
+  const updateRequest = useTabsStore((s) => s.updateRequest)
+  const markClean = useTabsStore((s) => s.markClean)
+  if (tab.tool === 'performance') {
+    // The lab edits its own copy of the request: it never asks to be saved into the collection.
+    const change = (request: RequestItem) => { updateRequest(tab.id, request); markClean(tab.id) }
+    return (
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <LoadTestDrawer key={tab.id} request={tab.request} onRequestChange={change} onClose={() => closeTab(tab.id)} />
+      </div>
+    )
+  }
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <Suspense fallback={<PanelSkeleton />}>
-        {tool === 'jsonviewer' ? <JsonViewerPanel /> : <ApiDocsPanel />}
+        {tab.tool === 'jsonviewer' ? <JsonViewerPanel /> : <ApiDocsPanel />}
       </Suspense>
     </div>
   )
@@ -663,13 +673,17 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const cancelRecording = useFlowRecorderStore((s) => s.cancel)
   const takeRecording = useFlowRecorderStore((s) => s.take)
 
-  const [showLoadTest, setShowLoadTest] = useState(false)
+  const openPerformanceTab = useTabsStore((s) => s.openPerformanceTab)
+  // The Performance Lab of an API opens in its own tab, next to the request it tests.
+  const openPerformanceLab = useCallback(() => {
+    const tab = useTabsStore.getState().tabs.find((t) => t.id === useTabsStore.getState().activeTabId)
+    if (tab && !tab.tool) openPerformanceTab(tab.request, tab.collectionId)
+  }, [openPerformanceTab])
   useEffect(() => {
-    // "Load test" from the collection tree's context menu.
-    const open = () => setShowLoadTest(true)
-    document.addEventListener('adomnia:open-load-test', open)
-    return () => document.removeEventListener('adomnia:open-load-test', open)
-  }, [])
+    // "Load test" from the collection tree's context menu (the request tab is already active).
+    document.addEventListener('adomnia:open-load-test', openPerformanceLab)
+    return () => document.removeEventListener('adomnia:open-load-test', openPerformanceLab)
+  }, [openPerformanceLab])
   // Hidden fan-out: opened only by Ctrl+Shift+Enter, never by a visible control.
   const [parallelOpen, setParallelOpen] = useState(false)
   const [recordName, setRecordName] = useState('')
@@ -762,8 +776,21 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const composerScrollRef = useRef<HTMLDivElement>(null)
 
   // ── Resizable horizontal split: Composer (left) | drag | Response (right) ──
-  const [requestResponseLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
-  const [composerWidth, setComposerWidth] = useState<number>(loadComposerWidth)
+  const [preferredLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
+  const [compact, setCompact] = useState(false)
+  const observeSplit = useCallback((element: HTMLDivElement | null) => {
+    if (!element || rail !== 'collections') return
+    const resize = new ResizeObserver(([entry]) => setCompact(entry.contentRect.width < 660))
+    resize.observe(element)
+    return () => resize.disconnect()
+  }, [rail])
+  const requestResponseLayout = compact ? 'vertical' : preferredLayout
+  const [composerWidth, setComposerWidth] = useState(() => {
+    const saved = loadComposerWidth()
+    if (saved !== null || rail === 'collections') return saved
+    const width = window.innerWidth
+    return Math.round(width * (width < 1180 ? 0.54 : width < 1440 ? 0.60 : 0.66))
+  })
   const [composerHeight, setComposerHeight] = useState<number>(loadComposerHeight)
   const dragRef = useRef<{ startX: number; startY: number; startSize: number } | null>(null)
   const isDraggingRef = useRef(false)
@@ -773,7 +800,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      startSize: requestResponseLayout === 'horizontal' ? composerWidth : composerHeight,
+      startSize: requestResponseLayout === 'horizontal' ? (composerScrollRef.current?.offsetWidth ?? COMPOSER_WIDTH_MIN) : (composerScrollRef.current?.offsetHeight ?? composerHeight),
     }
     isDraggingRef.current = true
 
@@ -810,17 +837,19 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     safeSetItem(REQUEST_RESPONSE_LAYOUT_KEY, layout)
   }, [])
 
-  // Clamp width on window resize
+  // HTTP uses pane-relative CSS limits. Keep the saved dimensions when moving
+  // a window to a smaller screen and back.
   useEffect(() => {
+    if (rail === 'collections') return
     const onResize = () => {
       if (!isDraggingRef.current) {
-        setComposerWidth((w) => clampComposerWidth(w))
+        setComposerWidth((w) => w === null ? null : clampComposerWidth(w))
         setComposerHeight((h) => clampComposerHeight(h))
       }
     }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [])
+  }, [rail])
   // ── End resizable split ─────────────────────────────────────────────────────
 
   const activeTab = moduleTabs.find((t) => t.id === activeTabId)
@@ -831,10 +860,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
       : undefined
   const oaPath = activeTab?.request?._openapiPath
   const oaMethod = activeTab?.request?.method
-
-  useEffect(() => {
-    setShowLoadTest(false)
-  }, [activeTabId])
 
   useEffect(() => {
     if (activeTab && composerScrollRef.current) {
@@ -1009,7 +1034,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   const saveTab = useCallback((tabId: string) => {
     const tab = tabs.find((t) => t.id === tabId)
-    if (!tab || !tab.collectionId) return
+    if (!tab || tab.tool || !tab.collectionId) return
     updateCollectionRequest(tab.collectionId, tab.request)
     markClean(tab.id)
   }, [tabs, updateCollectionRequest, markClean])
@@ -1026,7 +1051,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }, [tabs, updateRequest, updateCollectionRequest, markClean])
 
   const handleSave = () => {
-    if (!activeTab || !activeTab.collectionId) return
+    if (!activeTab || activeTab.tool || !activeTab.collectionId) return
     updateCollectionRequest(activeTab.collectionId, activeTab.request)
     markClean(activeTab.id)
   }
@@ -1130,23 +1155,21 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   if (moduleTabs.length === 0) {
     if (protocolModule) return <ProtocolModuleEmpty module={protocolModule} />
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 bg-surface-0 select-none"
+      <div data-request-workspace data-api-rail={rail} className="flex-1 flex flex-col items-center justify-center gap-2 bg-surface-0 select-none"
         onDragOver={event => { if (event.dataTransfer.types.includes(REQUEST_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer.dropEffect = 'move' } }}
         onDrop={event => { if (event.dataTransfer.types.includes(REQUEST_DRAG_TYPE)) { event.preventDefault(); openDroppedRequests(event.dataTransfer.getData(REQUEST_DRAG_TYPE)) } }}>
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" className="text-text-4 mb-1">
-          <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.17 10.8 19.79 19.79 0 01.1 2.18 2 2 0 012.07.01h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.09 7.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 14.92z"/>
-        </svg>
-        <p className="text-[13px] font-medium text-text-3">{tr('No request open')}</p>
-        <p className="text-[11px] text-text-4">
-          {tr('Select one from the sidebar or press')}{' '}
-          <kbd className="px-1.5 py-0.5 bg-surface-2 border border-border-2 rounded text-[10px] font-mono text-text-3">Ctrl+N</kbd>
-        </p>
+        <div className="api-response-orbit mb-3"><Send size={25} strokeWidth={1.5} /></div>
+        <h2 className="api-nothing-headline text-text-1">{tr('No request open')}</h2>
+        <p className="text-xs text-text-3">{tr('Select one from the sidebar or press')} <kbd className="api-nothing-shortcut rounded border border-border-2 px-1.5 py-0.5 font-mono text-[11px]">Ctrl+N</kbd></p>
+        {!standaloneTabId && <button type="button" className="api-create-request mt-4 flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold" onClick={() => newTab()}>
+          <Plus size={15} />{tr('New Request')}
+        </button>}
       </div>
     )
   }
 
   return (
-    <div data-request-workspace className="relative flex-1 flex flex-col min-w-0 overflow-hidden">
+    <div data-request-workspace data-api-rail={rail} className="relative flex-1 flex flex-col min-w-0 overflow-hidden">
       {mockFeedback && <DropToast feedback={mockFeedback} />}
       {parallelOpen && activeTab && !activeTab.tool && !isProtocolTab && (
         <ParallelSendPanel
@@ -1220,19 +1243,23 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
           onToggleRecording={requestStopRecording}
         />
       )}
-      {activeTab && !activeTab.tool && !isProtocolTab && showRequestPane && (
-        <LiveRequestStrip tabId={activeTab.id} request={activeTab.request} vars={getResolvedVars()} onChange={(request) => updateRequest(activeTab.id, request)} />
+      {showRequestPane && !isProtocolTab && (
+        <div className="api-context-row">
+          <ApiToolsBar
+            activeRequest={activeTab && !activeTab.tool ? activeTab.request : null}
+            onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
+            onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
+            onLoadTest={openPerformanceLab}
+            open={apiToolsOpen && !activeTab?.tool}
+          />
+          {activeTab && !activeTab.tool && (
+            <LiveRequestStrip tabId={activeTab.id} request={activeTab.request} vars={getResolvedVars()} onChange={(request) => updateRequest(activeTab.id, request)} />
+          )}
+        </div>
       )}
-      {showRequestPane && !isProtocolTab && <ApiToolsBar
-          activeRequest={activeTab && !activeTab.tool ? activeTab.request : null}
-          onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
-          onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
-          onLoadTest={() => setShowLoadTest((v) => !v)}
-          open={apiToolsOpen && !activeTab?.tool}
-        />}
 
       {activeTab?.tool ? (
-        <ToolTabPane tool={activeTab.tool} />
+        <ToolTabPane tab={activeTab} />
       ) : activeTab ? (
 		standalonePane === 'request' ? (
 		  <div className="flex-1 min-h-0 overflow-hidden">
@@ -1240,8 +1267,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 			  <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />
 			) : isGrpcTab ? (
 			  <GrpcComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} />
-			) : showLoadTest ? (
-			  <LoadTestDrawer request={activeTab.request} onClose={() => setShowLoadTest(false)} />
 			) : (
 			  <Composer
 				key={activeTab.id}
@@ -1250,7 +1275,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 				onChange={(req) => updateRequest(activeTab.id, req)}
 				onSend={handleSend}
 				onSave={handleSave}
-				onLoadTest={() => setShowLoadTest((v) => !v)}
+				onLoadTest={openPerformanceLab}
 				loading={activeTab.loading}
 				hideRequestBar
 			  />
@@ -1273,7 +1298,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 		  </div>
 		) : (
         /* ── Horizontal split: Composer (left, fixed width) | drag | Response (right, flex-1) ── */
-        <div className={cn(
+        <div ref={observeSplit} className={cn(
           'flex-1 min-h-0 flex overflow-hidden',
           requestResponseLayout === 'horizontal' ? 'flex-row' : 'flex-col',
         )}>
@@ -1285,7 +1310,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               'shrink-0 min-h-0 overflow-hidden flex flex-col',
               requestResponseLayout === 'horizontal' ? 'border-r border-border-1' : 'min-w-0 border-b border-border-1',
             )}
-            style={requestResponseLayout === 'horizontal' ? { width: composerWidth, maxWidth: '65%' } : { height: composerHeight }}
+            style={requestResponseLayout === 'horizontal' ? { width: composerWidth ?? 'clamp(320px, 38%, 650px)', maxWidth: rail === 'collections' ? 'min(65%, max(48%, 100% - 380px))' : '65%' } : { height: composerHeight, maxHeight: rail === 'collections' ? 'max(42%, 100% - 210px)' : undefined }}
           >
             {isWebSocketTab ? (
               <WebSocketComposer key={activeTab.id} tabId={activeTab.id} request={activeTab.request} vars={liveVars(getResolvedVars())} onChange={(req) => updateRequest(activeTab.id, req)} onSend={sendWebSocketMessage} />
@@ -1299,23 +1324,14 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
               onChange={(req) => updateRequest(activeTab.id, req)}
               onSend={handleSend}
               onSave={handleSave}
-              onLoadTest={() => setShowLoadTest((v) => !v)}
+              onLoadTest={openPerformanceLab}
               loading={activeTab.loading}
               hideRequestBar
             />
             )}
           </div>
 
-          {showLoadTest && !isProtocolTab ? (
-            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <LoadTestDrawer
-                request={activeTab.request}
-                onClose={() => setShowLoadTest(false)}
-              />
-            </div>
-          ) : (
-            <>
-              {/* ── Vertical drag handle ────────────────────────────────────── */}
+          {/* ── Vertical drag handle ────────────────────────────────────── */}
               <ResizeHandle
                 label={requestResponseLayout === 'horizontal' ? tr('Drag to resize panels') : tr('Drag to resize Request and Response heights')}
                 onMouseDown={handleResizeMouseDown}
@@ -1350,6 +1366,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                   assertions={activeTab.request.assertions}
                   headerActions={
                     <LayoutSwitcher
+                      compact={compact}
                       layout={requestResponseLayout}
                       onLayoutChange={changeRequestResponseLayout}
                       onDetach={standaloneTabId ? undefined : () => { void detachRequestAndResponse() }}
@@ -1359,8 +1376,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                 </LiveResponseFrame>
                 )}
               </div>
-            </>
-          )}
         </div>
         )
       ) : null}

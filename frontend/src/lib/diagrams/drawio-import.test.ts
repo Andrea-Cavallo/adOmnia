@@ -4,8 +4,8 @@
  * adOmnia's tints, the second label line becomes the subtitle, a rounded box keeps its radius and a
  * container keeps its children.
  */
-import { describe, expect, it } from 'vitest'
-import { fromDrawio, importFill, importStroke, toDrawio } from './drawio'
+import { describe, expect, it, vi } from 'vitest'
+import { fromDrawio, plainText, importFill, importStroke, toDrawio } from './drawio'
 import { createNode } from './graphOps'
 import { emptyDiagram } from './model'
 import { STYLE_PALETTE } from './shapes'
@@ -84,5 +84,30 @@ describe('draw.io import in adOmnia style', () => {
     expect(toDrawio(doc)).toContain('rounded=1')
     expect(toDrawio(doc)).toContain('arcSize=17')
     expect(node.data.style.radius).toBe(12)
+  })
+})
+
+describe('draw.io label text (CodeQL #150)', () => {
+  it('handles formatting and decodes each entity only once', () => {
+    expect(plainText('<div>A &amp; B<BR/>C</div><p>D<hr>42 &#x2192; 43</p>')).toBe('A & B\nC\nD\n42 → 43')
+    expect(plainText('&lt;b&gt;literal&lt;/b&gt; &amp;lt;')).toBe('<b>literal</b> &lt;')
+    expect(plainText('a < b && b > c')).toBe('a < b && b > c')
+  })
+
+  it('discards active elements, comments and attributes without an HTML DOM', () => {
+    const label = 'A<img alt="x > y" src="invalid"><script>ignored</script><style>hidden</style><!--x--><b>B</b>'
+    expect(plainText(label)).toBe('AB')
+  })
+
+  it('extracts text from XML attributes without passing them back to the browser HTML parser', async () => {
+    const xml = cells(vertex('safe', 'A&lt;img src=&quot;invalid&quot;&gt;&lt;b&gt;B&lt;/b&gt;', 'html=1;', 'width="120" height="60"'))
+    const spy = vi.spyOn(DOMParser.prototype, 'parseFromString')
+    try {
+      const doc = await fromDrawio(xml, 'Labels')
+      expect(doc.nodes[0].data.label).toBe('AB')
+      expect(spy.mock.calls.map(call => call[1])).toEqual(['application/xml'])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

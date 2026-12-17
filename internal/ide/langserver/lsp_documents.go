@@ -24,7 +24,7 @@ func (m *LSPManager) TrackDocument(session Session, document Document, text stri
 		unitRoot = m.serverRootForPath(session, owner.ID(), document.Path)
 	}
 	state := m.ensureUnit(session, owner.ID(), unitRoot)
-	state.lifecycle.Lock()
+	unlockLifecycle := lockLifecycleUnlessLaunching(state)
 	state.documentsMu.Lock()
 	state.mu.Lock()
 	state.idleEpoch++
@@ -33,7 +33,7 @@ func (m *LSPManager) TrackDocument(session Session, document Document, text stri
 	if _, exists := state.documents[document.ID]; exists {
 		state.mu.Unlock()
 		state.documentsMu.Unlock()
-		state.lifecycle.Unlock()
+		unlockLifecycle()
 		if resume {
 			m.resumeSuspended(state, true)
 		} else {
@@ -53,12 +53,27 @@ func (m *LSPManager) TrackDocument(session Session, document Document, text stri
 		_ = process.conn.Notify("textDocument/didOpen", map[string]any{"textDocument": lsp.TextDocumentItem{URI: tracked.uri, LanguageID: languageID, Version: 1, Text: text}})
 	}
 	state.documentsMu.Unlock()
-	state.lifecycle.Unlock()
+	unlockLifecycle()
 	if resume {
 		m.resumeSuspended(state, true)
 		return
 	}
 	m.armIdle(state)
+}
+
+// lockLifecycleUnlessLaunching takes the lifecycle lock, except while the server is launching: startState
+// holds it through the whole initialize handshake, which on a project never built (JDT LS import,
+// rust-analyzer) lasts minutes, and the file must open right away. Skipping it is safe there: no suspend or
+// stop can run meanwhile, and reopenDocuments sends the document once the handshake ends.
+func lockLifecycleUnlessLaunching(state *lspSession) (unlock func()) {
+	state.mu.Lock()
+	launching := state.launching
+	state.mu.Unlock()
+	if launching {
+		return func() {}
+	}
+	state.lifecycle.Lock()
+	return state.lifecycle.Unlock
 }
 
 // UpdateDocument sincronizza il buffer non salvato; versioni non crescenti vengono rifiutate come obsolete.

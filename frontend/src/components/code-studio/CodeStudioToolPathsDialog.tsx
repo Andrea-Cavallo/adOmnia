@@ -77,8 +77,10 @@ function ToolPathsForm({ open, sessionId, onClose }: CodeStudioToolPathsDialogPr
       </>}
     >
       {error && <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert>}
-      <CodeStudioField label="gopls" hint={<span className="gs-mono block truncate">{detected(gopls)}</span>}>
-        <input value={goplsBinary} onChange={(event) => setGoplsBinary(event.target.value)} placeholder="Automatic: adOmnia tools, GOPATH/bin, PATH" className="gs-input gs-mono" />
+      <CodeStudioField label="gopls" hint={<span className="gs-mono block break-words">{detected(gopls)}</span>}>
+        {gopls?.source === 'wsl' ? (
+          <input readOnly value={gopls.binary || 'Automatic detection inside WSL'} className="gs-input gs-mono" />
+        ) : <input value={goplsBinary} onChange={(event) => setGoplsBinary(event.target.value)} placeholder="Automatic: adOmnia tools, GOPATH/bin, PATH" className="gs-input gs-mono" />}
       </CodeStudioField>
       <CodeStudioField label="Linter (golangci-lint, staticcheck or any go vet-style analyzer)" hint={<span className="gs-mono block truncate">{detected(linter)}{linter?.configPath ? ` · config ${linter.configPath}` : ''}</span>}>
         <input value={linterBinary} onChange={(event) => setLinterBinary(event.target.value)} placeholder="Automatic: golangci-lint, then staticcheck" className="gs-input gs-mono" />

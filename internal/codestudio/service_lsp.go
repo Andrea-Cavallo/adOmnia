@@ -74,6 +74,9 @@ func (s *Service) languageServerOptions(sessionID string, settings LanguageServe
 	if !gopls.Available {
 		return Session{}, LanguageServerOptions{}, errors.New(gopls.Error)
 	}
+	if target, ok := golang.WSLWorkspace(session.Project.RootPath); ok {
+		return session, target.Spec(gopls, settings), nil
+	}
 	environment, err := s.languageServerEnvironment(session.ID)
 	if err != nil {
 		return Session{}, LanguageServerOptions{}, err

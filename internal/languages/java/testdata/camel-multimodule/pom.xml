@@ -1,0 +1,21 @@
+<project>
+  <groupId>com.acme</groupId>
+  <artifactId>integrations</artifactId>
+  <packaging>pom</packaging>
+  <properties>
+    <camel.version>4.14.0</camel.version>
+  </properties>
+  <modules>
+    <module>funding-spring</module>
+    <module>payments-quarkus</module>
+  </modules>
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.apache.camel</groupId>
+        <artifactId>camel-bom</artifactId>
+        <version>${camel.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+</project>

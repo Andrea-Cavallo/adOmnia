@@ -123,3 +123,66 @@ func TestKafkaPayloadKeepsTextAndCompactsJSON(t *testing.T) {
 		t.Fatal("a missing value must be refused")
 	}
 }
+
+// An agent picks a built-in preset and adds a header through the Header Manager: the file keeps
+// the preset's workload and gates, and every request of the run carries the header.
+func TestMCPAgentPreparesLoadTestFromPresetWithHeaders(t *testing.T) {
+	var hits, marked atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.Header.Get("X-Load-Test") == "true" && r.Header.Get("Authorization") == "Bearer preset-token" {
+			marked.Add(1)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	presets, isErr := callMCPTool(t, emptyCollection(t), "loadtest_presets", map[string]any{})
+	for _, id := range []string{"smoke", "load", "stress", "spike", "soak", "breakpoint"} {
+		if isErr || !strings.Contains(presets, `"id": "`+id+`"`) {
+			t.Fatalf("loadtest_presets misses %s: %s", id, presets)
+		}
+	}
+
+	dir := exportTestCollection(t, "{{baseUrl}}", "200")
+	request := map[string]any{"id": "req-orders", "name": "Orders", "type": "request", "method": "GET", "url": "{{baseUrl}}/orders",
+		"headers": []map[string]any{{"id": "h1", "key": "authorization", "value": "Bearer stale", "enabled": true}}}
+	if text, isErr := callMCPTool(t, dir, "collection_upsert_request", map[string]any{"folder": "Shop", "request": request}); isErr {
+		t.Fatalf("upsert: %s", text)
+	}
+	text, isErr := callMCPTool(t, dir, "loadtest_prepare", map[string]any{
+		"ids": []string{"req-orders"}, "preset": "smoke",
+		"headers": map[string]any{"X-Load-Test": "true", "Authorization": "Bearer {{token}}"},
+	})
+	if isErr {
+		t.Fatalf("prepare: %s", text)
+	}
+	var prepared preparedLoadTests
+	if err := json.Unmarshal([]byte(text), &prepared); err != nil || prepared.Prepared != 1 {
+		t.Fatalf("prepare = %s, %v", text, err)
+	}
+	if prepared.Workload.VUs != 1 || prepared.Workload.Iterations != 10 || prepared.Gates == nil || prepared.Gates.MaxErrorPct == nil {
+		t.Fatalf("the smoke preset was not applied: %+v %+v", prepared.Workload, prepared.Gates)
+	}
+	data, err := os.ReadFile(prepared.Files[0].Path)
+	if err != nil || strings.Contains(string(data), "Bearer stale") || !strings.Contains(string(data), "X-Load-Test") {
+		t.Fatalf("the Header Manager must replace Authorization and add X-Load-Test:\n%s", data)
+	}
+
+	text, isErr = callMCPTool(t, dir, "stress_run", map[string]any{"plan": prepared.Files[0].Path, "vars": map[string]any{"baseUrl": server.URL, "token": "preset-token"}})
+	if isErr || !strings.Contains(text, `"passed": true`) {
+		t.Fatalf("run: %s", text)
+	}
+	if hits.Load() != 10 || marked.Load() != 10 {
+		t.Fatalf("server saw %d requests, %d with the headers; want 10 and 10", hits.Load(), marked.Load())
+	}
+
+	if text, isErr := callMCPTool(t, dir, "loadtest_prepare", map[string]any{"preset": "marathon"}); !isErr || !strings.Contains(text, "unknown preset") {
+		t.Fatalf("an unknown preset must be refused: %s", text)
+	}
+}
+
+func emptyCollection(t *testing.T) string {
+	t.Helper()
+	return exportTestCollection(t, "http://127.0.0.1", "200")
+}

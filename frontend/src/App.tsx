@@ -40,9 +40,11 @@ const DevSessionHost = React.lazy(() => import('@/components/devsession/DevSessi
 const DevLogOverlay = React.lazy(() => import('@/components/ui/DevLogOverlay').then((module) => ({ default: module.DevLogOverlay })))
 const UpdateNotice = React.lazy(() => import('@/components/settings/UpdateNotice'))
 const ApiCodeLinkHost = React.lazy(() => import('@/components/api-code-link/ApiCodeLinkHost').then((module) => ({ default: module.ApiCodeLinkHost })))
+const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/DroppedDocumentReader'))
+
 function App() {
   const { commandPaletteOpen, setCommandPaletteOpen, firstStableFrame } = useAppInit()
-  const { dragOver, dropPreview, dropFeedback, handlers } = useFileDrop()
+  const { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument, handlers } = useFileDrop()
   const devLogVisible  = useAppStore((s) => s.devToolsVisible)
   const toggleDevTools = useAppStore((s) => s.toggleDevTools)
   const activeRail     = useAppStore((s) => s.activeRail)
@@ -146,6 +148,7 @@ function App() {
           </div>
           {!codeStudioMaximized && firstStableFrame && <Suspense fallback={null}><DebugBar /></Suspense>}
           {!codeStudioMaximized && <StatusBar />}
+          {documentPreview && <Suspense fallback={null}><DroppedDocumentReader file={documentPreview} onClose={closeDocument} /></Suspense>}
           {dragOver && <DropOverlay preview={dropPreview} />}
           {dropFeedback && <DropToast feedback={dropFeedback} />}
           <PluginNotificationToast />

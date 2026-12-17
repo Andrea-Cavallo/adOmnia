@@ -1,0 +1,61 @@
+[
+  {
+    "id": "smoke",
+    "name": "Smoke",
+    "description": "1 user, 10 requests: does the API answer correctly before you load it?",
+    "workload": { "executor": "vus", "vus": 1, "iterations": 10 },
+    "gates": { "maxP95Ms": 1000, "maxErrorPct": 0 }
+  },
+  {
+    "id": "load",
+    "name": "Average load",
+    "description": "Ramp to 20 users in 30 s, hold 2 min: the normal day.",
+    "workload": { "executor": "vus", "thinkTimeMs": 500, "stages": [
+      { "label": "ramp-up", "durationS": 30, "targetVUs": 20, "unmeasured": true },
+      { "label": "steady", "durationS": 120, "targetVUs": 20 }
+    ] },
+    "gates": { "maxP95Ms": 800, "maxErrorPct": 1 }
+  },
+  {
+    "id": "stress",
+    "name": "Stress",
+    "description": "Steps of 50, 100 and 200 users, 1 min each: where does latency start to bend?",
+    "workload": { "executor": "vus", "thinkTimeMs": 200, "stages": [
+      { "label": "50 users", "durationS": 90, "targetVUs": 50, "rampS": 30 },
+      { "label": "100 users", "durationS": 90, "targetVUs": 100, "rampS": 30 },
+      { "label": "200 users", "durationS": 90, "targetVUs": 200, "rampS": 30 },
+      { "label": "recovery", "durationS": 30, "targetVUs": 1, "unmeasured": true }
+    ] },
+    "gates": { "maxP95Ms": 2000, "maxErrorPct": 5 }
+  },
+  {
+    "id": "spike",
+    "name": "Spike",
+    "description": "10 users, then a jump to 200 for 1 min and back: does it survive and recover?",
+    "workload": { "executor": "vus", "stages": [
+      { "label": "baseline", "durationS": 30, "targetVUs": 10, "rampS": 5 },
+      { "label": "spike", "durationS": 60, "targetVUs": 200, "rampS": 5 },
+      { "label": "recovery", "durationS": 30, "targetVUs": 10, "rampS": 5 }
+    ] },
+    "gates": { "maxErrorPct": 5 }
+  },
+  {
+    "id": "soak",
+    "name": "Soak",
+    "description": "20 users for 30 min: leaks, pool exhaustion and slow drifts.",
+    "workload": { "executor": "vus", "thinkTimeMs": 1000, "stages": [
+      { "label": "ramp-up", "durationS": 60, "targetVUs": 20, "unmeasured": true },
+      { "label": "soak", "durationS": 1800, "targetVUs": 20 }
+    ] },
+    "gates": { "maxP95Ms": 1000, "maxErrorPct": 1 }
+  },
+  {
+    "id": "breakpoint",
+    "name": "Breakpoint",
+    "description": "Requests per second rise to 1,000 over 10 min and stop when p95 or errors break.",
+    "workload": { "executor": "arrival-rate", "maxVUs": 1000, "stages": [
+      { "label": "ramp", "durationS": 600, "targetRps": 1000 }
+    ] },
+    "gates": { "maxP95Ms": 3000, "maxErrorPct": 10, "abortOnFail": true }
+  }
+]

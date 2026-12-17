@@ -16,6 +16,8 @@ import { openFlowExplorer } from './CodeStudioFlowExplorer'
 import { openJavaJvmMonitor } from './CodeStudioJavaJvm'
 import { openSpringBeanGraph } from './CodeStudioSpringGraph'
 import { openSpringEndpoints } from './CodeStudioSpringEndpoints'
+import { openCamelRoutes } from './CodeStudioCamelRoutes'
+import { openCamelDebug } from './CodeStudioCamelDebug'
 import { useSpringStore } from '@/stores/codeStudioSpring'
 import { jdtMainClasses } from '@/stores/codeStudioJavaMains'
 import { findJavaTargets, type CodeStudioJavaRunTarget } from './codeStudioJavaTargets'
@@ -30,6 +32,7 @@ const withoutTrailingSeparators = (value: string): string => {
 const GOALS: Partial<Record<CodeStudioCommandId, string[]>> = {
   'java.mvnCompile': ['compile'],
   'java.mvnTest': ['test'],
+  'java.quarkusNative': ['package', '-Pnative'],
   'java.mvnPackage': ['package'],
   'java.mvnCleanInstall': ['clean', 'install'],
 }
@@ -91,6 +94,8 @@ export function runJavaCommand(
     case 'java.osgiExportP2': void exportOsgiBundles(sessionId, true); return true
     case 'java.springEndpoints': openSpringEndpoints(sessionId); void useSpringStore.getState().refresh(sessionId); return true
     case 'java.springBeanGraph': openSpringBeanGraph(sessionId); return true
+    case 'java.camelRoutes': openCamelRoutes(sessionId); return true
+    case 'java.camelDebug': openCamelDebug(sessionId); return true
     case 'java.dependencyTree': {
       const session = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)
       const module = session ? mavenModuleFor(session.project.units ?? [], session.project.realPath, activePath) : null

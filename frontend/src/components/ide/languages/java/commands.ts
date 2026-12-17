@@ -3,9 +3,9 @@ import { JAVA_LANGUAGE_ID } from '.'
 
 export type JavaLanguageCommandId =
   | 'java.runMain' | 'java.debugMain' | 'java.runTest' | 'java.debugTest' | 'java.springBootRun' | 'java.installTestLauncher' | 'java.installDecompiler'
-  | 'java.mvnCompile' | 'java.mvnTest' | 'java.mvnPackage' | 'java.mvnCleanInstall'
+  | 'java.mvnCompile' | 'java.mvnTest' | 'java.mvnPackage' | 'java.quarkusNative' | 'java.mvnCleanInstall'
   | 'java.optimizeImports' | 'java.goToTest' | 'java.generate'
-  | 'java.checkUpdates' | 'java.scanVulnerabilities' | 'java.selectJdk' | 'java.dependencyTree' | 'java.osgi' | 'java.osgiBuild' | 'java.osgiRun' | 'java.osgiDebug' | 'java.osgiExport' | 'java.osgiExportP2' | 'java.flowExplorer' | 'java.jvmMonitor' | 'java.springEndpoints' | 'java.springBeanGraph'
+  | 'java.checkUpdates' | 'java.scanVulnerabilities' | 'java.selectJdk' | 'java.dependencyTree' | 'java.osgi' | 'java.osgiBuild' | 'java.osgiRun' | 'java.osgiDebug' | 'java.osgiExport' | 'java.osgiExportP2' | 'java.flowExplorer' | 'java.jvmMonitor' | 'java.springEndpoints' | 'java.springBeanGraph' | 'java.camelRoutes' | 'java.camelDebug'
 
 const requires = { language: JAVA_LANGUAGE_ID }
 
@@ -17,9 +17,12 @@ export const JAVA_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'java.debugTest', menu: 'java', label: 'Debug Test at Cursor' },
   { id: 'java.installTestLauncher', menu: 'java', label: 'Install JUnit Console Launcher (Ant, Eclipse)…' },
   { id: 'java.installDecompiler', menu: 'java', label: 'Install Java Decompiler (Vineflower)…' },
+  { id: 'java.quarkusNative', menu: 'java', label: 'Build Quarkus Native (-Pnative)' },
   { id: 'java.springBootRun', menu: 'java', label: 'Run Application (Spring Boot, Quarkus, Micronaut)' },
   { id: 'java.springEndpoints', menu: 'java', label: 'Spring Endpoints…', separatorBefore: true },
   { id: 'java.springBeanGraph', menu: 'java', label: 'Spring Bean Graph…' },
+  { id: 'java.camelRoutes', menu: 'java', label: 'Camel Routes…' },
+  { id: 'java.camelDebug', menu: 'java', label: 'Debug Camel Routes…' },
   { id: 'java.mvnCompile', menu: 'java', label: 'Build (compile)', separatorBefore: true },
   { id: 'java.mvnTest', menu: 'java', label: 'Maven / Gradle: test' },
   { id: 'java.mvnPackage', menu: 'java', label: 'Maven / Gradle: package' },

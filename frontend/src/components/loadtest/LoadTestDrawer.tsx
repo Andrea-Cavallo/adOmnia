@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { X, Download, FileJson, Square, Activity, Play, Users, Zap, Timer, Gauge, FolderOpen } from 'lucide-react'
-import type { RequestItem } from '@/lib/types'
+import { X, Download, FileJson, Square, Activity, Play, Users, Zap, Timer, Gauge, FolderOpen, Plus, Trash2 } from 'lucide-react'
+import { blankKVRow, type RequestItem } from '@/lib/types'
+import { runRequestScript } from '@/lib/scriptRuntime'
 import { substVars } from '@/lib/substVars'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { useSettingsStore } from '@/stores/settings'
@@ -16,6 +17,7 @@ import { buildLoadPlan, validateLoadInputs, MAX_PROBE, MAX_RPS, MAX_VUS, type Lo
 import { PercentileRow, ThroughputChart, Waterfall, type ThroughputBucket } from './loadTestParts'
 import { LoadTestInspector } from './LoadTestInspector'
 import { restoreLoadScenario } from './loadTestScenario'
+import { LOAD_PRESETS, workloadSummary, type LoadPreset } from './loadTestPresets'
 import { ComparisonView, LoadTestHistory } from './LoadTestHistory'
 import './loadTestDrawer.css'
 
@@ -29,9 +31,11 @@ const MODE_HINT: Record<LoadMode, string> = {
 interface LoadTestDrawerProps {
   request: RequestItem
   onClose: () => void
+  /** Set in the Performance Lab tab: the Header Manager edits the tab's own copy of the request. */
+  onRequestChange?: (request: RequestItem) => void
 }
 
-export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
+export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDrawerProps) {
   const getResolvedVars = useEnvironmentsStore((s) => s.getResolvedVars)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -70,12 +74,18 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
   const [maxErrorPct, setMaxErrorPct] = useState(1)
   const [minRps, setMinRps] = useState(0)
   const [resultGated, setResultGated] = useState(false)
+  // A built-in preset drives the workload (stages included) until a field is edited by hand.
+  const [preset, setPreset] = useState<LoadPreset | null>(null)
+  // JMeter's setUp thread group: the pre-request script runs once and its variables feed every request.
+  const [runSetup, setRunSetup] = useState(true)
+  const setupScript = request.scripts?.pre?.trim() ? request.scripts.pre : ''
 
   const vars = getResolvedVars()
   const resolvedUrl = substVars(request.url, vars)
   const unresolved = resolvedUrl.match(/\{\{[^{}]+\}\}/)?.[0]
   const inputs = { concurrency, totalReqs, durationS, useDuration, warmupReqs, rampUpS, thinkTimeMs, burst, gapRequests, gapMs, rps, maxVUs }
-  const configProblem = validateLoadInputs(mode, inputs)
+  const configProblem = preset ? undefined : validateLoadInputs(mode, inputs)
+  const workload = preset?.workload ?? buildLoadPlan(mode, inputs)
   // A run still going when the drawer closes is stopped: nobody would see its result.
   useEffect(() => () => runRef.current?.stop(), [])
 
@@ -89,10 +99,22 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
     listScenarioFiles(folder).then(setFiles, fail)
   }, [folder, historyKey])
 
+  const applyPreset = (next: LoadPreset) => {
+    setPreset(next)
+    const g = next.gates
+    setGatesEnabled(Boolean(g))
+    setMaxP95Ms(g?.maxP95Ms ?? 0)
+    setMaxErrorPct(g?.maxErrorPct ?? 100)
+    setMinRps(g?.minRps ?? 0)
+    setAbortOnFail(Boolean(g?.abortOnFail))
+    setError('')
+  }
+  const manual = <T,>(set: (value: T) => void) => (value: T) => { setPreset(null); set(value) }
+
   const saveScenario = async () => {
     if (!scenarioName.trim()) return
     try {
-      const config = { url: resolvedUrl, method: request.method, mode, timeoutMs, ...inputs, gatesEnabled, maxP95Ms, maxErrorPct, minRps, abortOnFail, workload: buildLoadPlan(mode, inputs) }
+      const config = { url: resolvedUrl, method: request.method, mode, timeoutMs, ...inputs, gatesEnabled, maxP95Ms, maxErrorPct, minRps, abortOnFail, workload, presetId: preset?.id }
       await saveSettings(scenarioName.trim(), config)
       setScenarioName('')
       setScenarios(await listSavedSettings())
@@ -113,6 +135,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
       setMaxP95Ms(typeof data.maxP95Ms === 'number' && Number.isFinite(data.maxP95Ms) ? Math.max(0, data.maxP95Ms) : 1000)
       setMaxErrorPct(typeof data.maxErrorPct === 'number' && Number.isFinite(data.maxErrorPct) ? Math.max(0, Math.min(100, data.maxErrorPct)) : 1)
       setMinRps(typeof data.minRps === 'number' && Number.isFinite(data.minRps) ? Math.max(0, data.minRps) : 0)
+      setPreset(LOAD_PRESETS.find((item) => item.id === data.presetId) ?? null)
       setError('')
     } catch (e) { fail(e) }
   }
@@ -121,7 +144,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
   const scenarioFile = (name: string): LoadTestScenarioFile => ({
     format: 'adomnia-loadtest', version: 1, name,
     target: { kind: 'request', request: request as unknown as LoadTestScenarioFile['target']['request'] },
-    workload: buildLoadPlan(mode, inputs),
+    workload,
     gates: gates(),
   } as LoadTestScenarioFile)
 
@@ -187,11 +210,20 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
     setResultGated(gatesEnabled)
     setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
     try {
+      const runVars = { ...vars }
+      if (setupScript && runSetup) {
+        const setup = await runRequestScript(setupScript, { request, vars: runVars, phase: 'pre' })
+        if (setup && !setup.passed) { setError(`The setUp script failed: ${setup.error || 'see the script console'}`); return }
+        for (const [key, value] of Object.entries(setup?.mutations ?? {})) {
+          if (value === null) delete runVars[key]
+          else runVars[key] = value
+        }
+      }
       // The same resolution as Send: vault, auth (OAuth2, AWS4…), cookies, hosts map, TLS, PSD2.
-      const prepared = await prepareExecution(request, vars)
+      const prepared = await prepareExecution(request, runVars)
       if (prepared.kind === 'error') { setError(prepared.response.error?.message || 'The request could not be prepared'); return }
       if (prepared.kind === 'browser') { setError('Multipart form-data bodies cannot be load tested yet: use a raw, JSON or URL-encoded body.'); return }
-      const run = runLoadTest({ ...prepared.exec, timeoutMs }, buildLoadPlan(mode, inputs), (update) => {
+      const run = runLoadTest({ ...prepared.exec, timeoutMs }, workload, (update) => {
         setProgress(update)
         setLiveTimeline((points) => [...points.filter((point) => point.second !== Math.floor(update.elapsedS)).slice(-599), { second: Math.floor(update.elapsedS), reqs: update.rps, avgMs: update.p95Ms }])
       }, request.name, gates())
@@ -207,7 +239,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
   const numberField = (label: string, value: number, set: (n: number) => void, min = 1, max?: number) => (
     <label className="ltd-field">
       <span className="ltd-label">{label}</span>
-      <input type="number" step="any" className="ltd-input" value={value} min={min} max={max} disabled={loading} onChange={(e) => set(Number(e.target.value))} />
+      <input type="number" step="any" className="ltd-input" value={value} min={min} max={max} disabled={loading} onChange={(e) => { setPreset(null); set(Number(e.target.value)) }} />
     </label>
   )
 
@@ -223,13 +255,20 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
 
       <div className="ltd-workbench">
       <aside className="ltd-plan" aria-label="Test plan configuration">
-      <div className="ltd-plan-heading"><span>Test plan</span><span>01</span></div>
-      <div className="ltd-modes" role="group" aria-label="Test type">
-        {([['load', 'Virtual users', Users], ['rate', 'Arrival rate', Gauge], ['burst', 'Parallel burst', Zap], ['gap', 'Paced requests', Timer]] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" className="ltd-mode" disabled={loading} aria-pressed={mode === id} onClick={() => setMode(id)}><Icon size={16} />{label}</button>
+      <div className="ltd-plan-heading"><span>Presets</span><span>01</span></div>
+      <div className="ltd-presets" role="group" aria-label="Load test presets">
+        {LOAD_PRESETS.map((item) => (
+          <button key={item.id} type="button" className="ltd-preset" disabled={loading} aria-pressed={preset?.id === item.id} title={item.description} onClick={() => applyPreset(item)}>{item.name}</button>
         ))}
       </div>
-      <p className="ltd-hint">{MODE_HINT[mode]}</p>
+      {preset && <p className="ltd-hint">{preset.description}</p>}
+      <div className="ltd-plan-heading"><span>Thread group</span><span>02</span></div>
+      <div className="ltd-modes" role="group" aria-label="Test type">
+        {([['load', 'Virtual users', Users], ['rate', 'Arrival rate', Gauge], ['burst', 'Parallel burst', Zap], ['gap', 'Paced requests', Timer]] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" className="ltd-mode" disabled={loading} aria-pressed={!preset && mode === id} onClick={() => manual(setMode)(id)}><Icon size={16} />{label}</button>
+        ))}
+      </div>
+      {!preset && <p className="ltd-hint">{MODE_HINT[mode]}</p>}
 
       <div className="ltd-config">
         {mode === 'burst' && numberField('At once', burst, setBurst, 1, MAX_PROBE)}
@@ -237,8 +276,8 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
         {mode === 'load' && <>
           {numberField('Virtual users', concurrency, setConcurrency, 1, MAX_VUS)}
           <div className="ltd-field">
-            <span className="ltd-label">{useDuration ? 'Duration (s)' : 'Requests'} <button type="button" className="ltd-link" disabled={loading} onClick={() => setUseDuration(!useDuration)}>{useDuration ? '→ count' : '→ time'}</button></span>
-            <input type="number" className="ltd-input" min={1} disabled={loading} value={useDuration ? durationS : totalReqs} onChange={(e) => (useDuration ? setDurationS : setTotalReqs)(Number(e.target.value))} />
+            <span className="ltd-label">{useDuration ? 'Duration (s)' : 'Requests'} <button type="button" className="ltd-link" disabled={loading} onClick={() => manual(setUseDuration)(!useDuration)}>{useDuration ? '→ count' : '→ time'}</button></span>
+            <input type="number" className="ltd-input" min={1} disabled={loading} value={useDuration ? durationS : totalReqs} onChange={(e) => manual(useDuration ? setDurationS : setTotalReqs)(Number(e.target.value))} />
           </div>
           {useDuration && numberField('Ramp-up (s)', rampUpS, setRampUpS, 0)}
           {!(useDuration && rampUpS > 0) && numberField('Warmup', warmupReqs, setWarmupReqs, 0)}
@@ -263,7 +302,9 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
           : <button type="button" className="ltd-run" onClick={() => void handleRun()} disabled={!resolvedUrl || Boolean(unresolved) || Boolean(configProblem)}><Play size={14} fill="currentColor" /><span className="ltd-run-label">Start test</span></button>}
       </div>
       {configProblem && <p className="ltd-note" data-tone="error" role="status">{configProblem}</p>}
-      {!configProblem && <div className="ltd-plan-summary" aria-live="polite"><strong>Planned workload</strong><p>{mode === 'burst' ? `${burst} requests start in parallel.` : mode === 'gap' ? `${gapRequests} requests, starting ${gapMs} ms apart.` : mode === 'rate' ? `${rps} requests/s for ${durationS} s, with a pool of up to ${maxVUs} users.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ''}` : useDuration ? `${concurrency} users for ${durationS} s.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ` ${warmupReqs} initial requests excluded from metrics.`}` : `${totalReqs} total requests across ${concurrency} users. ${Math.min(warmupReqs, Math.max(0, totalReqs - 1))} warm-up requests excluded; ${totalReqs - Math.min(warmupReqs, Math.max(0, totalReqs - 1))} measured.`}</p></div>}
+      {!configProblem && <div className="ltd-plan-summary" aria-live="polite"><strong>Planned workload{preset ? ` · ${preset.name}` : ''}</strong><p>{preset ? workloadSummary(preset.workload) : mode === 'burst' ? `${burst} requests start in parallel.` : mode === 'gap' ? `${gapRequests} requests, starting ${gapMs} ms apart.` : mode === 'rate' ? `${rps} requests/s for ${durationS} s, with a pool of up to ${maxVUs} users.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ''}` : useDuration ? `${concurrency} users for ${durationS} s.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ` ${warmupReqs} initial requests excluded from metrics.`}` : `${totalReqs} total requests across ${concurrency} users. ${Math.min(warmupReqs, Math.max(0, totalReqs - 1))} warm-up requests excluded; ${totalReqs - Math.min(warmupReqs, Math.max(0, totalReqs - 1))} measured.`}</p></div>}
+      {onRequestChange && <HeaderManager request={request} disabled={loading} onChange={onRequestChange} />}
+      {setupScript && <label className="ltd-check ltd-setup"><input type="checkbox" disabled={loading} checked={runSetup} onChange={(event) => setRunSetup(event.target.checked)} /> Run the pre-request script once before the test (setUp): its variables feed every request</label>}
       <div className="ltd-plan-summary"><strong>Request context included</strong><p>Uses the active request’s authentication, headers, variables, cookies and TLS settings.</p><strong>Local execution</strong><p>Results stay on this machine. Save a scenario to repeat the same workload.</p></div>
       </aside>
 
@@ -388,7 +429,7 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
           <summary className="ltd-section-head">Scenarios ({scenarios.length + files.length})</summary>
           <div className="ltd-row">
             <input className="ltd-text" aria-label="Scenario name" value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} placeholder="Name this test plan" />
-            <button type="button" className="ltd-btn" onClick={() => void saveScenario()} disabled={!scenarioName.trim()} title="Saved on this machine">Save</button>
+            <button type="button" className="ltd-btn" onClick={() => void saveScenario()} disabled={!scenarioName.trim()} title="Saved on this machine, listed below">Save preset</button>
             <button type="button" className="ltd-btn" onClick={() => void saveToWorkspace()} title="A .loadtest.json file to commit and run in CI">Save to workspace</button>
           </div>
           {scenarios.length > 0 && <div className="ltd-row" style={{ marginTop: 8 }}>{scenarios.map((name) => <button key={name} type="button" className="ltd-btn" disabled={loading} onClick={() => void loadScenario(name)}>{name}</button>)}</div>}
@@ -410,6 +451,27 @@ export function LoadTestDrawer({ request, onClose }: LoadTestDrawerProps) {
         <LoadTestHistory refreshKey={historyKey} targetLabel={targetLabel} disabled={loading} onOpen={(saved) => { setResult(saved); setResultGated(Boolean(saved.gateFailures)); setComparison(null) }} />
       </div>
       </div>
+    </div>
+  )
+}
+
+/** JMeter's HTTP Header Manager: the headers of this lab's copy of the request. */
+function HeaderManager({ request, disabled, onChange }: { request: RequestItem; disabled: boolean; onChange: (request: RequestItem) => void }) {
+  const rows = request.headers
+  const update = (index: number, patch: Partial<RequestItem['headers'][number]>) => onChange({ ...request, headers: rows.map((row, i) => (i === index ? { ...row, ...patch } : row)) })
+  return (
+    <div className="ltd-headers">
+      <div className="ltd-plan-heading"><span>HTTP Header Manager</span><span>03</span></div>
+      <p className="ltd-hint">Only for this test: the saved request is not changed. Use {'{{variables}}'} for tokens.</p>
+      {rows.map((row, index) => (
+        <div key={row.id} className="ltd-header-row">
+          <input type="checkbox" aria-label="Send this header" disabled={disabled} checked={row.enabled} onChange={(event) => update(index, { enabled: event.target.checked })} />
+          <input className="ltd-text" aria-label="Header name" placeholder="Name" disabled={disabled} value={row.key} onChange={(event) => update(index, { key: event.target.value })} />
+          <input className="ltd-text" aria-label="Header value" placeholder="Value" disabled={disabled} value={row.value} onChange={(event) => update(index, { value: event.target.value })} />
+          <button type="button" className="ltd-icon" aria-label="Remove header" disabled={disabled} onClick={() => onChange({ ...request, headers: rows.filter((_, i) => i !== index) })}><Trash2 size={12} /></button>
+        </div>
+      ))}
+      <button type="button" className="ltd-btn" disabled={disabled} onClick={() => onChange({ ...request, headers: [...rows, blankKVRow()] })}><Plus size={12} /> Add header</button>
     </div>
   )
 }

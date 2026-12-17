@@ -702,6 +702,9 @@ func (m *DebugManager) terminate(session *debugger, reason string) {
 	session.mu.Unlock()
 	// debug adapter termina il programma debuggato solo se gli si lascia completare disconnect: prima la
 	// richiesta, poi l'attesa della sua uscita, e solo alla fine la chiusura forzata dell'albero.
+	if active != nil && detach && session.spec.ResumeBeforeDetach {
+		m.releaseBeforeDetach(session, active)
+	}
 	if active != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), debugDisconnectTimeout)
 		_ = active.Call(ctx, "disconnect", map[string]any{"terminateDebuggee": !detach}, nil)
@@ -725,6 +728,21 @@ func (m *DebugManager) terminate(session *debugger, reason string) {
 	delete(m.sessions, info.ID)
 	m.mu.Unlock()
 	m.publish("debug.state", info.SessionID, string(info.ID), info)
+}
+
+// releaseBeforeDetach lascia il programma libero prima del distacco: prima toglie i breakpoint (un nuovo
+// messaggio non si fermerebbe più su un breakpoint rimasto registrato), poi riprende tutto (continue, threadId 0).
+// Best effort: l'adapter è già in chiusura, un errore qui non cambia l'esito.
+func (m *DebugManager) releaseBeforeDetach(session *debugger, client *Client) {
+	_, projectID := session.identity()
+	for path := range m.breakpointsFor(projectID) {
+		if session.spec.AcceptsSource == nil || session.spec.AcceptsSource(path) {
+			m.sendBreakpointsTo(client, path, nil, 0)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), debugDisconnectTimeout)
+	defer cancel()
+	_ = client.Call(ctx, "continue", map[string]any{"threadId": 0}, nil)
 }
 
 // Stop termina la sessione di debug indicata.
@@ -836,16 +854,28 @@ func (m *DebugManager) Step(id DebugSessionID, action string, threadID int) erro
 	if !ok {
 		return fmt.Errorf("unsupported debug action")
 	}
-	if err := m.call(id, command, map[string]any{"threadId": threadID}, nil); err != nil {
+	if action == "pause" {
+		return m.call(id, command, map[string]any{"threadId": threadID}, nil)
+	}
+	session, err := m.get(id)
+	if err != nil {
 		return err
 	}
-	if action != "pause" {
-		if session, err := m.get(id); err == nil {
-			session.mu.Lock()
-			session.info.State, session.info.StopReason = DebugRunning, ""
-			session.mu.Unlock()
-			m.publishState(session)
+	// Running va impostato prima della richiesta: l'evento "stopped" può arrivare prima della risposta e
+	// deve vincere lui, altrimenti un programma già fermo resterebbe "running".
+	session.mu.Lock()
+	previousState, previousReason := session.info.State, session.info.StopReason
+	session.info.State, session.info.StopReason = DebugRunning, ""
+	session.mu.Unlock()
+	m.publishState(session)
+	if err := m.call(id, command, map[string]any{"threadId": threadID}, nil); err != nil {
+		session.mu.Lock()
+		if session.info.State == DebugRunning {
+			session.info.State, session.info.StopReason = previousState, previousReason
 		}
+		session.mu.Unlock()
+		m.publishState(session)
+		return err
 	}
 	return nil
 }

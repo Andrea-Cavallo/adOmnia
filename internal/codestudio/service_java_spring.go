@@ -17,7 +17,21 @@ func (s *Service) SpringIndex(sessionID string) (java.SpringIndex, error) {
 	if root == "" {
 		return java.SpringIndex{}, fmt.Errorf("session has no project folder")
 	}
-	return java.BuildSpringIndex(root), nil
+	session, err := s.session(sessionID)
+	if err != nil {
+		return java.SpringIndex{}, err
+	}
+	var manifests []string
+	for _, unit := range append(mavenUnits(session.Project), gradleUnits(session.Project)...) {
+		manifests = append(manifests, unit.Manifest)
+	}
+	return java.BuildSpringIndexWithExtensions(root, manifests, func() []java.SpringProperty {
+		libs, err := s.javaLibraries(sessionID, false)
+		if err != nil {
+			return nil
+		}
+		return java.QuarkusMetadata(libs.Libraries, libs.Repository, java.GradleUserHome(s.javaEnvironment(session)))
+	}), nil
 }
 
 // SpringMetadataRefresh indicizza i `spring-configuration-metadata.json` degli jar già scaricati
@@ -55,4 +69,17 @@ func (s *Service) MyBatisIndex(sessionID string) (java.MyBatisIndex, error) {
 		return java.MyBatisIndex{}, fmt.Errorf("session has no project folder")
 	}
 	return java.BuildMyBatisIndex(root), nil
+}
+
+// CamelIndex descrive le integrazioni Apache Camel del progetto (moduli, route, REST DSL, collegamenti,
+// diagnostica) leggendo solo il filesystem: nessun build e nessun avvio, anche in un progetto non fidato.
+func (s *Service) CamelIndex(sessionID string) (java.CamelIndex, error) {
+	root, err := s.SessionRoot(sessionID)
+	if err != nil {
+		return java.CamelIndex{}, err
+	}
+	if root == "" {
+		return java.CamelIndex{}, fmt.Errorf("session has no project folder")
+	}
+	return java.BuildCamelIndex(root).WithCatalog(s.toolsRoot), nil
 }

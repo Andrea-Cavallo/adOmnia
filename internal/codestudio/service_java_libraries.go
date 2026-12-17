@@ -40,6 +40,10 @@ type JavaLibraries struct {
 // Gradle. Maven legge solo file; Gradle viene eseguito solo con il progetto autorizzato, altrimenti si leggono
 // le dipendenze dichiarate con una versione.
 func (s *Service) JavaLibraries(sessionID string) (JavaLibraries, error) {
+	return s.javaLibraries(sessionID, true)
+}
+
+func (s *Service) javaLibraries(sessionID string, allowBuild bool) (JavaLibraries, error) {
 	session, err := s.session(sessionID)
 	if err != nil {
 		return JavaLibraries{}, err
@@ -76,7 +80,7 @@ func (s *Service) JavaLibraries(sessionID string) (JavaLibraries, error) {
 	}
 	gradle := gradleUnits(session.Project)
 	if len(gradle) > 0 {
-		if session.Project.Authorization == AuthorizationPermitted {
+		if allowBuild && session.Project.Authorization == AuthorizationPermitted {
 			gradleRefs, warnings := s.gradleLibraryRefs(session, gradle)
 			refs = append(refs, gradleRefs...)
 			result.Warnings = append(result.Warnings, warnings...)

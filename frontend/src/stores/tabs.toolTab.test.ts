@@ -50,3 +50,26 @@ describe('openToolTab', () => {
     expect(requestTabs[0].request.method).toBe('POST')
   })
 })
+
+describe('openPerformanceTab', () => {
+  beforeEach(() => {
+    useTabsStore.setState({ tabs: [], activeTabId: null })
+  })
+
+  it('opens one Performance Lab tab per API, on a copy of the request', async () => {
+    const { blankRequest } = await import('@/lib/types')
+    const orders = { ...blankRequest('GET', 'Orders'), url: 'https://api.test/orders' }
+    const users = { ...blankRequest('POST', 'Users'), url: 'https://api.test/users' }
+
+    useTabsStore.getState().openPerformanceTab(orders, 'col-1')
+    useTabsStore.getState().openPerformanceTab(users, 'col-1')
+    useTabsStore.getState().openPerformanceTab(orders, 'col-1')
+
+    const { tabs, activeTabId } = useTabsStore.getState()
+    expect(tabs.filter((t) => t.tool === 'performance')).toHaveLength(2)
+    const lab = tabs.find((t) => t.request.id === orders.id)!
+    expect(activeTabId).toBe(lab.id)
+    expect(lab.request).not.toBe(orders)
+    expect(lab.request.url).toBe(orders.url)
+  })
+})

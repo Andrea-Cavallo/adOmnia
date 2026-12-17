@@ -440,12 +440,47 @@ func (d *DockerLab) LabStatus(projectName string) ([]ContainerStatus, error) {
 		return nil, fmt.Errorf("docker ps failed: %w", err)
 	}
 
-	var result []ContainerStatus
+	return parseLabContainers(out, false), nil
+}
+
+// QuarkusDevServices lists externally managed services without granting Lab control over them.
+func (d *DockerLab) QuarkusDevServices() ([]ContainerStatus, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := procutil.CommandContext(ctx, "docker", "ps", "--format", "{{json .}}").Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker ps failed: %w", err)
+	}
+	return parseLabContainers(out, true), nil
+}
+
+func hasDevServiceLabel(labels string) bool {
+	for label := range strings.SplitSeq(labels, ",") {
+		key, value, _ := strings.Cut(strings.TrimSpace(label), "=")
+		switch key {
+		case "io.quarkus.devservice", "io.quarkus.devservice.process-uuid", "io.quarkus.devservices.compose", "quarkus-dev-service":
+			return true
+		case "com.docker.compose.project":
+			if strings.HasPrefix(value, "quarkus-devservices-") {
+				return true
+			}
+		default:
+			if strings.HasPrefix(key, "quarkus-dev-service-") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func parseLabContainers(out []byte, devOnly bool) []ContainerStatus {
+	result := []ContainerStatus{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		if line == "" {
 			continue
 		}
 		var raw struct {
+			Labels string `json:"Labels"`
 			ID     string `json:"ID"`
 			Names  string `json:"Names"`
 			Image  string `json:"Image"`
@@ -454,6 +489,9 @@ func (d *DockerLab) LabStatus(projectName string) ([]ContainerStatus, error) {
 			Ports  string `json:"Ports"`
 		}
 		if err := json.Unmarshal([]byte(line), &raw); err != nil {
+			continue
+		}
+		if devOnly && !hasDevServiceLabel(raw.Labels) {
 			continue
 		}
 		id := raw.ID
@@ -471,7 +509,7 @@ func (d *DockerLab) LabStatus(projectName string) ([]ContainerStatus, error) {
 			Health:  containerHealth(raw.Status),
 		})
 	}
-	return result, nil
+	return result
 }
 
 func (d *DockerLab) LabLogs(projectName string, lines int) (string, error) {

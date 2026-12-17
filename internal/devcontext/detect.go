@@ -34,7 +34,7 @@ func interesting(rel string) bool {
 	base := path.Base(rel)
 	switch {
 	case base == "go.mod" || base == "Cargo.toml", isDotenv(base), isCompose(base), isMakefile(base), isSpringConfig(base), isWebDescriptor(base), isSOAPEndpointConfig(base),
-		isPersistenceXML(base), isEARDescriptor(rel), isJSP(base):
+		isPersistenceXML(base), isEARDescriptor(rel), isJSP(base), isCamelXML(rel):
 		return true
 	case strings.HasSuffix(base, "_test.go"):
 		return false
@@ -112,5 +112,6 @@ func detectFile(rel string, data []byte, env map[string]string, hints AdapterHin
 	default:
 		add(detectOpenAPI(rel, data))
 	}
+	out = append(out, detectCamel(rel, data)...)
 	return out, warnings
 }

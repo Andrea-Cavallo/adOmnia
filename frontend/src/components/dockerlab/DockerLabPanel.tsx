@@ -17,7 +17,7 @@ import {
   labList,
   labLogs,
   labRestart,
-  labStatus,
+  labStatus, quarkusDevServices,
   labUp,
 } from '@/lib/dockerlab-api'
 
@@ -115,6 +115,17 @@ export function DockerLabPanel() {
   const [containers, setContainers] = useState<ContainerStatus[]>([])
   const [logs, setLogs] = useState('')
   const [logsLoading, setLogsLoading] = useState(false)
+  const [services, setServices] = useState<ContainerStatus[]>([])
+  useEffect(() => {
+    let disposed = false
+    const refresh = async () => {
+      const current = await quarkusDevServices().catch(() => [])
+      if (!disposed) setServices(current)
+    }
+    void refresh()
+    const stop = visibleInterval(refresh, 12000, { scope: 'dockerlab', kind: 'live' })
+    return () => { disposed = true; stop() }
+  }, [])
   const [runningLabs, setRunningLabs] = useState<LabInfo[]>([])
 
   const [copied, setCopied] = useState(false)
@@ -293,6 +304,13 @@ export function DockerLabPanel() {
           </p>
         </div>
 
+        {services.length > 0 && <section className="px-4 py-2 border-b border-border-1 text-xs">
+          <h3 className="font-semibold">Quarkus Dev Services · managed by Quarkus</h3>
+          {services.map(service => <div key={service.id} className="flex flex-wrap gap-3 py-1">
+            <strong>{service.name}</strong><span>{service.image}</span><code>{service.ports}</code>
+            <span className="text-text-3">{service.status}</span>
+          </div>)}
+        </section>}
         {runningLabs.length > 0 && (
           <div className="px-4 py-2 border-b border-border-1 bg-surface-1 flex flex-wrap gap-2">
             <span className="text-[10px] text-text-4 self-center">In esecuzione:</span>

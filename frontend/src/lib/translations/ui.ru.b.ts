@@ -463,6 +463,8 @@ export const RU_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Send your request. The response appears here.": "Отправьте запрос — ответ появится здесь.",
   "to send": "чтобы отправить",
   "Accent color": "Акцентный цвет",
+  "Signal color": "Сигнальный цвет",
+  "Hub highlights: markers, the active item and the activity chart.": "Акценты Hub: маркеры, активный пункт и график активности.",
   "Use theme color": "Использовать цвет темы",
   "Hex color": "HEX-цвет",
   "One color across the app. Shades adapt for readable text in Dark and White.": "Один цвет на всё приложение. Оттенки автоматически подбираются для читаемого текста в темах Dark и White.",

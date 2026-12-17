@@ -71,6 +71,7 @@ var ErrTooManyPendingRequests = errors.New("troppe richieste LSP in sospeso")
 
 // Conn è una connessione JSON-RPC 2.0 con framing LSP su uno stream bidirezionale.
 type Conn struct {
+	mapURI  func(string, bool) string
 	reader  *bufio.Reader
 	writer  io.Writer
 	writeMu sync.Mutex
@@ -136,6 +137,13 @@ func (c *Conn) Run() {
 		if err != nil {
 			readErr = err
 			break
+		}
+		if c.mapURI != nil {
+			payload, err = mapFrameURIs(payload, c.mapURI, false)
+			if err != nil {
+				readErr = err
+				break
+			}
 		}
 		var message wireMessage
 		if err := json.Unmarshal(payload, &message); err != nil {
@@ -252,6 +260,12 @@ func (c *Conn) write(message any) error {
 	data, err := jsonutil.Marshal(message)
 	if err != nil {
 		return fmt.Errorf("serializzazione messaggio LSP fallita: %w", err)
+	}
+	if c.mapURI != nil {
+		data, err = mapFrameURIs(data, c.mapURI, true)
+		if err != nil {
+			return err
+		}
 	}
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()

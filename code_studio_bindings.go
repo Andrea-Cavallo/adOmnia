@@ -1719,6 +1719,10 @@ func (g *GoIDE) RestartAutomaticLanguageServer(sessionID string, settings codest
 	return g.service.RestartLanguageServer(sessionID, settings)
 }
 
+func (g *GoIDE) PreviewQuarkusExtension(sessionID, content, extension string) (string, error) {
+	return g.service.PreviewQuarkusExtension(sessionID, content, extension)
+}
+
 // PomDependencies elenca le coordinate del pom.xml aperto con le posizioni delle versioni (testo dell'editor).
 func (g *GoIDE) PomDependencies(sessionID, content string) ([]java.PomDependency, error) {
 	return g.service.PomDependencies(sessionID, content)
@@ -2191,6 +2195,56 @@ func (g *GoIDE) JavaStopJFR(sessionID string, pid int, name string) error {
 	return g.service.JavaStopJFR(sessionID, pid, name)
 }
 
+// CamelIndex descrive le route Apache Camel del progetto senza eseguirlo.
+func (g *GoIDE) CamelIndex(sessionID string) (java.CamelIndex, error) {
+	return g.service.CamelIndex(sessionID)
+}
+
+// PreviewCamelCatalogInstall mostra il comando che scarica il Camel Catalog della versione del progetto.
+func (g *GoIDE) PreviewCamelCatalogInstall(sessionID string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewCamelCatalogInstall(sessionID)
+}
+
+// InstallCamelCatalog scarica il Camel Catalog nella cartella strumenti dopo la conferma.
+func (g *GoIDE) InstallCamelCatalog(sessionID string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallCamelCatalog(sessionID, confirmed)
+}
+
+// CamelDebugStatus dice se il route debugger Camel è pronto: adapter, JDK, dipendenze per modulo, JVM locali.
+func (g *GoIDE) CamelDebugStatus(sessionID string) (codestudio.CamelDebugStatus, error) {
+	return g.service.CamelDebugStatus(sessionID)
+}
+
+// PreviewCamelDebuggerInstall mostra il comando che scarica il Camel Debug Adapter.
+func (g *GoIDE) PreviewCamelDebuggerInstall(sessionID string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewCamelDebuggerInstall(sessionID)
+}
+
+// InstallCamelDebugger scarica il Camel Debug Adapter nella cartella strumenti dopo la conferma.
+func (g *GoIDE) InstallCamelDebugger(sessionID string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallCamelDebugger(sessionID, confirmed)
+}
+
+// CamelDebugSetup prepara (in anteprima) l'aggiunta di camel-debug al build file di un modulo.
+func (g *GoIDE) CamelDebugSetup(sessionID, moduleRoot string) (codestudio.WorkspaceChange, error) {
+	return g.service.CamelDebugSetup(sessionID, moduleRoot)
+}
+
+// CamelJBangConfiguration propone la run configuration Camel JBang di un progetto di sole route.
+func (g *GoIDE) CamelJBangConfiguration(sessionID string) (codestudio.RunConfiguration, error) {
+	return g.service.CamelJBangConfiguration(sessionID)
+}
+
+// StartCamelDebug collega il route debugger Camel a una JVM in esecuzione.
+func (g *GoIDE) StartCamelDebug(sessionID string, target java.CamelDebugTarget) (codestudio.DebugSessionInfo, error) {
+	return g.service.StartCamelDebug(sessionID, target)
+}
+
+// CamelComponent descrive un componente Camel (opzioni, default, documentazione) dal catalogo locale.
+func (g *GoIDE) CamelComponent(sessionID, version, scheme string) (java.CamelComponent, error) {
+	return g.service.CamelComponent(sessionID, version, scheme)
+}
+
 // SpringEndpoints elenca gli endpoint HTTP MVC del progetto (route, metodo, posizione).
 func (g *GoIDE) SpringEndpoints(sessionID string) ([]java.SpringEndpoint, error) {
 	return g.service.SpringEndpoints(sessionID)
@@ -2204,4 +2258,9 @@ func (g *GoIDE) SpringMetadataRefresh(sessionID string, limit int) (java.SpringM
 
 func (g *GoIDE) HierarchyPreview(sessionID, token string) (codestudio.QuickDefinitionResult, error) {
 	return g.service.HierarchyPreview(sessionID, token)
+}
+
+// RenameGoModule previews a module rename or applies a reviewed digest.
+func (g *GoIDE) RenameGoModule(sessionID, directory, old, next, digest string) (codestudio.ModuleRename, error) {
+	return g.service.RenameGoModule(sessionID, directory, old, next, digest)
 }

@@ -1,0 +1,16 @@
+- route:
+    id: funding
+    from:
+      uri: platform-http:/payments
+      steps:
+        - split:
+            simple: ${body}
+            steps:
+              - doTry:
+                  steps:
+                    - to: "{{payments.target}}"
+                  doCatch:
+                    - exception:
+                        - java.io.IOException
+                      steps:
+                        - log: failed

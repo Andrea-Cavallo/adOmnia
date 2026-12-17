@@ -14,6 +14,9 @@ type ServerSpec struct {
 	Arguments   []string
 	Version     string
 	Environment []string
+	// LauncherDir overrides the host working directory for a remote launcher.
+	LauncherDir string
+	MapURI      func(uri string, toServer bool) string
 	// InitializationOptions va in initialize; Configuration risponde a workspace/configuration
 	// (rivalutata a ogni richiesta, così le impostazioni possono cambiare a server avviato).
 	InitializationOptions any

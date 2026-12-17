@@ -6,9 +6,20 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-- Go 1.27.5 and golang.org/x/net v0.64.0 for GO-2026-7037, 7038, 7039, 7049, 7051 and 7052 (net/http, HTTP/2, mime/multipart, encoding/json/v2).
+## [1.0.34] — 2026-12-17
 
-- Code Studio opens files of projects on WSL or network shares (`\\wsl.localhost\...` UNC paths) instead of failing with a UriError (#354).
+- Apache Camel in Code Studio: routes from Java, YAML, XML and REST DSL per Maven/Gradle module, static `direct`/`seda`/`vm` links, dynamic endpoints marked instead of guessed, `{{property}}` resolution and diagnostics; *Camel Routes…* with route flows and a project Topology.
+- Versioned Camel Catalog (visible, confirmed download for the project's Camel version): component hover, endpoint option completion and offline URI validation; Ctrl+click from `direct:x` and `bean("x")`, a code lens with callers above every route. Camel REST endpoints and broker endpoints reach API Workspace, Mock, cURL, OpenAPI, Live Session and Broker Studio.
+- Camel **Exchange** tab in the Java debugger: route, pattern, body with its type, headers, properties, variables and exception, read without consuming the body, secrets masked.
+- Quarkus in Code Studio now completes profile prefixes, shows which configuration value wins and reads property metadata from locally resolved extension JARs. Module Dependencies previews Maven extension changes before applying them to the editor. The Java menu and run configurations include `package -Pnative`. Docker Lab lists labeled Dev Services containers in read-only mode. See the [Quarkus release notes](docs/releases/v1.0.34.md#quarkus) for prerequisites and examples.
+- Quarkus dev bar above the Run console: dev-mode keys, Dev UI, Health, Swagger UI and the live `/q/openapi` imported into API Docs.
+- Go projects stored in WSL: files under `\\wsl.localhost\...` open instead of failing with a UriError (#354), and gopls runs inside the distribution with the Linux toolchain and mapped file URIs (#356).
+- Go: rename a module and update its imports, with a preview applied only if nothing changed.
+- Redesigned Hub: rotating headline, described start actions with Messaging and Extensions, an overview of running services, environments, today's requests and the latest build, and version/branch/environment in the status bar.
+- Fixes: files open while the language server is still starting, paused programs no longer shown as running, idle-stopped agents no longer shown as running, correct Maven dependency tree levels, draw.io HTML labels read with a streaming parser.
+- Go 1.27.5 and golang.org/x/net v0.64.0 for GO-2026-7037, 7038, 7039, 7049, 7051 and 7052 (net/http, HTTP/2, mime/multipart, encoding/json/v2); DOMPurify 3.5.1; dependency updates.
+
+See [release notes](docs/releases/v1.0.34.md) for details and verification limits.
 
 ## [1.0.33] — 2026-11-29
 

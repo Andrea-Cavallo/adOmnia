@@ -31,9 +31,9 @@ export function JsonColorsMenu() {
       onClick={event => {
         const rect = event.currentTarget.getBoundingClientRect()
         setPosition({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 296)), top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 430)) })
-        const css = getComputedStyle(document.documentElement)
+        const css = getComputedStyle(event.currentTarget)
         setDefaults(Object.fromEntries(JSON_COLOR_KEYS.map(key => [key, css.getPropertyValue(`--color-json-${key}`).trim()])))
-      }}><Palette size={12} />{tr('JSON colors')}</button>
+      }}><Palette size={12} /><span>{tr('JSON colors')}</span></button>
     <div id={id} popover="auto" aria-label={tr('JSON colors')} style={{ ...position, margin: 0 }}
       className="fixed w-72 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-auto rounded-lg border border-border-2 bg-surface-1 p-3 text-text-1 shadow-xl">
       <p className="mb-1 text-xs font-semibold">{tr('JSON colors')}</p>

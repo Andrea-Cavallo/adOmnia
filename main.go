@@ -30,6 +30,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/windowchrome"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed all:frontend/dist
@@ -217,6 +218,13 @@ func main() {
 		// Carries over the v2 DragAndDrop.EnableFileDrop behaviour. Without it
 		// the drop handlers never fire and App.ReadDroppedFiles is unreachable.
 		EnableFileDrop: true,
+	})
+	// Wails delivers native drops to Go window listeners. Forward only to the
+	// receiving WebView, where the global router deduplicates HTML5 drops.
+	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		if paths := event.Context().DroppedFiles(); len(paths) > 0 {
+			mainWindow.EmitEvent("adomnia:files-dropped", map[string]any{"filenames": paths})
+		}
 	})
 	windowfit.FitWhenStarted(desktopApp, mainWindow, 1400, 900, 900, 600)
 	configureNativeWindowIcon(mainWindow)

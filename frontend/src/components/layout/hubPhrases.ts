@@ -38,6 +38,18 @@ export const HUB_PHRASES: readonly HubPhrase[] = [
   { title: 'Zero tracking.', subtitle: 'Zero stress.' },
   { title: 'The developer’s Swiss Army knife.', subtitle: 'Always within reach.' },
   { title: 'Productivity is a habit, not a tool.', subtitle: 'But it helps.' },
+  { title: 'The tests are green.', subtitle: 'Quick, take a screenshot.' },
+  { title: 'Hello, localhost.', subtitle: 'Long time no see.' },
+  { title: 'One last change.', subtitle: 'Famous last words.' },
+  { title: 'Found the bug.', subtitle: 'It was hiding in plain sight.' },
+  { title: 'A fresh branch.', subtitle: 'Room to experiment.' },
+  { title: '200 OK.', subtitle: 'Two words worth celebrating.' },
+  { title: 'Dear rubber duck,', subtitle: 'let me explain this function.' },
+  { title: 'Off by one.', subtitle: 'The story starts at zero.' },
+  { title: 'A quiet terminal.', subtitle: 'Sometimes silence means success.' },
+  { title: 'Make it work.', subtitle: 'Then make it easy to read.' },
+  { title: 'The build is running.', subtitle: 'Time to stretch.' },
+  { title: 'Save your work.', subtitle: 'Future you will be grateful.' },
 ]
 
 /** Remembers the last phrase so the next visit cannot repeat it. */

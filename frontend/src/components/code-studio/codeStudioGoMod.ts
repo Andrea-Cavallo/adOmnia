@@ -32,7 +32,7 @@ export interface GoModLens {
 }
 
 /** Azione di un CodeLens del go.mod: le azioni backend sulle dipendenze, più l'apertura del codice. */
-export type GoModLensAction = GoModDependencyAction | 'viewcode'
+export type GoModLensAction = GoModDependencyAction | 'viewcode' | 'renameModule'
 
 const MODULE_DIRECTIVE = /^\s*module\s+\S+/
 const BLOCK_START = /^\s*(require|replace)\s*\(\s*(\/\/.*)?$/
@@ -87,6 +87,7 @@ function pushDefined<T>(target: T[], value: T | null): void {
 }
 
 const MODULE_WIDE_LENSES: ReadonlyArray<Omit<GoModLens, 'line'>> = [
+  { title: 'Rename module', tooltip: 'Preview a module rename and update imports throughout the project', action: 'renameModule' },
   { title: '↑ Update all', tooltip: 'go get -u ./...', action: 'updateall' },
   { title: 'Update patches', tooltip: 'go get -u=patch ./...', action: 'updatepatch' },
   { title: 'Tidy', tooltip: 'go mod tidy', action: 'tidy' },

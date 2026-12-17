@@ -463,6 +463,8 @@ export const JA_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Send your request. The response appears here.": "リクエストを送信してください。レスポンスがここに表示されます。",
   "to send": "で送信",
   "Accent color": "アクセントカラー",
+  "Signal color": "シグナルカラー",
+  "Hub highlights: markers, the active item and the activity chart.": "Hub のハイライト：マーカー、アクティブ項目、アクティビティグラフ。",
   "Use theme color": "テーマの色を使用",
   "Hex color": "16 進数の色",
   "One color across the app. Shades adapt for readable text in Dark and White.": "アプリ全体で 1 つの色を使用します。ダークとホワイトで読みやすいテキストになるよう濃淡が自動調整されます。",

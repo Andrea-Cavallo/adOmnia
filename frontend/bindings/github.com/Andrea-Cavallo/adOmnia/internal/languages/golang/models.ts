@@ -2295,6 +2295,39 @@ export class LiveProfileRequest {
     }
 }
 
+export class ModuleRename {
+    "files": string[];
+    "digest": string;
+    "imports": number;
+
+    /** Creates a new ModuleRename instance. */
+    constructor($$source: Partial<ModuleRename> = {}) {
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("digest" in $$source)) {
+            this["digest"] = "";
+        }
+        if (!("imports" in $$source)) {
+            this["imports"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ModuleRename instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ModuleRename {
+        const $$createField0_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
+        }
+        return new ModuleRename($$parsedSource as Partial<ModuleRename>);
+    }
+}
+
 /**
  * MoveSymbolRequest indica la dichiarazione (posizione del cursore nel file) e la cartella di destinazione.
  */

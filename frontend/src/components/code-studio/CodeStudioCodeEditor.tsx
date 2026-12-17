@@ -27,6 +27,7 @@ import { registerCodeStudioGoVuln } from './codeStudioGoVuln'
 import { registerCodeStudioPythonSecurity } from './codeStudioPythonSecurity'
 import { registerCodeStudioSpring } from './codeStudioSpring'
 import { registerCodeStudioMyBatis } from './codeStudioMyBatis'
+import { registerCodeStudioCamel } from './codeStudioCamel'
 import { registerCodeStudioProtoLens } from './codeStudioProtoLens'
 import { registerCodeStudioRuntimeLens } from './codeStudioRuntimeLens'
 import { registerCodeStudioCodeVision } from './codeStudioCodeVision'
@@ -70,6 +71,7 @@ registerCodeStudioGoVuln()
 registerCodeStudioPythonSecurity()
 registerCodeStudioSpring()
 registerCodeStudioMyBatis()
+registerCodeStudioCamel()
 registerCodeStudioProtoLens()
 registerCodeStudioRuntimeLens()
 registerCodeStudioCodeVision()

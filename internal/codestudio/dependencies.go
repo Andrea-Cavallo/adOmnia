@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 	"golang.org/x/mod/modfile"
 )
 
@@ -296,4 +297,30 @@ func parseModuleVersions(output string) ([]string, error) {
 		reversed = append(reversed, version)
 	}
 	return reversed, nil
+}
+
+type ModuleRename = golang.ModuleRename
+
+func (s *Service) RenameGoModule(sessionID, directory, old, next, digest string) (ModuleRename, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return ModuleRename{}, err
+	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return ModuleRename{}, fmt.Errorf("authorize project tools before renaming a module")
+	}
+	dir, err := s.documents.resolveDirectory(session.Project, directory)
+	if err != nil {
+		return ModuleRename{}, err
+	}
+	result, err := golang.RenameModule(session.Project.RealPath, dir, old, next, digest)
+	if err != nil || digest == "" {
+		return result, err
+	}
+	refreshed, err := s.workspace.RefreshProject(session.ID)
+	if err != nil {
+		return result, fmt.Errorf("module renamed, refresh project: %w", err)
+	}
+	s.emit("session.updated", refreshed.ID, string(refreshed.ID), refreshed)
+	return result, s.saveState()
 }

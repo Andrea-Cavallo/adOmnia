@@ -17,6 +17,16 @@ func TestMain(m *testing.M) {
 		_, _ = os.Stdout.WriteString("{\n  \"config\": {\"protocol_version\": \"v1.0.0\"}\n}\n")
 		os.Exit(1)
 	}
+	// FAKE_GOVULNCHECK=stream: stampa su stdout il file indicato da FAKE_GOVULNCHECK_STREAM ed esce con 3, come
+	// govulncheck quando trova vulnerabilità. Gli argomenti ricevuti finiscono in FAKE_GOVULNCHECK_ARGS.
+	if os.Getenv("FAKE_GOVULNCHECK") == "stream" {
+		data, _ := os.ReadFile(os.Getenv("FAKE_GOVULNCHECK_STREAM"))
+		_, _ = os.Stdout.Write(data)
+		if out := os.Getenv("FAKE_GOVULNCHECK_ARGS"); out != "" {
+			_ = os.WriteFile(out, []byte(strings.Join(os.Args[1:], " ")+"|"+os.Getenv("GOOS")), 0o644)
+		}
+		os.Exit(3)
+	}
 	os.Exit(m.Run())
 }
 

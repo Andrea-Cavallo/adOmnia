@@ -81,6 +81,24 @@ describe('Code Studio language server store', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('checks WSL again after tools are authorized', async () => {
+    const original = useCodeStudioLspStore.getState()
+    const sessions = useCodeStudioStore.getState().sessions
+    const start = vi.fn(async () => undefined)
+    const detectGopls = vi.fn(async () => ({ available: true, source: 'wsl' }))
+    useCodeStudioStore.setState({ sessions: [{ id: 'wsl', project: { authorization: 'tooling-permitted', units: [{ language: 'go', kind: 'module', root: '/p' }] } } as never] })
+    useCodeStudioLspStore.setState({ start, detectGopls: detectGopls as never, gopls: { wsl: { available: false, source: 'wsl' } as never }, linter: { wsl: null } })
+    vi.mocked(getLanguageServerStatus).mockResolvedValue({ state: 'stopped' } as never)
+    try {
+      await useCodeStudioLspStore.getState().ensureStarted('wsl')
+      expect(detectGopls).toHaveBeenCalledWith('wsl')
+      expect(start).toHaveBeenCalledWith('wsl', false)
+    } finally {
+      useCodeStudioStore.setState({ sessions })
+      useCodeStudioLspStore.setState(original)
+    }
+  })
+
   it('starts gopls in low resources while respecting explicit user stops', async () => {
     const original = useCodeStudioLspStore.getState()
     const sessions = useCodeStudioStore.getState().sessions

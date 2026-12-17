@@ -19,7 +19,7 @@ type File struct {
 
 const maxBytes = 50 * 1024 * 1024
 
-var supported = []string{".class", ".pdf", ".har", ".wsdl", ".mmd", ".mermaid", ".tex", ".json", ".yaml", ".yml", ".adomnia", ".bru"}
+var supported = []string{".md", ".markdown", ".sql", ".proto", ".class", ".pdf", ".har", ".wsdl", ".mmd", ".mermaid", ".tex", ".json", ".yaml", ".yml", ".adomnia", ".bru"}
 
 // Supported reports whether a file name has a drag-and-drop importable extension.
 func Supported(name string) bool {

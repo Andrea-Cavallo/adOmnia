@@ -85,7 +85,7 @@ export function DiagramTopBar({ canvas }: { canvas: () => HTMLElement | null }) 
     setBusy(true)
     try {
       await store().flush()
-      const background = getComputedStyle(document.documentElement).getPropertyValue('--color-surface-0').trim() || '#111214'
+      const background = getComputedStyle(document.body).getPropertyValue('--color-surface-0').trim() || '#111214'
       const viewport = canvas()?.querySelector<HTMLElement>('.react-flow__viewport') ?? null
       await exportDiagram(store().doc ?? doc, format, viewport, background)
     } catch (error) {

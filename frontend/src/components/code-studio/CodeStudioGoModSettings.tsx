@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Ban, Check, FileDiff, Plus, Undo2 } from 'lucide-react'
 import type { GoIDEDependencyActionRequest, GoIDEDependencyState } from '@/lib/code-studio-api'
-import { CodeStudioButton, CodeStudioField } from './CodeStudioModal'
+import { RenameGoModule } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goide'
+import { useCodeStudioStore } from '@/stores/codeStudio'
+import { CodeStudioAlert, CodeStudioButton, CodeStudioField } from './CodeStudioModal'
 
 /** Un'azione sul go.mod: comando mostrato nella conferma e richiesta strutturata per il backend. */
 export interface GoModEdit {
@@ -14,17 +16,54 @@ export interface GoModEdit {
 interface CodeStudioGoModSettingsProps {
   state: GoIDEDependencyState
   running: boolean
+  sessionId: string
+  onRenamed: () => Promise<void>
   onEdit: (edit: GoModEdit) => void
 }
 
 /**
  * Editor visuale delle direttive di go.mod che non sono dipendenze: go, toolchain, module,
- * exclude e retract. Ogni modifica passa da `go mod edit` dopo conferma, mai da una scrittura a mano.
+ * exclude e retract. Il cambio di modulo ha una propria anteprima multi-file.
  */
-export function CodeStudioGoModSettings({ state, running, onEdit }: CodeStudioGoModSettingsProps) {
+export function CodeStudioGoModSettings({ state, running, onEdit, sessionId, onRenamed }: CodeStudioGoModSettingsProps) {
   const [goVersion, setGoVersion] = useState(state.goVersion ?? '')
   const [toolchain, setToolchain] = useState(state.toolchain ?? '')
   const [modulePath, setModulePath] = useState(state.modulePath)
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof RenameGoModule>> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const rename = async () => {
+    const target = modulePath.trim()
+    if (busy || running || !target || target === state.modulePath) return
+    const store = useCodeStudioStore.getState()
+    if (store.activeSessionId !== sessionId) return
+    const dirty = store.documents.find(item => item.document.sessionId === sessionId && item.dirty &&
+      /(?:[.]go$|(?:^|[/\\])go[.](?:mod|work)$)/.test(item.document.relativePath))
+    if (dirty) {
+      setError(`Save changes in ${dirty.document.relativePath} before renaming the module.`)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await RenameGoModule(sessionId, state.moduleDirectory, state.modulePath, target, preview?.digest ?? '')
+      if (!preview) {
+        setPreview(result)
+        return
+      }
+      setPreview(null)
+      setNotice(`Renamed module and updated ${result.imports} imports in ${result.files.length} files.`)
+      if (useCodeStudioStore.getState().activeSessionId === sessionId) {
+        await Promise.all([store.refreshProject(), onRenamed()])
+      }
+    } catch (reason) {
+      setPreview(null)
+      setError(String(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   const [excludePath, setExcludePath] = useState('')
   const [excludeVersion, setExcludeVersion] = useState('')
   const [retract, setRetract] = useState('')
@@ -34,6 +73,7 @@ export function CodeStudioGoModSettings({ state, running, onEdit }: CodeStudioGo
     setGoVersion(state.goVersion ?? '')
     setToolchain(state.toolchain ?? '')
     setModulePath(state.modulePath)
+    setPreview(null)
   }
 
   const directive = (label: string, value: string, current: string, placeholder: string, setValue: (value: string) => void, edit: () => GoModEdit, hint?: string) => (
@@ -47,9 +87,28 @@ export function CodeStudioGoModSettings({ state, running, onEdit }: CodeStudioGo
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
-      {directive('Module path', modulePath, state.modulePath, 'example.com/app', setModulePath, () => ({
-        title: 'Rename module?', command: `go mod edit -module=${modulePath.trim()}`, request: { action: 'module', modulePath: modulePath.trim(), version: '' }, danger: true,
-      }), 'Imports inside the module are not rewritten: use Rename on the package for that.')}
+      <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void rename() }}>
+        <CodeStudioField label="Module path" hint="Updates go.mod, Go imports and references in other workspace modules." className="flex-1">
+          <input aria-label="Module path" onKeyDown={event => {
+            if (event.key === 'Enter' && preview) event.preventDefault()
+          }} value={modulePath} disabled={busy} onChange={event => {
+            setModulePath(event.target.value)
+            setPreview(null)
+            setNotice('')
+            setError('')
+          }} className="gs-input gs-mono" />
+        </CodeStudioField>
+        <CodeStudioButton type="submit" variant="primary" icon={FileDiff} loading={busy} disabled={running || busy || !modulePath.trim() || modulePath.trim() === state.modulePath}>
+          {preview ? 'Rename and update imports' : 'Preview rename'}
+        </CodeStudioButton>
+      </form>
+      {error && <CodeStudioAlert>{error}</CodeStudioAlert>}
+      {notice && <p role="status" className="gs-hint">{notice}</p>}
+      {preview && <section className="gs-surface p-3">
+        <p className="gs-mono break-all">{state.modulePath} → {modulePath.trim()}</p>
+        <p className="gs-hint">This will save {preview.files.length} files and update {preview.imports} imports on disk.</p>
+        <ul className="gs-mono max-h-32 overflow-auto text-xs">{preview.files.map(file => <li key={file}>{file}</li>)}</ul>
+      </section>}
       <div className="grid grid-cols-2 gap-3">
         {directive('Go version', goVersion, state.goVersion ?? '', '1.24', setGoVersion, () => ({
           title: 'Change Go version?', command: `go mod edit -go=${goVersion.trim()}`, request: { action: 'goversion', modulePath: '', version: goVersion.trim() },

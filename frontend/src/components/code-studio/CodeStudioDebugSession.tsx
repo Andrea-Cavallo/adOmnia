@@ -11,6 +11,7 @@ import { getGoIDEDebugDisassembly, getGoIDEDebugScopes, getGoIDEDebugVariables, 
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioDebugStore, type GoIDEDebugView } from '@/stores/codeStudioDebug'
 import { CodeStudioGoroutineTree } from './CodeStudioGoroutineTree'
+import { CodeStudioCamelExchange } from './CodeStudioCamelExchange'
 import { CodeStudioDebugConsole, CodeStudioDebugVariables } from './CodeStudioDebugVariables'
 import { PaneHeader, StateBadge, shortLocation } from './CodeStudioDebugUi'
 import { goroutineRelations, splitFunctionName, type GoroutineRelation } from './codeStudioConcurrency'
@@ -52,7 +53,7 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
   const paused = view.info.state === 'stopped'
   const selected = view.goroutines?.goroutines.find((goroutine) => goroutine.id === view.threadId) ?? null
   const selectGoroutine = (goroutine: GoIDEGoroutine) => void useCodeStudioDebugStore.getState().selectThread(view.info.id, goroutine.id)
-  const [dock, setDock] = useState<'Console' | 'Breakpoints' | 'Memory' | 'Disassembly'>('Console')
+  const [dock, setDock] = useState<DockTab>('Console')
   const [dockOpen, setDockOpen] = useState(true)
   const [height, setHeight] = useState(180)
   const [details, setDetails] = useState(false)
@@ -104,17 +105,25 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
       dragCleanup.current = done; window.addEventListener('mousemove', move); window.addEventListener('mouseup', done)
     }} />}
     <div className="flex h-8 shrink-0 items-center gap-1 border-t border-border-1 px-2">
-      <div role="tablist" aria-label={tr('Debug tools')} className="flex flex-1 gap-1">{(['Console', 'Breakpoints', 'Memory', 'Disassembly'] as const).map(tab => <button type="button" key={tab} role="tab" aria-selected={dockOpen && dock === tab} onClick={() => { setDock(tab); setDockOpen(true) }} className={`rounded px-2 py-1 text-[12.5px] ${dockOpen && dock === tab ? 'bg-surface-3 text-text-1' : 'text-text-3 hover:bg-surface-2'}`}>{tr(tab)}</button>)}</div>
+      <div role="tablist" aria-label={tr('Debug tools')} className="flex flex-1 gap-1">{dockTabs(view).map(tab => <button type="button" key={tab} role="tab" aria-selected={dockOpen && dock === tab} onClick={() => { setDock(tab); setDockOpen(true) }} className={`rounded px-2 py-1 text-[12.5px] ${dockOpen && dock === tab ? 'bg-surface-3 text-text-1' : 'text-text-3 hover:bg-surface-2'}`}>{tr(tab)}</button>)}</div>
       <button type="button" aria-label={dockOpen ? 'Collapse debug tools' : 'Expand debug tools'} aria-expanded={dockOpen} onClick={() => setDockOpen(!dockOpen)} className="code-studio-icon-button h-6 w-6">{dockOpen ? '−' : '+'}</button>
     </div>
     {dockOpen && <div role="tabpanel" aria-label={dock} className="flex shrink-0 flex-col overflow-auto" style={{ height }}>
       {dock === 'Console' && <CodeStudioDebugConsole view={view} />}
       {dock === 'Breakpoints' && <DebugBreakpoints sessionId={sessionId} />}
       {dock === 'Memory' && (paused ? <MemoryInspector debugId={view.info.id} frameId={view.frameId} /> : <p className="p-3 text-xs text-text-4">Pause the session to read memory.</p>)}
+      {dock === 'Exchange' && view.javaRequest && <CodeStudioCamelExchange view={view} />}
       {dock === 'Disassembly' && (paused ? <DisassemblyInspector debugId={view.info.id} frame={frame} /> : <p className="p-3 text-xs text-text-4">Pause the session to inspect instructions.</p>)}
     </div>}
     </div>
   )
+}
+
+type DockTab = 'Console' | 'Breakpoints' | 'Memory' | 'Disassembly' | 'Exchange'
+
+/** Le schede del dock: Exchange (Apache Camel) solo per le sessioni Java. */
+function dockTabs(view: GoIDEDebugView): DockTab[] {
+  return view.javaRequest ? ['Console', 'Breakpoints', 'Exchange', 'Memory', 'Disassembly'] : ['Console', 'Breakpoints', 'Memory', 'Disassembly']
 }
 
 function DebugBreakpoints({ sessionId }: { sessionId: string }) {

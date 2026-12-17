@@ -70,6 +70,14 @@ export function startJavaOsgiDebug(sessionId: string, file = ''): Promise<DebugS
 }
 
 /** Debug di uno script, di un modulo o di test pytest con debugpy (serve nel progetto o nell'interprete). */
+/** JVM Camel a cui collegare il route debugger: PID locale o URL JMX. */
+export interface CamelDebugTarget { pid?: number; jmxUrl?: string; display?: string }
+
+/** Collega il route debugger Camel (Camel Debug Adapter) a un'applicazione in esecuzione. */
+export function startCamelDebug(sessionId: string, target: CamelDebugTarget): Promise<DebugSessionInfo> {
+  return GoIDEBindings.StartCamelDebug(sessionId, target)
+}
+
 export function startPythonDebug(request: PythonDebugRequest): Promise<DebugSessionInfo> {
   return GoIDEBindings.StartPythonDebug(request)
 }

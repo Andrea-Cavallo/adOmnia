@@ -6,7 +6,7 @@ import { useTabsStore } from '@/stores/tabs'
 import { useSettingsStore } from '@/stores/settings'
 import { useAppStore } from '@/stores/app'
 import { ReadDroppedFiles } from '@/wailsjs/go/main/App'
-import { routeGlobalDropFile } from '@/lib/globalFileRouter'
+import { routeGlobalDropFile, type DroppedDocument } from '@/lib/globalFileRouter'
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import { shouldHandleGlobalDrop } from '@/lib/dropOwnership'
 import type { Tab } from '@/lib/types'
@@ -34,6 +34,8 @@ export interface FileDropResult {
   dragOver: boolean
   dropPreview: DropPreview | null
   dropFeedback: DropFeedback | null
+  documentPreview: DroppedDocument | null
+  closeDocument: () => void
   handlers: FileDropHandlers
 }
 
@@ -70,7 +72,8 @@ function describeDropFile(name: string): DropPreview {
   const lower = name.toLowerCase()
   if (lower.endsWith('.har')) return { name, kind: 'HAR', target: 'HAR Viewer', supported: true }
   if (lower.endsWith('.wsdl')) return { name, kind: 'WSDL', target: 'SOAP Studio', supported: true }
-  if (/\.(mmd|mermaid)$/i.test(lower)) return { name, kind: 'Mermaid', target: 'Code Studio', supported: true }
+  if (/\.(md|markdown)$/i.test(lower)) return { name, kind: 'Markdown', target: 'Markdown Preview', supported: true }
+  if (/\.(mmd|mermaid)$/i.test(lower)) return { name, kind: 'Mermaid', target: 'Mermaid Preview', supported: true }
   if (lower.endsWith('.tex')) return { name, kind: 'LaTeX', target: 'LaTeX Studio', supported: true }
   if (lower.endsWith('.pdf')) return { name, kind: 'PDF', target: 'PDF Editor', supported: true }
   if (lower.endsWith('.proto')) return { name, kind: 'Proto', target: 'gRPC Client', supported: true }
@@ -91,6 +94,7 @@ function previewFromDataTransfer(dataTransfer: DataTransfer): DropPreview | null
 }
 
 export function useFileDrop(): FileDropResult {
+  const [documentPreview, setDocumentPreview] = useState<DroppedDocument | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null)
   const [dropFeedback, setDropFeedback] = useState<DropFeedback | null>(null)
@@ -121,6 +125,13 @@ export function useFileDrop(): FileDropResult {
     for (const file of files) {
       try {
         const routed = await routeGlobalDropFile(file)
+        if (routed.kind === 'markdown' || routed.kind === 'mermaid') {
+          if (routedTool || totalImported > 0) { errors.push(`${file.name}: drop tool files one at a time.`); continue }
+          setDocumentPreview(routed)
+          routedTool = true
+          continue
+        }
+        if (!routedTool) setDocumentPreview(null)
         if (routed.kind === 'environment') {
           const { parseInteropFile } = await import('@/lib/interopHub')
           const bundle = parseInteropFile(routed.name, routed.text)
@@ -150,8 +161,8 @@ export function useFileDrop(): FileDropResult {
         if (routed.kind !== 'collection') {
           if (routedTool || totalImported > 0) { errors.push(`${file.name}: drop tool files one at a time.`); continue }
           useAppStore.getState().queueFileImport(routed)
-          const target = routed.kind === 'har' ? 'har' : routed.kind === 'wsdl' ? 'soap' : routed.kind === 'mermaid' ? 'codestudio' : routed.kind === 'latex' ? 'latex' : routed.kind === 'pdf' ? 'pdfeditor' : routed.kind === 'proto' ? 'grpc' : routed.kind === 'sql' ? 'database' : 'powertools'
-          const label = routed.kind === 'har' ? 'HAR Viewer' : routed.kind === 'wsdl' ? 'SOAP Studio' : routed.kind === 'mermaid' ? 'Code Studio (use File → Open to edit it)' : routed.kind === 'latex' ? 'LaTeX Studio' : routed.kind === 'pdf' ? 'PDF Editor' : routed.kind === 'proto' ? 'gRPC Client' : routed.kind === 'sql' ? 'Database Studio' : 'Class File Inspector'
+          const target = routed.kind === 'har' ? 'har' : routed.kind === 'wsdl' ? 'soap' : routed.kind === 'latex' ? 'latex' : routed.kind === 'pdf' ? 'pdfeditor' : routed.kind === 'proto' ? 'grpc' : routed.kind === 'sql' ? 'database' : 'powertools'
+          const label = routed.kind === 'har' ? 'HAR Viewer' : routed.kind === 'wsdl' ? 'SOAP Studio' : routed.kind === 'latex' ? 'LaTeX Studio' : routed.kind === 'pdf' ? 'PDF Editor' : routed.kind === 'proto' ? 'gRPC Client' : routed.kind === 'sql' ? 'Database Studio' : 'Class File Inspector'
           setActiveRail(target)
           showFeedback(`${file.name} opened in ${label}.`, true)
           routedTool = true; continue
@@ -223,17 +234,14 @@ export function useFileDrop(): FileDropResult {
     }
   }, [clearNoFileTimer, importDroppedFiles, showFeedback])
 
-  // Native OS file drops. Wails 3 replaced the v2 `runtime.OnFileDrop` callback
-  // with the `common:WindowFilesDropped` event, and only delivers it when the
-  // drop lands on an element carrying `data-file-drop-target` (set on the app
-  // root in App.tsx). The window must also be created with EnableFileDrop.
+  // The main Wails window forwards native paths when HTML5 File objects are unavailable.
   useEffect(() => {
     let off: (() => void) | undefined
     let cancelled = false
 
     void import('@wailsio/runtime').then(({ Events }) => {
       if (cancelled) return
-      off = Events.On('common:WindowFilesDropped', (event: { data?: unknown }) => {
+      off = Events.On('adomnia:files-dropped', (event: { data?: unknown }) => {
         if (Date.now() < suppressNativeDropUntil.current) return
         const payload = Array.isArray(event?.data) ? event.data[0] : event?.data
         const filenames = (payload as { filenames?: unknown })?.filenames
@@ -301,5 +309,5 @@ export function useFileDrop(): FileDropResult {
     [clearNoFileTimer, importDroppedFiles, showFeedback],
   )
 
-  return { dragOver, dropPreview, dropFeedback, handlers: { onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDragOver: handleDragOver, onDrop: handleDrop } }
+  return { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument: () => setDocumentPreview(null), handlers: { onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDragOver: handleDragOver, onDrop: handleDrop } }
 }

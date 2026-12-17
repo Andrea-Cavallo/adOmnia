@@ -34,6 +34,7 @@ export function configProfileOf(relativePath: string): string {
 }
 
 export interface TypedKey {
+  profile?: string
   /** Chiave digitata, con i livelli dei genitori (YAML) già inclusi. */
   key: string
   /** Intervallo da sostituire con il suggerimento scelto. */
@@ -51,7 +52,9 @@ export function typedPropertyKey(line: string, column: number): TypedKey {
   const before = line.slice(0, Math.min(column - 1, end))
   const text = before.trimStart()
   const leading = before.length - text.length
-  return { key: text, startColumn: leading + 1, endColumn: end + 1 }
+  const prefix = /^%([\w-]+)\./.exec(text)
+  if (prefix) return { key: text.slice(prefix[0].length).trimEnd(), profile: prefix[1], startColumn: leading + prefix[0].length + 1, endColumn: end + 1 }
+  return { key: text.trimEnd(), startColumn: leading + 1, endColumn: end + 1 }
 }
 
 /**
@@ -209,4 +212,39 @@ function sameFile(left: string | undefined, right: string): boolean {
   if (!left) return false
   const normalize = (value: string) => value.replace(/\\/g, '/').toLowerCase()
   return normalize(left) === normalize(right) || normalize(left).endsWith(`/${normalize(right)}`)
+}
+
+/** Compare configuration files in the same resources directory. The open buffer
+ * replaces the saved copy, including deletions. Profile files outrank inline overrides. */
+export function profileValues(index: SpringIndex, file: string, buffer: string, profile: string) {
+  const values = new Map<string, SpringValue>()
+  const priority = new Map<string, number>()
+  const normalized = file.replace(/\\/g, '/')
+  const directory = normalized.slice(0, normalized.lastIndexOf('/') + 1)
+  function add(item: SpringValue) {
+    if (item.profile && item.profile !== profile) return
+    const rank = item.profile ? (configProfileOf(item.file ?? '') ? 2 : 1) : 0
+    if ((priority.get(item.key) ?? -1) > rank) return
+    values.set(item.key, item)
+    priority.set(item.key, rank)
+  }
+  for (const item of index.values ?? []) {
+    if (!item.file) continue
+    const path = item.file.replace(/\\/g, '/')
+    if (path !== normalized && path.slice(0, path.lastIndexOf('/') + 1) === directory && /^application(?:-[\w.-]+)?\.properties$/i.test(path.slice(directory.length))) add(item)
+  }
+  buffer.split(/\r?\n/).forEach((line, i) => {
+    const match = /^\s*(?:%([\w-]+)\.)?([^#!%\s=:][^\s=:]*)\s*(?:[=:]\s*|\s+)(.*)$/.exec(line)
+    if (match) add({ key: match[2], value: match[3], profile: match[1] || configProfileOf(file), file, line: i + 1 } as SpringValue)
+  })
+  return values
+}
+
+export function profileSummary(index: SpringIndex, file: string, buffer: string, key: string, profile?: string) {
+  return (profile ? [profile] : ['dev', 'test', 'prod']).flatMap(name => {
+    const winner = profileValues(index, file, buffer, name).get(key)
+    if (!winner) return []
+    const source = (winner.file ?? file).split(/[\\/]/).pop()
+    return [`**%${name}** → \`${winner.value}\` · ${source}:${winner.line} (${winner.profile ? 'override' : 'base'})`]
+  }).join('  \n')
 }

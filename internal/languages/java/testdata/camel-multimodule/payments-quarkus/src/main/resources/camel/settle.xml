@@ -1,0 +1,6 @@
+<routes xmlns="http://camel.apache.org/schema/spring">
+  <route id="settle">
+    <from uri="direct:settle"/>
+    <log message="settled"/>
+  </route>
+</routes>

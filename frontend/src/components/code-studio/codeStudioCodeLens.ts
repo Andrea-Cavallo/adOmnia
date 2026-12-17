@@ -139,6 +139,13 @@ export function registerCodeStudioCodeLens(): void {
   monaco.editor.registerCommand(GO_MOD_COMMAND, (_accessor, documentId: string, action: GoModLensAction, modulePath: string) => {
     const document = editableDocument(documentId)
     if (!document) return
+    if (action === 'renameModule') {
+      const studio = useCodeStudioStore.getState()
+      if (document.document.sessionId !== studio.activeSessionId) return
+      studio.selectDocument(documentId)
+      window.document.dispatchEvent(new CustomEvent('adomnia:code-studio-command', { detail: 'go.renameModule' }))
+      return
+    }
     // View code apre il sorgente della dipendenza, non modifica il go.mod.
     if (action === 'viewcode') void openGoModDependencySource(document, modulePath)
     else void runGoModQuickAction(document, action, modulePath)

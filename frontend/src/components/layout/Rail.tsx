@@ -101,7 +101,7 @@ interface FlyoutProps {
 }
 
 /** Rail entries that can also be opened as a workspace tab. */
-const TOOL_TAB_RAILS = new Set<string>(Object.keys(TOOL_TAB_LABELS))
+const TOOL_TAB_RAILS = new Set<string>(Object.keys(TOOL_TAB_LABELS).filter((tool) => tool !== 'performance'))
 
 function Flyout({ cat, activeRail, onSelect, onClose, onFocusTrigger }: FlyoutProps) {
   const nav = useNavigationTranslation()

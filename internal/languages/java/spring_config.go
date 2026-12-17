@@ -2,6 +2,7 @@ package java
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -20,13 +21,13 @@ func valuesOf(configFiles []string) []SpringValue {
 		parsed := parseSpringValues(data, file, profile, fileNameOf(path))
 		for _, value := range parsed {
 			if value.Profile == "" {
-				baseKeys[value.Key] = true
+				baseKeys[filepath.Dir(value.File)+"\x00"+value.Key] = true
 			}
 		}
 		values = append(values, parsed...)
 	}
 	for index := range values {
-		values[index].OverridesBase = values[index].Profile != "" && baseKeys[values[index].Key]
+		values[index].OverridesBase = values[index].Profile != "" && baseKeys[filepath.Dir(values[index].File)+"\x00"+values[index].Key]
 	}
 	return values
 }
@@ -99,6 +100,12 @@ func propertyLineValue(line, file, profile string, lineNumber int) []SpringValue
 	key := strings.TrimSpace(trimmed[:separator])
 	value := strings.TrimSpace(trimmed[separator+1:])
 	startColumn := strings.Index(line, key) + 1
+	if strings.HasPrefix(key, "%") {
+		if name, bare, ok := strings.Cut(key[1:], "."); ok && name != "" && bare != "" {
+			startColumn += len([]rune(name)) + 2
+			profile, key = name, bare
+		}
+	}
 	return []SpringValue{{
 		Key: key, Value: unquote(value), Profile: profile, File: file, Line: lineNumber,
 		StartColumn: startColumn, EndColumn: startColumn + len([]rune(key)),

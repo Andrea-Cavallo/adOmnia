@@ -1,0 +1,28 @@
+# Coverage counts feature logic in internal/. The Go root is a thin Wails binding layer
+# (see CLAUDE.md) and cmd/ holds dev-only tools; the window packages only drive Wails windows.
+coverage:
+  status:
+    project:
+      default:
+        target: 80%
+        threshold: 1%
+        informational: true
+    patch:
+      default:
+        informational: true
+
+ignore:
+  - "*_bindings.go"
+  - "app.go"
+  - "main.go"
+  - "mcp_server_gen.go"
+  - "update.go"
+  - "version.go"
+  - "hide_windows.go"
+  - "code_studio_agentcontrol.go"
+  - "platform_options_*.go"
+  - "window_icon_*.go"
+  - "cmd/**"
+  - "internal/requestwindow/**"
+  - "internal/panelwindow/**"
+  - "internal/codestudiowindow/**"

@@ -73,3 +73,16 @@ func (s *Service) PomManagedVersions(sessionID, relativePath string) (map[string
 	}
 	return managed, nil
 }
+
+func (s *Service) PreviewQuarkusExtension(sessionID, content, extension string) (string, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return "", err
+	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return "", fmt.Errorf("authorize project tools before running Maven")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	return java.PreviewQuarkusExtension(ctx, content, extension, s.javaEnvironment(session))
+}

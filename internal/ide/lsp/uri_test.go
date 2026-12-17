@@ -1,6 +1,9 @@
 package lsp
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestFileURIAndBack(t *testing.T) {
 	cases := []struct {
@@ -18,7 +21,7 @@ func TestFileURIAndBack(t *testing.T) {
 			if got != tc.uri {
 				t.Fatalf("FileURI(%q) = %q, want %q", tc.path, got, tc.uri)
 			}
-			if back := PathFromFileURI(got); back != tc.path {
+			if back := PathFromFileURI(got); back != filepath.FromSlash(tc.path) {
 				t.Fatalf("PathFromFileURI(%q) = %q, want %q", got, back, tc.path)
 			}
 		})

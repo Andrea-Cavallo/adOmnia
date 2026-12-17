@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Copy, Maximize2, GitBranch, GitCompare, Sparkles, X, ShieldCheck, ShieldAlert, ShieldOff, AlertTriangle, Check, XCircle, FileText, FileCode, FileJson, Search, ChevronUp, ChevronDown } from 'lucide-react'
 import type { ResponseData, ContractValidationResult, AssertionResult, ScriptRunResult } from '@/lib/types'
@@ -179,9 +179,6 @@ function tokenizeJSON(text: string): Token[] {
     const val = m[0]
     let type: Token['type'] = 'punct'
     if (val.startsWith('"')) {
-      type = /:$/.test(text.slice(m.index + val.length).match(/^\s*/)![0] + text[m.index + val.length + (text.slice(m.index + val.length).match(/^\s*/)![0].length)]) || /"(?:\\.|[^"\\])*"\s*:/.test(text.slice(m.index, m.index + val.length + 10))
-        ? 'key' : 'string'
-      // Re-check: key if followed by ':'
       const after = text.slice(m.index + val.length).trimStart()
       type = after.startsWith(':') ? 'key' : 'string'
     } else if (val === 'true' || val === 'false') {
@@ -288,8 +285,9 @@ function HighlightedResponseBody({
   highlightJson: boolean
   changedLines: Set<number>
 }) {
+  const lineNumbers = useSettingsStore(s => s.settings.editor.lineNumbers)
   const lines = text.split('\n')
-  if (changedLines.size === 0) {
+  if (changedLines.size === 0 && (!highlightJson || !lineNumbers || lines.length > 1600)) {
     return highlightJson
       ? <JsonHighlight text={text} searchTerm={searchTerm} />
       : <TextHighlight text={text} searchTerm={searchTerm} />
@@ -301,6 +299,7 @@ function HighlightedResponseBody({
           key={`${index}-${line.slice(0, 12)}`}
           className={cn(
             'response-line block min-h-[1lh] rounded-sm px-1 -mx-1',
+            highlightJson && lineNumbers && 'api-numbered',
             changedLines.has(index) && 'response-line-mutated',
           )}
         >
@@ -504,7 +503,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   // Ctrl+wheel zoom for the response body — shares the editor font px with the request body.
   const [respFontPx, setRespFontPx] = useState(() => {
     const n = Number(localStorage.getItem('adomnia.editor.bodyFontPx'))
-    return n >= 9 && n <= 28 ? n : 12
+    return n >= 9 && n <= 28 ? n : 14
   })
   const [copiedBody, setCopiedBody] = useState(false)
   const copyBody = () => {
@@ -522,6 +521,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const [diffRightBody, setDiffRightBody] = useState('')
   const [diffRightLabel, setDiffRightLabel] = useState('')
   const [showDiffPicker, setShowDiffPicker] = useState(false)
+  const [timelineOpen, setTimelineOpen] = useState(false)
   const [responseFlash, setResponseFlash] = useState(false)
   const previousBodyRef = useRef<string | null>(null)
   const previousMetaRef = useRef<{ status: number; ms: number; size: number } | null>(null)
@@ -558,6 +558,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const [matchIndex, setMatchIndex] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (searchOpen) searchRef.current?.focus()
+  }, [searchOpen, tab, view])
 
   useEffect(() => {
     if (bodyRef.current) {
@@ -612,7 +615,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
         if (tab === 'body' && view !== 'graph' && bodyRef.current?.contains(e.target as Node)) {
           e.preventDefault()
           setSearchOpen(true)
-          setTimeout(() => searchRef.current?.focus(), 30)
+          searchRef.current?.focus()
         }
       }
       if (e.key === 'Escape' && searchOpen) {
@@ -730,7 +733,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
       target.style.outline = '2px solid var(--color-accent, #7c3aed)'
       target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     }
-  }, [matchIndex, matchCount, searchQuery])
+  }, [matchIndex, matchCount, searchQuery, responseFlash, view, tab])
 
   if (loading) {
     return <ResponseWaitingState loading headerActions={headerActions} />
@@ -804,8 +807,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
     <>
       <div data-api-response className={cn('flex-1 flex flex-col min-h-0', responseFlash && 'response-arrived')}>
         {/* Status bar with validation badge */}
-        <div className="flex h-9 shrink-0 items-center gap-3 overflow-hidden border-b border-border-1 bg-surface-1 px-3">
-          <span className={cn('shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', statusClass(response.status), responseFlash && (statusChanged || !previousMeta) && 'status-pulse-once')}>
+        <div className="api-result flex h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-border-1 bg-surface-1 px-3">
+          <span className="api-dot-label">{tr('Response')}</span>
+          <span className={cn('api-http-status shrink-0 px-2 py-0.5 rounded text-[10px] font-medium', statusClass(response.status), responseFlash && (statusChanged || !previousMeta) && 'status-pulse-once')}>
             {response.status} {response.statusText}
           </span>
           {validationBadge && (
@@ -829,10 +833,10 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           </div>
         </div>
 
-        <NetworkTimeline response={response} />
+        {timelineOpen && <NetworkTimeline response={response} />}
 
         {/* Tabs with action buttons */}
-        <div className="flex items-center gap-0.5 px-3 border-b border-border-1">
+        <div className="api-response-tabs flex items-center gap-0.5 px-3 border-b border-border-1">
           <button
             onClick={() => { setTab('body'); updateViewState(tabId, { responseSection: 'body' }) }}
             className={cn('px-3 py-2 text-xs relative', tab === 'body' ? 'text-text-1' : 'text-text-3 hover:text-text-2')}
@@ -883,6 +887,9 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
             </button>
           )}
 
+          <button type="button" aria-expanded={timelineOpen} className="px-3 py-2 text-xs text-text-3 hover:text-text-1 aria-expanded:text-text-1" onClick={() => setTimelineOpen(open => !open)}>
+            {tr('Timeline')}
+          </button>
           {testResultCount > 0 && (
             <button
               onClick={() => { setTab('assertions'); updateViewState(tabId, { responseSection: 'assertions' }) }}
@@ -902,12 +909,15 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           )}
 
           {tab === 'body' && (
-            <div className="flex items-center gap-1 ml-auto">
+            <div className="api-body-tools flex items-center gap-1 ml-auto">
               {view !== 'graph' && (
                 <button
                   onClick={() => {
-                    setSearchOpen((o) => !o)
-                    setTimeout(() => searchRef.current?.focus(), 30)
+                    setSearchOpen(!searchOpen)
+                    if (searchOpen) {
+                      setSearchInput('')
+                      setSearchQuery('')
+                    }
                   }}
                   className={cn('p-1 rounded hover:bg-surface-2', searchOpen ? 'text-accent' : 'text-text-4 hover:text-text-2')}
                   title={tr('Find in response (Ctrl+F)')}
@@ -935,10 +945,11 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
                     setSearchQuery('')
                   }
                 }}
-                className={cn('p-1 rounded hover:bg-surface-2', view === 'graph' ? 'text-accent' : 'text-text-4 hover:text-text-2')}
+                disabled={!graphData}
+                className={cn('p-1 rounded hover:bg-surface-2 disabled:opacity-40', view === 'graph' ? 'text-accent' : 'text-text-4 hover:text-text-2')}
                 title={tr('Graph')}
               >
-                <GitBranch size={12} />
+                <GitBranch size={14} />
               </button>
               <button
                 onClick={() => setShowDiffPicker(true)}
@@ -1116,7 +1127,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
                     </pre>
                   </>
                 ) : (
-                  <pre className="text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
+                  <pre className="api-payload text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
                     <HighlightedResponseBody
                       text={prettyBody}
                       searchTerm={searchQuery}

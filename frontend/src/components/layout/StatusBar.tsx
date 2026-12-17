@@ -15,6 +15,7 @@ import { ANTHRACITE_THEME_ID } from '@/lib/anthracitePalette'
 const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light: ['#FFFFFF', '#F8FAFC', '#FAF7F0', '#EEF2F7'] } as const
 // Resource sampling and its exporters are not needed for the first frame: keep
 // them out of the startup graph and mount them a tick later.
+const HubContext = lazy(() => import('./HubStudio').then(m => ({ default: m.HubContext })))
 const ResourceStatus = lazy(() => import('./ResourceStatus').then((module) => ({ default: module.ResourceStatus })))
 
 const quickButton = (active: unknown) => cn('h-6 px-2 gap-1.5 flex items-center justify-center rounded transition-colors', active ? 'bg-surface-3 text-accent' : 'text-text-4 hover:bg-surface-3 hover:text-text-2')
@@ -25,6 +26,7 @@ export function StatusBar() {
   const activeTabId = useTabsStore((s) => s.activeTabId)
   const mockRunning = useAppStore((s) => s.mockRunning)
   const proxyRunning = useAppStore((s) => s.proxyRunning)
+  const inHub = useAppStore(s => s.activeRail === 'welcome')
   const inIDE = useAppStore((s) => s.activeRail === 'codestudio')
   const setActiveRail = useAppStore((s) => s.setActiveRail)
   const themes = useThemesStore((s) => s.themes)
@@ -82,6 +84,7 @@ export function StatusBar() {
   const modeBases = useSettingsStore((s) => s.settings.appearance.modeBases)
   const activeBase = useSettingsStore((s) => s.settings.appearance.baseColor)
   const accentColor = useSettingsStore((s) => s.settings.appearance.accentColor)
+  const signalColor = useSettingsStore((s) => s.settings.appearance.signalColor)
   // Anthracite is a complete theme: base and accent come off, or they would repaint the measured palette.
   const anthraciteActive = activeThemeId === ANTHRACITE_THEME_ID
   const darkPresetActive = currentMode === 'dark' && !anthraciteActive
@@ -102,10 +105,11 @@ export function StatusBar() {
   }, [paletteOpen, setPaletteMode])
 
   return (
-    <footer className="flex h-7 items-center justify-between border-t border-border-1 bg-surface-1 px-2.5 text-[10px] text-text-3 select-none">
+    <footer data-hub-footer={inHub || undefined} className="flex h-7 items-center justify-between border-t border-border-1 bg-surface-1 px-2.5 text-[10px] text-text-3 select-none">
       <div className="flex items-center gap-3">
+        {inHub && <Suspense fallback={null}><HubContext /></Suspense>}
         <Suspense fallback={null}><ResourceStatus /></Suspense>
-        {!inIDE && response && !response.error && (
+        {!inHub && !inIDE && response && !response.error && (
           <>
             <span className={response.status >= 400 ? 'text-error' : response.status >= 200 ? 'text-success' : 'text-text-3'}>
               {response.status} {response.statusText}
@@ -114,7 +118,7 @@ export function StatusBar() {
             <span>{response.size < 1024 ? `${response.size} B` : `${(response.size / 1024).toFixed(1)} KB`}</span>
           </>
         )}
-        {!inIDE && !response && !saveError && <span>{tr('Ready')}</span>}
+        {!inHub && !inIDE && !response && !saveError && <span>{tr('Ready')}</span>}
         {saveError && <span className="text-error">{tr('Save error:')} {saveError}</span>}
       </div>
       <div className="flex items-center gap-2">
@@ -147,8 +151,9 @@ export function StatusBar() {
             keyboard shortcut cycles the same set. */}
         <div ref={appearanceRef} className="relative flex items-center gap-0.5" role="group" aria-label={tr('Appearance')}>
           {paletteOpen && (
-            <div role="dialog" aria-label={tr('Accent color')} className="absolute bottom-full right-0 z-50 mb-2 w-72 rounded-lg border border-border-2 bg-surface-1 px-3 text-text-1 shadow-xl [&>div]:border-b-0">
+            <div role="dialog" aria-label={tr('Accent color')} className="absolute bottom-full right-0 z-50 mb-2 max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-border-2 bg-surface-1 px-3 text-text-1 shadow-xl [&>div]:border-b-0">
               <AccentColorSetting />
+              <AccentColorSetting field="signalColor" />
               <BaseColorPicker
                 mode={paletteMode!}
                 value={paletteMode === currentMode ? activeBase : modeBases?.[paletteMode!]}
@@ -165,7 +170,7 @@ export function StatusBar() {
             return (
               <button
                 key={mode}
-                onClick={() => { applyQuickMode(mode, null); updateAppearance({ accentColor: undefined }) }}
+                onClick={() => { applyQuickMode(mode, null); updateAppearance({ accentColor: undefined, signalColor: undefined }) }}
                 title={`${label} · ${tr('Default colors')}`}
                 aria-label={label}
                 aria-pressed={active}
@@ -194,7 +199,7 @@ export function StatusBar() {
             title={tr('Accent and base color')}
             aria-label={tr('Custom colors')}
             aria-expanded={paletteOpen}
-            className={quickButton(paletteOpen || accentColor || activeBase)}
+            className={quickButton(paletteOpen || accentColor || signalColor || activeBase)}
           >
             <Palette size={11} /><span>{tr('Custom')}</span>
           </button>

@@ -18,7 +18,7 @@ import {
   propertyForValue,
   propertyMarkdown,
   springCompletions,
-  typedPropertyKey,
+  typedPropertyKey, profileSummary, profileValues,
   typedYamlKey,
   valueFor,
 } from './springInsights'
@@ -154,4 +154,24 @@ describe('endpoint filter', () => {
     const endpoints = [{ ...create, path: '/orders/list' }, { ...find, path: '/api/orders' }] as SpringEndpoint[]
     expect(filterEndpoints(endpoints, '/api/orders')[0].path).toBe('/api/orders')
   })
+})
+
+it('keeps the Quarkus profile outside the completion replacement range', () => {
+  expect(typedPropertyKey('  %dev.quarkus.ht', 18)).toEqual({ profile: 'dev', key: 'quarkus.ht', startColumn: 8, endColumn: 18 })
+})
+
+it('compares live inline overrides with sibling profile files and ignores other modules', () => {
+  const file = 'app/application.properties'
+  const index = indexWith({ values: [
+    { file, key: 'foo', value: 'stale', profile: 'prod', line: 12 },
+    { file: 'app/application-test.properties', key: 'foo', value: 'test file', profile: 'test', line: 5 },
+    { file: 'other/application-dev.properties', key: 'foo', value: 'wrong', profile: 'dev', line: 3 },
+  ] as SpringValue[] })
+  const buffer = 'foo=base\n%dev.foo=one\n%dev.foo=two\n%test.foo=inline'
+  expect(profileValues(index, file, buffer, 'dev').get('foo')?.value).toBe('two')
+  const summary = profileSummary(index, file, buffer, 'foo')
+  expect(summary).toContain('test file')
+  expect(summary).toContain('base')
+  expect(summary).not.toContain('stale')
+  expect(summary).not.toContain('wrong')
 })

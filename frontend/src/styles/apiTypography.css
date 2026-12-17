@@ -91,3 +91,191 @@
   font-family: var(--skin-font-ui, Doto, var(--font-ui)); font-weight: 800;
   font-size: 10px; letter-spacing: .1em; color: var(--color-accent);
 }
+
+/* HTTP workspace: the graphite palette is app-wide (styles/graphitePalette.css);
+   only the warm send action is API Core's own. */
+html[data-theme="builtin-dark"]:not([data-custom-base]) [data-api-rail="collections"] { --api-action: #e8af4c; --api-ink: #181510; }
+html[data-theme="builtin-light"]:not([data-custom-base]) [data-api-rail="collections"] { --api-action: #f0b447; --api-ink: #181510; }
+[data-api-rail="collections"] {
+  background-color: var(--color-surface-0);
+  & .api-nothing-tabs { height: 34px; flex-shrink: 0; background: transparent; padding-inline: 8px; }
+  & [data-request-tab-list] { height: 100%; }
+  & .api-nothing-tabs > button { height: 26px; margin-bottom: 3px; }
+  & .api-nothing-tab { height: 29px; font-size: 12px; padding-inline: 9px; }
+  & .api-nothing-tab::before { transform: none; background: transparent; border-color: transparent; }
+  & .api-nothing-tab:hover::before { background: var(--color-surface-2); }
+  & .api-nothing-tab[data-active=true]::before { background: var(--color-surface-0); border-color: var(--color-border-2); }
+  & .api-nothing-tab[data-active=true]::after { background: var(--color-surface-0); height: 1px; }
+  & .api-nothing-method { border: 0; background: none; padding: 0; font-size: 12px; }
+  & .api-request-bar { --ui-control-h: 34px; padding: 6px 10px; border-bottom: 0; }
+  & .api-actions > summary, & .api-quick-save { height: var(--ui-control-h); width: 28px; }
+  & .api-command { gap: 5px; }
+  & .api-address > button { height: calc(var(--ui-control-h) - 2px); border: 0; border-left: 1px solid var(--color-border-1); border-radius: 0; }
+  & .api-send-action { min-width: 88px; padding-inline: 12px; }
+  & .api-address { border: 1px solid var(--color-border-2); border-radius: 7px; background: var(--color-surface-1); }
+  & .api-address:focus-within { border-color: var(--api-action, var(--color-accent)); }
+  & .api-address :is(.api-url,.api-method) { background: transparent; border: 0; height: calc(var(--ui-control-h) - 2px); }
+  & .api-method { width: 84px; font-size: 13px; }
+  & .api-method option { background: var(--color-surface-1); }
+  & .api-address .api-url { --api-input-size: 13px; border-left: 1px solid var(--color-border-1); }
+  & [data-request-composer] { container-type: inline-size; }
+  & [data-collections-toolbar] { min-height: 42px; padding-inline: 12px; }
+  & [data-collections-toolbar] > span { font-size: 13px; color: var(--color-text-1); text-transform: none; letter-spacing: 0; }
+  & [data-collection-tree] [role=treeitem] { min-height: 32px; font-size: 13px; }
+  & [data-collection-request] > .font-mono { font-size: 11px; font-weight: 500; }
+  & [data-request-active=true] { background: var(--color-surface-2); }
+  & [data-api-response] { container-type: inline-size; }
+  & .api-result .api-dot-label { margin-right: auto; }
+  & .api-result > .ml-auto { margin-left: 0; }
+  & .api-send-status:not([data-running=true]) { display: none; }
+  & .api-section-strip { min-height: 35px; }
+  & .api-section-strip [role=tab] { font-size: 13px; padding-inline: 10px; }
+  & .api-section-strip [aria-selected=true] { border-color: var(--api-action,var(--color-accent)); }
+  & .api-section-more { border: none; background: transparent; }
+  & .api-params { padding-top: 6px; gap: 20px; }
+  & .api-params h3 { font-weight: 500; font-size: 13px; }
+  & .api-params section + section { background: transparent; }
+  & .api-kv { margin: 4px 12px; gap: 0; }
+  & .api-kv > .grid {
+    grid-template-columns: 30px minmax(0, .9fr) minmax(0, 1.1fr) 30px;
+    gap: 0; padding: 0; border: 1px solid var(--color-border-1); min-height: 35px;
+  }
+  & .api-kv > .grid:first-child {
+    border-radius: 6px 6px 0 0; align-items: center; background: var(--color-surface-1);
+    font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--color-text-2);
+  }
+  & .api-kv > .grid + .grid { border-top: 0; }
+  & .api-kv > .grid:hover { background-color: var(--color-surface-1); }
+  & .api-kv > .grid > :is(input,button) { justify-self: center; accent-color: var(--api-action,var(--color-accent)); }
+  & .api-kv > .grid > span { padding-left: 8px; }
+  & .api-kv > .grid > div { min-width: 0; }
+  & .api-kv > .grid > div:nth-child(3), & .api-kv > .grid > div:nth-child(2) > input {
+    height: 35px; border: 0; border-right: 1px solid var(--color-border-1); border-radius: 0; background: transparent;
+  }
+  & .api-kv > .grid > div:focus-within { outline: 1px solid var(--api-action,var(--color-accent)); }
+  & [data-response-header] { height: 36px; }
+  & .api-result { min-height: 36px; background: transparent; gap: 10px; scrollbar-width: thin; }
+  & .api-result .api-http-status { font-size: 13px; font-weight: 600; background: none; padding: 0; }
+  & .api-result > div { font-size: 12px; }
+  & .api-response-tabs { min-height: 40px; flex-shrink: 0; overflow-x: auto; scrollbar-width: thin; }
+  & .api-response-tabs > * { flex-shrink: 0; }
+  & .api-response-tabs > button { font-size: 13px; padding-inline: 9px; white-space: nowrap; }
+  & .api-response-tabs > button > .absolute { background: var(--api-action,var(--color-accent)); }
+  & .api-payload { counter-reset: json-row; line-height: 1.6; font-variant-ligatures: none; }
+  & .api-payload .api-numbered { position: relative; padding-left: 5ch; counter-increment: json-row; }
+  & .api-payload .api-numbered::before {
+    content: counter(json-row); position: absolute; left: 0; width: 4ch; text-align: right;
+    color: var(--color-text-4); user-select: none; font-size: .9em; line-height: 1.78;
+  }
+}
+html:is([data-theme="builtin-dark"],[data-theme="builtin-light"]):not([data-custom-base],[data-custom-accent]) [data-api-rail="collections"] {
+  & .api-send-nothing {
+    --send-ink: var(--api-ink);
+    background: var(--api-action); border-color: var(--api-action); min-width: 88px;
+  }
+  & .api-send-nothing:hover:not(:disabled) { background: color-mix(in srgb, var(--api-action), white 14%); border-color: var(--api-action); }
+}
+
+@container (max-width: 520px) {
+  .api-result .api-dot-label, .api-result > div > span > .text-text-4 { display: none; }
+  .api-result .api-http-status { margin-right: auto; }
+  .api-response-tabs { flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
+  [data-api-rail="collections"] .api-command { gap: 4px; }
+  [data-api-rail="collections"] .api-address .api-method { width: 70px; }
+}
+
+@container (max-width: 390px) {
+  [data-api-rail="collections"] .api-section-strip [role=tab] { padding-inline: 5px; font-size: 12px; gap: 2px; }
+  [data-api-rail="collections"] .api-section-more { margin-inline: 2px; padding: 0 3px; max-width: 65px; }
+}
+
+[data-api-rail="collections"] .api-body-tools {
+  gap: 2px;
+  & button { min-height: 28px; min-width: 28px; display: grid; place-items: center; }
+  & svg { width: 14px; height: 14px; }
+  & button:focus-visible { outline: 2px solid var(--api-action, var(--color-accent)); outline-offset: -2px; }
+}
+@container (max-width: 565px) {
+  [data-api-rail="collections"] .api-response-tabs { flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+  [data-api-rail="collections"] .api-body-tools { width: 100%; justify-content: flex-end; }
+}
+
+.api-create-request {
+  background: var(--api-action, var(--color-accent));
+  color: var(--api-ink, var(--color-on-accent));
+}
+.api-create-request:hover { filter: brightness(1.07); }
+
+/* The optional request tools and linked service share a single row. */
+.api-context-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  container: request-context / inline-size;
+}
+.api-context-row :is(.api-tools-strip,.api-live-strip) {
+  height: 29px;
+  min-width: 0;
+  background: transparent;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.api-tools-strip { flex: 1 1 auto; }
+.api-tools-strip > :is(button,label) { height: 23px; padding-inline: 6px; border-color: transparent; }
+.api-context-row .api-live-strip {
+  flex: 0 1 auto;
+  margin-left: auto;
+  max-width: 48%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.api-live-strip:only-child { flex: 1; max-width: none; }
+.api-handler-open { min-height: 24px; }
+@container request-context (max-width: 1190px) {
+  .api-handler-open span, .api-handler .api-dot-label { display: none; }
+  .api-handler-open svg { width: 16px; height: 16px; }
+}
+@container request-context (max-width: 970px) {
+  .api-tools-strip:has(+ .api-live-strip) > button > span { display: none; }
+  .api-handler-source { display: none; }
+}
+@container request-context (max-width: 680px) {
+  .api-tools-strip > button > span { display: none; }
+}
+
+/* Use pane widths, since either divider may have been saved on a larger monitor. */
+.api-format-icon { display: none; }
+[data-api-rail="collections"] {
+  & .api-body-toolbar { flex: none; flex-wrap: wrap; row-gap: 3px; }
+  & .api-body-toolbar [aria-haspopup="menu"] { max-width: 100px; }
+  & .api-result { white-space: nowrap; }
+  & .api-result button:disabled { opacity: .35; cursor: not-allowed; }
+  & .api-body-tools button { flex-shrink: 0; }
+}
+@container (max-width: 650px) {
+  [data-api-rail="collections"] .api-body-toolbar {
+    column-gap: 3px; padding: 4px 6px;
+    & > button, & > div > button { padding-inline: 5px; }
+    & > button > span, & > div:first-child > button + button > span, & > .text-success > span { display: none; }
+    & .api-format-icon { display: block; }
+    & [aria-haspopup="menu"] { max-width: 74px; }
+    & select { max-width: 90px; }
+  }
+}
+@container (max-width: 400px) {
+  [data-api-rail="collections"] .api-result {
+    gap: 5px; padding-inline: 6px;
+    & > div { gap: 4px; font-size: 11px; }
+    & > span:not(.api-http-status):not(.text-error) { display: none; }
+  }
+  [data-api-rail="collections"] .api-response-tabs {
+    padding-inline: 5px;
+    & > button { padding: 4px 6px; font-size: 12px; }
+    & .api-body-tools { justify-content: flex-start; gap: 1px; flex-wrap: wrap; }
+    & .api-body-tools button { min-width: 23px; min-height: 24px; }
+  }
+  [data-api-rail="collections"] .api-payload .api-numbered { padding-left: 3.8ch; }
+  [data-api-rail="collections"] .api-payload .api-numbered::before { width: 3.5ch; font-size: .79em; line-height: 2; }
+}

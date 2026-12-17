@@ -59,6 +59,9 @@ func (s *fakeServer) HandleNotification(method string, params jsonv1.RawMessage)
 		_ = json.Unmarshal(params, &open)
 		s.text[open.TextDocument.URI] = open.TextDocument.Text
 		s.log("open " + open.TextDocument.URI)
+	case "textDocument/didSave", "textDocument/didFocus", "textDocument/didClose",
+		"textDocument/didShowCompletion", "textDocument/didPartiallyAcceptCompletion":
+		s.log("notify " + method)
 	case "exit":
 		os.Exit(0)
 	}
@@ -115,6 +118,19 @@ func (s *fakeServer) HandleRequest(_ context.Context, method string, params json
 		_ = s.conn.Notify("$/progress", map[string]any{"token": request.Token, "value": map[string]any{"kind": "end", "conversationId": "conversation-1", "turnId": "turn-2"}})
 		return map[string]string{"conversationId": "conversation-1", "turnId": "turn-2"}, nil
 	case "conversation/destroy":
+		s.log("destroy " + string(params))
+		return nil, nil
+	case "signIn":
+		return map[string]any{"status": "PromptUserDeviceFlow", "userCode": "ABCD-1234", "verificationUri": "https://github.com/login/device",
+			"command": map[string]any{"command": "github.copilot.finishDeviceFlow", "arguments": []string{}}}, nil
+	case "signOut":
+		return map[string]string{"status": "NotSignedIn"}, nil
+	case "workspace/executeCommand":
+		var request struct {
+			Command string `json:"command"`
+		}
+		_ = json.Unmarshal(params, &request)
+		s.log("exec " + request.Command)
 		return nil, nil
 	case "shutdown":
 		return nil, nil

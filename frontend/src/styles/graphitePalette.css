@@ -1,0 +1,49 @@
+/* adOmnia default Dark: one graphite palette for every module (Hub, API Core,
+   Code Studio, panels, dialogs). The theme writes its tokens inline on <html>,
+   so the override lives on <body>; portals render inside it too. Custom bases
+   and skins keep their own palette. */
+html[data-theme="builtin-dark"]:not([data-custom-base]) body {
+  --color-surface-0: #191919;
+  --color-surface-1: #1d1d1d;
+  --color-surface-2: #262729;
+  --color-surface-3: #303134;
+  --color-surface-4: #3a3b3e;
+  --color-border-1: #343436;
+  --color-border-2: #48484b;
+  --color-border-3: #5a5a5e;
+  --color-text-1: #efefed;
+  --color-text-2: #d3d3d2;
+  --color-text-3: #aaa9aa;
+  --color-text-4: #959598;
+  --color-method-get: #74df9f;
+  --color-success: #74df9f;
+  --color-json-key: var(--color-api-json-key, #91c6f5);
+  --color-json-string: var(--color-api-json-string, #eac58c);
+  --color-json-number: var(--color-api-json-number, #df99d6);
+  --color-json-bool: var(--color-api-json-bool, #ff897b);
+  --color-json-null: var(--color-api-json-null, #bba8f1);
+  --color-json-array: var(--color-api-json-array, #efefed);
+  --color-json-object: var(--color-api-json-object, #efefed);
+  background-color: var(--color-surface-0);
+}
+html[data-theme="builtin-light"]:not([data-custom-base]) body {
+  --color-json-key: var(--color-api-json-key, #195c94);
+  --color-json-string: var(--color-api-json-string, #855511);
+  --color-json-number: var(--color-api-json-number, #923986);
+  --color-json-bool: var(--color-api-json-bool, #b53626);
+  --color-json-null: var(--color-api-json-null, #674897);
+  --color-json-array: var(--color-api-json-array, #242428);
+  --color-json-object: var(--color-api-json-object, #242428);
+  --color-method-get: #147649;
+}
+
+/* The navigation stays black: the app rail and the Hub sidebar. */
+html[data-theme="builtin-dark"]:not([data-custom-base]) :is([data-app-rail], .hub-side) {
+  --color-surface-0: #000000;
+  --color-surface-1: #080808;
+  --color-surface-2: #111111;
+  --color-surface-3: #191919;
+  --color-border-1: #242424;
+  --color-border-2: #363636;
+  --hub-bg: #000000;
+}

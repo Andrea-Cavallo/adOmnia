@@ -382,7 +382,7 @@ export function ParamsSection({
   }
 
   return (
-    <div className="flex flex-col gap-3 pb-3">
+    <div className="api-params flex flex-col gap-3 pb-3">
       <section>
         <div className="flex items-center justify-between gap-2 px-3 py-2">
           <div>
@@ -572,7 +572,8 @@ export function Composer({ tabId, request, onChange, onSend, onSave, onLoadTest,
 
   const updateViewState = useTabsStore((s) => s.updateViewState)
   const [activeTab, setActiveTab] = useState<ComposerSection>(
-    () => useTabsStore.getState().getViewState(tabId).composerSection,
+    () => useTabsStore.getState().viewStateByTabId[tabId]?.composerSection
+      ?? (request.method === 'GET' && !request.bodies?.some(body => body.type !== 'none') ? 'params' : 'body'),
   )
   const [showCurlImport, setShowCurlImport] = useState(false)
   const [renameBodyPrompt, setRenameBodyPrompt] = useState<{ show: boolean; index: number } | null>(null)
@@ -619,11 +620,11 @@ export function Composer({ tabId, request, onChange, onSend, onSave, onLoadTest,
   // One flat row of sections — every configuration surface is one click away
   // instead of hiding behind a grouped tab plus an inner tab strip.
   const tabs = [
+    { id: 'params' as ComposerSection, label: tr('Params'), count: (request.params ?? []).filter((p) => p.enabled && p.key).length },
     { id: 'body' as ComposerSection, label: tr('Body'), count: bodyCount },
     { id: 'headers' as ComposerSection, label: tr('Headers'), count: (request.headers ?? []).filter((h) => h.enabled && h.key).length },
     { id: 'auth' as ComposerSection, label: tr('Auth'), count: request.auth?.type && request.auth.type !== 'none' ? 1 : 0 },
     { id: 'cookies' as ComposerSection, label: tr('Cookies'), count: (request.cookies ?? []).filter((c) => c.enabled && c.key).length + jarCount },
-    { id: 'params' as ComposerSection, label: tr('Params'), count: (request.params ?? []).filter((p) => p.enabled && p.key).length },
     { id: 'scripts' as ComposerSection, label: tr('Scripts'), count: (scripts.pre ? 1 : 0) + (scripts.post ? 1 : 0) },
     { id: 'tests' as ComposerSection, label: tr('Tests'), count: (request.assertions ?? []).length + (scripts.tests ? 1 : 0) },
     { id: 'overview' as ComposerSection, label: tr('Notes'), count: request.description?.trim() ? 1 : 0 },
@@ -989,7 +990,7 @@ export function Composer({ tabId, request, onChange, onSend, onSave, onLoadTest,
                     title={tr('Add body variant')}
                     className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border-2 bg-surface-2 px-2 text-[10.5px] font-medium text-text-2 outline-none transition-colors hover:border-accent/60 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    <Plus size={11} className="text-accent" /> {tr('Variant')}
+                    <Plus size={12} className="text-accent" /><span>{tr('Variant')}</span>
                   </button>
                 </div>
               }
