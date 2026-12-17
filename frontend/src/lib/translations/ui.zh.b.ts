@@ -463,6 +463,8 @@ export const ZH_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Send your request. The response appears here.": "发送请求，响应将显示在此处。",
   "to send": "以发送",
   "Accent color": "强调色",
+  "Signal color": "信号色",
+  "Hub highlights: markers, the active item and the activity chart.": "Hub 高亮：标记、当前项和活动图表。",
   "Use theme color": "使用主题颜色",
   "Hex color": "十六进制颜色",
   "One color across the app. Shades adapt for readable text in Dark and White.": "全应用统一色彩。深色和白色主题下会自动调整色调，确保文本清晰可读。",

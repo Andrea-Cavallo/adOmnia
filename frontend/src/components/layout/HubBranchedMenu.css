@@ -1,0 +1,106 @@
+/* Hub branched navigation. Colours come from the Hub tokens (WelcomePanel.css). */
+.hub-tree {
+  --tree-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: .6vh;
+  padding-left: 10px;
+}
+/* The guide rail the marker slides on. */
+.hub-tree::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 0 0;
+  width: 2px;
+  border-radius: 1px;
+  background: linear-gradient(to bottom, var(--hub-line) 66%, transparent);
+}
+.hub-tree-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--hub-signal);
+  opacity: 0;
+  transition: transform 240ms var(--tree-ease), opacity 150ms ease;
+}
+.hub-tree-marker[data-on] { opacity: 1; }
+.hub-tree-section { display: flex; flex-direction: column; }
+.hub-tree-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: clamp(40px, 5.5vh, 58px);
+  padding-inline: 1.12vw;
+  gap: 1.12vw;
+  border-radius: 11px;
+  font-size: clamp(15px, 1.1vw, 19px);
+  font-weight: 500;
+  color: var(--hub-muted);
+  transition: color 200ms ease, background-color 200ms ease;
+}
+.hub-tree-head svg { flex-shrink: 0; width: 1.25em; height: 1.25em; }
+.hub-tree-head:hover, .hub-tree-section[data-open] .hub-tree-head, .hub-tree-head[aria-current] { color: var(--hub-ink); }
+.hub-tree-head:hover { background: color-mix(in srgb, var(--hub-ink) 5%, transparent); }
+.hub-tree-head[aria-current], .hub-tree-section[data-open] .hub-tree-head { background: color-mix(in srgb, var(--hub-ink) 14%, transparent); }
+.hub-tree-head[aria-current]::after {
+  content: '';
+  margin-left: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hub-signal);
+}
+.hub-tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-tree .hub-tree-chevron { margin-left: auto; width: 16px; height: 16px; opacity: .6; transition: transform 200ms var(--tree-ease); }
+.hub-tree-section[data-open] .hub-tree-chevron { transform: rotate(180deg); }
+
+/* Fold: the grid row animates between 0fr and 1fr, so the height is never measured in JS. */
+.hub-tree-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms var(--tree-ease); }
+.hub-tree-section[data-open] .hub-tree-body { grid-template-rows: 1fr; }
+.hub-tree-fold { min-height: 0; overflow: hidden; }
+/* The trunk sits under the section icon. */
+.hub-tree-rows { position: relative; box-sizing: border-box; padding: 6px 0; margin-left: calc(1.12vw - 4px); }
+.hub-tree-lines { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; opacity: 0; transition: opacity 200ms ease; }
+.hub-tree-section[data-open] .hub-tree-lines { opacity: 1; transition-delay: 100ms; }
+.hub-tree-line, .hub-tree-route { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.hub-tree-line { stroke: var(--hub-line); }
+.hub-tree-route { stroke: var(--hub-signal); transition: stroke-dashoffset 400ms var(--tree-ease); }
+.hub-tree-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 8px 0 46px;
+  font-size: clamp(13px, .9vw, 15px);
+  color: var(--hub-muted);
+  transition: color 200ms ease;
+}
+.hub-tree-item svg { flex-shrink: 0; }
+.hub-tree-item::before {
+  content: '';
+  position: absolute;
+  inset: 1px 0 1px 38px;
+  border-radius: 8px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.hub-tree-item[data-hot] { color: var(--hub-ink); }
+.hub-tree-item[data-hot]::before { opacity: .08; }
+.hub-tree-item[data-hot] svg { color: var(--hub-signal); }
+[data-hub-page] .hub-tree-item:focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-tree-marker, .hub-tree-body, .hub-tree-route, .hub-tree-chevron { transition: none; }
+}
+@media (max-width: 760px) {
+  .hub-tree { flex-flow: row wrap; gap: 4px; padding-left: 0; }
+  .hub-tree::before, .hub-tree-marker { display: none; }
+}

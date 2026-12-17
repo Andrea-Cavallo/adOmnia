@@ -250,7 +250,7 @@ const FALLBACK_MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 
 /** xterm misura i glifi su canvas, che non risolve le variabili CSS: serve il valore reale del token. */
 function terminalFontFamily(): string {
-  const root = getComputedStyle(document.documentElement)
+  const root = getComputedStyle(document.body)
   const token = root.getPropertyValue('--skin-font-mono').trim() || root.getPropertyValue('--font-mono').trim()
   return token ? `${token}, ${FALLBACK_MONO}` : FALLBACK_MONO
 }

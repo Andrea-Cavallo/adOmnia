@@ -84,6 +84,7 @@ export function StatusBar() {
   const modeBases = useSettingsStore((s) => s.settings.appearance.modeBases)
   const activeBase = useSettingsStore((s) => s.settings.appearance.baseColor)
   const accentColor = useSettingsStore((s) => s.settings.appearance.accentColor)
+  const signalColor = useSettingsStore((s) => s.settings.appearance.signalColor)
   // Anthracite is a complete theme: base and accent come off, or they would repaint the measured palette.
   const anthraciteActive = activeThemeId === ANTHRACITE_THEME_ID
   const darkPresetActive = currentMode === 'dark' && !anthraciteActive
@@ -150,8 +151,9 @@ export function StatusBar() {
             keyboard shortcut cycles the same set. */}
         <div ref={appearanceRef} className="relative flex items-center gap-0.5" role="group" aria-label={tr('Appearance')}>
           {paletteOpen && (
-            <div role="dialog" aria-label={tr('Accent color')} className="absolute bottom-full right-0 z-50 mb-2 w-72 rounded-lg border border-border-2 bg-surface-1 px-3 text-text-1 shadow-xl [&>div]:border-b-0">
+            <div role="dialog" aria-label={tr('Accent color')} className="absolute bottom-full right-0 z-50 mb-2 max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-border-2 bg-surface-1 px-3 text-text-1 shadow-xl [&>div]:border-b-0">
               <AccentColorSetting />
+              <AccentColorSetting field="signalColor" />
               <BaseColorPicker
                 mode={paletteMode!}
                 value={paletteMode === currentMode ? activeBase : modeBases?.[paletteMode!]}
@@ -168,7 +170,7 @@ export function StatusBar() {
             return (
               <button
                 key={mode}
-                onClick={() => { applyQuickMode(mode, null); updateAppearance({ accentColor: undefined }) }}
+                onClick={() => { applyQuickMode(mode, null); updateAppearance({ accentColor: undefined, signalColor: undefined }) }}
                 title={`${label} · ${tr('Default colors')}`}
                 aria-label={label}
                 aria-pressed={active}
@@ -197,7 +199,7 @@ export function StatusBar() {
             title={tr('Accent and base color')}
             aria-label={tr('Custom colors')}
             aria-expanded={paletteOpen}
-            className={quickButton(paletteOpen || accentColor || activeBase)}
+            className={quickButton(paletteOpen || accentColor || signalColor || activeBase)}
           >
             <Palette size={11} /><span>{tr('Custom')}</span>
           </button>

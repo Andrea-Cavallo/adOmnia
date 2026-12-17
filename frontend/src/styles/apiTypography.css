@@ -92,42 +92,10 @@
   font-size: 10px; letter-spacing: .1em; color: var(--color-accent);
 }
 
-/* HTTP workspace. Leave custom bases and skin palettes intact. */
-html[data-theme="builtin-dark"]:not([data-custom-base]) [data-api-rail="collections"] {
-  --color-surface-0: #191919;
-  --color-surface-1: #1d1d1d;
-  --color-surface-2: #262729;
-  --color-surface-3: #303134;
-  --color-border-1: #343436;
-  --color-border-2: #48484b;
-  --color-text-1: #efefed;
-  --color-text-2: #d3d3d2;
-  --color-text-3: #aaa9aa;
-  --color-text-4: #959598;
-  --color-method-get: #74df9f;
-  --color-success: #74df9f;
-  --color-json-key: var(--color-api-json-key, #91c6f5);
-  --color-json-string: var(--color-api-json-string, #eac58c);
-  --color-json-number: var(--color-api-json-number, #df99d6);
-  --color-json-bool: var(--color-api-json-bool, #ff897b);
-  --color-json-null: var(--color-api-json-null, #bba8f1);
-  --color-json-array: var(--color-api-json-array, #efefed);
-  --color-json-object: var(--color-api-json-object, #efefed);
-  --api-action: #e8af4c;
-  --api-ink: #181510;
-}
-html[data-theme="builtin-light"]:not([data-custom-base]) [data-api-rail="collections"] {
-  --color-json-key: var(--color-api-json-key, #195c94);
-  --color-json-string: var(--color-api-json-string, #855511);
-  --color-json-number: var(--color-api-json-number, #923986);
-  --color-json-bool: var(--color-api-json-bool, #b53626);
-  --color-json-null: var(--color-api-json-null, #674897);
-  --color-json-array: var(--color-api-json-array, #242428);
-  --color-json-object: var(--color-api-json-object, #242428);
-  --color-method-get: #147649;
-  --api-action: #f0b447;
-  --api-ink: #181510;
-}
+/* HTTP workspace: the graphite palette is app-wide (styles/graphitePalette.css);
+   only the warm send action is API Core's own. */
+html[data-theme="builtin-dark"]:not([data-custom-base]) [data-api-rail="collections"] { --api-action: #e8af4c; --api-ink: #181510; }
+html[data-theme="builtin-light"]:not([data-custom-base]) [data-api-rail="collections"] { --api-action: #f0b447; --api-ink: #181510; }
 [data-api-rail="collections"] {
   background-color: var(--color-surface-0);
   & .api-nothing-tabs { height: 46px; background: transparent; padding-inline: 16px; }

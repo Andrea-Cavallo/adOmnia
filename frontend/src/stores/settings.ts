@@ -66,6 +66,8 @@ export interface AppSettings {
     jsonColors?: JsonColors
     profiles?: AppearanceProfile[]
     accentColor?: string
+    /** Second custom color: the Hub's signal (markers, active item, activity bars). Absent = theme red. */
+    signalColor?: string
     accentColorPreset: string
     sidebarCollapsed: boolean
   }
@@ -362,6 +364,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const parsed = decodePersistedJSON<Partial<AppSettings>>(raw)
       const appearance = mergeBlock(defaultSettings.appearance, parsed.appearance)
       appearance.baseColor = validAccent(appearance.baseColor) ? appearance.baseColor : undefined
+      appearance.signalColor = validAccent(appearance.signalColor) ? appearance.signalColor : undefined
       appearance.jsonColors = normalizeJsonColors(appearance.jsonColors)
       appearance.profiles = normalizeProfiles(appearance.profiles)
       // Ctrl+B hides the collections tree for the session only: a persisted "collapsed"

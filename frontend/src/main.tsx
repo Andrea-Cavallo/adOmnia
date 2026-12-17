@@ -37,6 +37,7 @@ import '@fontsource/ibm-plex-mono/500.css'
 
 import './styles/globals.css'
 import './styles/apiTypography.css'
+import './styles/graphitePalette.css'
 // Skin treatments layer on top of the tokens; each is scoped to [data-skin].
 import { useDevLogsStore } from './stores/devLogs'
 import type { LogLevel } from './stores/devLogs'

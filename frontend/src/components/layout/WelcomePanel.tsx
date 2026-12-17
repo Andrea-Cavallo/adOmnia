@@ -1,5 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Home, Hexagon, Radio, MapPin, Puzzle, Code2, Database, FileText, Info, Send, Settings, Wrench, type LucideIcon } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { validAccent } from '@/lib/accentPalette'
+import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
+import { ArrowUpRight, Home, Hexagon, MapPin, Puzzle, FileText, Info, Settings, Wrench } from 'lucide-react'
 import { getFeatureLabel, isFeatureVisible, visibleRailCategories } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
@@ -14,7 +16,13 @@ import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
 import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
+import { DotMatrixWave } from './DotMatrixWave'
+import { HubBranchedMenu, type BranchSection } from './HubBranchedMenu'
 import './WelcomePanel.css'
+import codeMark from './assets/hub/module-code.png'
+import apiMark from './assets/hub/module-api.png'
+import databaseMark from './assets/hub/module-database.png'
+import messagingMark from './assets/hub/module-messaging.png'
 
 const Extensions = lazy(() => import('@/components/code-studio/CodeStudioExtensionsDialog').then(m => ({ default: m.CodeStudioExtensionsDialog })))
 
@@ -23,11 +31,12 @@ const Extensions = lazy(() => import('@/components/code-studio/CodeStudioExtensi
 const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon').then((module) => ({ default: module.CodeStudioFileIcon })))
 
 // Start actions on the Hub page; the sidebar reads the full rail registry.
-const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; icon: LucideIcon; description: [string, string] }> = [
-  { id: 'codestudio', label: 'Code Studio', icon: Code2, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
-  { id: 'collections', label: 'API Core', icon: Send, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
-  { id: 'database', label: 'Database', icon: Database, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
-  { id: 'broker', label: 'Messaging', icon: Radio, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
+// Module marks are alpha masks, painted with the Hub ink (API Core with the signal colour).
+const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; mark: string; description: [string, string] }> = [
+  { id: 'codestudio', label: 'Code Studio', mark: codeMark, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
+  { id: 'collections', label: 'API Core', mark: apiMark, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
+  { id: 'database', label: 'Database', mark: databaseMark, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
+  { id: 'broker', label: 'Messaging', mark: messagingMark, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
 ]
 const RECENT_ROWS = 5
 
@@ -87,50 +96,34 @@ function HubSidebar() {
     ]
   }, [flags])
   const [extensionSession, setExtensionSession] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  // Collapsed to a 64px rail; opening it pushes the Hub content aside instead of covering it.
+  const [expanded, setExpanded] = useState(false)
+  const sections: BranchSection[] = [
+    { key: 'hub', label: 'Hub', icon: Home, current: true },
+    ...categories.map((cat): BranchSection => {
+      const icon = cat.key === 'tools' ? Hexagon : CATEGORY_ICONS[cat.key] ?? Wrench
+      const label = ({ data: 'Database', protocols: 'Messaging', tools: t('Tools'), api: 'API Core' } as Record<string, string>)[cat.key] ?? nav(cat.label)
+      const items = cat.groups.flatMap((group) => group.items)
+      const direct = cat.directItem ?? (items.length === 1 ? items[0].id : undefined)
+      if (direct) return { key: cat.key, label, icon, onSelect: () => open(direct) }
+      return {
+        key: cat.key, label, icon,
+        children: items.map((item) => ({ id: item.id, label: nav(item.label ?? getFeatureLabel(item.id)), icon: FEATURE_ICONS[item.id] ?? Wrench, onSelect: () => open(item.id) })),
+      }
+    }),
+    { key: 'extensions', label: extensionsLabel, icon: Puzzle, onSelect: async () => {
+      const { useCodeStudioStore } = await import('@/stores/codeStudio')
+      setExtensionSession(useCodeStudioStore.getState().activeSessionId ?? '')
+    } },
+  ]
   return (
-    <aside className="hub-side">
-      <div className="hub-brand" role="img" aria-label={t('adOmnia')} />
-      <nav className="hub-nav" aria-label={t('Primary navigation')}>
-        <button type="button" aria-current="page" onClick={() => setExpanded(null)}><Home size={21} strokeWidth={1.5} />Hub</button>
-        {categories.map((cat) => {
-          const Icon = cat.key === 'tools' ? Hexagon : CATEGORY_ICONS[cat.key] ?? Wrench
-          const label = ({ data: 'Database', protocols: 'Messaging', tools: t('Tools'), api: 'API Core' } as Record<string, string>)[cat.key] ?? nav(cat.label)
-          const items = cat.groups.flatMap((group) => group.items)
-          const direct = cat.directItem ?? (items.length === 1 ? items[0].id : undefined)
-          if (direct) return (
-            <button key={cat.key} type="button" onClick={() => open(direct)}><Icon size={20} strokeWidth={1.6} />{label}</button>
-          )
-          const isOpen = expanded === cat.key
-          return (
-            <div key={cat.key} className="hub-nav-group">
-              <button type="button" aria-expanded={isOpen} aria-controls={`hub-nav-${cat.key}`} onClick={() => setExpanded(isOpen ? null : cat.key)}>
-                <Icon size={20} strokeWidth={1.6} />{label}
-              </button>
-              {isOpen && (
-                <ul id={`hub-nav-${cat.key}`} className="hub-nav-items">
-                  {items.map((item) => {
-                    const ItemIcon = FEATURE_ICONS[item.id] ?? Wrench
-                    return (
-                      <li key={item.id}>
-                        <button type="button" onClick={() => open(item.id)}><ItemIcon size={15} strokeWidth={1.6} />{nav(item.label ?? getFeatureLabel(item.id))}</button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          )
-        })}
-        <button type="button" onClick={async () => {
-          const { useCodeStudioStore } = await import('@/stores/codeStudio')
-          setExtensionSession(useCodeStudioStore.getState().activeSessionId ?? '')
-        }}><Puzzle size={20} strokeWidth={1.6} />{extensionsLabel}</button>
-      </nav>
+    <aside className="hub-side" data-expanded={expanded || undefined}>
+      <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title="adOmnia" onClick={() => setExpanded(value => !value)} />
+      <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
       {extensionSession !== null && <Suspense fallback={null}><Extensions open sessionId={extensionSession} onClose={() => setExtensionSession(null)} /></Suspense>}
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
-        <button type="button" onClick={() => openSettings()}><Settings size={20} strokeWidth={1.6} />{t('Settings')}</button>
-        <button type="button" onClick={() => openSettings('about')}><Info size={20} strokeWidth={1.6} />{t('About')}</button>
+        <button type="button" onClick={() => openSettings()} title={t('Settings')}><Settings size={20} strokeWidth={1.6} /><span>{t('Settings')}</span></button>
+        <button type="button" onClick={() => openSettings('about')} title={t('About')}><Info size={20} strokeWidth={1.6} /><span>{t('About')}</span></button>
       </nav>
     </aside>
   )
@@ -152,6 +145,7 @@ export function WelcomePanel() {
     return age === 'now' ? 'ora' : age.replace('d ago', 'g fa').replace(' ago', ' fa')
   }
   const flags = useSettingsStore((state) => state.settings.features)
+  const signal = useSettingsStore((state) => state.settings.appearance.signalColor)
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const date = now.toLocaleDateString(language, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const zone = zoneLabel(now, language)
@@ -169,10 +163,11 @@ export function WelcomePanel() {
   }, [])
 
   return (
-    <div data-hub-page>
+    <div data-hub-page style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
       <HubSidebar />
       <main className="hub-main">
         <header className="hub-hero">
+          <DotMatrixWave className="hub-dot-wave" />
           <div className="hub-copy">
             <h1 data-long={phrase.title.length > 23}>{phrase.title}</h1>
             <p>{phrase.subtitle}</p>
@@ -184,17 +179,18 @@ export function WelcomePanel() {
         </header>
 
         <section className="hub-start-actions" aria-label={t('Start here')}>
-          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, icon: Icon, description }) => (
+          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark, description }) => (
             <button type="button" key={id} data-action={id} onClick={() => open(id)}>
-              <span><Icon size={24} strokeWidth={1.6} /></span>
+              <i className="hub-module-mark" aria-hidden="true" style={{ '--mark': `url(${mark})` } as CSSProperties} />
               <div>{label}<small>{description[language === 'it' ? 1 : 0]}</small></div>
-              <ArrowUpRight size={21} strokeWidth={1.5} />
+              <ArrowUpRight size={18} strokeWidth={1.5} />
             </button>
           ))}
         </section>
 
-        <HubOverview now={now} italian={language === 'it'} />
+        <HubOverview now={now} italian={language === 'it'} project={recent[0] ? { name: recent[0].projectName, root: recent[0].projectRoot } : null} />
 
+        <div className="hub-recents">
         <section className="hub-recent" aria-labelledby="hub-recent-title">
           <header>
             <p id="hub-recent-title" className="hub-eyebrow">{t('Recent files')}</p>
@@ -225,7 +221,7 @@ export function WelcomePanel() {
             {requests.map((entry) => (
               <li key={entry.id}>
                 <button type="button" onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
-                  <span className="hub-request-method">{entry.method}</span>
+                  <span className="hub-request-method" data-method={entry.method.toUpperCase()}>{entry.method}</span>
                   <span className="hub-file-name">{entry.name}</span>
                   <span className="hub-file-path">{entry.url}</span>
                   <span className="hub-request-meta">
@@ -237,6 +233,7 @@ export function WelcomePanel() {
             ))}
           </ul>}
         </section>
+        </div>
       </main>
     </div>
   )
