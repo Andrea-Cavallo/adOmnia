@@ -2,7 +2,7 @@
   "name": "adomnia-frontend",
   "private": true,
   "license": "GPL-3.0-only",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -52,6 +52,7 @@
     "elkjs": "0.12.1",
     "emmet": "2.4.11",
     "html-to-image": "1.11.13",
+    "htmlparser2": "10.0.0",
     "lodash": "^4.18.1",
     "lucide-react": "^1.62.0",
     "mermaid": "^12.3.0",
