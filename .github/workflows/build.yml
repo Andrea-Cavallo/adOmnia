@@ -244,7 +244,9 @@ jobs:
     # release (tags, main, PRs to main, manual runs). Develop pushes and Dependabot PRs are
     # covered by Checks, Windows and Linux; queuing a dmg for each of them starved the release.
     if: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
-    runs-on: macos-latest
+    # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
+    # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

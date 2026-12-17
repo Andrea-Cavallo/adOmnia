@@ -183,7 +183,9 @@ jobs:
 # ─────────────────────────────────────────────────────────────────────────────
   build-macos:
     name: macOS · universal
-    runs-on: macos-latest
+    # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
+    # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
+    runs-on: macos-15-intel
     outputs:
       version: ${{ steps.ver.outputs.version }}
     steps:
@@ -217,7 +219,7 @@ jobs:
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build universal app and DMG
-        run: VERSION="${{ steps.ver.outputs.version }}" GIT_COMMIT="${{ github.sha }}" bash scripts/build-macos.sh
+        run: VERSION="${{ steps.ver.outputs.version }}" GIT_COMMIT="$(git rev-parse HEAD)" bash scripts/build-macos.sh
 
       - name: Package macOS updater
         run: cd dist && zip -r "adomnia-${{ steps.ver.outputs.version }}-macos-universal-update.zip" adomnia.app
