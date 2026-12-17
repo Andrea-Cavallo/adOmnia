@@ -15,6 +15,7 @@ import { ANTHRACITE_THEME_ID } from '@/lib/anthracitePalette'
 const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light: ['#FFFFFF', '#F8FAFC', '#FAF7F0', '#EEF2F7'] } as const
 // Resource sampling and its exporters are not needed for the first frame: keep
 // them out of the startup graph and mount them a tick later.
+const HubContext = lazy(() => import('./HubStudio').then(m => ({ default: m.HubContext })))
 const ResourceStatus = lazy(() => import('./ResourceStatus').then((module) => ({ default: module.ResourceStatus })))
 
 const quickButton = (active: unknown) => cn('h-6 px-2 gap-1.5 flex items-center justify-center rounded transition-colors', active ? 'bg-surface-3 text-accent' : 'text-text-4 hover:bg-surface-3 hover:text-text-2')
@@ -25,6 +26,7 @@ export function StatusBar() {
   const activeTabId = useTabsStore((s) => s.activeTabId)
   const mockRunning = useAppStore((s) => s.mockRunning)
   const proxyRunning = useAppStore((s) => s.proxyRunning)
+  const inHub = useAppStore(s => s.activeRail === 'welcome')
   const inIDE = useAppStore((s) => s.activeRail === 'codestudio')
   const setActiveRail = useAppStore((s) => s.setActiveRail)
   const themes = useThemesStore((s) => s.themes)
@@ -102,10 +104,11 @@ export function StatusBar() {
   }, [paletteOpen, setPaletteMode])
 
   return (
-    <footer className="flex h-7 items-center justify-between border-t border-border-1 bg-surface-1 px-2.5 text-[10px] text-text-3 select-none">
+    <footer data-hub-footer={inHub || undefined} className="flex h-7 items-center justify-between border-t border-border-1 bg-surface-1 px-2.5 text-[10px] text-text-3 select-none">
       <div className="flex items-center gap-3">
+        {inHub && <Suspense fallback={null}><HubContext /></Suspense>}
         <Suspense fallback={null}><ResourceStatus /></Suspense>
-        {!inIDE && response && !response.error && (
+        {!inHub && !inIDE && response && !response.error && (
           <>
             <span className={response.status >= 400 ? 'text-error' : response.status >= 200 ? 'text-success' : 'text-text-3'}>
               {response.status} {response.statusText}
@@ -114,7 +117,7 @@ export function StatusBar() {
             <span>{response.size < 1024 ? `${response.size} B` : `${(response.size / 1024).toFixed(1)} KB`}</span>
           </>
         )}
-        {!inIDE && !response && !saveError && <span>{tr('Ready')}</span>}
+        {!inHub && !inIDE && !response && !saveError && <span>{tr('Ready')}</span>}
         {saveError && <span className="text-error">{tr('Save error:')} {saveError}</span>}
       </div>
       <div className="flex items-center gap-2">

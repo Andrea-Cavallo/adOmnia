@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, Home, Hexagon, Code2, Database, FileText, Info, Send, Settings, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Home, Hexagon, Radio, MapPin, Puzzle, Code2, Database, FileText, Info, Send, Settings, Wrench, type LucideIcon } from 'lucide-react'
 import { getFeatureLabel, isFeatureVisible, visibleRailCategories } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
@@ -12,17 +12,22 @@ import { CATEGORY_ICONS, FEATURE_ICONS } from './Rail'
 import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
+import { loadHubPhrase } from './hubPhrases'
+import { HubOverview } from './HubOverview'
 import './WelcomePanel.css'
+
+const Extensions = lazy(() => import('@/components/code-studio/CodeStudioExtensionsDialog').then(m => ({ default: m.CodeStudioExtensionsDialog })))
 
 
 // Code Studio stays lazy: the file icon set loads only when the Hub shows a recent file.
 const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon').then((module) => ({ default: module.CodeStudioFileIcon })))
 
 // Start actions on the Hub page; the sidebar reads the full rail registry.
-const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; icon: LucideIcon }> = [
-  { id: 'codestudio', label: 'Code Studio', icon: Code2 },
-  { id: 'collections', label: 'API Core', icon: Send },
-  { id: 'database', label: 'Database', icon: Database },
+const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; icon: LucideIcon; description: [string, string] }> = [
+  { id: 'codestudio', label: 'Code Studio', icon: Code2, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
+  { id: 'collections', label: 'API Core', icon: Send, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
+  { id: 'database', label: 'Database', icon: Database, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
+  { id: 'broker', label: 'Messaging', icon: Radio, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
 ]
 const RECENT_ROWS = 5
 
@@ -68,6 +73,7 @@ function openRecentRequest(entry: RecentRequest) {
 function HubSidebar() {
   const tr = useUiTranslation()
   const t = (text: string) => tr(text as UiMessage) || text
+  const extensionsLabel = useTranslationLanguage() === 'it' ? 'Estensioni' : t('Extensions')
   const nav = useNavigationTranslation()
   const open = useAppStore((state) => state.setActiveRail)
   const flags = useSettingsStore((state) => state.settings.features)
@@ -80,10 +86,11 @@ function HubSidebar() {
       ...(tools.length ? [{ key: 'tools', label: 'Tools', directItem: undefined, groups: tools.flatMap(cat => cat.groups) }] : []),
     ]
   }, [flags])
+  const [extensionSession, setExtensionSession] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
   return (
     <aside className="hub-side">
-      <div className="hub-brand"><span className="hub-workspace-mark" aria-hidden="true" />adOmnia</div>
+      <div className="hub-brand" role="img" aria-label={t('adOmnia')} />
       <nav className="hub-nav" aria-label={t('Primary navigation')}>
         <button type="button" aria-current="page" onClick={() => setExpanded(null)}><Home size={21} strokeWidth={1.5} />Hub</button>
         {categories.map((cat) => {
@@ -115,7 +122,12 @@ function HubSidebar() {
             </div>
           )
         })}
+        <button type="button" onClick={async () => {
+          const { useCodeStudioStore } = await import('@/stores/codeStudio')
+          setExtensionSession(useCodeStudioStore.getState().activeSessionId ?? '')
+        }}><Puzzle size={20} strokeWidth={1.6} />{extensionsLabel}</button>
       </nav>
+      {extensionSession !== null && <Suspense fallback={null}><Extensions open sessionId={extensionSession} onClose={() => setExtensionSession(null)} /></Suspense>}
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
         <button type="button" onClick={() => openSettings()}><Settings size={20} strokeWidth={1.6} />{t('Settings')}</button>
         <button type="button" onClick={() => openSettings('about')}><Info size={20} strokeWidth={1.6} />{t('About')}</button>
@@ -129,6 +141,7 @@ export function WelcomePanel() {
   const t = (text: string) => tr(text as UiMessage) || text
   const open = useAppStore((state) => state.setActiveRail)
   const now = useNow()
+  const [phrase] = useState(loadHubPhrase)
   const [recent] = useState(loadRecentFiles)
   const history = useTabsStore((state) => state.responseHistory)
   const requests = useMemo(() => recentRequests(history, 3), [history])
@@ -140,7 +153,7 @@ export function WelcomePanel() {
   }
   const flags = useSettingsStore((state) => state.settings.features)
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  const date = now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/[.,]/g, '').toUpperCase()
+  const date = now.toLocaleDateString(language, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const zone = zoneLabel(now, language)
 
   useEffect(() => {
@@ -160,22 +173,27 @@ export function WelcomePanel() {
       <HubSidebar />
       <main className="hub-main">
         <header className="hub-hero">
-          <h1>{language === 'it' ? 'Workspace' : t('Workspace')}</h1>
-          <div className="hub-clock" title={date}>
+          <div className="hub-copy">
+            <h1 data-long={phrase.title.length > 23}>{phrase.title}</h1>
+            <p>{phrase.subtitle}</p>
+          </div>
+          <div className="hub-clock">
             <time dateTime={now.toISOString()}>{clock}</time>
-            <span className="hub-zone">{zone.join('  •  ')}</span>
+            <div className="hub-zone"><span><MapPin size={16} />{zone.join(', ')}</span><span>{date}</span></div>
           </div>
         </header>
 
         <section className="hub-start-actions" aria-label={t('Start here')}>
-          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, icon: Icon }) => (
+          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, icon: Icon, description }) => (
             <button type="button" key={id} data-action={id} onClick={() => open(id)}>
               <span><Icon size={24} strokeWidth={1.6} /></span>
-              {label}
+              <div>{label}<small>{description[language === 'it' ? 1 : 0]}</small></div>
               <ArrowUpRight size={21} strokeWidth={1.5} />
             </button>
           ))}
         </section>
+
+        <HubOverview now={now} italian={language === 'it'} />
 
         <section className="hub-recent" aria-labelledby="hub-recent-title">
           <header>
@@ -196,29 +214,29 @@ export function WelcomePanel() {
             : <p className="hub-empty">{t('Files you open in Code Studio appear here.')}</p>}
         </section>
 
-        {requests.length > 0 && (
-          <section className="hub-recent hub-requests" aria-labelledby="hub-requests-title">
-            <header>
-              <p id="hub-requests-title" className="hub-eyebrow">{t('Recent Requests')}</p>
-              <button type="button" onClick={() => open('history')}>{t('History')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>
-            </header>
-            <ul>
-              {requests.map((entry) => (
-                <li key={entry.id}>
-                  <button type="button" onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
-                    <span className="hub-request-method">{entry.method}</span>
-                    <span className="hub-file-name">{entry.name}</span>
-                    <span className="hub-file-path">{entry.url}</span>
-                    <span className="hub-request-meta">
-                      <b className={entry.failed ? 'is-error' : 'is-ok'}>{entry.status || 'ERR'}</b>
-                      <time dateTime={entry.recordedAt ? new Date(entry.recordedAt).toISOString() : undefined}>{entry.recordedAt ? elapsed(entry.recordedAt) : '—'}</time>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <section className="hub-recent hub-requests" aria-labelledby="hub-requests-title">
+          <header>
+            <p id="hub-requests-title" className="hub-eyebrow">{t('Recent Requests')}</p>
+            <button type="button" onClick={() => open('history')}>{t('History')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>
+          </header>
+          {requests.length === 0 ? (
+            <p className="hub-empty">{language === 'it' ? 'Le richieste inviate da API Core appariranno qui.' : 'Requests sent from API Core will appear here.'}</p>
+          ) : <ul>
+            {requests.map((entry) => (
+              <li key={entry.id}>
+                <button type="button" onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
+                  <span className="hub-request-method">{entry.method}</span>
+                  <span className="hub-file-name">{entry.name}</span>
+                  <span className="hub-file-path">{entry.url}</span>
+                  <span className="hub-request-meta">
+                    <b className={entry.failed ? 'is-error' : 'is-ok'}>{entry.status || 'ERR'}</b>
+                    <time dateTime={entry.recordedAt ? new Date(entry.recordedAt).toISOString() : undefined}>{entry.recordedAt ? elapsed(entry.recordedAt) : '—'}</time>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>}
+        </section>
       </main>
     </div>
   )
