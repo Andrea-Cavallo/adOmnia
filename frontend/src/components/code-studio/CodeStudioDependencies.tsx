@@ -16,11 +16,12 @@ import { pythonUnits } from '@/lib/code-studio/pythonUnits'
 
 interface CodeStudioDependenciesProps {
   open: boolean
+  renameModule?: boolean
   session: GoIDESession
   onClose: () => void
 }
 
-export function CodeStudioDependencies({ open, session, onClose }: CodeStudioDependenciesProps) {
+export function CodeStudioDependencies({ open, session, onClose, renameModule }: CodeStudioDependenciesProps) {
   const [moduleDirectory, setModuleDirectory] = useState(goModules(session.project)[0]?.path ?? '')
   const [state, setState] = useState<GoIDEDependencyState | null>(null)
   const [modulePath, setModulePath] = useState('')
@@ -67,7 +68,16 @@ export function CodeStudioDependencies({ open, session, onClose }: CodeStudioDep
 
   useEffect(() => {
     if (!open) return
-    const directory = goModules(session.project)[0]?.path ?? ''
+    const store = useCodeStudioStore.getState()
+    const active = store.documents.find(item => item.document.id === store.activeDocumentBySession[session.id])
+    const file = active?.document.path.replace(/\\/g, '/') ?? ''
+    const modules = goModules(session.project)
+    const nearest = modules.filter(m => file.startsWith(m.path.replace(/\\/g, '/') + '/')).sort((a, b) => b.path.length - a.path.length)[0]
+    const directory = nearest?.path ?? modules[0]?.path ?? ''
+    if (renameModule) {
+      setTab('gomod')
+      setEcosystem('go')
+    }
     setModuleDirectory(directory)
     setState(null)
     setVersions({})
@@ -77,7 +87,7 @@ export function CodeStudioDependencies({ open, session, onClose }: CodeStudioDep
       listEpoch.current.invalidate(); versionEpoch.current.invalidate()
       cancelInFlight(listRequest); cancelInFlight(versionRequest)
     }
-  }, [open, session.id])
+  }, [open, session.id, renameModule])
 
   useEffect(() => {
     if (open && lastDependencyRun && lastDependencyRun.status !== 'running') void load()
@@ -178,7 +188,7 @@ export function CodeStudioDependencies({ open, session, onClose }: CodeStudioDep
           {goModules(session.project).length > 1 && <button type="button" role="tab" aria-selected={tab === 'workspace'} onClick={() => setTab('workspace')} className="gs-segment">Workspace modules</button>}
         </div>
         {tab === 'workspace' && <CodeStudioWorkspaceModules sessionId={session.id} onSelect={(directory) => { const target = goModules(session.project).find((module) => module.path.replace(/\\/g, '/').endsWith(`/${directory}`) || (directory === '' && module.path === session.project.realPath)); if (target) { setModuleDirectory(target.path); void load(target.path) } setTab('requirements') }} />}
-        {tab === 'gomod' && state && <CodeStudioGoModSettings state={state} running={running} onEdit={(edit) => void editGoMod(edit)} />}
+        {tab === 'gomod' && state && <CodeStudioGoModSettings key={state.moduleDirectory} sessionId={session.id} onRenamed={() => load()} state={state} running={running || loading} onEdit={(edit) => void editGoMod(edit)} />}
         {tab === 'requirements' && <>
         <div className="gs-list min-h-0 flex-1">
           {state?.dependencies.length === 0 && <div className="gs-list-empty">No requirements in this go.mod yet.</div>}

@@ -121,6 +121,7 @@ export {
     MakeInfo,
     MemoryModelReport,
     ModuleRegistryCheck,
+    ModuleRename,
     MoveSymbolRequest,
     NativeDebugRequest,
     NavigationEntry,

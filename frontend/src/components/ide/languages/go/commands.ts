@@ -2,7 +2,7 @@ import type { CodeStudioCommand } from '@/components/code-studio/codeStudioComma
 import { GO_LANGUAGE_ID } from '.'
 
 export type GoLanguageCommandId =
-  | 'go.toolchains' | 'go.detect' | 'go.dependencies' | 'go.goWork' | 'go.tidy' | 'go.trust'
+  | 'go.toolchains' | 'go.detect' | 'go.dependencies' | 'go.renameModule' | 'go.goWork' | 'go.tidy' | 'go.trust'
   | 'go.updateAll' | 'go.updatePatch' | 'go.modDownload' | 'go.modVerify'
   | 'go.lspStart' | 'go.lspRestart' | 'go.lspStop' | 'go.lspInstall' | 'go.lspLog'
   | 'go.toolVet' | 'go.toolGenerate' | 'go.toolFix' | 'go.toolModWhy' | 'go.toolModGraph' | 'go.toolDoc'
@@ -14,6 +14,7 @@ const requires = { language: GO_LANGUAGE_ID }
 export const GO_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'go.toolchains', menu: 'go', label: 'Go SDKs & Toolchains…' },
   { id: 'go.detect', menu: 'go', label: 'Detect Go SDK' },
+  { id: 'go.renameModule', menu: 'go', label: 'Rename Module and Update Imports…' },
   { id: 'go.dependencies', menu: 'go', label: 'Module Dependencies…', separatorBefore: true },
   { id: 'go.goWork', menu: 'go', label: 'Go Workspace (go.work)…' },
   { id: 'go.tidy', menu: 'go', label: 'go mod tidy…' },

@@ -3482,6 +3482,9 @@ export class ModuleRegistryCheck {
     }
 }
 
+export const ModuleRename = golang$0.ModuleRename;
+export type ModuleRename = golang$0.ModuleRename;
+
 /**
  * Go tool types (profiles, traces, symbol moves, code generation) live in internal/languages/golang; the
  * aliases keep the GoIDE bindings and callers unchanged.

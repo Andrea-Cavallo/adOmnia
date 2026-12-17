@@ -50,6 +50,7 @@ export {
     InstallToolchainRequest,
     InstalledToolchain,
     LiveProfileRequest,
+    ModuleRename,
     MoveSymbolRequest,
     PackageDoc,
     PendingDefer,

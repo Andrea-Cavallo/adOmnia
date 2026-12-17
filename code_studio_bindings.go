@@ -2225,3 +2225,8 @@ func (g *GoIDE) SpringMetadataRefresh(sessionID string, limit int) (java.SpringM
 func (g *GoIDE) HierarchyPreview(sessionID, token string) (codestudio.QuickDefinitionResult, error) {
 	return g.service.HierarchyPreview(sessionID, token)
 }
+
+// RenameGoModule previews a module rename or applies a reviewed digest.
+func (g *GoIDE) RenameGoModule(sessionID, directory, old, next, digest string) (codestudio.ModuleRename, error) {
+	return g.service.RenameGoModule(sessionID, directory, old, next, digest)
+}

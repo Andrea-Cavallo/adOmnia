@@ -238,7 +238,7 @@ export function CodeStudioPanel() {
   const [configDraft, setConfigDraft] = useState<GoIDERunConfiguration | null>(null)
   const openConfigurations = (draft: GoIDERunConfiguration | null = null) => { setConfigDraft(draft); setConfigureOpen(true) }
   const [toolchainOpen, setToolchainOpen] = useState(false)
-  const [dependenciesOpen, setDependenciesOpen] = useState(false)
+  const [dependenciesOpen, setDependenciesOpen] = useState<boolean | 'rename'>(false)
   const [extensionsOpen, setExtensionsOpen] = useState(false)
   const [dependencyGraphOpen, setDependencyGraphOpen] = useState(false)
   const [installerOpen, setInstallerOpen] = useState(false)
@@ -996,6 +996,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'view.toggleIgnored': return void store.toggleShowIgnored()
       case 'go.toolchains': return setToolchainOpen(true)
       case 'go.detect': return void store.detectToolchain()
+      case 'go.renameModule': return setDependenciesOpen('rename')
       case 'go.dependencies': return setDependenciesOpen(true)
       case 'go.tidy': return void tidy()
       case 'go.trust': return void authorize(!authorized)
@@ -1148,7 +1149,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
         }}
       />
       <ToolchainDialog open={toolchainOpen} onClose={() => setToolchainOpen(false)} onRunCommand={runCommand} />
-      <CodeStudioDependencies open={dependenciesOpen} session={activeSession} onClose={() => setDependenciesOpen(false)} />
+      <CodeStudioDependencies open={!!dependenciesOpen} renameModule={dependenciesOpen === 'rename'} session={activeSession} onClose={() => setDependenciesOpen(false)} />
       <CodeStudioExtensionsDialog open={extensionsOpen} sessionId={activeSession.id} onClose={() => setExtensionsOpen(false)} />
       <CodeStudioDependencyGraph open={dependencyGraphOpen} session={activeSession} onClose={() => setDependencyGraphOpen(false)} />
       <CodeStudioInstaller open={installerOpen} sessionId={activeSession.id} trusted={activeSessionTrusted} onClose={() => setInstallerOpen(false)} />
