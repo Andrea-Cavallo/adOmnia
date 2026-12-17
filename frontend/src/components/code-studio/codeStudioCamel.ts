@@ -23,10 +23,13 @@ const components = new Map<string, Promise<CamelComponent | null>>()
 let lensEmitter: Monaco.Emitter<Monaco.languages.CodeLensProvider> | undefined
 const lensChanged = () => (lensEmitter ??= new monaco.Emitter<Monaco.languages.CodeLensProvider>())
 
+const CAMEL_HINT = /org\.apache\.camel|camel\.apache\.org|^\s*-\s*(?:route|from|rest):/m
+
 /** Solo i file che parlano di Camel chiedono l'indice: un progetto senza Camel non paga nulla. */
 function mentionsCamel(model: Monaco.editor.ITextModel): boolean {
   const text = model.getValue()
-  return text.includes('org.apache.camel') || text.includes('camel.apache.org') || /^\s*-\s*(route|from|rest):/m.test(text)
+  // A content hint (Java package, XML namespace, YAML DSL keys), not a URL check.
+  return CAMEL_HINT.test(text)
 }
 
 async function indexFor(sessionId: string): Promise<CamelIndex | null> {
