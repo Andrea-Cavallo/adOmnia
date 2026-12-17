@@ -11,8 +11,9 @@ interface JvmLike {
 const TOOLING = /(org\.eclipse\.equinox\.launcher|jdt\.ls|camel-dap-server|GradleDaemon|GradleWrapperMain|sun\.tools\.jps|jdk\.jcmd|kotlin\.daemon|org\.jetbrains|idea|RemoteMavenServer)/i
 /** Indizi di un'applicazione Camel: Quarkus dev (gira in `<app>-dev.jar`), Spring Boot, Camel Main, JBang. */
 const LIKELY = /(-dev\.jar$|camel|quarkus|spring-boot|bootRun|JarLauncher)/i
-/** Il launcher Maven di `quarkus:dev` è solo il genitore: l'applicazione gira nella JVM `-dev.jar`. */
-const QUARKUS_LAUNCHER = /classworlds.*quarkus:dev|quarkusDev/i
+/** I launcher Maven di `quarkus:dev` e `spring-boot:run` sono solo il genitore: l'applicazione gira in una JVM
+ * figlia (`<app>-dev.jar`, o la main class del progetto per Spring Boot), quindi vanno in fondo alla lista. */
+const LAUNCHER = /classworlds.*(quarkus:dev|spring-boot:run)|quarkusDev/i
 
 /** Le JVM locali a cui ha senso collegarsi, prima quelle che sembrano applicazioni Camel. */
 export function camelJvmCandidates<T extends JvmLike>(jvms: readonly T[]): { jvm: T; likely: boolean }[] {
@@ -20,9 +21,11 @@ export function camelJvmCandidates<T extends JvmLike>(jvms: readonly T[]): { jvm
     .filter((jvm) => !TOOLING.test(`${jvm.mainClass} ${jvm.args ?? ''}`))
     .map((jvm) => {
       const text = `${jvm.mainClass} ${jvm.args ?? ''}`.trim()
-      return { jvm, likely: LIKELY.test(text) && !QUARKUS_LAUNCHER.test(text) }
+      const launcher = LAUNCHER.test(text)
+      return { jvm, likely: LIKELY.test(text) && !launcher, rank: launcher ? 0 : Number(LIKELY.test(text)) + 1 }
     })
-    .sort((left, right) => Number(right.likely) - Number(left.likely) || left.jvm.pid - right.jvm.pid)
+    .sort((left, right) => right.rank - left.rank || left.jvm.pid - right.jvm.pid)
+    .map(({ jvm, likely }) => ({ jvm, likely }))
 }
 
 /** Il comando che avvia l'applicazione con il runtime del modulo, per il suggerimento dopo l'aggiunta di camel-debug. */

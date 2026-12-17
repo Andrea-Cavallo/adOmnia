@@ -11,8 +11,8 @@
 | Integrazione API core | `internal/devcontext` (entità `route`/`topic` lette da API Workspace, Mock, cURL, OpenAPI, Live Session, Broker) | `devcontext/camelroutes.go` |
 | UI | Dialog Spring (`CodeStudioSpringEndpoints`, `CodeStudioSpringGraph`), comandi `components/ide/languages/java/commands.ts` | `CodeStudioCamelRoutes.tsx` |
 | Language server Java | JDT LS gestito (`lsp.ServerProvider`) | Camel LS: da valutare (P0 aperto) |
-| Debug | Java Debug Server via DAP (`internal/ide/dap`) | Camel debugger: P1 |
-| Run | Run Spring Boot/Quarkus già presente (`java.springBootRun`) | dev mode Camel/JBang: P1 |
+| Debug | Java Debug Server via DAP (`internal/ide/dap`) | Route debugger: Camel Debug Adapter sullo stesso DAP (`camel_debug.go`, `service_java_camel.go`) |
+| Run | Run Spring Boot/Quarkus già presente (`java.springBootRun`) | Camel Main in `suggest.go`, JBang in `camel_jbang.go` |
 | Diagram Studio | `internal/diagrams`, `lib/diagrams` | visual editor: P2 |
 
 ## Incremento 1 (fatto, 2026-12-16) — P0 read-only
@@ -45,11 +45,19 @@
 - [x] Scheda *Exchange* nel dock del debugger Java (`CodeStudioCamelExchange.tsx`, helper `lib/code-studio/camelExchange.ts`): route, pattern, id, body formattato con tipo, header, property, variable (Camel 4.4+), eccezione. Solo `evaluate` DAP nel frame: nessuna dipendenza nel progetto, body mai consumato, segreti oscurati (AC-15).
 - [x] Barra *Quarkus dev* sopra la console Run (`CodeStudioQuarkusDevBar.tsx`): tasti `r`/`f`/`s`/`l` allo stdin, link a `/q/dev-ui`, `/q/health`, `/q/swagger-ui`, OpenAPI live (`/q/openapi?format=json`) verso API Docs.
 
+## Incremento 4 (fatto, 2026-12-17) — Route debugger, run Camel Main e JBang
+
+- [x] *Java → Debug Camel Routes…* (`CodeStudioCamelDebug.tsx`, `camel_debug.go`): Camel Debug Adapter ufficiale `camel-dap-server` 1.10.0 (camel-tooling, Apache-2.0), download visibile e confermato da Maven Central, eseguito con il JDK del progetto se ≥ 17 altrimenti il JDK 17+ più recente. Tre passi: adapter; dipendenza del debugger per runtime (`camel-debug-starter` Spring Boot, `camel-quarkus-debug` Quarkus, `camel-debug` Main) aggiunta senza versione se c'è un BOM, sempre come diff in anteprima; JVM locali da `jcmd -l` (attach per PID) oppure URL JMX.
+- [x] Breakpoint sulle righe DSL (Java, YAML, XML), step nodo per nodo, Exchange/Message/Headers/Properties nelle variabili.
+- [x] Core DAP: `AcceptsSource` (l'adapter abbina i nodi solo per riga: arrivano solo i breakpoint dei file con route) e `ResumeBeforeDetach` (Stop toglie i breakpoint, fa continue e poi disconnect: il detach di Camel lasciava exchange sospesi).
+- [x] Ordine delle JVM: la JVM dell'app prima dei launcher Maven (`quarkus:dev` gira in `<app>-dev.jar`, `spring-boot:run` in una JVM figlia con la main class del progetto); le JVM di strumenti (JDT LS, Gradle daemon, l'adapter stesso) sono escluse.
+- [x] Run: suggerimento *Camel Main* (`mvn compile camel:run`, `compile` prima perché `camel:run` non ricopia le risorse) quando il pom ha `camel-main` e `camel-maven-plugin`; *Run with JBang* nel dialog Camel Routes per cartelle di sole route (`camel run …` o `jbang camel@apache/camel run …`, sempre con `--dep=org.apache.camel:camel-debug`). Spring Boot e Quarkus usano i run già esistenti.
+- [x] Versione Camel Quarkus letta dal BOM della piattaforma locale, così il catalogo è quello giusto.
+- [x] Verificato su app reali (test opt-in `real_camel_debug_test.go`, `codestudio/real_camel_test.go`): Camel Main 4.14, Camel Quarkus 3.40.2 in dev mode, Camel JBang 4.24, **Camel Spring Boot 4.14 / Spring Boot 3.5.6** (`spring-boot:run`: rilevamento runtime, `camel-debug-starter` mancante aggiunto al pom, stop su `.process` con body e `Authorization`, step su `.to` con l'header del processor, dopo Stop la route continua).
+- Nota: `camel-debug` apre il connettore JMX su `localhost:1099/jmxrmi/camel`; una seconda app con `camel-debug` sulla stessa macchina avvisa `AlreadyBoundException` e resta senza connettore JMX. L'attach per PID funziona comunque; l'URL JMX raggiunge solo la prima.
+
 ## Prossimi (P1)
 
-
-- [ ] Run/dev mode Camel (Quarkus dev, Spring Boot, Camel Main/JBang) sulle run configuration esistenti.
-- [ ] Route debugger (Camel Debug Adapter / backlog debugger) coordinato con il debugger Java.
 - [ ] Ispezione runtime (route caricate, stato, metriche) separata dall'indice statico.
 - [ ] Test runner Camel (CamelTestSupport, AdviceWith, MockEndpoint) sull'albero test condiviso.
 
@@ -64,6 +72,9 @@
 - [ ] CAMEL-M7: Ctrl+clic su `to("direct:x")` e su `to("{{prop}}")` apre la route consumer; il code lens sopra `from(...)` apre il dialog su quella route.
 - [ ] CAMEL-M9: Quarkus Camel in debug (`quarkus:dev`, attach 5005), breakpoint in un `Processor` → scheda *Exchange* con body JSON indentato, header (Authorization oscurato), property; *Refresh* dopo un Evaluate che cambia un header.
 - [ ] CAMEL-M10: `quarkus:dev` nella Run → la barra *Quarkus dev* compare; *Run tests* avvia il continuous testing (verificare che Quarkus legga i tasti dallo stdin non-TTY; altrimenti serve `-Dquarkus.console.basic=true`); *OpenAPI → API Docs* importa `/q/openapi`.
+- [ ] CAMEL-M11: *Debug Camel Routes…* su Camel Spring Boot (`spring-boot:run`): *Add camel-debug-starter* mostra il diff del pom; dopo il riavvio la JVM `demo.Application` è in cima alla lista; breakpoint su `.process` → stop, body e header nelle variabili; *Step over* → `.to`; *Stop* → la route continua a loggare.
+- [ ] CAMEL-M12: *Debug Camel Routes…* su Quarkus dev → la JVM `-dev.jar` è evidenziata (non il launcher Maven); breakpoint su un passo YAML → stop.
+- [ ] CAMEL-M13: cartella con solo `orders.camel.yaml` → *Run with JBang* salva e avvia la configurazione; senza JBang il messaggio spiega come installarlo.
 - [ ] CAMEL-M8: *Topology* sulla fixture `testdata/camel-multimodule`: REST → funding → save, link tratteggiato verso `kafka:funding-requests`, click su una route torna al flusso.
 
 ---

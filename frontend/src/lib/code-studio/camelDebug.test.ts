@@ -21,6 +21,14 @@ describe('camelDebug', () => {
     expect(candidates.map(({ jvm, likely }) => `${jvm.pid}:${likely}`)).toEqual(['27508:true', '30812:true', '8548:false'])
   })
 
+  it('puts the forked Spring Boot JVM before its Maven launcher (seen on a real spring-boot:run)', () => {
+    const candidates = camelJvmCandidates([
+      { pid: 11444, mainClass: 'org.codehaus.plexus.classworlds.launcher.Launcher', args: '-q -B spring-boot:run' },
+      { pid: 34504, mainClass: 'demo.Application' },
+    ])
+    expect(candidates.map(({ jvm, likely }) => `${jvm.pid}:${likely}`)).toEqual(['34504:false', '11444:false'])
+  })
+
   it('suggests the run command of each runtime', () => {
     expect(camelRunHint([{ runtime: 'quarkus' }, { runtime: 'main' }])).toBe('Quarkus: quarkus:dev · Camel Main: mvn compile camel:run')
     expect(camelRunHint([])).toBe('Run the application')
