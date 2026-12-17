@@ -15,7 +15,7 @@ require (
 	github.com/digitorus/pdfsign v1.0.0
 	github.com/dop251/goja v0.0.0-20261102140139-622d10077b6c
 	github.com/dustin/go-humanize v1.1.0
-	github.com/eclipse/paho.mqtt.golang v1.5.1
+	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gabriel-vasile/mimetype v1.4.16
 	github.com/gaissmai/bart v0.30.0
