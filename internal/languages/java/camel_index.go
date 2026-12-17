@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -25,7 +26,9 @@ type CamelIndex struct {
 	Rest        []CamelRest       `json:"rest"`
 	Links       []CamelLink       `json:"links"`
 	Diagnostics []CamelDiagnostic `json:"diagnostics"`
-	Skipped     int               `json:"skipped,omitzero"`
+	// Catalog è il Camel Catalog della versione del progetto: assente se la versione non si risolve.
+	Catalog *CamelCatalogState `json:"catalog,omitempty"`
+	Skipped int                `json:"skipped,omitzero"`
 }
 
 // CamelModule è un modulo Maven/Gradle con Camel tra le dipendenze dichiarate.
@@ -107,7 +110,7 @@ type CamelDiagnostic struct {
 // dei soli build file e dei sorgenti che nominano `org.apache.camel`.
 func BuildCamelIndex(projectRoot string) CamelIndex {
 	index := CamelIndex{}
-	sources, buildFiles, skipped := camelSources(projectRoot)
+	sources, buildFiles, configFiles, skipped := camelSources(projectRoot)
 	index.Skipped = skipped
 	index.Modules = camelModules(projectRoot, buildFiles)
 	for _, path := range sources {
@@ -136,6 +139,7 @@ func BuildCamelIndex(projectRoot string) CamelIndex {
 		index.Routes = append(index.Routes, routes...)
 		index.Rest = append(index.Rest, rest...)
 	}
+	resolveCamelPlaceholders(index.Routes, index.Rest, camelPropertiesOf(projectRoot, configFiles, index.Modules))
 	assignRouteKeys(index.Routes)
 	index.Links, index.Diagnostics = linkCamelRoutes(index.Routes, index.Rest)
 	index.Detected = len(index.Modules) > 0 || len(index.Routes) > 0
@@ -150,7 +154,7 @@ func BuildCamelIndex(projectRoot string) CamelIndex {
 
 // camelSources raccoglie i build file e i sorgenti che possono contenere route: Java che importa Camel,
 // YAML/XML DSL sotto le risorse o con suffisso `.camel.*`.
-func camelSources(projectRoot string) (sources, buildFiles []string, skipped int) {
+func camelSources(projectRoot string) (sources, buildFiles, configFiles []string, skipped int) {
 	scanned := 0
 	_ = filepath.WalkDir(projectRoot, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -171,6 +175,10 @@ func camelSources(projectRoot string) (sources, buildFiles []string, skipped int
 			buildFiles = append(buildFiles, path)
 			return nil
 		}
+		if isSpringConfigFile(name) && inSpringResources(path) && len(configFiles) < maxSpringConfigs {
+			configFiles = append(configFiles, path)
+			return nil
+		}
 		if !camelCandidate(path) {
 			return nil
 		}
@@ -186,7 +194,8 @@ func camelSources(projectRoot string) (sources, buildFiles []string, skipped int
 	})
 	sort.Strings(sources)
 	sort.Strings(buildFiles)
-	return sources, buildFiles, skipped
+	sort.Strings(configFiles)
+	return sources, buildFiles, configFiles, skipped
 }
 
 func camelCandidate(path string) bool {
@@ -237,7 +246,14 @@ func camelModules(projectRoot string, buildFiles []string) []CamelModule {
 			modules[i].Version = parent.Version
 		}
 	}
-	return modules
+	// Un pom aggregatore che porta solo il BOM serve a dare la versione ai figli: non è un'applicazione Camel.
+	return slices.DeleteFunc(modules, func(module CamelModule) bool {
+		return module.Runtime == "core" && len(module.Components) == 0 && hasChildModule(modules, module.Root)
+	})
+}
+
+func hasChildModule(modules []CamelModule, root string) bool {
+	return slices.ContainsFunc(modules, func(other CamelModule) bool { return other.Root != root && isUnder(other.Root, root) })
 }
 
 func camelModuleOf(root, buildFile string, data []byte) CamelModule {
@@ -334,4 +350,29 @@ func assignRouteKeys(routes []CamelRoute) {
 		}
 		routes[i].Key = key
 	}
+}
+
+// CamelVersion è la versione Camel del progetto per il catalogo: quella del primo modulo che la risolve.
+func (index CamelIndex) CamelVersion() string {
+	for _, module := range index.Modules {
+		if module.Version != "" {
+			return module.Version
+		}
+	}
+	return ""
+}
+
+// WithCatalog aggiunge lo stato del catalogo e, se è scaricato, le diagnostiche sugli URI.
+func (index CamelIndex) WithCatalog(toolsRoot string) CamelIndex {
+	version := index.CamelVersion()
+	if !index.Detected || version == "" || !camelVersionRE.MatchString(version) {
+		return index
+	}
+	state := &CamelCatalogState{Version: version}
+	if catalog, err := LoadCamelCatalog(toolsRoot, version); err == nil {
+		state.Installed, state.Components = true, len(catalog.Components)
+		index.Diagnostics = append(slices.Clone(index.Diagnostics), ValidateCamelURIs(index, catalog)...)
+	}
+	index.Catalog = state
+	return index
 }

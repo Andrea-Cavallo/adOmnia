@@ -10,6 +10,8 @@ export interface VisibleInstall {
   install: () => Promise<{ id: string }>
   confirmLabel: string
   done: string
+  /** Called after a successful install, e.g. to reload what the tool unlocks. */
+  onDone?: () => void
 }
 
 /**
@@ -29,7 +31,9 @@ export async function runVisibleInstall(sessionId: string, target: VisibleInstal
       stop()
       const succeeded = finished.exitCode === 0 || finished.status === 'exited'
       endToolInstall(sessionId, plan.task, succeeded)
-      if (succeeded) studioToast(target.done, 'success')
+      if (!succeeded) return
+      studioToast(target.done, 'success')
+      target.onDone?.()
     })
   } catch (reason) {
     studioToast(reason instanceof Error ? reason.message : String(reason), 'info')

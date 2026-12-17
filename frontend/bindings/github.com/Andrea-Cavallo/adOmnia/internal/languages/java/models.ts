@@ -6,6 +6,91 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * CamelCatalogState dice alla UI se il catalogo della versione del progetto è già in locale.
+ */
+export class CamelCatalogState {
+    "version": string;
+    "installed": boolean;
+
+    /**
+     * Components è il numero di componenti nel catalogo caricato (0 se non installato).
+     */
+    "components"?: number;
+
+    /** Creates a new CamelCatalogState instance. */
+    constructor($$source: Partial<CamelCatalogState> = {}) {
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("installed" in $$source)) {
+            this["installed"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelCatalogState instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelCatalogState {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CamelCatalogState($$parsedSource as Partial<CamelCatalogState>);
+    }
+}
+
+/**
+ * CamelComponent è la scheda di un componente del Camel Catalog: ciò che serve a hover, completamento e validazione.
+ */
+export class CamelComponent {
+    "scheme": string;
+    "title": string;
+    "description": string;
+    "syntax": string;
+    "deprecated"?: boolean;
+    "consumerOnly"?: boolean;
+    "producerOnly"?: boolean;
+
+    /**
+     * Lenient: il componente accetta parametri liberi (http, rest…), quindi un'opzione ignota non è un errore.
+     */
+    "lenient"?: boolean;
+    "options": CamelOption[];
+
+    /** Creates a new CamelComponent instance. */
+    constructor($$source: Partial<CamelComponent> = {}) {
+        if (!("scheme" in $$source)) {
+            this["scheme"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("syntax" in $$source)) {
+            this["syntax"] = "";
+        }
+        if (!("options" in $$source)) {
+            this["options"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelComponent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelComponent {
+        const $$createField8_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
+        }
+        return new CamelComponent($$parsedSource as Partial<CamelComponent>);
+    }
+}
+
+/**
  * CamelDiagnostic è un problema visibile senza avviare il CamelContext.
  */
 export class CamelDiagnostic {
@@ -54,6 +139,11 @@ export class CamelIndex {
     "rest": CamelRest[];
     "links": CamelLink[];
     "diagnostics": CamelDiagnostic[];
+
+    /**
+     * Catalog è il Camel Catalog della versione del progetto: assente se la versione non si risolve.
+     */
+    "catalog"?: CamelCatalogState | null;
     "skipped"?: number;
 
     /** Creates a new CamelIndex instance. */
@@ -84,11 +174,12 @@ export class CamelIndex {
      * Creates a new CamelIndex instance from a string or object.
      */
     static createFrom($$source: any = {}): CamelIndex {
-        const $$createField1_0 = $$createType1;
-        const $$createField2_0 = $$createType3;
-        const $$createField3_0 = $$createType5;
-        const $$createField4_0 = $$createType7;
-        const $$createField5_0 = $$createType9;
+        const $$createField1_0 = $$createType3;
+        const $$createField2_0 = $$createType5;
+        const $$createField3_0 = $$createType7;
+        const $$createField4_0 = $$createType9;
+        const $$createField5_0 = $$createType11;
+        const $$createField6_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("modules" in $$parsedSource) {
             $$parsedSource["modules"] = $$createField1_0($$parsedSource["modules"]);
@@ -104,6 +195,9 @@ export class CamelIndex {
         }
         if ("diagnostics" in $$parsedSource) {
             $$parsedSource["diagnostics"] = $$createField5_0($$parsedSource["diagnostics"]);
+        }
+        if ("catalog" in $$parsedSource) {
+            $$parsedSource["catalog"] = $$createField6_0($$parsedSource["catalog"]);
         }
         return new CamelIndex($$parsedSource as Partial<CamelIndex>);
     }
@@ -186,12 +280,51 @@ export class CamelModule {
      * Creates a new CamelModule instance from a string or object.
      */
     static createFrom($$source: any = {}): CamelModule {
-        const $$createField4_0 = $$createType10;
+        const $$createField4_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("components" in $$parsedSource) {
             $$parsedSource["components"] = $$createField4_0($$parsedSource["components"]);
         }
         return new CamelModule($$parsedSource as Partial<CamelModule>);
+    }
+}
+
+/**
+ * CamelOption è un parametro di endpoint: `path` (parte dell'URI) o `parameter` (dopo `?`).
+ */
+export class CamelOption {
+    "name": string;
+    "kind": string;
+    "type"?: string;
+    "required"?: boolean;
+    "default"?: string;
+    "description"?: string;
+    "enum"?: string[];
+    "deprecated"?: boolean;
+    "group"?: string;
+
+    /** Creates a new CamelOption instance. */
+    constructor($$source: Partial<CamelOption> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CamelOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CamelOption {
+        const $$createField6_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("enum" in $$parsedSource) {
+            $$parsedSource["enum"] = $$createField6_0($$parsedSource["enum"]);
+        }
+        return new CamelOption($$parsedSource as Partial<CamelOption>);
     }
 }
 
@@ -306,7 +439,7 @@ export class CamelRoute {
      * Creates a new CamelRoute instance from a string or object.
      */
     static createFrom($$source: any = {}): CamelRoute {
-        const $$createField8_0 = $$createType12;
+        const $$createField8_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("steps" in $$parsedSource) {
             $$parsedSource["steps"] = $$createField8_0($$parsedSource["steps"]);
@@ -405,7 +538,7 @@ export class JDK {
      * Creates a new JDK instance from a string or object.
      */
     static createFrom($$source: any = {}): JDK {
-        const $$createField8_0 = $$createType10;
+        const $$createField8_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remedies" in $$parsedSource) {
             $$parsedSource["remedies"] = $$createField8_0($$parsedSource["remedies"]);
@@ -566,7 +699,7 @@ export class Library {
      * Creates a new Library instance from a string or object.
      */
     static createFrom($$source: any = {}): Library {
-        const $$createField5_0 = $$createType10;
+        const $$createField5_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("modules" in $$parsedSource) {
             $$parsedSource["modules"] = $$createField5_0($$parsedSource["modules"]);
@@ -630,7 +763,7 @@ export class MyBatisIndex {
      * Creates a new MyBatisIndex instance from a string or object.
      */
     static createFrom($$source: any = {}): MyBatisIndex {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("links" in $$parsedSource) {
             $$parsedSource["links"] = $$createField0_0($$parsedSource["links"]);
@@ -810,8 +943,8 @@ export class SpringBean {
      * Creates a new SpringBean instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringBean {
-        const $$createField4_0 = $$createType10;
-        const $$createField6_0 = $$createType10;
+        const $$createField4_0 = $$createType14;
+        const $$createField6_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("qualifiers" in $$parsedSource) {
             $$parsedSource["qualifiers"] = $$createField4_0($$parsedSource["qualifiers"]);
@@ -910,7 +1043,7 @@ export class SpringEndpoint {
      * Creates a new SpringEndpoint instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringEndpoint {
-        const $$createField10_0 = $$createType16;
+        const $$createField10_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("params" in $$parsedSource) {
             $$parsedSource["params"] = $$createField10_0($$parsedSource["params"]);
@@ -988,13 +1121,13 @@ export class SpringIndex {
      * Creates a new SpringIndex instance from a string or object.
      */
     static createFrom($$source: any = {}): SpringIndex {
-        const $$createField1_0 = $$createType18;
-        const $$createField2_0 = $$createType20;
-        const $$createField3_0 = $$createType22;
-        const $$createField4_0 = $$createType24;
-        const $$createField5_0 = $$createType26;
-        const $$createField6_0 = $$createType28;
-        const $$createField7_0 = $$createType30;
+        const $$createField1_0 = $$createType22;
+        const $$createField2_0 = $$createType24;
+        const $$createField3_0 = $$createType26;
+        const $$createField4_0 = $$createType28;
+        const $$createField5_0 = $$createType30;
+        const $$createField6_0 = $$createType32;
+        const $$createField7_0 = $$createType34;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("properties" in $$parsedSource) {
             $$parsedSource["properties"] = $$createField1_0($$parsedSource["properties"]);
@@ -1385,34 +1518,38 @@ export class VersionInfo {
 }
 
 // Private type creation functions
-const $$createType0 = CamelModule.createFrom;
+const $$createType0 = CamelOption.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = CamelRoute.createFrom;
+const $$createType2 = CamelModule.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = CamelRest.createFrom;
+const $$createType4 = CamelRoute.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = CamelLink.createFrom;
+const $$createType6 = CamelRest.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = CamelDiagnostic.createFrom;
+const $$createType8 = CamelLink.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $Create.Array($Create.Any);
-const $$createType11 = CamelStep.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = MyBatisLink.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = SpringParam.createFrom;
+const $$createType10 = CamelDiagnostic.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = CamelCatalogState.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = $Create.Array($Create.Any);
+const $$createType15 = CamelStep.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = SpringProperty.createFrom;
+const $$createType17 = MyBatisLink.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = SpringValue.createFrom;
+const $$createType19 = SpringParam.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = SpringPropertyReference.createFrom;
+const $$createType21 = SpringProperty.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = SpringDiagnostic.createFrom;
+const $$createType23 = SpringValue.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = SpringBean.createFrom;
+const $$createType25 = SpringPropertyReference.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = SpringInjection.createFrom;
+const $$createType27 = SpringDiagnostic.createFrom;
 const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = SpringEndpoint.createFrom;
+const $$createType29 = SpringBean.createFrom;
 const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = SpringInjection.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = SpringEndpoint.createFrom;
+const $$createType34 = $Create.Array($$createType33);

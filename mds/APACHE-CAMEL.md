@@ -27,15 +27,25 @@
 - [x] UI *Java → Camel Routes…*: elenco, flusso della route con rami, chiamanti/chiamati, diagnostica, REST DSL, *Open API*; ogni nodo apre la riga.
 - [x] Progetto non Camel: nessun pannello o processo automatico (AC-03).
 
-## Prossimi incrementi P0
+## Incremento 2 (fatto, 2026-12-17) — chiusura P0
 
-- [ ] Camel Catalog versionato (cache offline per versione) → validazione URI e hover.
-- [ ] Camel Language Server come `lsp.ServerProvider` (install esplicito via `codeStudioToolInstall`, versione fissata).
-- [ ] Navigazione nell'editor: Go to Definition su `direct:x` → route consumer, su `bean("x")` → bean (riusare l'indice Spring).
-- [ ] Code lens sopra `from(...)`: Open Route, Find Callers.
-- [ ] Topologia di progetto (grafo di tutte le route, riusando `lib/layeredGraph`).
-- [ ] `{{property}}` risolti da `application.properties`/profili (riusare `SpringIndex.Values`).
-- [ ] Fixture di riferimento Spring Boot + Quarkus multimodulo in `internal/languages/java/testdata`.
+- [x] Camel Catalog versionato: download visibile e confermato del jar ufficiale `camel-catalog-<versione>` da Maven Central nella cartella strumenti (`runVisibleInstall`, console Run, task in status bar), letto in memoria una volta per jar (`camel_catalog.go`). Versione validata prima di finire nel comando.
+- [x] Validazione URI offline dal catalogo: componente sconosciuto o deprecato, opzione inesistente, valore fuori enum; componenti `lenient` (http…) e opzioni a prefisso (`additionalProperties.x`) non segnalati; endpoint dinamici mai validati.
+- [x] Hover (route consumer + scheda componente con opzioni), completamento delle opzioni dopo `?`/`&`, marker delle diagnostiche: Java, YAML, XML (`codeStudioCamel.ts`). Solo i file che citano Camel chiedono l'indice.
+- [x] Go to Definition: `direct:x` (anche via `{{placeholder}}`) → route consumer nello stesso modulo (vm/direct-vm ovunque); `bean("x")` → bean dell'indice Spring.
+- [x] Code lens sopra ogni route: ID e numero di chiamanti (route + REST DSL), apre il flusso della route nel dialog.
+- [x] Topologia di progetto nel dialog (*Topology*, `lib/layeredGraph`): REST e endpoint esterni → route → endpoint; link tra route continui (certi), verso endpoint esterni tratteggiati (indizio, mai collegamento certo per nome).
+- [x] `{{property}}` / `{{property:default}}` risolti dalla configurazione base del modulo (più quella della radice); profili (`application-prod`, Quarkus `%dev.`) non applicati perché scelti a runtime; placeholder ignoto → dinamico. Corretta l'incoerenza Java (prima `to("direct:{{x}}")` non era marcato dinamico).
+- [x] Pom aggregatore con solo il BOM non conta più come modulo Camel (dà solo la versione ai figli).
+- [x] Fixture di riferimento `internal/languages/java/testdata/camel-multimodule`: aggregatore con BOM, modulo Camel Spring Boot (Java DSL, REST DSL, placeholder, profilo prod) e modulo Camel Quarkus (YAML + XML DSL, `%dev.`, route ID omonimo → AC-13).
+- [x] **Decisione: niente Camel Language Server per ora.** Hover, completamento opzioni e validazione arrivano dal catalogo della versione esatta del progetto, senza una seconda JVM accanto a JDT LS né un secondo server sullo stesso documento Java (la piattaforma oggi ha un server per lingua). Si riconsidera se serve completamento di EIP/espressioni Simple che il catalogo da solo non dà.
+
+## Prossimi (P1)
+
+- [ ] Run/dev mode Camel (Quarkus dev, Spring Boot, Camel Main/JBang) sulle run configuration esistenti.
+- [ ] Route debugger (Camel Debug Adapter / backlog debugger) coordinato con il debugger Java.
+- [ ] Ispezione runtime (route caricate, stato, metriche) separata dall'indice statico.
+- [ ] Test runner Camel (CamelTestSupport, AdviceWith, MockEndpoint) sull'albero test condiviso.
 
 ## Check manuali nell'app (da spuntare)
 
@@ -44,6 +54,9 @@
 - [ ] CAMEL-M3: REST DSL → compare nell'API Workspace (*Open API*), Mock e cURL come le route Spring.
 - [ ] CAMEL-M4: endpoint `kafka:` → topic visibile nel Broker Studio / Kafka panel.
 - [ ] CAMEL-M5: progetto Spring Boot senza Camel → il dialog dice che Camel non c'è, nessun processo avviato.
+- [ ] CAMEL-M6: *Catalog <versione>* → conferma con il comando esatto, output nella console Run, badge verde a fine download; hover su `kafka:x` mostra la scheda, `?` propone le opzioni, un'opzione inventata diventa marker.
+- [ ] CAMEL-M7: Ctrl+clic su `to("direct:x")` e su `to("{{prop}}")` apre la route consumer; il code lens sopra `from(...)` apre il dialog su quella route.
+- [ ] CAMEL-M8: *Topology* sulla fixture `testdata/camel-multimodule`: REST → funding → save, link tratteggiato verso `kafka:funding-requests`, click su una route torna al flusso.
 
 ---
 

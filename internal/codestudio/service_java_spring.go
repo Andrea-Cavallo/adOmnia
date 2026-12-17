@@ -67,5 +67,5 @@ func (s *Service) CamelIndex(sessionID string) (java.CamelIndex, error) {
 	if root == "" {
 		return java.CamelIndex{}, fmt.Errorf("session has no project folder")
 	}
-	return java.BuildCamelIndex(root), nil
+	return java.BuildCamelIndex(root).WithCatalog(s.toolsRoot), nil
 }

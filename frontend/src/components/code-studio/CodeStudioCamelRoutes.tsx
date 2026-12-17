@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Loader2, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, ArrowRight, BookOpen, Loader2, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
 import { CodeStudioModal } from './CodeStudioModal'
+import { CodeStudioCamelTopology } from './CodeStudioCamelTopology'
+import { runVisibleInstall } from './codeStudioVisibleInstall'
 import { useCodeStudioStore } from '@/stores/codeStudio'
-import { getCamelIndex } from '@/lib/code-studio-api'
+import { getCamelIndex, installCamelCatalog, previewCamelCatalogInstall } from '@/lib/code-studio-api'
 import { camelDiagnosticCounts, camelRouteRelations, camelRuntimeSummary, filterCamelRoutes } from '@/lib/code-studio/camelRoutes'
 import type { CamelIndex, CamelRoute, CamelStep } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 
-let openRequest: ((sessionId: string) => void) | null = null
+let openRequest: ((sessionId: string, routeKey?: string) => void) | null = null
 
-/** Apre l'esploratore delle route Apache Camel del progetto. */
-export function openCamelRoutes(sessionId: string): void {
-  openRequest?.(sessionId)
+/** Apre l'esploratore delle route Apache Camel del progetto, eventualmente su una route. */
+export function openCamelRoutes(sessionId: string, routeKey?: string): void {
+  openRequest?.(sessionId, routeKey)
 }
 
 const BRANCH_KINDS = new Set(['when', 'otherwise', 'doCatch', 'doFinally', 'onFallback'])
@@ -35,19 +37,25 @@ export function CodeStudioCamelRoutes() {
   const [state, setState] = useState<State | null>(null)
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState('')
+  const [view, setView] = useState<'routes' | 'topology'>('routes')
+
+  const load = useCallback((sessionId: string) => {
+    getCamelIndex(sessionId).then(
+      (index) => setState((current) => (current?.sessionId === sessionId ? { ...current, index } : current)),
+      (error: unknown) => setState((current) => (current?.sessionId === sessionId ? { ...current, error: error instanceof Error ? error.message : String(error) } : current)),
+    )
+  }, [])
 
   useEffect(() => {
-    openRequest = (sessionId) => {
+    openRequest = (sessionId, routeKey) => {
       setState({ sessionId, index: null, error: '' })
       setQuery('')
-      setSelectedKey('')
-      getCamelIndex(sessionId).then(
-        (index) => setState((current) => (current?.sessionId === sessionId ? { ...current, index } : current)),
-        (error: unknown) => setState((current) => (current?.sessionId === sessionId ? { ...current, error: error instanceof Error ? error.message : String(error) } : current)),
-      )
+      setSelectedKey(routeKey ?? '')
+      setView('routes')
+      load(sessionId)
     }
     return () => { openRequest = null }
-  }, [])
+  }, [load])
 
   const index = state?.index ?? null
   const routes = useMemo(() => filterCamelRoutes(index?.routes ?? [], query), [index, query])
@@ -60,6 +68,21 @@ export function CodeStudioCamelRoutes() {
     close()
   }
   const restCount = index?.rest?.length ?? 0
+  const catalog = index?.catalog
+  const downloadCatalog = () => {
+    if (!state) return
+    const { sessionId } = state
+    void runVisibleInstall(sessionId, {
+      preview: () => previewCamelCatalogInstall(sessionId),
+      install: () => installCamelCatalog(sessionId),
+      confirmLabel: 'Download catalog',
+      done: `Camel ${catalog?.version ?? ''} catalog ready: endpoint URIs now have documentation, option completion and validation.`,
+      onDone: () => {
+        void import('./codeStudioCamel').then(({ invalidateCamelIndex }) => invalidateCamelIndex(sessionId))
+        load(sessionId)
+      },
+    })
+  }
 
   return (
     <CodeStudioModal
@@ -74,6 +97,20 @@ export function CodeStudioCamelRoutes() {
       flush
       top
       actions={
+        <>
+        {index?.detected && (
+          <div className="flex items-center rounded border border-border-1 text-[11px]" role="tablist">
+            {(['routes', 'topology'] as const).map((item) => (
+              <button key={item} type="button" role="tab" aria-selected={view === item} onClick={() => setView(item)} className={`px-2 py-0.5 capitalize ${view === item ? 'bg-surface-2 text-text-1' : 'text-text-3 hover:text-text-1'}`}>{item}</button>
+            ))}
+          </div>
+        )}
+        {catalog && !catalog.installed && (
+          <button type="button" onClick={downloadCatalog} className="gs-badge flex cursor-pointer items-center gap-1" title={`Download the official Camel ${catalog.version} catalog from Maven Central: component documentation, URI option completion and validation, offline afterwards`}>
+            <BookOpen size={11} />Catalog {catalog.version}
+          </button>
+        )}
+        {catalog?.installed && <span className="gs-badge flex items-center gap-1 text-success" title={`${catalog.components ?? 0} components: URIs are validated against Camel ${catalog.version}`}><BookOpen size={11} />Catalog {catalog.version}</span>}
         <button
           type="button"
           onClick={() => state && void import('@/lib/devsession/workspaceFlow').then(({ openWorkspaceApi }) => openWorkspaceApi(state.sessionId)).then(close)}
@@ -83,8 +120,12 @@ export function CodeStudioCamelRoutes() {
         >
           Open API
         </button>
+        </>
       }
     >
+      {view === 'topology' && index ? (
+        <CodeStudioCamelTopology index={index} onSelect={(key) => { setSelectedKey(key); setView('routes') }} />
+      ) : (
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-72 shrink-0 flex-col border-r border-border-1">
           <div className="flex items-center gap-2 border-b border-border-1 px-3 py-2">
@@ -124,6 +165,7 @@ export function CodeStudioCamelRoutes() {
           {selected && relations && <CamelRouteFlow route={selected} relations={relations} onSelect={setSelectedKey} onReveal={reveal} />}
         </section>
       </div>
+      )}
     </CodeStudioModal>
   )
 }

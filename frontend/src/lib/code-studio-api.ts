@@ -1,6 +1,6 @@
 import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import type { EnvironmentPlan } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/python/models'
-import type { CamelIndex, JVMHeapSample, JVMProcess, MainClassInfo, MyBatisIndex, PomDependency, SpringEndpoint, TreeNode, SpringIndex, SpringMetadataReport, VersionInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
+import type { CamelComponent, CamelIndex, JVMHeapSample, JVMProcess, MainClassInfo, MyBatisIndex, PomDependency, SpringEndpoint, TreeNode, SpringIndex, SpringMetadataReport, VersionInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 import type { CargoTreeNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/rust/models'
 import type { CertificateInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/nettools/models'
 import type { AppLaunch as OsgiAppLaunch, BundleDetail, DependencyLookup, ExplorerReport, FocusGraph, Impact, LooseJarResult, P2DownloadResult, P2Preview, RuntimeSnapshot, SearchHit, TargetComparison, WorkspaceReport } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde/models'
@@ -1245,6 +1245,21 @@ export async function getJavaMainClasses(sessionId: string): Promise<MainClassIn
 /** Route Apache Camel del progetto, lette dai sorgenti senza build né avvio. */
 export async function getCamelIndex(sessionId: string): Promise<CamelIndex> {
   return GoIDEBindings.CamelIndex(sessionId)
+}
+
+/** Il comando che scarica il Camel Catalog della versione del progetto, per la conferma. */
+export function previewCamelCatalogInstall(sessionId: string) {
+  return GoIDEBindings.PreviewCamelCatalogInstall(sessionId)
+}
+
+/** Scarica il Camel Catalog nella cartella strumenti dopo la conferma (output nella console Run). */
+export function installCamelCatalog(sessionId: string) {
+  return GoIDEBindings.InstallCamelCatalog(sessionId, true)
+}
+
+/** Scheda di un componente Camel (opzioni, default, documentazione) dal catalogo già scaricato. */
+export function getCamelComponent(sessionId: string, version: string, scheme: string): Promise<CamelComponent> {
+  return GoIDEBindings.CamelComponent(sessionId, version, scheme)
 }
 
 /** Endpoint HTTP MVC del progetto (route, metodo, posizione navigabile). */

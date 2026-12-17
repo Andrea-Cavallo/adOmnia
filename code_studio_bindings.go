@@ -2196,6 +2196,21 @@ func (g *GoIDE) CamelIndex(sessionID string) (java.CamelIndex, error) {
 	return g.service.CamelIndex(sessionID)
 }
 
+// PreviewCamelCatalogInstall mostra il comando che scarica il Camel Catalog della versione del progetto.
+func (g *GoIDE) PreviewCamelCatalogInstall(sessionID string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewCamelCatalogInstall(sessionID)
+}
+
+// InstallCamelCatalog scarica il Camel Catalog nella cartella strumenti dopo la conferma.
+func (g *GoIDE) InstallCamelCatalog(sessionID string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallCamelCatalog(sessionID, confirmed)
+}
+
+// CamelComponent descrive un componente Camel (opzioni, default, documentazione) dal catalogo locale.
+func (g *GoIDE) CamelComponent(sessionID, version, scheme string) (java.CamelComponent, error) {
+	return g.service.CamelComponent(sessionID, version, scheme)
+}
+
 // SpringEndpoints elenca gli endpoint HTTP MVC del progetto (route, metodo, posizione).
 func (g *GoIDE) SpringEndpoints(sessionID string) ([]java.SpringEndpoint, error) {
 	return g.service.SpringEndpoints(sessionID)

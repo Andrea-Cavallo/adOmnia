@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camelDiagnosticCounts, camelRouteRelations, camelRuntimeSummary, filterCamelRoutes } from './camelRoutes'
+import { camelConsumerOf, camelDiagnosticCounts, camelEndpointKey, camelRouteRelations, camelRoutesOfFile, camelRuntimeSummary, camelTopology, camelUriAt, filterCamelRoutes } from './camelRoutes'
 import type { CamelIndex, CamelRoute } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 
 const route = (key: string, from: string, steps: CamelRoute['steps'] = []): CamelRoute =>
@@ -34,5 +34,42 @@ describe('camelRoutes', () => {
 
   it('summarizes runtime and version', () => {
     expect(camelRuntimeSummary(index)).toBe('Camel Quarkus 4.14.0')
+  })
+})
+
+describe('camel editor helpers', () => {
+  it('normalizes internal endpoints and ignores external or dynamic ones', () => {
+    expect(camelEndpointKey('direct://save?timeout=1')).toBe('direct:save')
+    expect(camelEndpointKey('kafka:topic')).toBe('')
+    expect(camelEndpointKey('direct:${header.x}')).toBe('')
+  })
+
+  it('finds the URI under the cursor in Java strings and YAML values', () => {
+    const java = '    .to("direct:save").to("kafka:out")'
+    expect(camelUriAt(java, java.indexOf('save'))?.uri).toBe('direct:save')
+    expect(camelUriAt(java, java.indexOf('out'))?.uri).toBe('kafka:out')
+    expect(camelUriAt('    .log("hello world")', 12)).toBeNull()
+    const yaml = '        - to: direct:save'
+    expect(camelUriAt(yaml, yaml.indexOf('save'))).toEqual({ uri: 'direct:save', startColumn: 15, endColumn: 26 })
+  })
+
+  it('resolves the consumer route in the same module, also through a resolved placeholder', () => {
+    const withPlaceholder = {
+      ...index,
+      routes: [
+        route('.#funding', 'direct:funding', [{ kind: 'to', uri: 'direct:save', label: '{{target}}', depth: 0, line: 3, column: 5 }]),
+        ...index.routes.slice(1),
+      ],
+    } as CamelIndex
+    expect(camelConsumerOf(withPlaceholder, 'src/main/java/R.java', 3, '{{target}}')?.key).toBe('.#save')
+    expect(camelConsumerOf(index, 'src/main/java/R.java', 3, 'direct:nobody')).toBeNull()
+  })
+
+  it('counts callers per route and builds the project topology', () => {
+    expect(camelRoutesOfFile(index, 'src/main/java/R.java').map((item) => item.callers)).toEqual([0, 1])
+    const { items, links } = camelTopology(index)
+    expect(items.map((item) => item.id)).toContain('endpoint:kafka:funding-requests')
+    expect(links).toContainEqual({ from: '.#funding', to: '.#save', value: 1 })
+    expect(links).toContainEqual({ from: '.#save', to: 'endpoint:kafka:funding-requests', value: 1 })
   })
 })

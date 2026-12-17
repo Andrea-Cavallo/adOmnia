@@ -174,7 +174,7 @@ func TestCamelModulesKeepRouteIdentityAndReportProblems(t *testing.T) {
 	writeCamelFile(t, root, "b/src/main/java/R.java", route("same", ""))
 
 	index := BuildCamelIndex(root)
-	if len(index.Modules) != 3 || index.Modules[1].Version != "4.8.0" || index.Modules[1].Runtime != "main" {
+	if len(index.Modules) != 2 || index.Modules[0].Version != "4.8.0" || index.Modules[0].Runtime != "main" {
 		t.Fatalf("modules = %+v", index.Modules)
 	}
 	keys := map[string]bool{}
