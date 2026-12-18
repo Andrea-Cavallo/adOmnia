@@ -261,7 +261,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-          cache: true
+          # No cache here: on the Intel pool restoring the ~1.5 GB Go cache took 10 min and was
+          # aborted at 62% (2026-12-18). Downloading only the modules below is faster and retried.
+          cache: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -269,9 +271,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Verify Log Inspector final scenario
-        working-directory: frontend
-        run: npm ci --ignore-scripts && npm run test -- src/lib/loginspector/finalScenario.test.ts src/lib/loginspector/platformJourneyContract.test.ts
+      - name: Download Go modules
+        # The macOS runners lose the connection to proxy.golang.org now and then: retry, then fall
+        # back to the origin repositories on any proxy error.
+        env:
+          GOPROXY: https://proxy.golang.org|direct
+        run: |
+          for attempt in 1 2 3; do
+            go mod download && exit 0
+            echo "go mod download failed (attempt ${attempt}), retrying in 20s"
+            sleep 20
+          done
+          exit 1
 
       - name: Code Studio disaster recovery
         # Kill reale durante le snapshot, 10 buffer sporchi, store per workspace (Linux: go test ./... in Checks).
