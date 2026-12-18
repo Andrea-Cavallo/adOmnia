@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.35 — Official MCP server, Kafka and load tests from an agent, one sidebar
+
+[Release notes](releases/v1.0.35.md). Settings → Agents and docs/MCP.md, an `.mcpb` bundle in the MCP Registry; Kafka TLS with PEM files and Broker Studio connections prepared and saved by an agent; load tests followed live in the Performance Lab; one sidebar for every screen; dropped certificates decoded and collections dragged to the Desktop; caller/callee, `.properties` and `build.ps1` fixes. Covered by automated tests; an external agent against a real TLS cluster, live load tests from an agent, Desktop drag-out on every platform and macOS/Linux acceptance remain manual.
+
 ## v1.0.34 — Apache Camel and Quarkus in Code Studio, Go on WSL, new Hub
 
 [Release notes](releases/v1.0.34.md). Camel routes, catalog, navigation, topology and the Exchange in the debugger; the Quarkus dev bar; WSL projects open (#354) and use the distribution's gopls (#356); Go module rename; a redesigned Hub; a Performance Lab tab per API with load presets, Header Manager and setUp script; debugger, agent status, Maven tree and language-server startup fixes; Go 1.27.5 security fixes. Covered by automated tests; the in-app Camel/Quarkus checks (CAMEL-M1…M10), a full WSL gopls run with cgo and macOS/Linux acceptance remain manual.
