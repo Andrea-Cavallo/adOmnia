@@ -13,16 +13,16 @@ export function cachedImport<T>(load: () => Promise<T>) {
 export const panelLoaders = {
   collections: cachedImport(() => {
     markStartup('startup:workspace-bundle-requested')
-    return import('@/components/layout/MainArea').then(module => {
+    return import('./optionalPanels').then(m => m.workspace()).then(module => {
       markStartup('startup:workspace-bundle-loaded')
       return { default: module.RequestWorkspace }
     })
   }),
   welcome: cachedImport(() => import('@/components/layout/WelcomePanel').then(m => ({ default: m.WelcomePanel }))),
-  broker: cachedImport(() => import('@/components/kafka/BrokerStudioPanel').then(m => ({ default: m.BrokerStudioPanel }))),
-  database: cachedImport(() => import('@/components/database/DatabasePanel').then(m => ({ default: m.DatabasePanel }))),
-  codestudio: cachedImport(() => import('@/components/code-studio/CodeStudioPanel').then(m => ({ default: m.CodeStudioPanel }))),
-  history: cachedImport(() => import('@/components/history/RequestHistoryPanel').then(m => ({ default: m.RequestHistoryPanel }))),
+  broker: cachedImport(() => import('./optionalPanels').then(m => m.broker())),
+  database: cachedImport(() => import('./optionalPanels').then(m => m.database())),
+  codestudio: cachedImport(() => import('./optionalPanels').then(m => m.codestudio())),
+  history: cachedImport(() => import('./optionalPanels').then(m => m.history())),
 }
 
 const timers = new WeakMap<EventTarget, ReturnType<typeof setTimeout>>()
