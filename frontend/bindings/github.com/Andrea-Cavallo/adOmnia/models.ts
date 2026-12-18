@@ -5,6 +5,42 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as adomniacli$0 from "./internal/adomniacli/models.js";
+
+/**
+ * AgentConnectInfo is what Settings → Agents shows: this executable and the MCP config of each client.
+ */
+export class AgentConnectInfo {
+    "executable": string;
+    "configs": adomniacli$0.AgentConfig[];
+
+    /** Creates a new AgentConnectInfo instance. */
+    constructor($$source: Partial<AgentConnectInfo> = {}) {
+        if (!("executable" in $$source)) {
+            this["executable"] = "";
+        }
+        if (!("configs" in $$source)) {
+            this["configs"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AgentConnectInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AgentConnectInfo {
+        const $$createField1_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("configs" in $$parsedSource) {
+            $$parsedSource["configs"] = $$createField1_0($$parsedSource["configs"]);
+        }
+        return new AgentConnectInfo($$parsedSource as Partial<AgentConnectInfo>);
+    }
+}
+
 export class StorageEntry {
     "bucket": string;
     "key": string;
@@ -33,3 +69,7 @@ export class StorageEntry {
         return new StorageEntry($$parsedSource as Partial<StorageEntry>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = adomniacli$0.AgentConfig.createFrom;
+const $$createType1 = $Create.Array($$createType0);
