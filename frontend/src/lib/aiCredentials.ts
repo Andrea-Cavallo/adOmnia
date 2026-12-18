@@ -9,7 +9,8 @@ const PROVIDER_CREDENTIAL_KEYS: Record<AIProvider, string[]> = {
   deepseek: ['DEEPSEEK_API_KEY', 'ADOMNIA_AI_API_KEY'],
   huggingface: ['HUGGINGFACE_API_KEY', 'HF_TOKEN', 'ADOMNIA_AI_API_KEY'],
   ollama: [],
-  'openai-compatible': ['OPENAI_COMPATIBLE_API_KEY', 'OPENAI_API_KEY', 'ADOMNIA_AI_API_KEY'],
+  // Never OPENAI_API_KEY: a compatible endpoint is a third-party host and must not get the real OpenAI key.
+  'openai-compatible': ['OPENAI_COMPATIBLE_API_KEY', 'ADOMNIA_AI_API_KEY'],
 }
 
 export interface AIWorkspaceCredential {

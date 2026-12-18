@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle, AlertCircle, RefreshCw, Lock, ShieldCheck, Search, Cpu, Gauge, Brain, Coins, Shield, Radio, Copy, ChevronDown, ArrowLeft } from 'lucide-react'
+import { CheckCircle, AlertCircle, RefreshCw, Lock, ShieldCheck, Search, Cpu, Gauge, Brain, Coins, Shield, Radio, Copy, ChevronDown, ArrowLeft, Gift, ExternalLink } from 'lucide-react'
 import { useSettingsStore, type AIModelSummary, type AIProvider, type AIUsageProfile } from '@/stores/settings'
 import * as AIEngine from '@/wailsjs/go/main/AIEngine'
 import { TextInput, PasswordInput, Toggle } from './SettingsFields'
@@ -8,6 +8,8 @@ import { isVaultRef, encryptToVaultRef } from '@/lib/vaultRefs'
 import { withAIConfig } from '@/lib/aiEngine'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { findAIWorkspaceCredential, providerCredentialKeys } from '@/lib/aiCredentials'
+import { FREE_AI_PROVIDERS, freeAIProviderFor, type FreeAIProvider } from '@/lib/freeAIProviders'
+import { openExternal } from '@/lib/openExternal'
 
 const PROVIDERS = [
   { value: 'anthropic', label: 'Anthropic', desc: 'Claude API', local: false },
@@ -155,10 +157,31 @@ export function AISettings() {
   const keyIsSecured = !usesEnvironmentCredentials && isVaultRef(ai.apiKey)
 
   const handleProviderChange = (provider: string) => {
+    // The stored key belongs to the previous provider: drop it so it is never sent to another host.
+    const sameProvider = provider === ai.provider && !freeAIProviderFor(ai.baseURL)
     updateAi({
       provider: provider as AIProvider,
       model: DEFAULT_MODELS[provider] ?? '',
       baseURL: DEFAULT_BASE_URLS[provider] ?? '',
+      ...(sameProvider ? {} : { apiKey: '' }),
+    })
+    setModelQuery('')
+    setDiscoverError('')
+    setTestResult(null)
+  }
+
+  // A free preset is the openai-compatible provider pointed at that host. Its key is
+  // always pasted by the user (vault mode), never an inherited OPENAI_API_KEY, and a
+  // key typed for another host is dropped instead of being sent to this one.
+  const handleFreeProviderChange = (preset: FreeAIProvider) => {
+    const samePreset = ai.provider === 'openai-compatible' && freeAIProviderFor(ai.baseURL)?.id === preset.id
+    updateAi({
+      provider: 'openai-compatible',
+      baseURL: preset.baseURL,
+      model: samePreset ? ai.model : preset.models[0]?.id ?? '',
+      credentialMode: 'vault',
+      apiKey: samePreset ? ai.apiKey : '',
+      modelCatalogs: samePreset ? ai.modelCatalogs : { ...ai.modelCatalogs, 'openai-compatible': undefined },
     })
     setModelQuery('')
     setDiscoverError('')
@@ -315,9 +338,15 @@ export function AISettings() {
   const needsBaseURL = ['amazon-bedrock', 'deepseek', 'ollama', 'huggingface', 'openai-compatible'].includes(ai.provider)
   const gatewaySupported = ['ollama', 'openai', 'deepseek', 'huggingface', 'openai-compatible'].includes(ai.provider)
   const providerInfo = PROVIDERS.find((provider) => provider.value === ai.provider)
+  const freePreset = ai.provider === 'openai-compatible' ? freeAIProviderFor(ai.baseURL) : undefined
+  const providerLabel = freePreset?.name ?? providerInfo?.label
+  const providerIsLocal = providerInfo?.local && !freePreset
   const catalog = ai.modelCatalogs[ai.provider]
   const discoveredModels = catalog?.models ?? []
-  const curatedModels = (CURATED_MODELS[ai.provider] ?? []).filter((model) => {
+  const presetModels: (ModelOption & { contextTokens?: number })[] = freePreset
+    ? freePreset.models.map((model) => ({ id: model.id, label: model.label, detail: '', badge: 'Free', contextTokens: model.context }))
+    : CURATED_MODELS[ai.provider] ?? []
+  const curatedModels = presetModels.filter((model) => {
     const query = modelQuery.trim().toLowerCase()
     return !query || `${model.label} ${model.id} ${model.detail}`.toLowerCase().includes(query)
   })
@@ -328,7 +357,7 @@ export function AISettings() {
     detail: model.owner ?? '',
     context: formatContext(model.context),
     badge: model.local ? 'Installed' : 'Live',
-  })), ...curatedModels.map((model) => ({ ...model, context: '' }))]
+  })), ...curatedModels.map((model) => ({ ...model, context: formatContext(model.contextTokens) }))]
     .filter((model, index, models) => models.findIndex((candidate) => candidate.id === model.id) === index)
 
   useEffect(() => {
@@ -380,11 +409,19 @@ export function AISettings() {
       <div className="grid min-h-0 flex-1 grid-cols-[290px_minmax(0,1fr)] max-lg:grid-cols-1">
         <aside className="border-r border-border-1 px-6 py-6 max-lg:border-b max-lg:border-r-0">
           <h3 className="text-base font-semibold text-text-1">Providers</h3><p className="mt-1 text-[12px] text-text-3">Choose a provider to configure.</p>
+          <div className="mt-6">
+            <div className="mb-2 border-b border-border-1 pb-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-text-3">free</div>
+            <button type="button" onClick={() => handleFreeProviderChange(freePreset ?? FREE_AI_PROVIDERS[0])} className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${freePreset ? 'bg-accent/15 text-text-1' : 'text-text-2 hover:bg-surface-2'}`}>
+              {freePreset && <span className="absolute inset-y-0 left-0 w-1 rounded-r bg-accent" />}
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-warning/10 text-warning"><Gift size={16} /></span>
+              <span className="min-w-0"><span className="block text-[12px] font-semibold">Free providers</span><span className="block truncate text-[12px] text-text-3">{FREE_AI_PROVIDERS.length} free APIs, no card</span></span>
+            </button>
+          </div>
           {(['cloud', 'local'] as const).map((group) => <div key={group} className="mt-6">
             <div className="mb-2 border-b border-border-1 pb-2 text-[12px] font-semibold uppercase tracking-[0.16em] text-text-3">{group}</div>
             <div className="space-y-1">
               {PROVIDERS.filter((provider) => provider.local === (group === 'local')).map((provider) => {
-                const selected = ai.provider === provider.value
+                const selected = ai.provider === provider.value && !freePreset
                 return <button key={provider.value} type="button" onClick={() => handleProviderChange(provider.value)} className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors ${selected ? 'bg-accent/15 text-text-1' : 'text-text-2 hover:bg-surface-2'}`}>
                   {selected && <span className="absolute inset-y-0 left-0 w-1 rounded-r bg-accent" />}
                   <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-bold ${provider.local ? 'bg-success/10 text-success' : 'bg-surface-3 text-text-1'}`}>{provider.value === 'deepseek' ? 'DS' : provider.local ? <Cpu size={16} /> : provider.label.slice(0, 1)}</span>
@@ -397,10 +434,24 @@ export function AISettings() {
 
         <main className="min-w-0 px-8 py-7 max-lg:px-5">
           <div className="flex items-start gap-4">
-            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg font-bold ${providerInfo?.local ? 'bg-success/10 text-success' : 'bg-surface-3 text-text-1'}`}>{ai.provider === 'deepseek' ? 'DS' : providerInfo?.local ? <Cpu size={21} /> : providerInfo?.label.slice(0, 1)}</span>
-            <div><h3 className="text-xl font-semibold text-text-1">{providerInfo?.label}</h3><p className="text-xs text-text-3">{providerInfo?.local ? 'Local provider' : 'Cloud provider'}</p></div>
+            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-lg font-bold ${freePreset ? 'bg-warning/10 text-warning' : providerIsLocal ? 'bg-success/10 text-success' : 'bg-surface-3 text-text-1'}`}>{freePreset ? <Gift size={21} /> : ai.provider === 'deepseek' ? 'DS' : providerIsLocal ? <Cpu size={21} /> : providerInfo?.label.slice(0, 1)}</span>
+            <div><h3 className="text-xl font-semibold text-text-1">{providerLabel}</h3><p className="text-xs text-text-3">{freePreset ? 'Free cloud provider' : providerIsLocal ? 'Local provider' : 'Cloud provider'}</p></div>
           </div>
-          <p className="mt-5 max-w-3xl text-[12px] leading-relaxed text-text-3">Configure {providerInfo?.label}. Credentials stay local and are only sent to the selected provider when you run an AI action.</p>
+          <p className="mt-5 max-w-3xl text-[12px] leading-relaxed text-text-3">Configure {providerLabel}. Credentials stay local and are only sent to the selected provider when you run an AI action.</p>
+
+          {freePreset && <section className="mt-6 border-b border-border-1 pb-6">
+            <div className="mb-2 block text-xs font-semibold text-text-1">Free provider</div>
+            <div className="grid grid-cols-[minmax(0,1fr)_180px] gap-3 max-md:grid-cols-1">
+              <select value={freePreset.id} onChange={(event) => { const next = FREE_AI_PROVIDERS.find((preset) => preset.id === event.target.value); if (next) handleFreeProviderChange(next) }} className="h-10 rounded-md border border-border-2 bg-surface-1 px-3 text-[12px] text-text-1 outline-none focus:border-accent">
+                {(['permanent', 'renewable'] as const).map((tier) => <optgroup key={tier} label={tier === 'permanent' ? 'Always free (rate-limited)' : 'Free allowance that refills'}>
+                  {FREE_AI_PROVIDERS.filter((preset) => preset.tier === tier).map((preset) => <option key={preset.id} value={preset.id}>{preset.name}{preset.noAccount ? ' · no account' : ''}</option>)}
+                </optgroup>)}
+              </select>
+              <button type="button" onClick={() => openExternal(freePreset.keyURL)} className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border-2 bg-surface-1 px-4 text-[12px] font-semibold text-text-2 hover:border-accent/40 hover:text-text-1"><ExternalLink size={13} /> Get a free key</button>
+            </div>
+            <p className="mt-2 text-[12px] text-text-3"><span className="font-mono">{freePreset.baseURL}</span>{freePreset.limits && <> · {freePreset.limits}</>}</p>
+            <p className="mt-2 rounded border border-warning/30 bg-warning/8 px-3 py-2 text-[12px] text-warning">Free tiers change without notice and may log or train on prompts. Avoid sending secrets or customer data; use a local model for private work.</p>
+          </section>}
 
           {needsApiKey && <section className="mt-6 border-b border-border-1 pb-6">
             <div className="mb-2 block text-xs font-semibold text-text-1">API key</div>
@@ -412,7 +463,7 @@ export function AISettings() {
               </div>
               <button type="button" onClick={handleTestConnection} disabled={testing || !ai.enabled || !ai.model.trim()} className="h-10 rounded-md border border-border-2 bg-surface-1 px-4 text-[12px] font-semibold text-text-2 hover:border-accent/40 hover:text-text-1 disabled:opacity-40">{testing ? 'Testing…' : 'Test connection'}</button>
             </div>
-            <p className="mt-2 text-[12px] text-text-3">Automatic order: process variables → active adOmnia Environment → other saved/imported `.env` environments → standard `.env` files → encrypted Vault fallback.</p>
+            {freePreset ? <p className="mt-2 text-[12px] text-text-3">{freePreset.noAccount ? 'No key needed. ' : ''}Paste the key from {freePreset.name} in Advanced settings; it is sent only to this host.</p> : <p className="mt-2 text-[12px] text-text-3">Automatic order: process variables → active adOmnia Environment → other saved/imported `.env` environments → standard `.env` files → encrypted Vault fallback.</p>}
           </section>}
 
           {(ai.provider === 'anthropic' || isBedrock) && <ClaudeCodeSettingsNotice provider={ai.provider} />}
@@ -437,7 +488,7 @@ export function AISettings() {
             <button type="button" onClick={() => setAdvancedOpen((open) => !open)} className="flex h-11 w-full items-center gap-3 bg-surface-1 px-4 text-left text-[12px] font-medium text-text-2 hover:bg-surface-2"><ChevronDown size={13} className={`transition-transform ${advancedOpen ? 'rotate-180' : ''}`} /> Advanced settings</button>
             {advancedOpen && <div className="space-y-5 border-t border-border-1 bg-surface-0/40 p-4">
               <TextInput label="Selected / custom model ID" desc="Use an exact provider model ID." value={ai.model} onChange={(model) => updateAi({ model })} placeholder={DEFAULT_MODELS[ai.provider] ?? 'organization/model-name'} />
-              {needsApiKey && <div className="rounded-md border border-border-2 bg-surface-1 px-3"><Toggle label="Automatic credential discovery" desc={`Checks ${providerCredentialKeys(ai.provider).join(', ') || 'provider-native credentials'}, adOmnia Environments and standard .env files before the Vault.`} checked={usesEnvironmentCredentials} onChange={(enabled) => updateAi({ credentialMode: enabled ? 'auto' : 'vault' })} /></div>}
+              {needsApiKey && !freePreset && <div className="rounded-md border border-border-2 bg-surface-1 px-3"><Toggle label="Automatic credential discovery" desc={`Checks ${providerCredentialKeys(ai.provider).join(', ') || 'provider-native credentials'}, adOmnia Environments and standard .env files before the Vault.`} checked={usesEnvironmentCredentials} onChange={(enabled) => updateAi({ credentialMode: enabled ? 'auto' : 'vault' })} /></div>}
               {needsApiKey && !usesEnvironmentCredentials && !keyIsSecured && <div className="space-y-3"><PasswordInput label="API key" desc={apiKeyOptional ? 'Optional for secured compatible servers.' : 'Encrypt this key into the local Vault.'} value={ai.apiKey} onChange={(apiKey) => updateAi({ apiKey })} placeholder="sk-…" />{ai.apiKey.trim() && <div className="flex gap-2"><input type="password" value={vaultPassphrase} onChange={(event) => setVaultPassphrase(event.target.value)} placeholder="Vault passphrase…" className="h-9 min-w-0 flex-1 rounded border border-border-2 bg-surface-1 px-3 text-xs text-text-1 outline-none focus:border-accent" /><button type="button" onClick={handleSecureKey} disabled={securing || !vaultPassphrase} className="rounded bg-accent px-3 text-[12px] font-semibold text-white disabled:opacity-40">Secure in Vault</button></div>}{secureError && <p className="text-[12px] text-error">{secureError}</p>}</div>}
               {keyIsSecured && <div className="flex items-center justify-between rounded border border-success/25 bg-success/5 px-3 py-2 text-[12px] text-success"><span className="flex items-center gap-2"><ShieldCheck size={13} /> API key encrypted in the Vault</span><button type="button" onClick={handleReplaceKey} className="text-text-2 hover:text-text-1">Replace</button></div>}
               {isBedrock && <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1"><TextInput label="AWS Region" desc="Bedrock region." value={ai.awsRegion} onChange={(awsRegion) => updateAi({ awsRegion })} placeholder="us-east-1" /><TextInput label="AWS Profile" desc="Optional shared/SSO profile." value={ai.awsProfile} onChange={(awsProfile) => updateAi({ awsProfile })} placeholder="company-sso" /></div>}
@@ -454,7 +505,7 @@ export function AISettings() {
       </div>
 
       <footer className="sticky bottom-0 z-10 flex items-center justify-between gap-4 border-t border-border-1 bg-surface-0/95 px-8 py-4 backdrop-blur max-lg:px-5">
-        <div><div className="text-[12px] text-text-3">Active configuration</div><div className="mt-1 text-[12px] text-text-1">{providerInfo?.label} <span className="mx-2 text-text-3">/</span> <span className="font-mono">{ai.model || 'No model selected'}</span></div></div>
+        <div><div className="text-[12px] text-text-3">Active configuration</div><div className="mt-1 text-[12px] text-text-1">{providerLabel} <span className="mx-2 text-text-3">/</span> <span className="font-mono">{ai.model || 'No model selected'}</span></div></div>
         <div className="flex gap-2"><button type="button" onClick={() => { updateAi(savedAIRef.current); setTestResult(null) }} className="h-9 rounded-md border border-border-2 px-5 text-[12px] text-text-2 hover:bg-surface-2">Cancel</button><button type="button" onClick={handleSave} disabled={!ai.enabled || !ai.model.trim()} className="h-9 rounded-md bg-accent px-5 text-[12px] font-semibold text-white hover:bg-accent-light disabled:opacity-40">Save changes</button></div>
       </footer>
     </div>
