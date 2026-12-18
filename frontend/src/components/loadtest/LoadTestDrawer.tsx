@@ -1,3 +1,5 @@
+import { useLoadProfile, ProfileEvidence } from './LoadProfile'
+import { liveVars } from '@/lib/devsession/liveRequest'
 import { useState, useEffect, useRef } from 'react'
 import { X, Download, FileJson, Square, Activity, Play, Users, Zap, Timer, Gauge, FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { blankKVRow, type RequestItem, type ScriptRunResult } from '@/lib/types'
@@ -86,7 +88,11 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const [planFirst, setPlanFirst] = useState(true)
   const [showScripts, setShowScripts] = useState(false)
   const scriptCount = Object.values(request.scripts ?? {}).filter(code => code?.trim()).length
+  const vars = liveVars(getResolvedVars())
+  const resolvedUrl = substVars(request.url, vars)
+  const cpu = useLoadProfile(resolvedUrl)
   const showResults = () => {
+    cpu.reset()
     cancelled.current = false
     setShowScripts(false)
     setSetupResult(null)
@@ -96,8 +102,6 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   }
   const setupScript = request.scripts?.pre?.trim() ? request.scripts.pre : ''
 
-  const vars = getResolvedVars()
-  const resolvedUrl = substVars(request.url, vars)
   const unresolved = resolvedUrl.match(/\{\{[^{}]+\}\}/)?.[0]
   const inputs = { concurrency, totalReqs, durationS, useDuration, warmupReqs, rampUpS, thinkTimeMs, burst, gapRequests, gapMs, rps, maxVUs }
   const configProblem = preset ? undefined : validateLoadInputs(mode, inputs)
@@ -276,6 +280,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
       if (cancelled.current) return
       if (prepared.kind === 'error') { setError(prepared.response.error?.message || 'The request could not be prepared'); return }
       if (prepared.kind === 'browser') { setError('Multipart form-data bodies cannot be load tested yet: use a raw, JSON or URL-encoded body.'); return }
+      cpu.start(prepared.fullUrl, prepared.exec.hostsMap)
       const run = runLoadTest({ ...prepared.exec, timeoutMs }, workload, (update) => {
         setProgress(update)
         setLiveTimeline((points) => [...points.filter((point) => point.second !== Math.floor(update.elapsedS)).slice(-599), { second: Math.floor(update.elapsedS), reqs: update.rps, avgMs: update.p95Ms }])
@@ -366,6 +371,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
 
       </div>
       {configProblem && <p className="ltd-note" data-tone="error" role="status">{configProblem}</p>}
+      {cpu.session && <label className="ltd-check"><input type="checkbox" disabled={loading} checked={cpu.enabled} onChange={e => cpu.toggle(e.target.checked)} /> Profile CPU · {cpu.session.service} (Go pprof, 5 s)</label>}
       {!configProblem && <div className="ltd-plan-summary" aria-live="polite"><strong>Planned workload{preset ? ` · ${preset.name}` : ''}</strong><p>{preset ? workloadSummary(preset.workload) : mode === 'burst' ? `${burst} requests start in parallel.` : mode === 'gap' ? `${gapRequests} requests, starting ${gapMs} ms apart.` : mode === 'rate' ? `${rps} requests/s for ${durationS} s, with a pool of up to ${maxVUs} users.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ''}` : useDuration ? `${concurrency} users for ${durationS} s.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ` ${warmupReqs} initial requests excluded from metrics.`}` : `${totalReqs} total requests across ${concurrency} users. ${Math.min(warmupReqs, Math.max(0, totalReqs - 1))} warm-up requests excluded; ${totalReqs - Math.min(warmupReqs, Math.max(0, totalReqs - 1))} measured.`}</p></div>}
       {onRequestChange && <HeaderManager request={request} disabled={loading} onChange={onRequestChange} />}
       </aside>
@@ -397,6 +403,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
 
         {result && (
           <>
+            {cpu.evidence && <ProfileEvidence evidence={cpu.evidence} elapsed={result.totalTimeMs} onClose={onClose} />}
             {(resultGated || Boolean(result.gateFailures?.length)) && <div className="ltd-verdict" data-failed={Boolean(result.gateFailures?.length) || !result.totalRequests}><strong>{result.gateFailures?.length ? 'SLO thresholds failed' : result.totalRequests ? 'SLO thresholds passed' : 'No measured requests'}</strong>{result.gateFailures?.map((failure) => <p key={failure}>{failure}</p>)}</div>}
             {(result.droppedIterations ?? 0) > 0 && <div className="ltd-note" data-tone="warn"><b>{result.droppedIterations}</b> requests were not sent: all {result.maxVUs} VUs were busy. The server could not keep up with the rate, or the VU pool is too small.</div>}
             {(result.schedulerLagP99Ms ?? 0) > 10 && <div className="ltd-note" data-tone="warn">Requests started up to {result.schedulerLagP99Ms?.toFixed(0)} ms late (p99): this machine is saturated, so the latencies include its own delay. Lower the rate or the VUs.</div>}

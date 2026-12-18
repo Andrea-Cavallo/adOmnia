@@ -1,3 +1,4 @@
+import { panelLoaders } from './panelIntent'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { AppWindow, ArrowLeft, X } from 'lucide-react'
@@ -9,7 +10,6 @@ import { WorkspaceContextPickers } from '@/components/layout/WorkspaceContextPic
 import { WorkspaceMainSkeleton, WorkspacePanelHeaderSkeleton } from '@/components/layout/WorkspaceHydrationShell'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { initialRailFromMemento } from '@/lib/uiSessionMemento'
-import { markStartup } from '@/lib/startupPerformance'
 import { PanelActiveContext, PanelVisibleContext } from '@/components/layout/PanelActivity'
 import { DetachedPanelPlaceholder } from '@/components/layout/DetachedPanelPlaceholder'
 import { usePanelLabel } from '@/components/layout/panelLabel'
@@ -21,29 +21,16 @@ import { canSplitHere, isInSplit, layoutBack, secondaryPane, SPLIT_PAIRS, useWor
 
 import { WelcomePanel, RequestHistoryPanel, DailyScenariosPanel, SsePanel, BrokerStudioPanel, MockPanel, ProxyPanel, BrowserDebugPanel, UtilsPanel, FlowsPanel, SoapPanel, LatexStudioPanel, PdfEditorPanel, DiagramStudioPanel, JsonViewerPanel, LogInspectorPanel, SecurityCenterPanel, ApiDocsPanel, StoragePanel, DatabasePanel, VaultPanel, SettingsPanel, CollabPanel, CodeStudioPanel, KubePanel } from './lazyPanels'
 
-let workspaceModulePromise: ReturnType<typeof importWorkspaceModule> | undefined
-
-function importWorkspaceModule() {
-  markStartup('startup:workspace-bundle-requested')
-  return import('@/components/layout/MainArea').then((module) => {
-    markStartup('startup:workspace-bundle-loaded')
-    return module
-  })
-}
-
 /** Segnaposto della Hub col fondo della finestra, finché il suo chunk non arriva. */
 function HubPanel() {
   return <Suspense fallback={<div className="h-full bg-surface-0" />}><WelcomePanel /></Suspense>
 }
 
 export function preloadWorkspaceBundle(): void {
-  workspaceModulePromise ??= importWorkspaceModule()
+  void panelLoaders.collections().catch(() => undefined)
 }
 
-const RequestWorkspace = React.lazy(() => {
-  preloadWorkspaceBundle()
-  return workspaceModulePromise!.then((module) => ({ default: module.RequestWorkspace }))
-})
+const RequestWorkspace = React.lazy(panelLoaders.collections)
 
 // This runs during module evaluation, before React and before bootstrap IPC.
 // Only the persisted destination decides whether the workspace chunk is fetched.
@@ -308,7 +295,7 @@ export function MainAreaRouter() {
           const active = shown && (!split || (focusedPane ?? activeRail) === rail)
           const className = !shown ? 'hidden'
             : split ? `flex flex-col min-w-0 overflow-hidden ${solo ? 'flex-1' : code ? 'shrink-0 grow-0' : 'flex-1'}`
-              : 'flex-1 flex flex-col min-w-0 overflow-hidden panel-enter'
+              : 'flex-1 flex flex-col min-w-0 overflow-hidden'
           const codeShare = auxiliary && hiddenPane !== auxiliary ? splitRatio * (1 - auxRatio) : splitRatio
           const style = split && !solo
             ? { order: code === (splitSide === 'code-left') ? 0 : 2, ...(code ? { flexBasis: `${codeShare * 100}%` } : {}) }

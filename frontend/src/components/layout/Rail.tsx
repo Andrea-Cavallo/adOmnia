@@ -1,3 +1,4 @@
+import { panelIntent } from './panelIntent'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
@@ -163,7 +164,7 @@ function Flyout({ cat, activeRail, onSelect, onClose, onFocusTrigger }: FlyoutPr
             const label = item.label ?? getFeatureLabel(item.id)
             return (
               <button
-                key={item.id}
+                {...panelIntent(item.id)} key={item.id}
                 role="menuitem"
                 onClick={(e) => {
                   // Shift+click: straight into its own window.
@@ -263,7 +264,7 @@ function CategoryButton({ cat, activeRail, anyRunning, isOpen, quickItem, onTogg
       onMouseEnter={() => { if (!cat.directItem && !isOpen) { cancelHover(); hoverTimer.current = setTimeout(onOpen, 220) } }}
       onMouseLeave={cancelHover}>
       <button
-        ref={triggerRef}
+        {...panelIntent(cat.directItem ?? quickItem ?? allItems[0]?.id)} ref={triggerRef}
         data-rail-control
         title={nav(getFeatureLabel(cat.directItem ?? quickItem ?? allItems[0]?.id))}
         onContextMenu={event => { if (!cat.directItem) { event.preventDefault(); onOpen() } }}
@@ -399,7 +400,7 @@ export function Rail() {
       {/* Logo → Home */}
       <button
         data-rail-control
-        onClick={() => { setActiveRail('welcome'); setOpenKey(null) }}
+        {...panelIntent('welcome')} onClick={() => { setActiveRail('welcome'); setOpenKey(null) }}
         className={cn(
           'adomnia-rail__home flex items-center justify-center transition-all',
           activeRail === 'welcome'

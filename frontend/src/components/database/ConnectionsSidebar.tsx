@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, MoreVertical, Pencil, Plus, Search, Shield, Trash2, Wand2 } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import './connectionsSidebar.css'
 import {
@@ -17,7 +17,6 @@ interface ConnectionsSidebarProps {
   active: DbConnection
   running: boolean
   onSelect: (id: string) => void
-  onAdd: () => void
   onDelete: (id: string) => void
   onRename: (id: string, name: string) => void
   onUpdate: (patch: Partial<DbConnection>) => void
@@ -43,7 +42,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 const inputCls = 'dbc-input'
 
 export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
-  const { width, collapsed, onToggleCollapsed, connections, active, running, onSelect, onAdd, onDelete, onUpdate, onSetDriver, onTest, onVault, onCreateLocalSQLite, onConnect, onDisconnect, statuses } = props
+  const { width, collapsed, onToggleCollapsed, connections, active, running, onSelect, onDelete, onUpdate, onSetDriver, onTest, onVault, onCreateLocalSQLite, onConnect, onDisconnect, statuses } = props
   const [passwordDraft, setPasswordDraft] = useState('')
   const [dsnDraft, setDsnDraft] = useState('')
   const [editingPassword, setEditingPassword] = useState(false)
@@ -104,7 +103,6 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
       <div className="dbc-head">
         <h2 className="dbc-title">Connections</h2>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={onAdd} className="dbc-btn" style={{ height: 26 }}><Plus size={12} /> New</button>
           {collapseButton}
         </div>
       </div>

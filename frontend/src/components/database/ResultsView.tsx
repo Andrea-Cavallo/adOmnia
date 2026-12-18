@@ -1,3 +1,4 @@
+import { useRowSelection, RowDetails, type Selection } from './DatabaseTools'
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Columns3, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,7 @@ import { JsonTree } from '@/components/loginspector/JsonTree'
 type ResultTab = 'plan' | 'results' | 'stats' | 'logs'
 type ResultsMode = 'table' | 'tree' | 'json'
 
-const ROW_HEIGHT = 40
+const ROW_HEIGHT = 32
 
 interface ResultsViewProps {
   result: DbResult | null
@@ -74,6 +75,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
   const rangeEnd = Math.min(startIndex + (expanded ? filtered.length : pageSize), filtered.length)
 
   const tableRows = tab === 'results' && mode === 'table' && result?.columns?.length ? shownRows : []
+  const selection = useRowSelection(tableRows)
   const windowed = useWindowedRows<Record<string, unknown>>(tableRows, ROW_HEIGHT, { enabled: tableRows.length > 80 })
   const columnWidths = useColumnWidths()
 
@@ -217,41 +219,45 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
       </div>
 
       {/* body */}
-      <div ref={windowed.scrollRef} className="min-h-0 flex-1 overflow-auto">
-        {error ? (
-          <div className="m-4 rounded-lg border border-error/30 bg-error/8 p-4 font-mono text-[12px] leading-relaxed text-error">{error}</div>
-        ) : !result ? (
-          <EmptyState />
-        ) : tab === 'plan' && plan ? (
-          <PlanView plan={plan} analyzed={result.explain === 'analyze'} />
-        ) : tab === 'stats' ? (
-          <StatsView result={result} isMongo={isMongo} rowCount={filtered.length} />
-        ) : tab === 'logs' ? (
-          <div className="p-4 font-mono text-[11.5px] leading-relaxed text-text-3">
-            {logs.length === 0 ? <span className="text-text-4">No log output.</span> : logs.map((l, i) => <div key={i}>{l}</div>)}
-          </div>
-        ) : result.columns?.length && mode === 'json' ? (
-          <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-text-2">{JSON.stringify(rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : '')), null, 2)}</pre>
-        ) : result.columns?.length && mode === 'tree' ? (
-          <JsonTree value={rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : ''))} className="min-h-0 flex-1" startExpanded={1} />
-        ) : result.columns?.length ? (
-          <DataTable
-            columns={visibleColumns}
-            rows={windowed.rows}
-            allRows={rows}
-            startIndex={startIndex + windowed.start}
-            paddingTop={windowed.paddingTop}
-            paddingBottom={windowed.paddingBottom}
-            widthOf={columnWidths.widthOf}
-            gripProps={columnWidths.gripProps}
-            isMongo={isMongo && !expandNested}
-            onInspect={setInspector}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-[12px] text-text-4">
-            Statement executed. Rows affected: {result.rowsAffected}
-          </div>
-        )}
+      <div className="db-result-split">
+        <div ref={windowed.scrollRef} className="min-h-0 flex-1 overflow-auto">
+          {error ? (
+            <div className="m-4 rounded-lg border border-error/30 bg-error/8 p-4 font-mono text-[12px] leading-relaxed text-error">{error}</div>
+          ) : !result ? (
+            <EmptyState />
+          ) : tab === 'plan' && plan ? (
+            <PlanView plan={plan} analyzed={result.explain === 'analyze'} />
+          ) : tab === 'stats' ? (
+            <StatsView result={result} isMongo={isMongo} rowCount={filtered.length} />
+          ) : tab === 'logs' ? (
+            <div className="p-4 font-mono text-[11.5px] leading-relaxed text-text-3">
+              {logs.length === 0 ? <span className="text-text-4">No log output.</span> : logs.map((l, i) => <div key={i}>{l}</div>)}
+            </div>
+          ) : result.columns?.length && mode === 'json' ? (
+            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-text-2">{JSON.stringify(rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : '')), null, 2)}</pre>
+          ) : result.columns?.length && mode === 'tree' ? (
+            <JsonTree value={rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : ''))} className="min-h-0 flex-1" startExpanded={1} />
+          ) : result.columns?.length ? (
+            <DataTable
+              {...selection}
+              columns={visibleColumns}
+              rows={windowed.rows}
+              allRows={rows}
+              startIndex={startIndex + windowed.start}
+              paddingTop={windowed.paddingTop}
+              paddingBottom={windowed.paddingBottom}
+              widthOf={columnWidths.widthOf}
+              gripProps={columnWidths.gripProps}
+              isMongo={isMongo && !expandNested}
+              onInspect={setInspector}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-[12px] text-text-4">
+              Statement executed. Rows affected: {result.rowsAffected}
+            </div>
+          )}
+        </div>
+        {selection.selected && <RowDetails row={selection.selected} mongo={isMongo} close={() => selection.select()} />}
       </div>
 
       {/* pagination: a schermo intero si vedono tutte le righe caricate */}
@@ -278,7 +284,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
   )
 }
 
-interface DataTableProps {
+interface DataTableProps extends Selection {
   columns: string[]
   rows: Record<string, unknown>[]
   allRows: Record<string, unknown>[]
@@ -296,7 +302,7 @@ interface DataTableProps {
   onInspect: (request: CellInspectorRequest) => void
 }
 
-function DataTable({ columns, rows, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect }: DataTableProps) {
+function DataTable({ selected, select, columns, rows, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect }: DataTableProps) {
   return (
     <table className="min-w-full border-separate border-spacing-0 text-left">
       <colgroup>
@@ -322,7 +328,10 @@ function DataTable({ columns, rows, allRows, startIndex, paddingTop = 0, padding
       <tbody>
         {paddingTop > 0 && <tr style={{ height: paddingTop }}><td colSpan={columns.length + 1} /></tr>}
         {rows.map((row, idx) => (
-          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className="group">
+          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className="group db-record" aria-selected={selected === row}
+              onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
+              onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) select(row) }}
+              tabIndex={0}>
             <td className="sticky left-0 w-10 border-b border-r border-border-1 bg-surface-1 pr-2 text-right font-mono text-[10px] text-text-4 group-hover:bg-surface-2" style={{ height: ROW_HEIGHT }}>
               {/* Il numero di riga apre la riga intera come albero (DB-1.4). */}
               <button

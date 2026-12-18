@@ -1,12 +1,13 @@
+import { panelLoaders } from './panelIntent'
 import { lazy } from 'react'
 
 // Shared identities for router, workspace tabs and detached consumers.
 // La Hub resta fuori dal bundle iniziale (budget di avvio): da disco locale arriva in pochi ms.
-export const WelcomePanel         = lazy(() => import('@/components/layout/WelcomePanel').then(m => ({ default: m.WelcomePanel })))
-export const RequestHistoryPanel  = lazy(() => import('@/components/history/RequestHistoryPanel').then(m => ({ default: m.RequestHistoryPanel })))
+export const WelcomePanel         = lazy(panelLoaders.welcome)
+export const RequestHistoryPanel  = lazy(panelLoaders.history)
 export const DailyScenariosPanel  = lazy(() => import('@/components/scenarios/DailyScenariosPanel').then(m => ({ default: m.DailyScenariosPanel })))
 export const SsePanel             = lazy(() => import('@/components/sse/SsePanel').then(m => ({ default: m.SsePanel })))
-export const BrokerStudioPanel    = lazy(() => import('@/components/kafka/BrokerStudioPanel').then(m => ({ default: m.BrokerStudioPanel })))
+export const BrokerStudioPanel    = lazy(panelLoaders.broker)
 export const MockPanel            = lazy(() => import('@/components/mock/MockPanel').then(m => ({ default: m.MockPanel })))
 export const ProxyPanel           = lazy(() => import('@/components/proxy/ProxyPanel').then(m => ({ default: m.ProxyPanel })))
 export const BrowserDebugPanel    = lazy(() => import('@/components/browser-debug').then(m => ({ default: m.BrowserDebugPanel })))
@@ -21,9 +22,9 @@ export const LogInspectorPanel    = lazy(() => import('@/components/loginspector
 export const SecurityCenterPanel  = lazy(() => import('@/components/security').then(m => ({ default: m.SecurityCenterPanel })))
 export const ApiDocsPanel         = lazy(() => import('@/components/apidocs/ApiDocsPanel').then(m => ({ default: m.ApiDocsPanel })))
 export const StoragePanel         = lazy(() => import('@/components/storage/StoragePanel').then(m => ({ default: m.StoragePanel })))
-export const DatabasePanel        = lazy(() => import('@/components/database/DatabasePanel').then(m => ({ default: m.DatabasePanel })))
+export const DatabasePanel        = lazy(panelLoaders.database)
 export const VaultPanel           = lazy(() => import('@/components/vault/VaultPanel').then(m => ({ default: m.VaultPanel })))
 export const SettingsPanel        = lazy(() => import('@/components/settings/SettingsPanel').then(m => ({ default: m.SettingsPanel })))
 export const CollabPanel          = lazy(() => import('@/components/collab/CollabPanel').then(m => ({ default: m.CollabPanel })))
-export const CodeStudioPanel        = lazy(() => import('@/components/code-studio/CodeStudioPanel').then(m => ({ default: m.CodeStudioPanel })))
+export const CodeStudioPanel        = lazy(panelLoaders.codestudio)
 export const KubePanel            = lazy(() => import('@/components/kube/KubePanel').then(m => ({ default: m.KubePanel })))

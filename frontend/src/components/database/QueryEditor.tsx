@@ -312,11 +312,9 @@ export function QueryEditor(props: QueryEditorProps) {
       </div>
 
       {/* ── secondary toolbar ─────────────────────────────────────────── */}
-      <div className="flex h-9 flex-none items-center gap-1 border-b border-border-1 px-2">
-        <ToolButton icon={<Play size={12} fill="currentColor" />} label="Run" onClick={() => onRun(false)} disabled={running} active />
+      <div className="flex h-9 flex-none items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-border-1 px-2 [&>*]:shrink-0">
         <ToolButton icon={<Zap size={12} />} label="Explain" onClick={() => onRun(true)} disabled={running || isJson} />
         {canAnalyze && <ToolButton icon={<Gauge size={12} />} label="Analyze" onClick={() => onRun(true, true)} disabled={running} />}
-        <ToolButton icon={<AlignLeft size={12} />} label="Format" onClick={onFormat} />
         <ToolButton icon={<LayoutTemplate size={12} />} label="Console" onClick={onToggleConsole} active={consoleOpen} />
         {props.aiAvailable && <ToolButton icon={<Sparkles size={12} />} label="Ask AI" onClick={props.onToggleAi} active={props.aiOpen} />}
         <div className="ml-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-text-3">
