@@ -91,7 +91,7 @@ PEM paths may be relative to the MCP workspace; they are stored as absolute path
 
 Every stable release publishes adOmnia to the official MCP Registry as `io.github.Andrea-Cavallo/adomnia`, with no extra step:
 
-1. The `Release` workflow packs `adomnia-<version>.mcpb` (`build/mcpb/manifest.json` with the Windows, Linux and macOS binaries, started as `adomnia mcp`) and attaches it to the GitHub release.
+1. The release build (`Build Desktop Artifacts` on a `v*` tag, or the manual `Release` workflow) packs `adomnia-<version>.mcpb` (`build/mcpb/manifest.json` with the Windows, Linux and macOS binaries, started as `adomnia mcp`) and attaches it to the GitHub release.
 2. The `mcp-registry` job takes the SHA-256 of the published bundle, fills `server.json` (version, download URL, hash) and runs `mcp-publisher publish` with GitHub OIDC login (no secret).
 
 Pre-releases (`-rc`, `-beta`, `-alpha`) are not published to the registry. If the registry is unavailable, re-run only the failed `mcp-registry` job. The committed `server.json` holds placeholders: CI writes the real values.
