@@ -11,9 +11,9 @@ function drawThroughputChart(canvas: HTMLCanvasElement, timeline: ThroughputBuck
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   const style = getComputedStyle(canvas)
-  const accent = style.getPropertyValue('--color-accent').trim() || '#ffffff'
+  const accent = style.getPropertyValue('--color-info').trim() || '#ffffff'
   const grid = style.getPropertyValue('--color-border-1').trim() || '#242424'
-  const ink = style.getPropertyValue('--color-text-4').trim() || '#777777'
+  const ink = style.getPropertyValue('--color-text-3').trim() || '#777777'
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   const W = Math.max(300, canvas.getBoundingClientRect().width)
   const H = 180
@@ -24,7 +24,9 @@ function drawThroughputChart(canvas: HTMLCanvasElement, timeline: ThroughputBuck
   const maxReqs = Math.max(...timeline.map((b) => b.reqs), 1)
   const areaW = W - pad.left - pad.right
   const areaH = H - pad.top - pad.bottom
-  const barW = areaW / timeline.length
+  const lastSecond = Math.max(0, timeline[timeline.length - 1].second)
+  const barW = areaW / (lastSecond + 1)
+  const width = Math.min(36, Math.max(barW - 2, 1))
 
   ctx.clearRect(0, 0, W, H)
   ctx.strokeStyle = grid
@@ -37,22 +39,22 @@ function drawThroughputChart(canvas: HTMLCanvasElement, timeline: ThroughputBuck
   fill.addColorStop(0, accent)
   fill.addColorStop(1, 'transparent')
   ctx.fillStyle = fill
-  timeline.forEach((b, i) => {
+  timeline.forEach(b => {
     const barH = Math.max(2, (b.reqs / maxReqs) * areaH)
-    ctx.fillRect(pad.left + i * barW + 0.5, H - pad.bottom - barH, Math.max(barW - 2, 1), barH)
+    if (b.reqs > 0) ctx.fillRect(pad.left + (b.second + .5) * barW - width / 2, H - pad.bottom - barH, width, barH)
   })
   ctx.fillStyle = ink
-  ctx.font = '9px monospace'
+  ctx.font = '11px monospace'
   ctx.textAlign = 'right'
   ctx.fillText(String(maxReqs), pad.left - 3, pad.top + 9)
   ctx.fillText('0', pad.left - 3, H - pad.bottom - 1)
   ctx.textAlign = 'left'
   ctx.fillText('0s', pad.left, H - 2)
   ctx.textAlign = 'right'
-  ctx.fillText(`${timeline[timeline.length - 1].second}s`, W - pad.right, H - 2)
+  ctx.fillText(`${lastSecond + 1}s`, W - pad.right, H - 2)
 }
 
-export function ThroughputChart({ timeline, canvasRef }: { timeline: ThroughputBucket[]; canvasRef: React.RefObject<HTMLCanvasElement | null> }) {
+export function ThroughputChart({ timeline, canvasRef, unit = 'requests' }: { unit?: 'messages' | 'requests'; timeline: ThroughputBucket[]; canvasRef: React.RefObject<HTMLCanvasElement | null> }) {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !timeline.length) return
@@ -64,7 +66,7 @@ export function ThroughputChart({ timeline, canvasRef }: { timeline: ThroughputB
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme', 'data-skin'] })
     return () => { resize.disconnect(); theme.disconnect() }
   }, [timeline, canvasRef])
-  return <canvas ref={canvasRef} width={640} height={180} style={{ width: '100%', height: 180 }} role="img" aria-label={`Completed requests per second. Peak ${Math.max(0, ...timeline.map((bucket) => bucket.reqs))} requests per second.`} />
+  return <canvas ref={canvasRef} width={640} height={180} style={{ width: '100%', height: 180 }} role="img" aria-label={`Completed ${unit} per second. Peak ${Math.max(0, ...timeline.map((bucket) => bucket.reqs))} ${unit} per second.`} />
 }
 
 export function PercentileRow({ label, value, max }: { label: string; value: number; max: number }) {

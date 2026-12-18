@@ -568,7 +568,13 @@ export const useTabsStore = create<TabsState>((set, get) => ({
   openPerformanceTab: (request, collectionId) => {
     const existing = get().tabs.find((t) => t.tool === 'performance' && t.request.id === request.id)
     if (existing) {
-      set({ activeTabId: existing.id })
+      // Refresh scripts from the API tab while retaining lab-only headers.
+      set(state => ({
+        activeTabId: existing.id,
+        tabs: state.tabs.map(tab => tab.id === existing.id
+          ? { ...tab, request: { ...tab.request, scripts: structuredClone(request.scripts) } }
+          : tab),
+      }))
       get().save()
       return
     }
