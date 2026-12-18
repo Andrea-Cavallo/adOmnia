@@ -155,10 +155,7 @@ func wsMockWSHandler(w http.ResponseWriter, r *http.Request) {
 			if rule.DelayMs > 0 {
 				time.Sleep(time.Duration(rule.DelayMs) * time.Millisecond)
 			}
-			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second)) // a failure surfaces in WriteMessage below
-			writeErr := conn.WriteMessage(websocket.TextMessage, []byte(response))
-			_ = conn.SetWriteDeadline(time.Time{}) // resetting the deadline on a dead connection is moot
-
+			// Record the hit before replying, so a client that has read the reply always sees it in the log.
 			wsMock.Lock()
 			wsMock.hits = wsMockAppendHit(wsMock.hits, WsMockHit{
 				Timestamp: time.Now().UnixMilli(),
@@ -170,6 +167,9 @@ func wsMockWSHandler(w http.ResponseWriter, r *http.Request) {
 			})
 			wsMock.Unlock()
 
+			_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second)) // a failure surfaces in WriteMessage below
+			writeErr := conn.WriteMessage(websocket.TextMessage, []byte(response))
+			_ = conn.SetWriteDeadline(time.Time{}) // resetting the deadline on a dead connection is moot
 			if writeErr != nil {
 				return
 			}
