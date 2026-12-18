@@ -26,3 +26,4 @@ ignore:
   - "internal/requestwindow/**"
   - "internal/panelwindow/**"
   - "internal/codestudiowindow/**"
+  - "internal/swaggerwindow/**"

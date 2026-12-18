@@ -52,3 +52,10 @@ func TestSizeWithoutScreenInformationKeepsTheRequest(t *testing.T) {
 		t.Fatalf("Size(nil, 1400, 900, 900, 600) = %d,%d,%d,%d, want the request unchanged", w, h, minW, minH)
 	}
 }
+
+func TestSizeWithoutAnAppKeepsTheRequest(t *testing.T) {
+	if w, h, minW, minH := Size(nil, 1400, 900, 800, 600); w != 1400 || h != 900 || minW != 800 || minH != 600 {
+		t.Fatalf("got %d %d %d %d", w, h, minW, minH)
+	}
+	FitWhenStarted(nil, nil, 1400, 900, 800, 600) // no app: must not panic
+}
