@@ -24,6 +24,15 @@ describe('Hub file drops', () => {
     expect((await routeGlobalDropFile(textFile('SOAP.md', '<definitions xmlns="wsdl"><service /></definitions>'))).kind).toBe('markdown')
   })
 
+  it('opens certificates and keys in the Certificate Inspector, by extension or by PEM armor', async () => {
+    const cert = ['-----BEGIN CERTIFICATE-----', 'MIIB', '-----END CERTIFICATE-----', ''].join(String.fromCharCode(10))
+    for (const name of ['ca.pem', 'server.CRT', 'client.key', 'request.csr', 'chain.cer']) {
+      expect(await routeGlobalDropFile(textFile(name, cert))).toEqual({ name, kind: 'pem', text: cert })
+    }
+    expect((await routeGlobalDropFile(textFile('tls.key.bak', cert))).kind).toBe('pem')
+    expect((await routeGlobalDropFile(textFile('notes.md', cert))).kind).toBe('markdown')
+  })
+
   it('rejects unknown files', async () => {
     await expect(routeGlobalDropFile(textFile('archive.bin'))).rejects.toThrow('Unsupported file')
   })

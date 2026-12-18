@@ -29,7 +29,7 @@ func TestRead(t *testing.T) {
 
 func TestReadDroppedDocuments(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"README.MD", "help.markdown", "query.sql", "service.proto", "graph.mmd"} {
+	for _, name := range []string{"README.MD", "help.markdown", "query.sql", "service.proto", "graph.mmd", "ca.pem", "server.CRT", "client.key"} {
 		path := filepath.Join(dir, name)
 		if err := os.WriteFile(path, []byte("# Caffè"), 0600); err != nil {
 			t.Fatal(err)
@@ -38,5 +38,29 @@ func TestReadDroppedDocuments(t *testing.T) {
 		if err != nil || len(files) != 1 || files[0].Name != name || files[0].Text != "# Caffè" {
 			t.Fatalf("%s: %+v %v", name, files, err)
 		}
+	}
+}
+
+func TestWriteUniqueNeverOverwrites(t *testing.T) {
+	dir := t.TempDir()
+	first, err := writeUnique(dir, "orders.adomnia.json", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := writeUnique(dir, "orders.adomnia.json", "{\"v\":2}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(first) != "orders.adomnia.json" || filepath.Base(second) != "orders (2).adomnia.json" {
+		t.Fatalf("got %s and %s", first, second)
+	}
+	if data, _ := os.ReadFile(first); string(data) != "{}" {
+		t.Fatalf("the first export was overwritten: %s", data)
+	}
+	if _, err := writeUnique(dir, "../escape.json", "{}"); err != nil {
+		t.Fatalf("a path is reduced to its base name: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape.json")); err == nil {
+		t.Fatal("the export escaped the Desktop folder")
 	}
 }
