@@ -1,0 +1,16 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Andrea-Cavallo/adomnia",
+  "title": "adOmnia",
+  "description": "Local-first API toolbox: collections, Kafka, load tests and Code Studio over MCP.",
+  "repository": { "url": "https://github.com/Andrea-Cavallo/adOmnia", "source": "github" },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/Andrea-Cavallo/adOmnia/releases/download/v0.0.0/adomnia-0.0.0.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
