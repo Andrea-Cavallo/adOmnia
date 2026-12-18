@@ -5,6 +5,7 @@ import { openEntity } from '@/lib/entities/router'
 import { showModule } from '@/lib/moduleRouting'
 import { architectureFor, cachedArchitecture } from '@/lib/code-studio/architectureCache'
 import { callNeighbourhood, entityRefsForEntry, groupEntries, kafkaTopics, moduleGraph, packageView, DEFAULT_PACKAGE_VIEW, searchFunctions, shortPackage, type ArchGraph, type ArchNode } from './codeStudioArchitecture'
+import { CodeStudioCallMap } from './CodeStudioCallMap'
 import { CodeStudioGraphView } from './CodeStudioGraphView'
 import { CodeStudioArchitectureRules } from './CodeStudioArchitectureRules'
 import { CodeStudioDependencyHeatmap } from './CodeStudioDependencyHeatmap'
@@ -179,17 +180,40 @@ function PackagesView({ report, query }: { report: GoIDEArchitecture; query: str
 function CallsView({ report, query }: { report: GoIDEArchitecture; query: string }) {
   const matches = useMemo(() => searchFunctions(report, query), [query, report])
   const [chosen, setChosen] = useState<string | null>(null)
+  const [full, setFull] = useState(false)
   const center = chosen ?? matches[0]?.id ?? null
   const graph = useMemo(() => center ? callNeighbourhood(report, center) : null, [center, report])
+  const cards = new Map(graph?.nodes.map(({ id, data }) => [id, {
+    id, name: data.title, detail: data.subtitle ?? '', title: data.tooltip,
+    select: () => setChosen(id), open: () => openArchSite(data.site),
+  }]))
+  const root = center && cards.get(center)
+  const neighbours = (incoming: boolean) => (graph?.links ?? []).flatMap(link => {
+    if ((incoming ? link.to : link.from) !== center) return []
+    const card = cards.get(incoming ? link.from : link.to)
+    return card ? [card] : []
+  })
   return (
     <div className="flex min-h-0 flex-1">
       <ul className="w-64 shrink-0 overflow-auto border-r border-border-1 py-1">
-        {!query.trim() && <li className="px-2 text-text-4">Type a function name in the filter to see its callers (above) and callees (below).</li>}
+        {!query.trim() && <li className="px-2 text-text-4">Type a function name in the filter to see its callers and callees.</li>}
         {matches.map((fn) => (
           <li key={fn.id}><button type="button" onClick={() => setChosen(fn.id)} title={fn.id} className={`flex w-full gap-2 px-2 py-0.5 text-left ${center === fn.id ? 'bg-accent/15 text-text-1' : 'text-text-2 hover:bg-surface-3'}`}><span className="min-w-0 flex-1 truncate font-mono">{fn.name}</span><span className="shrink-0 text-[10px] text-text-4">{shortPackage(fn.package)}</span></button></li>
         ))}
       </ul>
-      {graph ? <Graph graph={graph} label="Call graph" selected={center} onSelect={(node) => setChosen(node.id)} /> : <p className="p-3 text-text-4">No function selected.</p>}
+      {graph && root ? (
+        <div className="cs-call-canvas flex min-w-0 flex-1 flex-col">
+          <button type="button" className="gs-badge m-2 self-start" onClick={() => setFull(!full)}>
+            {full ? 'Show direct calls' : 'Show full graph'}
+          </button>
+          {full ? <Graph graph={graph} label="Call graph" selected={center} onSelect={(node) => setChosen(node.id)} /> : (
+            <div className="min-h-0 overflow-auto" key={root.id}>
+              <CodeStudioCallMap root={root} selected={root.id} incoming={neighbours(true)} outgoing={neighbours(false)} />
+              {graph.hidden > 0 && <p className="p-3 text-warning">Some calls are outside the graph limit.</p>}
+            </div>
+          )}
+        </div>
+      ) : <p className="p-3 text-text-4">No function selected.</p>}
     </div>
   )
 }
