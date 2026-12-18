@@ -2,6 +2,7 @@ package browser
 
 import (
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,7 +85,7 @@ func TestLaunchBrowserForDebugReturnsPageTargets(t *testing.T) {
 	b := NewBrowserDebug()
 	t.Cleanup(func() { _ = b.StopBrowser() })
 
-	targets, err := b.LaunchBrowserForDebug("https://app.test/", 0)
+	targets, err := b.LaunchBrowserForDebug("https://app.test/", availableDebugPort(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +115,25 @@ func TestLaunchBrowserForDebugReturnsPageTargets(t *testing.T) {
 	}
 }
 
+// Do not assume the desktop browser or a previous test released port 9223.
+func availableDebugPort(t *testing.T) int {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return port
+}
+
 func TestEnableDebuggingOnBrowser(t *testing.T) {
 	installFakeBrowser(t)
 	b := NewBrowserDebug()
 	t.Cleanup(func() { _ = b.StopBrowser() })
-	if err := b.EnableDebuggingOnBrowser(0); err != nil {
+	if err := b.EnableDebuggingOnBrowser(availableDebugPort(t)); err != nil {
 		t.Fatal(err)
 	}
 	port := b.debugPort
@@ -140,7 +155,7 @@ func TestLaunchWithoutBrowser(t *testing.T) {
 	if _, err := b.LaunchBrowserForDebug("https://x.test", 0); err == nil || !strings.Contains(err.Error(), "no supported browser") {
 		t.Fatalf("launch for debug err = %v", err)
 	}
-	if err := b.EnableDebuggingOnBrowser(0); err == nil || !strings.Contains(err.Error(), "no supported browser") {
+	if err := b.EnableDebuggingOnBrowser(availableDebugPort(t)); err == nil || !strings.Contains(err.Error(), "no supported browser") {
 		t.Fatalf("enable debugging err = %v", err)
 	}
 }
