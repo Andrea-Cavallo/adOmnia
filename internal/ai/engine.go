@@ -232,7 +232,9 @@ func environmentKeys(provider Provider) []string {
 	case ProviderHuggingFace:
 		return []string{"HUGGINGFACE_API_KEY", "HF_TOKEN", "ADOMNIA_AI_API_KEY"}
 	case ProviderOpenAICompatible:
-		return []string{"OPENAI_COMPATIBLE_API_KEY", "OPENAI_API_KEY", "ADOMNIA_AI_API_KEY"}
+		// Never OPENAI_API_KEY: a compatible endpoint is a third-party host (a free tier,
+		// a gateway) and must not receive the real OpenAI key.
+		return []string{"OPENAI_COMPATIBLE_API_KEY", "ADOMNIA_AI_API_KEY"}
 	default:
 		return nil
 	}

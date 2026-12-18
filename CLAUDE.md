@@ -210,7 +210,7 @@ adomnia/
 **State management:** React hooks (useState, useEffect, useReducer where needed).  
 **Variable substitution:** `{{varName}}` resolved from active environment before send.
 
-**AI credentials:** `settings.ai.credentialMode` is backward-compatible and defaults to `vault`. When set to `environment`, the renderer must not resolve or send a stored key (including a `vault:` reference). `internal/ai` resolves only the inherited process environment in memory: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `HUGGINGFACE_API_KEY` / `HF_TOKEN`, `OPENAI_COMPATIBLE_API_KEY`, or `ADOMNIA_AI_API_KEY`. Never expose the value back to the frontend or persist it in Settings.
+**AI credentials:** `settings.ai.credentialMode` is backward-compatible and defaults to `vault`. When set to `environment`, the renderer must not resolve or send a stored key (including a `vault:` reference). `internal/ai` resolves only the inherited process environment in memory: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, `HUGGINGFACE_API_KEY` / `HF_TOKEN`, `OPENAI_COMPATIBLE_API_KEY`, or `ADOMNIA_AI_API_KEY` (an OpenAI-compatible endpoint never receives `OPENAI_API_KEY`: it can be a third-party free tier). Never expose the value back to the frontend or persist it in Settings.
 
 ### Backend (Wails 3 + Go)
 

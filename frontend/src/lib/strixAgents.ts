@@ -26,9 +26,7 @@ export function strixAgentOptions(environments: Environment[], activeEnvId: stri
   return providers.flatMap((provider) => {
     const credential = findAIWorkspaceCredential(provider, environments, activeEnvId)
     // La chiave generica (ADOMNIA_AI_API_KEY) vale per qualunque provider: è già il default "Settings → AI", non un agente a sé.
-    // OPENAI_API_KEY serve anche l'endpoint compatibile: lo si elenca una volta, come OpenAI.
     if (!credential || credential.key === 'ADOMNIA_AI_API_KEY') return []
-    if (provider === 'openai-compatible' && credential.key === 'OPENAI_API_KEY') return []
     const suggestedModel = ai.provider === provider ? ai.model : ai.modelCatalogs?.[provider]?.models[0]?.id ?? ''
     return [{ provider, credential, suggestedModel }]
   })

@@ -123,3 +123,17 @@ func TestResolveEnvironmentCredentialsSupportsDeepSeek(t *testing.T) {
 		t.Fatalf("APIKey = %q, want DeepSeek environment key", cfg.APIKey)
 	}
 }
+
+func TestResolveEnvironmentCredentialsNeverSendsOpenAIKeyToCompatibleHost(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "real-openai-key")
+	t.Setenv("OPENAI_COMPATIBLE_API_KEY", "")
+	t.Setenv("ADOMNIA_AI_API_KEY", "")
+	cfg, _ := ResolveEnvironmentCredentials(Config{
+		Provider:       ProviderOpenAICompatible,
+		BaseURL:        "https://api.groq.com/openai/v1",
+		CredentialMode: CredentialModeAuto,
+	})
+	if cfg.APIKey == "real-openai-key" {
+		t.Fatal("OPENAI_API_KEY was forwarded to an OpenAI-compatible third-party host")
+	}
+}
