@@ -33,7 +33,7 @@ const SessionViewPrefix = "session-view:"
 
 // LoadSessionViews reads every persisted session layout.
 func (BoltStore) LoadSessionViews() (map[SessionID][]byte, error) {
-	if storage.DB() == nil {
+	if !storage.IsOpen() {
 		return nil, nil
 	}
 	keys, err := storage.List(boltBucket, SessionViewPrefix)
@@ -58,14 +58,14 @@ func (BoltStore) SaveSessionView(sessionID SessionID, data []byte) error {
 
 // DeleteSessionView removes the persisted layout of a closed session.
 func (BoltStore) DeleteSessionView(sessionID SessionID) error {
-	if storage.DB() == nil {
+	if !storage.IsOpen() {
 		return nil
 	}
 	return storage.Delete(boltBucket, SessionViewPrefix+string(sessionID))
 }
 
 func (s BoltStore) Load() ([]byte, error) {
-	if storage.DB() == nil {
+	if !storage.IsOpen() {
 		return nil, nil
 	}
 	return storage.Get(boltBucket, s.Key)
@@ -76,7 +76,7 @@ func (s BoltStore) Save(data []byte) error {
 }
 
 func saveBolt(key string, data []byte, deleteEmpty bool) error {
-	if storage.DB() == nil {
+	if !storage.IsOpen() {
 		return fmt.Errorf("local store not initialized")
 	}
 	if deleteEmpty && len(data) == 0 {
@@ -89,7 +89,7 @@ func saveBolt(key string, data []byte, deleteEmpty bool) error {
 type BoltRecoveryStore struct{ BoltStore }
 
 func (BoltRecoveryStore) LoadWorkspaces() (map[string][]byte, error) {
-	if storage.DB() == nil {
+	if !storage.IsOpen() {
 		return nil, nil
 	}
 	keys, err := storage.List(boltBucket, RecoveryWorkspacePrefix)

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
@@ -23,6 +24,7 @@ import (
 
 var (
 	db      *bolt.DB
+	opened  atomic.Bool
 	baseDir string
 )
 
@@ -118,18 +120,22 @@ func Open(dataDirectory string) error {
 	}
 
 	db = openedDB
+	opened.Store(true)
 	log.Printf("[store] bbolt opened: %s", storePath())
 	return nil
 }
 
-// DB returns the currently opened local database.
+// IsOpen reports whether Open completed and Close has not started.
+func IsOpen() bool { return opened.Load() }
+
+// DB retains the last handle after Close so callers receive bbolt's
+// ErrDatabaseNotOpen from transactions instead of a nil pointer panic.
 func DB() *bolt.DB { return db }
 
 // Close closes the local storage database.
 func Close() {
-	if db != nil {
+	if opened.Swap(false) && db != nil {
 		db.Close()
-		db = nil
 		log.Println("[store] bbolt closed")
 	}
 }
