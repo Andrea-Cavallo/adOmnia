@@ -2,6 +2,7 @@ import { monaco, type Monaco } from '@/lib/monacoRef'
 import type { TomlFormatOptions } from '@/lib/code-studio/tomlFormat'
 import { TOML_LANGUAGE } from './codeStudioTomlLanguage'
 import { MANIFEST_LANGUAGE } from './codeStudioManifestLanguage'
+import { PROPERTIES_LANGUAGE } from './codeStudioPropertiesLanguage'
 import { manifestIssues } from '@/lib/code-studio/manifestDiagnostics'
 import { tomlDiagnosticFromError, tomlCompletions } from '@/lib/code-studio/tomlIntelligence'
 import { tomlOutline } from '@/lib/code-studio/tomlOutline'
@@ -189,6 +190,10 @@ export function registerCodeStudioExtraLanguages(): void {
   monaco.languages.register({ id: 'makefile', filenames: ['Makefile', 'makefile', 'GNUmakefile'], extensions: ['.mk'] })
   monaco.languages.setMonarchTokensProvider('makefile', MAKEFILE)
   monaco.languages.setLanguageConfiguration('makefile', { comments: { lineComment: '#' } })
+  // application.properties & co.: dotted keys, profiles, placeholders (Monaco's ini colours one word only).
+  monaco.languages.register({ id: 'properties', extensions: ['.properties'] })
+  monaco.languages.setMonarchTokensProvider('properties', PROPERTIES_LANGUAGE)
+  monaco.languages.setLanguageConfiguration('properties', { comments: { lineComment: '#' }, brackets: [['{', '}']], autoClosingPairs: [{ open: '{', close: '}' }] })
   // MANIFEST.MF di JAR e bundle OSGi: manifest-vendor, header, attributi e versioni.
   monaco.languages.register({ id: 'manifest', filenames: ['MANIFEST.MF'], extensions: ['.mf'] })
   monaco.languages.setMonarchTokensProvider('manifest', MANIFEST_LANGUAGE)

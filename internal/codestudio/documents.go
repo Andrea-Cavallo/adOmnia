@@ -583,7 +583,7 @@ var languageByExtension = map[string]string{
 	".sql": "sql", ".proto": "proto", ".graphql": "graphql", ".gql": "graphql",
 	".sh": "shell", ".bash": "shell", ".zsh": "shell",
 	".ps1": "powershell", ".psm1": "powershell", ".bat": "bat", ".cmd": "bat",
-	".ini": "ini", ".toml": "toml", ".cfg": "ini", ".conf": "ini", ".properties": "ini",
+	".ini": "ini", ".toml": "toml", ".cfg": "ini", ".conf": "ini", ".properties": "properties",
 	".gradle": "groovy", ".kts": "kotlin",
 	".py": "python", ".rs": "rust", ".java": "java", ".kt": "kotlin",
 	".c": "cpp", ".h": "cpp", ".cpp": "cpp", ".hpp": "cpp",
