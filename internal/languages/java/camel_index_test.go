@@ -240,3 +240,24 @@ func TestCamelQuarkusVersionFromLocalPlatformBOM(t *testing.T) {
 		t.Fatalf("components = %v (debug and the Maven plugin are not components)", module.Components)
 	}
 }
+
+func TestCamelJavaConcatenatedDestinations(t *testing.T) {
+	root := t.TempDir()
+	writeCamelFile(t, root, "pom.xml", camelQuarkusPom)
+	writeCamelFile(t, root, "src/main/java/SagaRoute.java", `import org.apache.camel.builder.RouteBuilder; class SagaRoute extends RouteBuilder {
+ public void configure(){
+ ToolExecutionResultMessage.from(request, "Tool " + request.name());
+ from("direct:" + "saga").to("jms:queue:train?exchangePattern=InOut" +
+ "&replyTo=train.reply" + "&requestTimeout=30000", "direct:done")
+ .to("http://" + host + "/orders");
+ }
+ }`)
+	routes := BuildCamelIndex(root).Routes
+	if len(routes) != 1 || routes[0].From != "direct:saga" || len(routes[0].Steps) != 3 {
+		t.Fatalf("routes: %+v", routes)
+	}
+	steps := routes[0].Steps
+	if steps[0].URI != "jms:queue:train?exchangePattern=InOut&replyTo=train.reply&requestTimeout=30000" || steps[1].URI != "direct:done" || !steps[2].Dynamic {
+		t.Fatalf("steps: %+v", steps)
+	}
+}

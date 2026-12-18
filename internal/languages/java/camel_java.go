@@ -115,6 +115,11 @@ func parseCamelJava(src string) ([]CamelRoute, []CamelRest) {
 		switch token.text {
 		case "from", "fromF":
 			route, end := p.route(i)
+			// A standalone Type.from(...) factory is not a RouteBuilder chain.
+			if i >= 2 && p.tokens[i-1].text == "." && p.tokens[i-2].kind == 'i' &&
+				len(route.Steps) == 0 && route.ID == "" && startsWithCapital(p.tokens[i-2].text) {
+				continue
+			}
 			route.Template = p.inTemplate(i)
 			routes = append(routes, route)
 			i = end
@@ -127,6 +132,10 @@ func parseCamelJava(src string) ([]CamelRoute, []CamelRest) {
 		}
 	}
 	return routes, rest
+}
+
+func startsWithCapital(name string) bool {
+	return len(name) > 0 && name[0] >= 'A' && name[0] <= 'Z'
 }
 
 func (p *camelJavaParser) isCall(i int) bool {
@@ -185,22 +194,27 @@ func (p *camelJavaParser) argument(open, close int) camelArgument {
 	}
 	argument := camelArgument{label: compactLabel(p.src[p.tokens[open+1].off:p.tokens[close].off])}
 	inner := p.tokens[open+1 : close]
-	// Tutti gli argomenti letterali separati da virgola: to("a", "b") ha due destinazioni.
-	allLiterals := true
+	// A comma separates destinations, while + joins parts of the same Java string.
+	if len(inner)%2 == 0 {
+		return argument
+	}
+	var value strings.Builder
 	for k, token := range inner {
 		switch {
 		case k%2 == 1 && token.text == ",":
+			argument.literal = append(argument.literal, value.String())
+			value.Reset()
+		case k%2 == 1 && token.text == "+":
 		case k%2 == 0 && token.kind == 's':
-			argument.literal = append(argument.literal, token.text)
+			value.WriteString(token.text)
 		case k%2 == 0 && token.kind == 'i' && p.constants[token.text] != "":
-			argument.literal = append(argument.literal, p.constants[token.text])
+			value.WriteString(p.constants[token.text])
 		default:
-			allLiterals = false
+			return camelArgument{label: argument.label}
 		}
 	}
-	if allLiterals && len(argument.literal) > 0 {
-		argument.value, argument.static = argument.literal[0], true
-	}
+	argument.literal = append(argument.literal, value.String())
+	argument.value, argument.static = argument.literal[0], true
 	return argument
 }
 

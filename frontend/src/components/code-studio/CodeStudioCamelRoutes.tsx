@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, BookOpen, Loader2, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import './codeStudioCamelRoutes.css'
+import { GitBranch, Play, Send, Workflow, AlertTriangle, ArrowRight, BookOpen, Loader2, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
 import { CodeStudioModal } from './CodeStudioModal'
 import { CodeStudioCamelTopology } from './CodeStudioCamelTopology'
 import { runVisibleInstall } from './codeStudioVisibleInstall'
@@ -7,7 +8,7 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 import { getCamelIndex, installCamelCatalog, listGoIDERunConfigurations, previewCamelCatalogInstall, saveGoIDERunConfiguration } from '@/lib/code-studio-api'
 import * as GoIDEBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goide'
 import { camelDiagnosticCounts, camelRouteRelations, camelRuntimeSummary, filterCamelRoutes } from '@/lib/code-studio/camelRoutes'
-import type { CamelIndex, CamelRoute, CamelStep } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
+import type { CamelIndex, CamelRoute } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 
 let openRequest: ((sessionId: string, routeKey?: string) => void) | null = null
 
@@ -26,12 +27,6 @@ export function openCamelRoutes(sessionId: string, routeKey?: string): void {
 
 const BRANCH_KINDS = new Set(['when', 'otherwise', 'doCatch', 'doFinally', 'onFallback'])
 
-function stepTone(step: CamelStep): string {
-  if (BRANCH_KINDS.has(step.kind)) return 'text-warning border-warning/40 bg-warning/10'
-  if (step.uri || step.dynamic) return 'text-accent border-accent/40 bg-accent/10'
-  return 'text-text-2 border-border-1 bg-surface-2'
-}
-
 interface State {
   sessionId: string
   index: CamelIndex | null
@@ -46,7 +41,7 @@ export function CodeStudioCamelRoutes() {
   const [state, setState] = useState<State | null>(null)
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState('')
-  const [view, setView] = useState<'routes' | 'topology'>('routes')
+  const [view, setView] = useState<'routes' | 'topology' | 'overview'>('routes')
 
   const load = useCallback((sessionId: string) => {
     getCamelIndex(sessionId).then(
@@ -71,6 +66,15 @@ export function CodeStudioCamelRoutes() {
   const counts = useMemo(() => (index ? camelDiagnosticCounts(index) : new Map<string, number>()), [index])
   const selected = routes.find((route) => route.key === selectedKey) ?? routes[0] ?? null
   const relations = useMemo(() => (index && selected ? camelRouteRelations(index, selected.key) : null), [index, selected])
+  const activeRow = useRef<HTMLButtonElement>(null)
+  const navigate = (key: string) => {
+    if (!routes.some((route) => route.key === key)) setQuery('')
+    if (view === 'overview') setView('topology')
+    setSelectedKey(key)
+  }
+  useEffect(() => {
+    activeRow.current?.scrollIntoView({ block: 'nearest' })
+  }, [selected?.key])
   const close = () => setState(null)
   const reveal = (file: string, line: number, column: number) => {
     void useCodeStudioStore.getState().openLocation(file, line || 1, column || 1)
@@ -98,18 +102,17 @@ export function CodeStudioCamelRoutes() {
       open={!!state}
       onClose={close}
       title="Camel routes"
-      subtitle={index?.detected ? `${camelRuntimeSummary(index)} · ${index.routes.length} route(s) read from the sources, nothing was run` : undefined}
+      subtitle={index?.detected ? `${camelRuntimeSummary(index)} · ${index.routes.length} routes · Source analysis` : undefined}
       icon={RouteIcon}
-      size="xl"
+      size="full" className="camel-browser"
       tall
       divided
       flush
-      top
       actions={
         <>
         {index?.detected && (
-          <div className="flex items-center rounded border border-border-1 text-[11px]" role="tablist">
-            {(['routes', 'topology'] as const).map((item) => (
+          <div className="camel-tabs" role="tablist">
+            {(['routes', 'topology', 'overview'] as const).map((item) => (
               <button key={item} type="button" role="tab" aria-selected={view === item} onClick={() => setView(item)} className={`px-2 py-0.5 capitalize ${view === item ? 'bg-surface-2 text-text-1' : 'text-text-3 hover:text-text-1'}`}>{item}</button>
             ))}
           </div>
@@ -142,26 +145,23 @@ export function CodeStudioCamelRoutes() {
         </>
       }
     >
-      {view === 'topology' && index ? (
-        <CodeStudioCamelTopology index={index} onSelect={(key) => { setSelectedKey(key); setView('routes') }} />
-      ) : (
-      <div className="flex min-h-0 flex-1">
-        <aside className="flex w-72 shrink-0 flex-col border-r border-border-1">
+      <div className="camel-workspace">
+        <aside>
           <div className="flex items-center gap-2 border-b border-border-1 px-3 py-2">
             <Search size={14} className="text-text-3" />
-            <input data-autofocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Route, endpoint, EIP, file" className="gs-input flex-1" />
+            <input data-autofocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Route, endpoint, EIP, file" className="gs-input min-w-0 flex-1" />
             {state && !index && !state.error && <Loader2 size={13} className="animate-spin text-text-3" />}
           </div>
           <div className="gs-list min-h-0 flex-1 overflow-auto">
             {routes.map((route) => (
-              <button key={route.key} type="button" onClick={() => setSelectedKey(route.key)} className={`gs-list-row w-full flex-col items-start gap-0.5 text-left ${route.key === selected?.key ? 'bg-surface-2' : ''}`}>
+              <button key={route.key} type="button" ref={route.key === selected?.key ? activeRow : null} aria-current={route.key === selected?.key} title={route.from} onClick={() => navigate(route.key)} className={`gs-list-row w-full flex-col items-start gap-0.5 text-left ${route.key === selected?.key ? 'bg-surface-2' : ''}`}>
                 <span className="flex w-full items-center gap-1.5">
                   <span className={`truncate text-[12px] font-medium ${route.generatedId ? 'text-text-3 italic' : 'text-text-1'}`}>{route.id}</span>
                   <span className="gs-badge ml-auto shrink-0 uppercase">{route.dsl}</span>
                   {(counts.get(route.key) ?? 0) > 0 && <span className="flex shrink-0 items-center gap-0.5 text-[10.5px] text-warning"><AlertTriangle size={11} />{counts.get(route.key)}</span>}
                 </span>
-                <span className="w-full truncate font-mono text-[10.5px] text-text-3">{route.from}</span>
-                {index && index.modules.length > 1 && <span className="text-[10px] text-text-4">{route.module}</span>}
+                <span className="w-full truncate font-mono text-[12px] text-text-3">{route.from}</span>
+                {index && index.modules.length > 1 && <span className="w-full truncate text-[11px] text-text-3">{route.module}</span>}
               </button>
             ))}
             {state?.error && <p className="px-3 py-3 text-[11px] text-danger">{state.error}</p>}
@@ -172,7 +172,7 @@ export function CodeStudioCamelRoutes() {
             <div className="max-h-40 overflow-auto border-t border-border-1 py-1">
               <p className="px-3 py-1 text-[10.5px] font-medium uppercase tracking-wide text-text-4">REST DSL</p>
               {index?.rest.map((endpoint) => (
-                <button key={`${endpoint.method} ${endpoint.path} ${endpoint.file}:${endpoint.line}`} type="button" onClick={() => (endpoint.route ? setSelectedKey(endpoint.route) : reveal(endpoint.file, endpoint.line, endpoint.column))} className="gs-list-row w-full text-left" title={endpoint.target ?? ''}>
+                <button key={`${endpoint.method} ${endpoint.path} ${endpoint.file}:${endpoint.line}`} type="button" onClick={() => (endpoint.route ? navigate(endpoint.route) : reveal(endpoint.file, endpoint.line, endpoint.column))} className="gs-list-row w-full text-left" title={endpoint.target ?? ''}>
                   <span className="gs-badge w-14 shrink-0 text-center">{endpoint.method}</span>
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-text-1">{endpoint.path}</span>
                 </button>
@@ -180,11 +180,12 @@ export function CodeStudioCamelRoutes() {
             </div>
           )}
         </aside>
-        <section className="min-w-0 flex-1 overflow-auto">
-          {selected && relations && <CamelRouteFlow route={selected} relations={relations} onSelect={setSelectedKey} onReveal={reveal} />}
+        <section key={selected?.key + view}>
+          {selected && index && relations && (view !== 'routes'
+            ? <CodeStudioCamelTopology overview={view === 'overview' ? routes : undefined} index={index} route={selected} onSelect={navigate} onOpen={() => setView('routes')} />
+            : <CamelRouteFlow route={selected} relations={relations} onSelect={navigate} onReveal={reveal} />)}
         </section>
       </div>
-      )}
     </CodeStudioModal>
   )
 }
@@ -198,49 +199,49 @@ interface FlowProps {
 
 function CamelRouteFlow({ route, relations, onSelect, onReveal }: FlowProps) {
   return (
-    <div className="px-4 py-3">
-      <header className="mb-3 flex items-baseline gap-2">
-        <h3 className="text-[14px] font-semibold text-text-1">{route.id}</h3>
+    <div className="camel-flow">
+      <header className="camel-heading">
+        <h3 className="text-[16px] font-semibold text-text-1">{route.id}</h3>
         {route.generatedId && <span className="text-[10.5px] text-text-4" title="No routeId() in the source: Camel generates one at startup">generated id</span>}
+        <span>{route.steps.length} steps</span>
         {route.template && <span className="gs-badge">template</span>}
-        <button type="button" onClick={() => onReveal(route.file, route.line, route.column)} className="ml-auto truncate font-mono text-[11px] text-text-3 hover:text-accent">{route.file}:{route.line}</button>
+        <button type="button" onClick={() => onReveal(route.file, route.line, route.column)} title={route.file} className="ml-auto truncate font-mono text-[12px] text-text-3 hover:text-accent">{route.file.split(/[\\/]/).pop()}:{route.line}</button>
       </header>
 
       {relations.callers.length > 0 && (
         <p className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px] text-text-3">
           Called by
-          {relations.callers.map(({ route: caller }) => (
-            <button key={caller.key} type="button" onClick={() => onSelect(caller.key)} className="gs-badge cursor-pointer hover:text-accent">{caller.id}</button>
+          {relations.callers.map(({ route: caller, link }) => (
+            <button key={caller.key + link.step} type="button" onClick={() => onSelect(caller.key)} className="gs-badge cursor-pointer hover:text-accent">{caller.id}</button>
           ))}
         </p>
       )}
 
-      <ol className="relative ml-2 border-l border-border-1">
-        <li className="relative -ml-px py-1 pl-4">
-          <span className="absolute -left-[5px] top-3 h-2.5 w-2.5 rounded-full bg-success" />
-          <button type="button" onClick={() => onReveal(route.file, route.line, route.column)} className="flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-surface-2">
-            <span className="rounded border border-success/40 bg-success/10 px-1.5 text-[10.5px] font-medium text-success">from</span>
-            <span className="truncate font-mono text-[11.5px] text-text-1">{route.from}</span>
+      <ol className="camel-steps">
+        <li data-tone="start">
+          <button type="button" onClick={() => onReveal(route.file, route.line, route.column)}>
+            <Play size={16} /><strong>from</strong><code>{route.from}</code>
             {route.fromDynamic && <DynamicBadge />}
+            <small>L{route.line}</small>
           </button>
         </li>
         {route.steps.map((step, position) => {
           const callee = relations.calleesByStep.get(position)
+          const branch = BRANCH_KINDS.has(step.kind) || ['choice', 'split', 'filter', 'multicast', 'doTry'].includes(step.kind)
+          const endpoint = step.uri || step.dynamic
+          const Icon = branch ? GitBranch : endpoint ? Send : Workflow
           return (
-            <li key={`${step.line}:${step.column}:${position}`} className="relative -ml-px py-0.5 pl-4" style={{ paddingLeft: 16 + step.depth * 20 }}>
-              <span className="absolute -left-[3px] top-3 h-1.5 w-1.5 rounded-full bg-border-2" />
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => onReveal(route.file, step.line, step.column)} className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1 text-left hover:bg-surface-2">
-                  <span className={`shrink-0 rounded border px-1.5 text-[10.5px] font-medium ${stepTone(step)}`}>{step.kind}</span>
-                  {step.label && <span className="truncate font-mono text-[11.5px] text-text-2">{step.label}</span>}
-                  {step.dynamic && <DynamicBadge />}
-                </button>
-                {callee && (
-                  <button type="button" onClick={() => onSelect(callee.key)} className="flex shrink-0 items-center gap-1 text-[11px] text-accent hover:underline" title={`Open the route that consumes ${step.uri}`}>
-                    <ArrowRight size={12} />{callee.id}
-                  </button>
-                )}
-              </div>
+            <li key={position} data-tone={branch ? 'branch' : endpoint ? 'send' : 'step'}
+              style={{ marginInlineStart: Math.min(step.depth * 18, 108) }}>
+              <button type="button" title={`Open ${route.file}:${step.line}`} onClick={() => onReveal(route.file, step.line, step.column)}>
+                <Icon size={16} /><strong>{step.kind}</strong>
+                <code>{step.label}</code>
+                {step.dynamic && <DynamicBadge />}
+                <small>L{step.line}</small>
+              </button>
+              {callee && <button className="camel-follow" type="button" onClick={() => onSelect(callee.key)}>
+                <ArrowRight size={14} />{callee.id}
+              </button>}
             </li>
           )
         })}
