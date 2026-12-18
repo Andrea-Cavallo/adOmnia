@@ -250,3 +250,14 @@ jobs:
             }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Sigstore signature of SHA256SUMS.txt, attached to the release (OpenSSF Signed-Releases).
+  sign:
+    name: Sign release
+    needs: [release]
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/sign-release.yml
+    with:
+      tag: ${{ inputs.tag }}

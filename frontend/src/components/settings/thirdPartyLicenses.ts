@@ -1,7 +1,7 @@
 /**
  * What adOmnia ships, by license, as shown in Settings > About. Licenses were read from each
  * package. thirdPartyLicenses.test.ts fails when a direct dependency in package.json or go.mod
- * is missing here. New code must have a GPL-3.0-compatible license.
+ * is missing here. New code must have a permissive license compatible with MIT distribution (no Commons Clause).
  */
 export const THIRD_PARTY_LICENSES: ReadonlyArray<{ license: string; packages: readonly string[] }> = [
   {

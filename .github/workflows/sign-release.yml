@@ -1,0 +1,44 @@
+name: Sign release
+
+# Firma keyless (Sigstore, identità OIDC del workflow) di SHA256SUMS.txt e la allega alla
+# release come SHA256SUMS.txt.sigstore.json: i checksum coprono ogni download, quindi una firma
+# basta. Chiamato da release.yml dopo la pubblicazione; a mano per firmare una release esistente.
+# Verifica: cosign verify-blob --bundle SHA256SUMS.txt.sigstore.json \
+#   --certificate-identity-regexp '^https://github.com/Andrea-Cavallo/adOmnia/' \
+#   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS.txt
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to sign (e.g. v1.2.3)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign checksums
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # upload the signature to the release
+      id-token: write # Sigstore keyless signing, no secret
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+          cosign sign-blob --yes --bundle SHA256SUMS.txt.sigstore.json SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt.sigstore.json --repo "$GITHUB_REPOSITORY" --clobber

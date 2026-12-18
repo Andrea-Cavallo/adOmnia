@@ -7,7 +7,7 @@
   "author": { "name": "Andrea Cavallo" },
   "repository": { "type": "git", "url": "https://github.com/Andrea-Cavallo/adOmnia" },
   "homepage": "https://github.com/Andrea-Cavallo/adOmnia",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "server": {
     "type": "binary",
     "entry_point": "bin/linux/adomnia",

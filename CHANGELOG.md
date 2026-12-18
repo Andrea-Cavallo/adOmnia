@@ -6,6 +6,9 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- adOmnia is released again under the **MIT License** (GPL-3.0-only is dropped). `LICENSE`, README, NOTICE, citation, package manifests, MCP bundle, Windows installer and file metadata, Homebrew and Scoop manifests and *Settings → About* all say MIT. elkjs is used under the EPL-2.0 branch of its dual license.
+- Every release now carries `SHA256SUMS.txt.sigstore.json`, a Sigstore keyless signature of the checksums made by the release workflow (`.github/workflows/sign-release.yml`).
+
 ## [1.0.35] — 2026-12-18
 
 - Official MCP server: Settings → Agents (MCP) with ready configurations for Claude Code, Claude Desktop, Cursor, VS Code and Codex; [docs/MCP.md](docs/MCP.md); an `.mcpb` bundle per release published to the MCP Registry as `io.github.Andrea-Cavallo/adomnia`.
