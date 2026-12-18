@@ -581,9 +581,13 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
         {rows.map((row, i) => {
           const raw = rawDocs[start + i]
           return (
-            <tr key={JSON.stringify(raw?._id ?? start + i)} className="group db-record" aria-selected={selected === row}
+            <tr key={JSON.stringify(raw?._id ?? start + i)} className="group db-record" role="row" aria-selected={selected === row}
               onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
-              onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) select(row) }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                event.preventDefault()
+                select(row)
+              }}
               tabIndex={0}>
               <td className="sticky left-0 border-b border-r border-border-1 bg-surface-1 px-2 text-right font-mono text-[10px] text-text-4 group-hover:bg-surface-2">
                 {/* Il numero di riga apre la vista documento (DB-1.4). */}
