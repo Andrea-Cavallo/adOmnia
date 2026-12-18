@@ -34,6 +34,7 @@ import { resolveBrokerPayload } from '@/lib/brokerConnections'
 import { ConnectionProfiles } from './ConnectionProfiles'
 import { useEntityHandoff } from '@/lib/entities/dispatch'
 import { showEntityNotice } from '@/lib/entities/notice'
+import { BROKER_AGENT_DRAFT, type KafkaTopicFormat } from '@/lib/agentAppSync'
 import { downloadText } from '@/lib/fileUtils'
 import { goName, jsonToGo } from '@/lib/jsonToGo'
 import { showModule } from '@/lib/moduleRouting'
@@ -52,6 +53,15 @@ interface BrokerConfig {
   saslMechanism: string
   saslUsername: string
   saslPassword: string
+  /** TLS PEM files on this machine: cluster CA and, for mTLS, client certificate and key. */
+  caFile?: string
+  certFile?: string
+  keyFile?: string
+  insecureSkipVerify?: boolean
+  /** Message formats per topic (prepared by an agent or saved with the profile), offered in Publish. */
+  templates?: KafkaTopicFormat[]
+  /** Name of an agent draft not saved yet. */
+  agentDraft?: string
 }
 
 interface KVRow {
@@ -300,6 +310,28 @@ export function KafkaPanel({
   const [key, setKey] = useState('order-created')
   const [value, setValue] = useState('{\n  "event": "order.created",\n  "sequence": 1,\n  "source": "adomnia"\n}')
   const [headers, setHeaders] = useState<KVRow[]>([{ key: 'content-type', value: 'application/json' }])
+  const applyTemplate = (template: KafkaTopicFormat) => {
+    setCfg((current) => ({ ...current, topic: template.name }))
+    setKey(template.key ?? '')
+    if (template.value !== undefined) setValue(template.value)
+    const rows = Object.entries(template.headers ?? {}).map(([name, headerValue]) => ({ key: name, value: headerValue }))
+    if (template.contentType && !rows.some((row) => row.key.toLowerCase() === 'content-type')) rows.unshift({ key: 'content-type', value: template.contentType })
+    setHeaders(rows.length ? rows : [{ key: '', value: '' }])
+  }
+  // A connection prepared or saved by an agent (adomnia mcp): fill the form and show what arrived.
+  useEffect(() => {
+    const onDraft = (event: Event) => {
+      const { name, saved, config } = (event as CustomEvent<{ name: string; saved: boolean; config: Partial<BrokerConfig> }>).detail
+      setCfg((current) => ({ ...current, ...config }))
+      setConnectionEditorOpen(true)
+      const first = config.templates?.[0]
+      if (first) applyTemplate(first)
+      showEntityNotice(saved ? `Connection "${name}" saved by the agent` : `Connection "${name}" prepared by the agent: review it, then ask to save it or use Save`)
+    }
+    document.addEventListener(BROKER_AGENT_DRAFT, onDraft)
+    return () => document.removeEventListener(BROKER_AGENT_DRAFT, onDraft)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- applyTemplate only uses state setters
+  }, [])
   const [partition, setPartition] = useState('')
   const [bulkCount, setBulkCount] = useState(10)
   const [bulkDelayMs, setBulkDelayMs] = useState(0)
@@ -367,6 +399,10 @@ export function KafkaPanel({
     groupId: cfg.groupId || undefined,
     clientId: cfg.clientId || undefined,
     tls: cfg.tls,
+    caFile: cfg.tls ? cfg.caFile || undefined : undefined,
+    certFile: cfg.tls ? cfg.certFile || undefined : undefined,
+    keyFile: cfg.tls ? cfg.keyFile || undefined : undefined,
+    insecureSkipVerify: cfg.tls ? cfg.insecureSkipVerify || undefined : undefined,
     sasl: cfg.saslEnabled ? {
       enabled: true,
       mechanism: cfg.saslMechanism,
@@ -787,6 +823,18 @@ export function KafkaPanel({
               <div className="border-b border-border-1 py-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-text-1">Producer</h3>
+                  {(cfg.templates?.length ?? 0) > 0 && (
+                    <select
+                      aria-label="Message format"
+                      value=""
+                      onChange={(event) => { const template = cfg.templates?.find((item) => item.name === event.target.value); if (template) applyTemplate(template) }}
+                      className="ml-3 h-7 rounded border border-border-2 bg-surface-2 px-2 text-[11px] text-text-2 outline-none focus:border-accent"
+                      title="Fill topic, key, headers and body from a topic format"
+                    >
+                      <option value="">Topic format…</option>
+                      {cfg.templates?.map((template) => <option key={template.name} value={template.name}>{template.name}</option>)}
+                    </select>
+                  )}
                   <label className="ml-auto mr-2 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded border border-border-2 px-2 text-[11px] text-text-2 hover:border-accent hover:text-accent" title="Load a message saved with Save fixture">
                     <Upload size={12} /> Load fixture
                     <input
@@ -929,6 +977,17 @@ function ConnectionCard({ cfg, setCfg, compact = false }: { cfg: BrokerConfig; s
           SASL
         </label>
       </div>
+      {cfg.tls && (
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          <Field label="CA file (PEM)"><input value={cfg.caFile ?? ''} onChange={(event) => setCfg({ ...cfg, caFile: event.target.value })} placeholder="system roots" className={inputClass} spellCheck={false} /></Field>
+          <Field label="Client certificate (PEM, mTLS)"><input value={cfg.certFile ?? ''} onChange={(event) => setCfg({ ...cfg, certFile: event.target.value })} placeholder="optional" className={inputClass} spellCheck={false} /></Field>
+          <Field label="Client key (PEM, mTLS)"><input value={cfg.keyFile ?? ''} onChange={(event) => setCfg({ ...cfg, keyFile: event.target.value })} placeholder="optional" className={inputClass} spellCheck={false} /></Field>
+          <label className="col-span-3 flex items-center gap-2 text-[11px] text-text-3">
+            <input type="checkbox" checked={cfg.insecureSkipVerify ?? false} onChange={(event) => setCfg({ ...cfg, insecureSkipVerify: event.target.checked })} className="accent-accent" />
+            Skip certificate verification (local test clusters only)
+          </label>
+        </div>
+      )}
       {cfg.saslEnabled && (
         <>
           <div className="mt-3 grid grid-cols-3 gap-3">

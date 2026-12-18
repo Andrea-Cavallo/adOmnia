@@ -244,6 +244,28 @@ export async function saveBrokerConnectionProfile<T extends object>(
   })
 }
 
+/** Saves the profile under its name, replacing one with the same name: an agent saving twice updates it. */
+export async function upsertBrokerConnectionProfile<T extends object>(
+  protocol: BrokerProtocol,
+  name: string,
+  config: T,
+): Promise<BrokerConnectionProfile<T>> {
+  return updateState((state) => {
+    const trimmed = name.trim()
+    const existing = state.profiles.find((profile) => profile.protocol === protocol && profile.name === trimmed)
+    const profile: BrokerConnectionProfile<T> = {
+      id: existing?.id ?? crypto.randomUUID(),
+      name: trimmed,
+      protocol,
+      config,
+      updatedAt: new Date().toISOString(),
+    }
+    state.profiles = [profile, ...state.profiles.filter((item) => item.id !== profile.id)]
+    state.lastUsed[protocol] = config
+    return profile
+  })
+}
+
 export async function deleteBrokerConnectionProfile(id: string): Promise<void> {
   await updateState((state) => {
     state.profiles = state.profiles.filter((profile) => profile.id !== id)

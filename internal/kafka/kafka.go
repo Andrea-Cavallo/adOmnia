@@ -26,7 +26,8 @@ type KafkaBrokerConfig struct {
 	GroupID  string   `json:"groupId,omitempty"`
 	SASL     *SASL    `json:"sasl,omitempty"`
 	TLS      bool     `json:"tls"`
-	ClientID string   `json:"clientId,omitempty"`
+	TLSFiles `json:",inline"`
+	ClientID string `json:"clientId,omitempty"`
 }
 
 type SASL struct {
@@ -123,6 +124,11 @@ func newSaramaConfig(cfg KafkaBrokerConfig) *sarama.Config {
 
 	if cfg.TLS {
 		sc.Net.TLS.Enable = true
+		tlsConfig, err := cfg.tlsConfig()
+		if err != nil {
+			sc.Net.Proxy.Enable, sc.Net.Proxy.Dialer = true, failingDialer{err}
+		}
+		sc.Net.TLS.Config = tlsConfig
 	}
 
 	if cfg.SASL != nil && cfg.SASL.Enabled {

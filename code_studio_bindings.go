@@ -35,7 +35,9 @@ import (
 )
 
 type GoIDE struct {
-	agentControl       *agentcontrol.Server
+	agentControl *agentcontrol.Server
+	// appOperations are the agent bridge operations of the whole app (Broker Studio, Performance Lab).
+	appOperations      map[string]agentcontrol.Operation
 	service            *codestudio.Service
 	desktop            *application.App
 	mainWindow         *application.WebviewWindow

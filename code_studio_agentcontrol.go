@@ -11,7 +11,7 @@ import (
 )
 
 func (g *GoIDE) agentControlRouter() *agentcontrol.Router {
-	router := &agentcontrol.Router{Sessions: g.service.ListSessions, Operations: map[string]agentcontrol.Operation{}}
+	router := &agentcontrol.Router{Sessions: g.service.ListSessions, Operations: map[string]agentcontrol.Operation{}, AppOperations: g.appOperations}
 	router.Operations["ide_open_file"] = agentcontrol.Typed(func(ctx context.Context, session string, args agentcontrol.OpenFileRequest) (any, error) {
 		return agentcontrol.OpenFile(ctx, g.service, session, args, func(payload any) { g.desktop.Event.Emit("code-studio:agent-open", payload) })
 	})

@@ -105,7 +105,7 @@ func (s *Server) Close() error {
 func Call(ctx context.Context, directory string, request Request) (any, error) {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
-		return nil, errors.New("open adOmnia desktop before using IDE tools")
+		return nil, errors.New("open adOmnia desktop first: this tool works through the running app")
 	}
 	data, err := json.Marshal(request)
 	if err != nil {
@@ -133,7 +133,7 @@ func Call(ctx context.Context, directory string, request Request) (any, error) {
 			continue
 		}
 		probe, cancel := context.WithTimeout(ctx, 2*time.Second)
-		probeData, _ := json.Marshal(Request{Project: request.Project, Operation: "ide_status", Arguments: request.Arguments})
+		probeData, _ := json.Marshal(Request{Project: request.Project, Operation: probeOperation(request), Arguments: request.Arguments})
 		req, err := http.NewRequestWithContext(probe, http.MethodPost, endpoint.Address+"/call", bytes.NewReader(probeData))
 		if err != nil {
 			cancel()
@@ -168,10 +168,13 @@ func Call(ctx context.Context, directory string, request Request) (any, error) {
 		status = result
 	}
 	if len(candidates) > 1 {
+		if request.Project == "" {
+			return nil, errors.New("several adOmnia apps are running; close the extra one so the agent knows which to update")
+		}
 		return nil, errors.New("project is open in multiple adOmnia processes; close the duplicate before controlling it")
 	}
 	if len(candidates) == 1 {
-		if request.Operation == "ide_status" {
+		if request.Operation == probeOperation(request) {
 			return status, nil
 		}
 		endpoint := candidates[0]
@@ -206,4 +209,13 @@ func Call(ctx context.Context, directory string, request Request) (any, error) {
 		return nil, last
 	}
 	return nil, errors.New("no running adOmnia IDE found")
+}
+
+// probeOperation is how Call checks a desktop: a project request asks for that project's session, an app
+// request (no project) only for a listening desktop.
+func probeOperation(request Request) string {
+	if request.Project == "" {
+		return AppStatus
+	}
+	return "ide_status"
 }

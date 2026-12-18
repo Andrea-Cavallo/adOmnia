@@ -16,6 +16,8 @@ import (
 type LoadTest struct {
 	manager *loadtest.Manager
 	history *loadtest.History
+	// finished keeps the end of recent runs, so an agent polling a run it started reads its result.
+	finished agentRunResults
 }
 
 func NewLoadTest() *LoadTest {
@@ -27,7 +29,12 @@ func NewLoadTest() *LoadTest {
 }
 
 func (lt *LoadTest) attachDesktop(desktop *application.App) {
-	lt.manager.SetEmitter(func(event string, payload any) { desktop.Event.Emit(event, payload) })
+	lt.manager.SetEmitter(func(event string, payload any) {
+		if finished, ok := payload.(loadtest.Finished); ok {
+			lt.finished.put(finished)
+		}
+		desktop.Event.Emit(event, payload)
+	})
 }
 
 // ServiceStartup moves the results the drawer saved by name into the history, once, off
