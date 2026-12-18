@@ -59,7 +59,7 @@ func TestTLSFilesErrorsReachTheConnection(t *testing.T) {
 	if _, err := (TLSFiles{CertFile: certFile}).tlsConfig(); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Fatalf("a certificate without key must fail clearly, got %v", err)
 	}
-	_, _, err := TestConnection(KafkaBrokerConfig{Brokers: []string{"127.0.0.1:1"}, TLS: true, TLSFiles: TLSFiles{CAFile: filepath.Join(t.TempDir(), "missing.pem")}})
+	_, _, err := TestConnection(KafkaBrokerConfig{Brokers: []string{"127.0.0.1:1"}, TLS: true, CAFile: filepath.Join(t.TempDir(), "missing.pem")})
 	if err == nil || !strings.Contains(err.Error(), "read CA file") {
 		t.Fatalf("a missing CA file must be the reported error, got %v", err)
 	}

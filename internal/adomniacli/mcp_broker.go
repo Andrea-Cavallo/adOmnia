@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -37,13 +38,8 @@ func mcpBrokerTools(connection map[string]any) []mcpTool {
 	}, "required": []string{"name"}}
 	topics := map[string]any{"type": "array", "items": topic, "description": "The topics with their format."}
 	withConnection := func(extra map[string]any, required ...string) map[string]any {
-		props := map[string]any{}
-		for key, value := range connection {
-			props[key] = value
-		}
-		for key, value := range extra {
-			props[key] = value
-		}
+		props := maps.Clone(connection)
+		maps.Copy(props, extra)
 		return map[string]any{"type": "object", "properties": props, "required": append([]string{"brokers"}, required...)}
 	}
 	network := map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}
