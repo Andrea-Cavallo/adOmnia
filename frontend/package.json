@@ -69,7 +69,7 @@
     "prettier": "^3.10.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "y-monaco": "^0.1.6",
     "y-protocols": "^1.0.7",
     "yaml": "^2.9.1",
