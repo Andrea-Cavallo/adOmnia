@@ -105,15 +105,28 @@ if (-not $GoOnly) {
         }
     }
 
-    # 3. Common locations
+    # 3. Default Go bin folders (GOBIN, or the default GOPATH)
     if (-not $wailsBin) {
-        $extras = @(
-            "$env:USERPROFILE\go\bin\wails3.exe",
-            "$env:USERPROFILE\Documents\Workspaces\GO-LANG-WORKSPACE\bin\wails3.exe",
-            "C:\Users\Andrea\Documents\Workspaces\GO-LANG-WORKSPACE\bin\wails3.exe"
-        )
-        foreach ($c in $extras) {
-            if (Test-Path $c) { $wailsBin = $c; break }
+        $gobin = (go env GOBIN 2>$null)
+        foreach ($c in @($(if ($gobin) { Join-Path $gobin "wails3.exe" }), "$env:USERPROFILE\go\bin\wails3.exe")) {
+            if ($c -and (Test-Path $c)) { $wailsBin = $c; break }
+        }
+    }
+
+    # 4. Not installed: install the CLI pinned in go.mod, so every machine gets the full pipeline
+    #    (icon, manifest, version info, fresh bindings) instead of the reduced go build fallback.
+    if (-not $wailsBin -and $wailsModuleVersion -ne "latest") {
+        Write-Host "==> Wails CLI not found: installing wails3@$wailsModuleVersion (one time)..." -ForegroundColor Cyan
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & go install "github.com/wailsapp/wails/v3/cmd/wails3@$wailsModuleVersion" 2>&1 | ForEach-Object { "$_" } | Write-Host
+        $installExit = $LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
+        if ($installExit -eq 0) {
+            $gobin = (go env GOBIN 2>$null)
+            if (-not $gobin) { $gobin = Join-Path (go env GOPATH 2>$null) "bin" }
+            $candidate = Join-Path $gobin "wails3.exe"
+            if (Test-Path $candidate) { $wailsBin = $candidate }
         }
     }
 
@@ -222,6 +235,9 @@ if ($wailsBin -and (-not $GoOnly)) {
 
 } else {
     # ---- Fallback: plain go build --------------------------------------------
+    # npm, vite and go log on stderr: under Windows PowerShell 5.1 with Stop the first line would end
+    # the build. Every step below checks its exit code instead.
+    $ErrorActionPreference = "Continue"
     Write-Host "--- Building frontend..." -ForegroundColor Cyan
     Push-Location $FrontendDir
 
@@ -256,20 +272,31 @@ if ($wailsBin -and (-not $GoOnly)) {
     $ldflags = "-s -w -X main.Version=$Version -X main.BuildDate=$buildDate -X main.GitCommit=$gitCommit -H windowsgui"
 
     Set-Location $ProjectRoot
-    # Embed the icon in the .exe: go build links any wails_windows_*.syso in the root.
+    # Embed icon, manifest and version info in the .exe, as the Wails Taskfile does: go build links
+    # any wails_windows_*.syso in the root, and wails3 generate syso requires the manifest.
     $syso = Join-Path $ProjectRoot "wails_windows_amd64.syso"
+    $metadataDir = Join-Path $ProjectRoot ".wails"
+    New-Item -ItemType Directory -Force -Path $metadataDir | Out-Null
+    $info = Join-Path $metadataDir "windows-info-amd64.json"
+    $manifest = Join-Path $metadataDir "windows-manifest-amd64.xml"
+    & (Join-Path $ProjectRoot "scripts\render-windows-build-metadata.ps1") -Version $Version `
+        -InfoTemplatePath (Join-Path $ProjectRoot "build\windows\info.template.json") `
+        -ManifestTemplatePath (Join-Path $ProjectRoot "build\windows\wails.exe.manifest.template") `
+        -InfoOutputPath $info -ManifestOutputPath $manifest
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & go run "github.com/wailsapp/wails/v3/cmd/wails3@$wailsModuleVersion" generate syso -arch amd64 -icon $WindowsIcon -out $syso
+    & go run "github.com/wailsapp/wails/v3/cmd/wails3@$wailsModuleVersion" generate syso -arch amd64 -icon $WindowsIcon -manifest $manifest -info $info -out $syso 2>&1 | ForEach-Object { "$_" } | Write-Host
+    $sysoExit = $LASTEXITCODE
     $ErrorActionPreference = $previousPreference
-    if ($LASTEXITCODE -ne 0) {
+    if ($sysoExit -ne 0) {
         Write-Host "WARN Could not embed the icon (wails3 generate syso failed); the .exe will use the default icon." -ForegroundColor Yellow
     }
     $env:CGO_ENABLED = "1"
     go build -buildvcs=false -trimpath -tags production -ldflags $ldflags -o $Output .
-    Remove-Item -Force -ErrorAction SilentlyContinue $syso
+    $goBuildExit = $LASTEXITCODE
+    Remove-Item -Force -ErrorAction SilentlyContinue $syso, $info, $manifest
 
-    if ($LASTEXITCODE -ne 0) {
+    if ($goBuildExit -ne 0) {
         Write-Host "ERR Go build failed." -ForegroundColor Red
         exit 1
     }
