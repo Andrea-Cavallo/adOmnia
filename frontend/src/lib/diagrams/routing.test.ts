@@ -30,6 +30,23 @@ describe('connector routing', () => {
     expect(points.length).toBeGreaterThan(2)
   })
 
+  it('routes around both endpoint shapes when a fixed port moves behind the other', () => {
+    const source: Anchor = { x: 400, y: 100, side: 'right' }
+    const target: Anchor = { x: 0, y: 100, side: 'left' }
+    const nodes = [{ x: 300, y: 60, width: 100, height: 80 }, { x: 0, y: 60, width: 100, height: 80 }]
+    const points = edgePoints('orthogonal', source, target, [], nodes)
+    expect(points[1].x).toBeGreaterThan(source.x)
+    expect(points[points.length - 2].x).toBeLessThan(target.x)
+    for (const node of nodes) {
+      expect(points.slice(1).some((point, i) => segmentCrossesRect(points[i], point, node))).toBe(false)
+    }
+  })
+
+  it('does not detour around the padding of facing ports', () => {
+    const nodes = [{ x: -100, y: 60, width: 100, height: 80 }, { x: 400, y: 60, width: 100, height: 80 }]
+    expect(edgePoints('orthogonal', left, right, [], nodes)).toEqual([left, right])
+  })
+
   it('attaches handle-less connectors to the sides that face each other', () => {
     const a = { x: 0, y: 0, width: 100, height: 50 }
     expect(floatingAnchors(a, { x: 300, y: 10, width: 100, height: 50 })).toEqual([{ side: 'right', x: 100, y: 25 }, { side: 'left', x: 300, y: 35 }])

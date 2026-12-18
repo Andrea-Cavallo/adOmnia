@@ -41,6 +41,25 @@ describe('Diagram Studio editing', () => {
     expect(store.getState().doc?.edges).toHaveLength(1)
   })
 
+  it('reconnects one end in one undo step and preserves the connector and its style', async () => {
+    const store = await studio()
+    const { addShape, connect, updateEdges, reconnect, undo, redo } = store.getState()
+    const source = addShape('process', { x: 0, y: 0 })!
+    const target = addShape('process', { x: 300, y: 0 })!
+    const next = addShape('process', { x: 300, y: 200 })!
+    connect({ source, target, sourceHandle: 'right-50', targetHandle: null })
+    const edge = () => store.getState().doc!.edges[0]
+    const id = edge().id
+    updateEdges([id], { label: 'Paid', dashed: true })
+    reconnect(edge(), { source, target: next, sourceHandle: 'right-50', targetHandle: 'top-50' })
+    expect(edge()).toMatchObject({ id, target: next, targetHandle: 'top-50', data: { label: 'Paid', dashed: true } })
+    undo()
+    expect(edge()).toMatchObject({ id, target, targetHandle: null, data: { label: 'Paid' } })
+    redo()
+    expect(edge().target).toBe(next)
+    expect(store.getState().doc!.edges).toHaveLength(1)
+  })
+
   it('refuses a connector from a node to itself', async () => {
     const store = await studio()
     const a = store.getState().addShape('process', { x: 0, y: 0 })!
