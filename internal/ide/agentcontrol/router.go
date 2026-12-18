@@ -18,9 +18,15 @@ type Operation func(context.Context, string, map[string]any) (any, error)
 type Router struct {
 	Sessions   func() ([]workspace.Session, error)
 	Operations map[string]Operation
-	mu         sync.Mutex
-	logs       map[string][]any
+	// AppOperations belong to the whole app (Broker Studio, Performance Lab), not to a Code Studio
+	// project: they run without project, session or project AI policy, and get an empty session id.
+	AppOperations map[string]Operation
+	mu            sync.Mutex
+	logs          map[string][]any
 }
+
+// AppStatus is the probe of the app lane: it only proves a desktop is listening.
+const AppStatus = "app_status"
 
 func canonical(path string) string {
 	absolute, err := filepath.Abs(path)
@@ -33,6 +39,15 @@ func canonical(path string) string {
 	return filepath.Clean(absolute)
 }
 func (router *Router) Handle(ctx context.Context, request Request) (any, error) {
+	if request.Operation == AppStatus {
+		return map[string]any{"ok": true}, nil
+	}
+	if operation := router.AppOperations[request.Operation]; operation != nil {
+		if request.Arguments == nil {
+			request.Arguments = map[string]any{}
+		}
+		return operation(ctx, "", request.Arguments)
+	}
 	if strings.TrimSpace(request.Project) == "" {
 		return nil, errors.New("project is required")
 	}

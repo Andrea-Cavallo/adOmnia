@@ -18,6 +18,7 @@ export async function functionGraph(
 ) {
   const items = new Map([[hierarchyKey(root), root]])
   const links = new Map<string, LayeredLink>()
+  const roles = new Map<string, CallDirection | 'both' | 'root'>([[hierarchyKey(root), 'root']])
   let limited = false
   let requests = 0
   for (const direction of ['incoming', 'outgoing'] as const) {
@@ -44,7 +45,9 @@ export async function functionGraph(
             limited = true
             continue
           }
-          items.set(childKey, child)
+          const role = roles.get(childKey)
+          if (role !== 'root') roles.set(childKey, role && role !== direction ? 'both' : direction)
+          if (!role) items.set(childKey, child)
           const from = direction === 'incoming' ? childKey : parentKey
           const to = direction === 'incoming' ? parentKey : childKey
           const edgeKey = `${from}>${to}`
@@ -65,5 +68,6 @@ export async function functionGraph(
       [...links.values()],
     ),
     limited,
+    roles,
   }
 }

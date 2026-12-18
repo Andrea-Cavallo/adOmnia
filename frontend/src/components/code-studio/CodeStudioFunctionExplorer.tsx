@@ -21,6 +21,7 @@ import {
 } from '@/lib/code-studio-lsp-api'
 import type { GoIDEHierarchyView } from '@/stores/codeStudioLsp'
 import { navigateToLocation } from './codeStudioNavigation'
+import { CodeStudioCallMap } from './CodeStudioCallMap'
 import { CodeStudioGraphView } from './CodeStudioGraphView'
 import { CodeStudioToolbarSelect } from './CodeStudioToolbarSelect'
 import type { FunctionExplorerSide } from './useFunctionExplorerDock'
@@ -33,6 +34,13 @@ import {
 
 // Loads Monaco: only when shown.
 const CodeStudioSourcePreview = lazy(() => import('./CodeStudioSourcePreview').then((m) => ({ default: m.CodeStudioSourcePreview })))
+
+const roleColors = {
+  root: 'var(--color-text-1)',
+  incoming: 'var(--color-success)',
+  outgoing: 'var(--color-info)',
+  both: 'var(--color-warning)',
+}
 
 type Mode = 'explorer' | 'graph'
 const EMPTY_ANCESTORS = new Set<string>()
@@ -89,7 +97,7 @@ function CallTree({
       <div
         hidden={!matches || level === 0}
         className={`fe-node ${!matches || level === 0 ? 'hidden' : 'flex'} items-center gap-1 ${selected === hierarchyKey(item) ? 'is-selected' : ''}`}
-        style={{ paddingLeft: Math.min(level, 12) * 12 }}
+        style={{ marginInlineStart: Math.min(level - 1, 6) * 12 }}
       >
         <button
           type="button"
@@ -120,8 +128,9 @@ function CallTree({
             {recursive ? ' ↻' : ''}
           </span>
           <span className="fe-node-path">
-            {filename}:{item.location.range.startLine} ·{' '}
-            {item.location.external ? 'External source' : path}
+            {filename}:{item.location.range.startLine}
+            {item.location.external && ' · External'}
+            {(item.callSites?.length ?? 0) > 1 && ` · ${item.callSites?.length} sites`}
           </span>
         </button>
       </div>
@@ -196,7 +205,7 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
   const updateSourceSize = (height: number, total: number) => {
     if (total <= 0) return
     const minimum = Math.min(160, total * 0.4)
-    const maximum = total - Math.min(100, total * 0.25)
+    const maximum = total - Math.min(170, total * 0.4)
     setSourceShare(Math.min(maximum, Math.max(minimum, height)) / total)
   }
 
@@ -208,7 +217,8 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
     setCallSiteLines(direction === 'incoming' ? (item.callSites ?? []).map((site) => site.startLine) : [])
   }, [])
   const [query, setQuery] = useState('')
-  const [depth, setDepth] = useState(2)
+  const [depth, setDepth] = useState(1)
+  const [direct, setDirect] = useState<GoIDEHierarchyItem[][] | null>(null)
   const [preview, setPreview] = useState<GoIDEQuickDefinition | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [previewEpoch, setPreviewEpoch] = useState(0)
@@ -259,6 +269,13 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
     let stale = false
     setGraph(null)
     setGraphError('')
+    setDirect(null)
+    if (depth === 1) {
+      Promise.all([expand('incoming', view.root), expand('outgoing', view.root)])
+        .then(result => { if (!stale) setDirect(result) })
+        .catch(error => { if (!stale) setGraphError(String(error)) })
+      return () => { stale = true }
+    }
     functionGraph(view.root, depth, expand, () => stale)
       .then((value) => {
         if (!stale) setGraph(value)
@@ -333,6 +350,14 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
     }),
     [view.root, expand, selectionKey, select, query],
   )
+  const card = (item: GoIDEHierarchyItem, direction?: CallDirection) => ({
+    id: hierarchyKey(item),
+    name: item.name,
+    detail: `${(item.location.relativePath || item.location.path).split(/[\\/]/).pop()}:${item.location.range.startLine}`,
+    title: `${item.detail || item.name}\n${item.location.relativePath || item.location.path}`,
+    select: () => select(item, direction),
+    open: () => open(item),
+  })
   const content = (
     <div ref={contentPane} className="fe-content" style={{ '--fe-source-share': sourceShare } as CSSProperties}>
       <div className="fe-current">
@@ -344,17 +369,17 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
         >
           {view.root.name}
         </button>
-        <p className="fe-current-path" title={view.root.detail}>
+        <p className="fe-current-path" title={view.root.detail || view.root.location.relativePath}>
           {view.root.detail || view.root.location.relativePath}
         </p>
       </div>
       {mode === 'graph' ? (
-        <div className="fe-browser p-4">
-          <label className="text-xs text-text-2">
+        <div className="fe-browser cs-call-canvas">
+          <label className="fe-depth">
             Depth{' '}
             <select
               aria-label="Call graph depth"
-              className="gs-input ml-2 w-16"
+              className="gs-input w-16"
               value={depth}
               onChange={(e) => setDepth(Number(e.target.value))}
             >
@@ -362,33 +387,36 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
                 <option key={n}>{n}</option>
               ))}
             </select>
+            <span>{depth === 1 ? 'Direct calls' : 'Full graph'} · Static analysis</span>
           </label>
-          <p className="py-2 text-[11px] text-text-3">
-            Callers above, callees below. Static calls do not prove runtime
-            execution or change impact.
-          </p>
+          {direct && depth === 1 && (
+            <CodeStudioCallMap root={card(view.root)} selected={selectionKey}
+              incoming={direct[0].map(item => card(item, 'incoming'))}
+              outgoing={direct[1].map(item => card(item, 'outgoing'))} />
+          )}
           {graphError && (
             <p role="alert" className="text-xs text-error">
               {graphError}
             </p>
           )}
-          {!graph && !graphError && (
+          {!graph && !direct && !graphError && (
             <p role="status" className="text-xs text-text-3">
               Loading call graph…
             </p>
           )}
           {graph && (
-            <>
+            <div className="shrink-0">
               <CodeStudioGraphView
                 layout={graph.layout}
                 label="Function call graph"
                 selected={selectionKey}
                 look={(node) => ({
                   title: node.data.name,
-                  subtitle: node.data.location.relativePath,
-                  color: 'var(--color-text-2)',
+                  subtitle: card(node.data).detail,
+                  tooltip: card(node.data).title,
+                  color: roleColors[graph.roles.get(node.id) ?? 'root'],
                 })}
-                onSelect={(node) => select(node.data)}
+                onSelect={(node) => select(node.data, graph.roles.get(node.id) === 'incoming' ? 'incoming' : undefined)}
                 onOpen={(node) => open(node.data)}
               />
               {graph.limited && (
@@ -397,23 +425,23 @@ export function CodeStudioFunctionExplorer({ view, side, onSideChange, onClose }
                   to inspect a smaller graph.
                 </p>
               )}
-            </>
+            </div>
           )}
         </div>
       ) : (
         <div className="fe-browser">
           <label className="fe-search">
-            Filter loaded functions
+            Filter
             <input
-              className="gs-input mt-1 w-full"
+              className="gs-input min-w-0 flex-1"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Name, package or file"
             />
           </label>
-          <div className="fe-tree-columns">
+          <div className="fe-tree-columns cs-call-canvas">
             {(['incoming', 'outgoing'] as const).map((direction) => (
-              <section key={direction}>
+              <section key={direction} data-direction={direction}>
                 <h3>
                   {direction === 'incoming' ? (
                     <ArrowUpRight size={15} />

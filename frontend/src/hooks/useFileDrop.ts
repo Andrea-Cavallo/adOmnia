@@ -79,6 +79,7 @@ function describeDropFile(name: string): DropPreview {
   if (lower.endsWith('.proto')) return { name, kind: 'Proto', target: 'gRPC Client', supported: true }
   if (lower.endsWith('.sql')) return { name, kind: 'SQL', target: 'Database Studio', supported: true }
   if (lower.endsWith('.class')) return { name, kind: 'Java Class', target: 'Class File Inspector', supported: true }
+  if (/\.(pem|crt|cer|cert|key|csr|pub|ca-bundle)$/i.test(lower)) return { name, kind: 'Certificate / key', target: 'Certificate Inspector', supported: true }
   if (lower === 'env.yaml') return { name, kind: 'Environment YAML', target: 'Environments', supported: true }
   if (lower.endsWith('.adomnia')) return { name, kind: 'Workspace', target: 'Collections', supported: true }
   if (/\.(json|ya?ml|bru)$/i.test(lower)) return { name, kind: 'Collection', target: 'Collections', supported: true }
@@ -162,7 +163,7 @@ export function useFileDrop(): FileDropResult {
           if (routedTool || totalImported > 0) { errors.push(`${file.name}: drop tool files one at a time.`); continue }
           useAppStore.getState().queueFileImport(routed)
           const target = routed.kind === 'har' ? 'har' : routed.kind === 'wsdl' ? 'soap' : routed.kind === 'latex' ? 'latex' : routed.kind === 'pdf' ? 'pdfeditor' : routed.kind === 'proto' ? 'grpc' : routed.kind === 'sql' ? 'database' : 'powertools'
-          const label = routed.kind === 'har' ? 'HAR Viewer' : routed.kind === 'wsdl' ? 'SOAP Studio' : routed.kind === 'latex' ? 'LaTeX Studio' : routed.kind === 'pdf' ? 'PDF Editor' : routed.kind === 'proto' ? 'gRPC Client' : routed.kind === 'sql' ? 'Database Studio' : 'Class File Inspector'
+          const label = routed.kind === 'har' ? 'HAR Viewer' : routed.kind === 'wsdl' ? 'SOAP Studio' : routed.kind === 'latex' ? 'LaTeX Studio' : routed.kind === 'pdf' ? 'PDF Editor' : routed.kind === 'proto' ? 'gRPC Client' : routed.kind === 'sql' ? 'Database Studio' : routed.kind === 'pem' ? 'Certificate Inspector' : 'Class File Inspector'
           setActiveRail(target)
           showFeedback(`${file.name} opened in ${label}.`, true)
           routedTool = true; continue

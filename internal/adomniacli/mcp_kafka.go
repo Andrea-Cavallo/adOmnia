@@ -25,10 +25,14 @@ func mcpKafkaTools() []mcpTool {
 		return map[string]any{"type": "integer", "description": description}
 	}
 	connection := map[string]any{
-		"brokers":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Bootstrap brokers, e.g. [\"localhost:9092\"]."},
-		"tls":      map[string]any{"type": "boolean", "description": "Connect with TLS."},
-		"sasl":     map[string]any{"type": "object", "description": "SASL: {enabled, mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512), username, password}."},
-		"clientId": str("Optional Kafka client id."),
+		"brokers":            map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Bootstrap brokers, e.g. [\"localhost:9092\"]."},
+		"tls":                map[string]any{"type": "boolean", "description": "Connect with TLS."},
+		"caFile":             str("TLS: PEM file of the cluster CA (absolute, or relative to the MCP workspace). Empty uses the system roots."),
+		"certFile":           str("mTLS: PEM file of the client certificate (needs keyFile)."),
+		"keyFile":            str("mTLS: PEM file of the client private key."),
+		"insecureSkipVerify": map[string]any{"type": "boolean", "description": "TLS without verifying the broker certificate (local test clusters only)."},
+		"sasl":               map[string]any{"type": "object", "description": "SASL: {enabled, mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512), username, password}."},
+		"clientId":           str("Optional Kafka client id."),
 	}
 	with := func(extra map[string]any, required ...string) map[string]any {
 		props := maps.Clone(connection)
@@ -47,7 +51,7 @@ func mcpKafkaTools() []mcpTool {
 	produce["properties"].(map[string]any)["partition"] = integer("Partition (default: the partitioner chooses from the key).")
 	loadProps := map[string]any{"concurrency": integer("Parallel producers (1–200, default 10)."), "totalMsgs": integer("Messages to send (default 1000; ignored with durationS)."), "durationS": integer("Send for this many seconds instead of a count."), "rampUpMs": integer("Ramp the producers up over this many ms."), "varyField": str("JSON field of the payload made unique per message (e.g. \"id\").")}
 	maps.Copy(loadProps, message)
-	return []mcpTool{
+	return append([]mcpTool{
 		{"kafka_topics", "List Kafka topics", "List the topics of a Kafka cluster.", with(nil), readOnly},
 		{"kafka_produce", "Produce a Kafka message", "Send one record to a topic, with key, headers and a JSON or text payload, as the Kafka panel does. Returns partition and offset.", produce, network},
 		{"kafka_browse", "Read Kafka messages", "Read the records of a topic from the oldest (or, with follow, only the ones that arrive in the next seconds), filtered by key, value or header; use it to check what was produced.", with(map[string]any{
@@ -55,14 +59,15 @@ func mcpKafkaTools() []mcpTool {
 			"keyContains": str("Only records whose key contains this."), "valueContains": str("Only records whose value contains this."), "headerKey": str("Only records with this header."), "headerValue": str("…with this header value."),
 		}, "topic"), readOnly},
 		{"kafka_load_test", "Load test a Kafka topic", "Produce many records with N parallel producers and return successes, failures, p50/p95/p99 send latency, throughput and per-second timeline.", with(loadProps, "topic", "value"), network},
-	}
+	}, mcpBrokerTools(connection)...)
 }
 
 func kafkaTool(name string) bool { return strings.HasPrefix(name, "kafka_") }
 
 type mcpKafkaArgs struct {
-	Brokers       []string          `json:"brokers"`
-	TLS           bool              `json:"tls"`
+	Brokers []string `json:"brokers"`
+	TLS     bool     `json:"tls"`
+	kafka.TLSFiles
 	SASL          *kafka.SASL       `json:"sasl"`
 	ClientID      string            `json:"clientId"`
 	Topic         string            `json:"topic"`
@@ -114,7 +119,16 @@ func (s *mcpServer) callKafkaTool(name string, raw jsonv1.RawMessage) (string, e
 	if len(args.Brokers) == 0 {
 		return "", errors.New("brokers are required, e.g. [\"localhost:9092\"]")
 	}
-	cfg := kafka.KafkaBrokerConfig{Brokers: args.Brokers, Topic: args.Topic, TLS: args.TLS, SASL: args.SASL, ClientID: args.ClientID}
+	cfg := kafka.KafkaBrokerConfig{Brokers: args.Brokers, Topic: args.Topic, TLS: args.TLS, TLSFiles: s.absoluteTLSFiles(args.TLSFiles), SASL: args.SASL, ClientID: args.ClientID}
+	if cfg.CAFile != "" || cfg.CertFile != "" {
+		cfg.TLS = true
+	}
+	switch name {
+	case "kafka_test_connection":
+		return kafkaTestConnection(cfg)
+	case "kafka_create_topics":
+		return s.kafkaCreateTopics(cfg, raw)
+	}
 	var path string
 	var body any
 	switch name {

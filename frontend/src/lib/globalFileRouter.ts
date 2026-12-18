@@ -30,6 +30,9 @@ function isWsdlDocument(text: string): boolean {
     /(xmlns(?::\w+)?=["'][^"']*wsdl|<(?:\w+:)?service(?:\s|>))/i.test(text)
 }
 
+const PEM_EXTENSION = /\.(pem|crt|cer|cert|key|csr|pub|ca-bundle)$/
+const PEM_ARMOR = /^\s*-----BEGIN [A-Z0-9 ]+-----/
+
 export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
   const lower = file.name.toLowerCase()
 
@@ -41,6 +44,10 @@ export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
   }
 
   const text = await file.text()
+  // Certificates, keys and CSRs: by extension, or by the PEM armor for any other name (server.txt, tls.key.bak).
+  if (PEM_EXTENSION.test(lower) || (!/\.(md|markdown|json|ya?ml)$/.test(lower) && PEM_ARMOR.test(text))) {
+    return { kind: 'pem', name: file.name, text }
+  }
   // A README may contain HAR or WSDL examples. Explicit document types win.
   if (/\.(md|markdown)$/.test(lower)) return { kind: 'markdown', name: file.name, text }
   if (/\.(mmd|mermaid)$/.test(lower)) return { kind: 'mermaid', name: file.name, text }
@@ -66,5 +73,5 @@ export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
     return { kind: 'collection', name: file.name, text }
   }
 
-  throw new Error('Unsupported file. Drop Markdown .md/.markdown, env.yaml, a collection JSON/YAML/.bru, Mermaid .mmd/.mermaid, LaTeX .tex, .proto, .sql, .har, .wsdl, .pdf, or Java .class file.')
+  throw new Error('Unsupported file. Drop Markdown .md/.markdown, env.yaml, a collection JSON/YAML/.bru, Mermaid .mmd/.mermaid, LaTeX .tex, .proto, .sql, .har, .wsdl, .pdf, a PEM certificate or key (.pem, .crt, .cer, .key, .csr), or Java .class file.')
 }

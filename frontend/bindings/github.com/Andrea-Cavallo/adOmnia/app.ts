@@ -44,6 +44,16 @@ export function ActivitySnapshot(): $CancellablePromise<activity$0.Snapshot> {
 }
 
 /**
+ * AgentConnect returns the `adomnia mcp` configuration for the common agents, pointing at the running
+ * executable. write adds --write (changes, saves and tool runs).
+ */
+export function AgentConnect(write: boolean): $CancellablePromise<$models.AgentConnectInfo> {
+    return $Call.ByID(3282552700, write).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * AttachDesktop gives the binding service access to the Wails v3 application.
  * Domain code remains independent from Wails; only this root binding layer
  * touches native windows, dialogs, and the application event bus.
@@ -76,13 +86,13 @@ export function CancelUpdateDownload(): $CancellablePromise<void> {
  */
 export function CheckForUpdate(): $CancellablePromise<update$0.UpdateInfo> {
     return $Call.ByID(2347956003).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
 export function CheckUpdateChannel(channel: string, force: boolean): $CancellablePromise<update$0.State> {
     return $Call.ByID(3433799417, channel, force).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -125,7 +135,7 @@ export function ConfirmUpdateStartup(): $CancellablePromise<void> {
 
 export function CreateMarkdownFile(root: string, relPath: string, content: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(3160060858, root, relPath, content).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -156,13 +166,13 @@ export function DetachRequestAndResponse(tabID: string, snapshotJSON: string, ti
  */
 export function DiagramFromMarkdown(markdown: string): $CancellablePromise<diagrams$0.Blueprint> {
     return $Call.ByID(702456015, markdown).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
 export function DownloadUpdate(): $CancellablePromise<update$0.State> {
     return $Call.ByID(115027584).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -180,6 +190,14 @@ export function ExecuteHTTP(reqJSON: string): $CancellablePromise<string> {
  */
 export function ExecuteHTTPBatch(batchJSON: string): $CancellablePromise<string> {
     return $Call.ByID(2550229112, batchJSON);
+}
+
+/**
+ * ExportToDesktop writes an export (a collection dragged out of the window) to the user's Desktop and
+ * returns its path; an existing file is never overwritten.
+ */
+export function ExportToDesktop(name: string, content: string): $CancellablePromise<string> {
+    return $Call.ByID(3054670654, name, content);
 }
 
 /**
@@ -217,7 +235,7 @@ export function GetDevLogs(): $CancellablePromise<string> {
  */
 export function GetDevLogsSince(offset: number): $CancellablePromise<devlog$0.Chunk> {
     return $Call.ByID(3157841597, offset).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -226,7 +244,7 @@ export function GetDevLogsSince(offset: number): $CancellablePromise<devlog$0.Ch
  */
 export function GetNetworkActivity(): $CancellablePromise<netpolicy$0.Event[]> {
     return $Call.ByID(2699211190).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -235,7 +253,7 @@ export function GetNetworkActivity(): $CancellablePromise<netpolicy$0.Event[]> {
  */
 export function GetNetworkSettings(): $CancellablePromise<netpolicy$0.Settings> {
     return $Call.ByID(1026796858).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -253,7 +271,7 @@ export function GetStartupWindowChrome(): $CancellablePromise<string> {
 
 export function GetUpdateState(): $CancellablePromise<update$0.State> {
     return $Call.ByID(2688708227).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -266,7 +284,7 @@ export function GetVaultTimeout(): $CancellablePromise<number> {
 
 export function ImportMarkdownFolderToWorkspace(sourceRoot: string): $CancellablePromise<markdown$0.WorkspaceInfo> {
     return $Call.ByID(421526873, sourceRoot).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -290,13 +308,13 @@ export function IsDevMode(): $CancellablePromise<boolean> {
  */
 export function ListLogFiles(): $CancellablePromise<devlog$0.FileInfo[]> {
     return $Call.ByID(2963318464).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
 export function ListMarkdownFiles(root: string): $CancellablePromise<markdown$0.FileEntry[]> {
     return $Call.ByID(2340622615, root).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -305,7 +323,7 @@ export function ListMarkdownFiles(root: string): $CancellablePromise<markdown$0.
  */
 export function ListPanelWindows(): $CancellablePromise<string[]> {
     return $Call.ByID(998307998).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -315,13 +333,13 @@ export function ListPanelWindows(): $CancellablePromise<string[]> {
  */
 export function LoadBootstrapState(): $CancellablePromise<bootstrap$0.State> {
     return $Call.ByID(705221870).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
 export function LoadBootstrapStateV2(): $CancellablePromise<bootstrap$0.StateV2> {
     return $Call.ByID(1584322926).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -339,7 +357,7 @@ export function LoadCollectionWorkspace(workspaceID: string): $CancellablePromis
  */
 export function LoadCollectionWorkspaceV2(workspaceID: string): $CancellablePromise<collectionsstore$0.WorkspacePayload> {
     return $Call.ByID(1596975798, workspaceID).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -453,7 +471,7 @@ export function RemoveActivity(): $CancellablePromise<void> {
 
 export function RenameMarkdownFile(root: string, oldRelPath: string, newRelPath: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(3235207952, root, oldRelPath, newRelPath).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -477,7 +495,7 @@ export function SaveCollectionWorkspaces(indexJSON: string, workspaceJSON: strin
 
 export function SaveMarkdownFileAs(defaultName: string, content: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(305697395, defaultName, content).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
@@ -486,7 +504,7 @@ export function SaveMarkdownFileAs(defaultName: string, content: string): $Cance
  */
 export function SaveNetworkSettings(settings: netpolicy$0.Settings): $CancellablePromise<netpolicy$0.Settings> {
     return $Call.ByID(1280426947, settings).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -496,7 +514,7 @@ export function SaveSettings(settingsJSON: string): $CancellablePromise<void> {
 
 export function ScheduleUpdateOnExit(enable: boolean): $CancellablePromise<update$0.State> {
     return $Call.ByID(163994384, enable).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -565,13 +583,13 @@ export function StorageGet(bucket: string, key: string): $CancellablePromise<str
 
 export function StorageGetAll(bucket: string): $CancellablePromise<$models.StorageEntry[]> {
     return $Call.ByID(2257741921, bucket).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
 export function StorageList(bucket: string, prefix: string): $CancellablePromise<string[]> {
     return $Call.ByID(3840110650, bucket, prefix).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -597,21 +615,22 @@ export function WriteMarkdownFile(path: string, content: string): $CancellablePr
 
 // Private type creation functions
 const $$createType0 = activity$0.Snapshot.createFrom;
-const $$createType1 = update$0.UpdateInfo.createFrom;
-const $$createType2 = update$0.State.createFrom;
-const $$createType3 = markdown$0.FileEntry.createFrom;
-const $$createType4 = diagrams$0.Blueprint.createFrom;
-const $$createType5 = devlog$0.Chunk.createFrom;
-const $$createType6 = netpolicy$0.Event.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = netpolicy$0.Settings.createFrom;
-const $$createType9 = markdown$0.WorkspaceInfo.createFrom;
-const $$createType10 = devlog$0.FileInfo.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = $Create.Array($$createType3);
-const $$createType13 = $Create.Array($Create.Any);
-const $$createType14 = bootstrap$0.State.createFrom;
-const $$createType15 = bootstrap$0.StateV2.createFrom;
-const $$createType16 = collectionsstore$0.WorkspacePayload.createFrom;
-const $$createType17 = $models.StorageEntry.createFrom;
-const $$createType18 = $Create.Array($$createType17);
+const $$createType1 = $models.AgentConnectInfo.createFrom;
+const $$createType2 = update$0.UpdateInfo.createFrom;
+const $$createType3 = update$0.State.createFrom;
+const $$createType4 = markdown$0.FileEntry.createFrom;
+const $$createType5 = diagrams$0.Blueprint.createFrom;
+const $$createType6 = devlog$0.Chunk.createFrom;
+const $$createType7 = netpolicy$0.Event.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = netpolicy$0.Settings.createFrom;
+const $$createType10 = markdown$0.WorkspaceInfo.createFrom;
+const $$createType11 = devlog$0.FileInfo.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $Create.Array($$createType4);
+const $$createType14 = $Create.Array($Create.Any);
+const $$createType15 = bootstrap$0.State.createFrom;
+const $$createType16 = bootstrap$0.StateV2.createFrom;
+const $$createType17 = collectionsstore$0.WorkspacePayload.createFrom;
+const $$createType18 = $models.StorageEntry.createFrom;
+const $$createType19 = $Create.Array($$createType18);

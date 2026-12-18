@@ -20,6 +20,7 @@ let registered = false
 const cache = new Map<string, { index: CamelIndex; at: number }>()
 const pending = new Map<string, Promise<CamelIndex | null>>()
 const components = new Map<string, Promise<CamelComponent | null>>()
+const glyphsByModel = new WeakMap<Monaco.editor.ITextModel, { sessionId: string; ids: string[]; keys: string[] }>()
 let lensEmitter: Monaco.Emitter<Monaco.languages.CodeLensProvider> | undefined
 const lensChanged = () => (lensEmitter ??= new monaco.Emitter<Monaco.languages.CodeLensProvider>())
 
@@ -110,7 +111,8 @@ const lensProvider: Monaco.languages.CodeLensProvider = {
     const context = await camelContext(model)
     if (!context) return { lenses: [], dispose: () => undefined }
     const sessionId = context.document.document.sessionId
-    const lenses = camelRoutesOfFile(context.index, context.document.document.relativePath).map(({ route, callers }) => ({
+    const routes = camelRoutesOfFile(context.index, context.document.document.relativePath)
+    const lenses = routes.map(({ route, callers }) => ({
       range: { startLineNumber: route.line, startColumn: 1, endLineNumber: route.line, endColumn: 1 },
       command: {
         id: OPEN_ROUTE_COMMAND,
@@ -119,8 +121,24 @@ const lensProvider: Monaco.languages.CodeLensProvider = {
         arguments: [sessionId, route.key],
       },
     }))
+    // Il logo Camel nella gutter accanto a ogni route: decorazione del modello, la vedono tutti gli editor del file.
+    const ids = model.deltaDecorations(glyphsByModel.get(model)?.ids ?? [], routes.map(({ route }) => ({
+      range: { startLineNumber: route.line, startColumn: 1, endLineNumber: route.line, endColumn: 1 },
+      options: { glyphMarginClassName: 'code-studio-camel-glyph', glyphMarginHoverMessage: { value: `Camel route **${route.id}** · click to open the route flow` } },
+    })))
+    glyphsByModel.set(model, { sessionId, ids, keys: routes.map(({ route }) => route.key) })
     return { lenses, dispose: () => undefined }
   },
+}
+
+/** Clic sul logo Camel nella gutter: apre la route come il code lens. Restituisce true se la riga ha una route. */
+export function openCamelGlyph(model: Monaco.editor.ITextModel, line: number): boolean {
+  const glyphs = glyphsByModel.get(model)
+  // Le decorazioni seguono il testo: la riga attuale è quella della decorazione, non quella dell'indice.
+  const index = glyphs?.ids.findIndex((id) => model.getDecorationRange(id)?.startLineNumber === line) ?? -1
+  if (!glyphs || index < 0) return false
+  openCamelRoutes(glyphs.sessionId, glyphs.keys[index])
+  return true
 }
 
 /** Ctrl+clic su `direct:x` porta alla route che lo consuma; su `bean("x")` al bean Spring con quel nome. */

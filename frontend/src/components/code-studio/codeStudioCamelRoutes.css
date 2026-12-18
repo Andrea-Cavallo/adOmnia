@@ -1,0 +1,77 @@
+.gs-modal.camel-browser {
+  width: min(1380px, 96vw);
+  height: 92vh;
+  max-height: 100%;
+  container-type: inline-size;
+}
+.camel-browser .gs-modal-actions { gap: 7px; flex-wrap: wrap; }
+.camel-tabs { display: flex; padding: 3px; border-radius: 9px; background: var(--color-surface-2); }
+.camel-tabs button { padding: 5px 13px; font-size: 13px; border-radius: 6px; }
+.camel-tabs [aria-selected=true] { background: var(--color-text-1); color: var(--color-surface-1); }
+.camel-workspace { display: grid; grid-template-columns: clamp(230px, 25%, 328px) minmax(0, 1fr); min-height: 0; flex: 1; grid-template-rows: 100%; }
+.camel-workspace aside { display: flex; flex-direction: column; border-right: 1px solid var(--color-border-1); min-height: 0; }
+.camel-workspace aside .gs-list-row { padding: 9px 14px; min-width: 0; }
+.camel-workspace [aria-current=true] { box-shadow: inset 3px 0 var(--color-info); background: var(--color-surface-2); }
+.camel-workspace section {
+  overflow: auto;
+  container-type: inline-size;
+  background: radial-gradient(color-mix(in srgb,var(--color-text-3) 14%,transparent) 1px, transparent 1px) 0 0 / 19px 19px;
+}
+.camel-flow, .camel-map { padding: 0 clamp(14px, 3cqw, 36px) 28px; overflow-wrap: anywhere; }
+.camel-heading { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 0; margin-bottom: 14px; background: var(--color-surface-1); border-bottom: 1px solid var(--color-border-1); }
+.camel-heading h3 { font-weight: 600; font-size: 16px; }
+.camel-heading span { color: var(--color-text-3); font-size: 12px; }
+.camel-steps { padding-left: 26px; position: relative; }
+.camel-steps::before { content: ''; position: absolute; inset: 23px auto 23px 7px; width: 1px; background: var(--color-border-2); }
+.camel-steps li {
+  --tone: var(--color-text-2);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: 10px;
+}
+.camel-steps li { display: flex; flex-wrap: wrap; margin-bottom: 11px; border-left: 3px solid var(--tone); }
+.camel-steps li::before { content: ''; position: absolute; left: 3px; margin-top: 18px; width: 9px; height: 9px; background: var(--tone); border: 2px solid var(--color-surface-1); border-radius: 50%; }
+.camel-steps [data-tone=start] { --tone: var(--color-success); }
+.camel-steps [data-tone=branch] { --tone: var(--color-warning); }
+.camel-steps [data-tone=send] { --tone: var(--color-info); }
+.camel-steps button { display: flex; align-items: center; gap: 10px; padding: 12px 14px; min-width: 0; text-align: left; }
+.camel-steps button:first-child { flex: 1 1 340px; }
+.camel-steps svg, .camel-steps strong { color: var(--tone); flex-shrink: 0; }
+.camel-steps code { font-size: 13px; white-space: pre-wrap; min-width: 0; font-weight: 400; }
+.camel-steps small { margin-left: auto; flex: none; white-space: nowrap; font: 11px monospace; color: var(--color-text-3); }
+.camel-steps li:hover { border-color: var(--tone); background: var(--color-surface-2); }
+.camel-follow { color: var(--color-info); font-weight: 600; }
+.camel-follow:hover { text-decoration: underline; }
+@container (max-width: 840px) {
+  .camel-browser .gs-modal-header { flex-wrap: wrap; padding: 10px 14px; gap: 6px; }
+  .camel-browser .gs-modal-actions { width: 100%; margin: 0; }
+}
+@container (max-width: 650px) {
+  .camel-steps button:first-child { flex-wrap: wrap; gap: 6px; }
+  .camel-steps code { order: 1; width: 100%; }
+  .camel-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: 30% minmax(0,1fr); }
+  .camel-workspace aside { border-bottom: 1px solid var(--color-border-1); }
+  .camel-workspace aside > div:last-child:not(.gs-list) { max-height: 34%; }
+}
+.camel-summary {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr);
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  text-align: left;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-1);
+  border-radius: 9px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.camel-summary:hover, .camel-summary:focus-visible { border-color: var(--color-info); }
+.camel-summary strong { color: var(--color-info); }
+.camel-summary small { display: block; color: var(--color-text-3); font-weight: 400; }
+.camel-summary code { font-size: 12px; }
+@container (max-width: 520px) {
+  .camel-summary { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .camel-summary svg { transform: rotate(90deg); }
+}

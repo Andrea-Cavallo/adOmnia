@@ -78,9 +78,9 @@ func (m *LSPManager) ExpandHierarchy(ctx context.Context, sessionID SessionID, d
 		return nil, fmt.Errorf("invalid hierarchy node")
 	}
 	// Il nodo può stare in un file non aperto: il server è quello del linguaggio del file.
-	state, ok := m.forPath(sessionID, PathFromURI(item.URI))
+	state, path, ok := m.hierarchyTarget(sessionID, item.URI)
 	if !ok {
-		return nil, fmt.Errorf("no language server started for %s", filepath.Base(PathFromURI(item.URI)))
+		return nil, fmt.Errorf("no language server started for %s", filepath.Base(path))
 	}
 	state.mu.Lock()
 	process, ready, name := state.process, state.status.State == LanguageServerReady, state.options.DisplayName()
@@ -150,13 +150,42 @@ func (m *LSPManager) hierarchyItems(state *lspSession, items []hierarchyItem, ca
 	return result
 }
 
+// hierarchyTarget is the server and the file of a hierarchy node. A file URI names its file; a server URI
+// (jdt:// for a JDK or library class) names the virtual copy the server saved, found through the server
+// that knows that URI.
+func (m *LSPManager) hierarchyTarget(sessionID SessionID, uri string) (*lspSession, string, bool) {
+	if path := PathFromURI(uri); path != "" {
+		state, ok := m.forPath(sessionID, path)
+		return state, path, ok
+	}
+	for _, state := range m.servers(sessionID) {
+		if path := m.virtualDocumentPath(state, uri); path != "" {
+			return state, path, true
+		}
+	}
+	return nil, uri, false
+}
+
+// HierarchyTokenPath is the file of a hierarchy node token: the source file, or the virtual copy of a
+// JDK or library class. The host checks it against the permitted source roots.
+func (m *LSPManager) HierarchyTokenPath(sessionID SessionID, token string) (string, error) {
+	var item hierarchyItem
+	if err := json.Unmarshal([]byte(token), &item); err != nil || item.URI == "" {
+		return "", fmt.Errorf("invalid hierarchy node")
+	}
+	if _, path, ok := m.hierarchyTarget(sessionID, item.URI); ok {
+		return path, nil
+	}
+	return "", fmt.Errorf("hierarchy source unavailable")
+}
+
 // HierarchyPreview reads an existing hierarchy target without opening a tab or notifying didOpen.
 func (m *LSPManager) HierarchyPreview(sessionID SessionID, token string) (QuickDefinitionResult, error) {
 	var item hierarchyItem
 	if err := json.Unmarshal([]byte(token), &item); err != nil || item.URI == "" {
 		return QuickDefinitionResult{}, fmt.Errorf("invalid hierarchy node")
 	}
-	state, ok := m.forPath(sessionID, PathFromURI(item.URI))
+	state, _, ok := m.hierarchyTarget(sessionID, item.URI)
 	if !ok {
 		return QuickDefinitionResult{}, fmt.Errorf("no language server for hierarchy target")
 	}

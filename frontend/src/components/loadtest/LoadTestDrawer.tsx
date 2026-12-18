@@ -9,9 +9,10 @@ import { prepareExecution } from '@/lib/sendRequest'
 import {
   compareResults, listSavedSettings, listScenarioFiles, loadSettings, rememberScenarioFolder, renderReport, runLoadTest, runScenarioFile,
   saveScenarioFile, saveSettings, scenarioFolder, type LoadTestComparison, type LoadTestProgress, type LoadTestReportFormat, type LoadTestResult,
-  type LoadTestRun, type LoadTestScenarioFile, type LoadTestScenarioFileEntry, readScenarioFile,
+  type LoadTestRun, type LoadTestScenarioFile, type LoadTestScenarioFileEntry, readScenarioFile, followLoadTestRun,
 } from '@/lib/loadtest-api'
 import { appRunInput } from '@/lib/flowStress'
+import { LOADTEST_AGENT_RUN, takeAgentLoadTestRun } from '@/lib/agentAppSync'
 import { pickFolder } from '@/lib/fileDialogs'
 import { buildLoadPlan, validateLoadInputs, MAX_PROBE, MAX_RPS, MAX_VUS, type LoadMode } from './loadTestPlan'
 import { PercentileRow, ThroughputChart, Waterfall, type ThroughputBucket } from './loadTestParts'
@@ -90,6 +91,36 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   useEffect(() => () => runRef.current?.stop(), [])
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
+
+  // A run an agent started (adomnia mcp stress_run): this lab shows it live, like a run started here.
+  useEffect(() => {
+    const follow = async (runId: string) => {
+      setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
+      setNotice('Started by an agent: live progress below, Stop ends it for the agent too.')
+      try {
+        const run = followLoadTestRun(runId, (update) => {
+          setProgress(update)
+          setLiveTimeline((points) => [...points.filter((point) => point.second !== Math.floor(update.elapsedS)).slice(-599), { second: Math.floor(update.elapsedS), reqs: update.rps, avgMs: update.p95Ms }])
+        })
+        runRef.current = run
+        const finished = await run.result
+        setResultGated(Boolean(finished.gateFailures))
+        setResult(finished)
+        setHistoryKey((n) => n + 1)
+      } catch (e) { fail(e) } finally { runRef.current = null; setLoading(false) }
+    }
+    if (request.id.startsWith('agent-run-')) {
+      const pending = takeAgentLoadTestRun()
+      if (pending && request.id === `agent-run-${pending}`) void follow(pending)
+    }
+    const onRun = (event: Event) => {
+      const runId = (event as CustomEvent<string>).detail
+      if (request.id === `agent-run-${runId}` && !runRef.current) void follow(runId)
+    }
+    document.addEventListener(LOADTEST_AGENT_RUN, onRun)
+    return () => document.removeEventListener(LOADTEST_AGENT_RUN, onRun)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- follows runs for this tab's request id only
+  }, [request.id])
   const targetLabel = `${request.method} ${resolvedUrl}`
   const gates = () => (gatesEnabled ? { maxP95Ms, maxErrorPct, minRps, abortOnFail } : undefined)
 

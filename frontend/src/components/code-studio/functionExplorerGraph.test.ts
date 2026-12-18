@@ -18,6 +18,9 @@ describe('Function Explorer graph', () => {
     const result = await functionGraph(root, 1, async (direction) =>
       direction === 'incoming' ? [caller] : [callee],
     )
+    expect(result.roles.get(hierarchyKey(root))).toBe('root')
+    expect(result.roles.get(hierarchyKey(caller))).toBe('incoming')
+    expect(result.roles.get(hierarchyKey(callee))).toBe('outgoing')
     const nodes = result.layout.nodes
     expect(nodes.find((n) => n.id === hierarchyKey(caller))!.y).toBeLessThan(
       nodes.find((n) => n.id === hierarchyKey(root))!.y,
@@ -31,6 +34,8 @@ describe('Function Explorer graph', () => {
       b = item('B')
     const expand = vi.fn(async () => [a, b])
     const result = await functionGraph(a, 3, expand)
+    expect(result.roles.get(hierarchyKey(a))).toBe('root')
+    expect(result.roles.get(hierarchyKey(b))).toBe('both')
     expect(result.layout.nodes).toHaveLength(2)
     expect(expand.mock.calls.length).toBeLessThanOrEqual(4)
   })

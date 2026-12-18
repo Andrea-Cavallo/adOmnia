@@ -35,10 +35,11 @@ import {
   FolderOpen,
   Palette,
   LayoutTemplate,
-
+  Plug,
 } from 'lucide-react'
 import { Toggle, Select, NumberInput, TextInput, PasswordInput, TextAreaInput } from './SettingsFields'
 import { AISettings } from './AISettings'
+import { AgentConnectSettings } from './AgentConnectSettings'
 import { DangerZone, SectionHeader, SettingsCard } from './SettingsLayout'
 import { NetworkPrivacySettings } from './NetworkPrivacySettings'
 import { SearchEngineSettings } from './SearchEngineSettings'
@@ -104,6 +105,7 @@ export type SettingsSectionId =
   | 'about'
   | 'developer'
   | 'ai'
+  | 'agents'
   | 'themes'
   | 'templates'
   | 'plugins'
@@ -243,6 +245,7 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
     { id: 'about', label: s.sections.about, icon: <Info size={14} />, terms: searchable(s.about) },
     { id: 'developer', label: s.sections.developer, icon: <Bug size={14} />, terms: searchable(s.developer) },
     { id: 'ai', label: 'AI Engine', icon: <Sparkles size={14} />, terms: 'ai engine provider openai anthropic gemini deepseek ollama model api key' },
+    { id: 'agents', label: 'Agents (MCP)', icon: <Plug size={14} />, terms: 'agents mcp claude code desktop cursor codex vscode copilot connect server model context protocol' },
   ]
 
   const normalizedSearch = search.trim().toLowerCase()
@@ -1206,6 +1209,9 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
         {section === 'ai' && (
           <AISettings />
         )}
+
+        {/* Agents (MCP) */}
+        {section === 'agents' && <AgentConnectSettings />}
         </div>
       </div>
       <ConfirmDialog

@@ -164,6 +164,11 @@ export function runStressPlan(plan: LoadTestPlan, input: LoadTestFlowInput, onPr
   return startOnEngine(() => LoadTest.StartPlan(plan, input), onProgress)
 }
 
+/** Follows a run something else started (an agent through adomnia mcp): progress, result, Stop. */
+export function followLoadTestRun(runId: string, onProgress: (p: LoadTestProgress) => void): LoadTestRun {
+  return startOnEngine(() => Promise.resolve(runId), onProgress)
+}
+
 /**
  * Starts a run and follows its events. Events are buffered until the run id arrives, so a
  * run that finishes before Start returns (a fast probe) is not lost.

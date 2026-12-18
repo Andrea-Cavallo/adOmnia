@@ -126,3 +126,28 @@ func TestExternalReviewLifecycleAndBoundedLogs(t *testing.T) {
 		t.Fatalf("unbounded logs %v", rows)
 	}
 }
+
+func TestAppLaneNeedsNoProject(t *testing.T) {
+	dir := t.TempDir()
+	router := &Router{
+		Sessions: func() ([]workspace.Session, error) { return nil, nil },
+		AppOperations: map[string]Operation{"broker_prepare": func(_ context.Context, session string, args map[string]any) (any, error) {
+			return map[string]any{"session": session, "name": args["name"]}, nil
+		}},
+	}
+	server, err := Start(dir, router.Handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	result, err := Call(context.Background(), dir, Request{Operation: "broker_prepare", Arguments: map[string]any{"name": "lab"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.(map[string]any); got["name"] != "lab" || got["session"] != "" {
+		t.Fatalf("app operation got %v", got)
+	}
+	if _, err := Call(context.Background(), dir, Request{Operation: "ide_open_file"}); err == nil {
+		t.Fatal("a project operation without project must still be refused")
+	}
+}

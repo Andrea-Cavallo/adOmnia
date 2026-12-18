@@ -581,6 +581,7 @@ Four files live at the root — everything else is under `docs/`:
 | `docs/DIAGRAM-STUDIO.md` | Diagram Studio: editing, connectors, layout, file format, persistence, export, architecture and extension points |
 | `docs/RCP-PDE.md` | Eclipse RCP/PDE: target platforms, JDT LS shadow workspace, applications, extensions, Dependency Explorer, uses conflicts, p2 and export |
 | `docs/QUALITY.md` | Quality toolchain: golangci-lint, govulncheck, SonarQube/SonarCloud, coverage |
+| `docs/MCP.md` | Official MCP server (`adomnia mcp`): connecting Claude and other agents, tools, `--write`, live app integration |
 | `docs/JSON-V2.md` | JSON marshaling: encoding/json/v2 migration and v1 compatibility seams |
 | `docs/BUILD.md` | Build instructions for all platforms |
 | `docs/INSTALL.md` | End-user installation guide |

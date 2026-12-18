@@ -97,7 +97,7 @@ func Stress(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "adomnia stress: %v\n", err)
 		return 2
 	}
-	result, res, err := executeStressFile(file, envVars, rows)
+	result, res, err := executeStressFile(file, envVars, rows, nil)
 	if err != nil {
 		fmt.Fprintf(stderr, "adomnia stress: %v\n", err)
 		return 2
@@ -192,7 +192,10 @@ func readStressInput(data []byte) (loadtest.ScenarioFile, error) {
 }
 
 // executeStressFile runs the scenario; Ctrl+C stops it and reports what was measured.
-func executeStressFile(file loadtest.ScenarioFile, baseVars map[string]string, dataset []map[string]string) (stressCLIResult, loadtest.Result, error) {
+// stressRunner runs a resolved scenario; nil runs it in this process.
+type stressRunner func(context.Context, loadtest.Scenario) (loadtest.Result, error)
+
+func executeStressFile(file loadtest.ScenarioFile, baseVars map[string]string, dataset []map[string]string, run stressRunner) (stressCLIResult, loadtest.Result, error) {
 	vars, err := headless.ResolveVaultVars(baseVars)
 	if err != nil {
 		return stressCLIResult{}, loadtest.Result{}, err
@@ -203,7 +206,12 @@ func executeStressFile(file loadtest.ScenarioFile, baseVars map[string]string, d
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	res, err := loadtest.Run(ctx, scenario, nil)
+	if run == nil {
+		run = func(ctx context.Context, scenario loadtest.Scenario) (loadtest.Result, error) {
+			return loadtest.Run(ctx, scenario, nil)
+		}
+	}
+	res, err := run(ctx, scenario)
 	if err != nil {
 		return stressCLIResult{}, res, err
 	}

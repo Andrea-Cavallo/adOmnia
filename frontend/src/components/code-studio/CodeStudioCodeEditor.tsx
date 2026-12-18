@@ -27,7 +27,7 @@ import { registerCodeStudioGoVuln } from './codeStudioGoVuln'
 import { registerCodeStudioPythonSecurity } from './codeStudioPythonSecurity'
 import { registerCodeStudioSpring } from './codeStudioSpring'
 import { registerCodeStudioMyBatis } from './codeStudioMyBatis'
-import { registerCodeStudioCamel } from './codeStudioCamel'
+import { openCamelGlyph, registerCodeStudioCamel } from './codeStudioCamel'
 import { registerCodeStudioProtoLens } from './codeStudioProtoLens'
 import { registerCodeStudioRuntimeLens } from './codeStudioRuntimeLens'
 import { registerCodeStudioCodeVision } from './codeStudioCodeVision'
@@ -229,6 +229,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
       const model = editor.getModel()
       const sessionId = model ? documentForModel(model)?.document.sessionId : undefined
       if (line && sessionId && openImplementationMarker(editor, line, anchor, sessionId)) return
+      if (line && model && openCamelGlyph(model, line)) return
       const target = runTargetsRef.current.find((item) => item.line === line)
       if (target) callbacks.current.onRunTarget(target, anchor)
     })

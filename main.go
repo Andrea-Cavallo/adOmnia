@@ -194,6 +194,7 @@ func main() {
 	desktopApp := application.New(appOptions)
 	app.AttachDesktop(desktopApp)
 	goIDE.attachDesktop(desktopApp)
+	goIDE.appOperations = agentAppOperations(desktopApp, loadTest)
 	goIDE.startAgentControl()
 	devContext.attachDesktop(desktopApp)
 	devSession.attachDesktop(desktopApp)

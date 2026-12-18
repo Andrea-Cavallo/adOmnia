@@ -56,6 +56,14 @@
 
 <p align="center"><sub>Star the repository and choose Watch → Releases to follow progress.</sub></p>
 
+## What's new in v1.0.34
+
+- **[Hub](#workspace-hub)** brings service status, build results and recent work together. You can reopen a response without repeating a request.
+- **[Code Studio](#code-studio-with-go)** adds Go module rename previews and WSL support for `gopls`. [Quarkus projects](#code-studio-with-java) get profile-aware configuration hints and native builds.
+- **[API Core](#api-workspace)** gives JSON more space with slimmer tabs and a request editor that adapts to narrow windows.
+
+[Read the full v1.0.34 release notes](docs/releases/v1.0.34.md)
+
 ## The problem
 
 AI agents now write a large share of backend code. Checking it is the slow part: start the service, find the port, open an API client, attach a debugger, inspect the database. Each step lives in a different tool, and none of them knows about the others.
@@ -108,12 +116,14 @@ A step-by-step version is in [Getting started](docs/GETTING-STARTED.md).
 
 ## Tour of adOmnia
 
+The Hub, Code Studio and API Core screenshots show the `develop` frontend with sample projects and simulated responses. The shared sidebar and environment matrix shortcuts arrived after v1.0.34. Click the adOmnia logo to expand or collapse the sidebar.
+
 ### Workspace Hub
 
-Start here. A time-of-day greeting and a dot-matrix clock sit above **Continue coding**, which reopens your last file together with its project. The recent list keeps the files you worked on most recently, and the sidebar opens Code Studio, the API Client, Database, Messaging, Tools, Settings and About.
+The Hub shows which services are running, how many requests you sent today and how the last build went. Open a recent file to restore its project, or select a recent request to inspect its saved response without sending it again. Drop a Markdown file onto the Hub to read it in preview.
 
 <p align="center">
-  <img src="assets/screenshots/hub.png" alt="adOmnia Workspace Hub with module shortcuts and recent activity" width="100%">
+  <img src="assets/screenshots/hub.png" alt="Workspace Hub with service status, recent files and requests for the orders API" width="100%">
 </p>
 
 ### Custom Hub: your own colors
@@ -121,23 +131,27 @@ Start here. A time-of-day greeting and a dot-matrix clock sit above **Continue c
 Pick one accent color and a dark base from **Settings → Appearance**, or start from a preset (**Anthracite**, Black/White, White/Black). The whole app follows, from the rail to the hub and every studio. Shades adapt so text stays readable in Dark and White.
 
 <p align="center">
-  <img src="assets/screenshots/hub-custom-theme.png" alt="Workspace Hub recolored with a custom yellow accent" width="100%">
+  <img src="assets/screenshots/hub-custom-theme.png" alt="Hub with the sidebar expanded and a custom gold accent" width="100%">
 </p>
 
 ### Code Studio with Go
 
-Project tree with Git markers and hover actions, gopls completion and usage counts, Build/Test/Vet lenses, run configurations with running/starting/retry states, and a compact chrome: project and branch centered in the top bar, a searchable list of open files beside the tabs, collapsible tool windows, and the file name with its enclosing symbols in the status bar, next to line:column and the Go SDK.
+**First time opening a project?** Choose **Trust Folder** if you know the code and want to run tools such as `gopls`, tests and the debugger. **Browse Only** lets you read and edit files without running project tools.
+
+Open a route directly from Go code with **Open in API Workspace**. Here, the orders service registers GET and POST handlers for the same path. You can try either route without copying its URL.
+
+When you rename a Go module, Code Studio previews changes to local imports, `go.mod` and `go.work` before applying them. On Windows, trusted WSL projects can run `gopls` inside their Linux distribution.
 
 <p align="center">
-  <img src="assets/screenshots/code-studio-go.png" alt="Code Studio editing a Go file with gopls, run configuration and project tree" width="100%">
+  <img src="assets/screenshots/code-studio-go.png" alt="Go handlers for GET and POST /api/orders with shortcuts to the API workspace" width="100%">
 </p>
 
 ### Code Studio with Java
 
-Same IDE, another language: a Maven/Spring project with Eclipse JDT LS, Javadoc and the same run, test and debug interface.
+The Java example implements the same orders API in Quarkus. Use the structure pane to jump between methods in `OrderResource.java`. In `application.properties`, hover over a setting to see which value wins for `%dev`, `%test` or `%prod`. You can also review the `pom.xml` diff before adding a Maven extension and save a native build as a run configuration.
 
 <p align="center">
-  <img src="assets/screenshots/code-studio-java.png" alt="Code Studio editing a Java Maven project with Eclipse JDT LS" width="100%">
+  <img src="assets/screenshots/code-studio-java.png" alt="Quarkus OrderResource.java with its Maven project tree and method outline" width="100%">
 </p>
 
 ### How Code Studio is built
@@ -186,10 +200,12 @@ Run a dev server and see the result inside Code Studio, next to the code, with n
 
 ### API Workspace
 
-Collections, environments and requests. Routes found in your code become requests, each linked to its handler with **Open in Code Studio**.
+In **API Core**, the sample GET request filters orders by payment status, limits the result to 20 and sorts by creation date. Compare the parameters with the numbered, color-coded JSON response, then use **Open in Code Studio** to jump back to the handler.
+
+The compact request bar leaves more room for the body and response. When the editing area drops below 660 pixels, the response moves below the request. Widen the window to return to your saved split.
 
 <p align="center">
-  <img src="assets/screenshots/api-workspace.png" alt="API Workspace with a request generated from a Go handler" width="100%">
+  <img src="assets/screenshots/api-workspace.png" alt="API Core listing paid orders with query parameters and a 200 OK JSON response" width="100%">
 </p>
 
 ### Database Studio

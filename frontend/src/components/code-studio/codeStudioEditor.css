@@ -178,6 +178,12 @@
 .code-studio-impl-up::before { content: 'I↑'; color: var(--color-accent, #8b5cf6); }
 .code-studio-impl-glyph:hover::before { filter: brightness(1.3); }
 
+/* Route Apache Camel: il logo accanto a from(...) / - route: */
+.code-studio-camel-glyph {
+  cursor: pointer;
+  background: url('./assets/apache-camel.png') center / 14px 14px no-repeat;
+}
+
 /* Context Propagation Inspector: un glifo per riga, tinto per gravità, tooltip con l'elenco completo. */
 .code-studio-ctx-glyph {
   cursor: help;

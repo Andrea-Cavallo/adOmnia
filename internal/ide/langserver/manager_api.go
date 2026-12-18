@@ -2,7 +2,6 @@ package langserver
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
 	"strings"
 
@@ -65,15 +64,6 @@ func (m *LSPManager) ImplementationMarkers(ctx context.Context, sessionID Sessio
 		})
 	}
 	return markers, nil
-}
-
-// HierarchyTokenURI returns the URI of a call/type hierarchy node token.
-func HierarchyTokenURI(token string) (string, error) {
-	var item hierarchyItem
-	if err := json.Unmarshal([]byte(token), &item); err != nil || item.URI == "" {
-		return "", fmt.Errorf("invalid hierarchy node")
-	}
-	return item.URI, nil
 }
 
 // ResourceTargets lists the running language server processes of a session for the resource monitor.

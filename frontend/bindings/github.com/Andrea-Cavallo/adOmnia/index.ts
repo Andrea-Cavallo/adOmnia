@@ -51,5 +51,6 @@ export {
 };
 
 export {
+    AgentConnectInfo,
     StorageEntry
 } from "./models.js";

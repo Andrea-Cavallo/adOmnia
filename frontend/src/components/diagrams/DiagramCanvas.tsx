@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import {
-  Background, BackgroundVariant, ConnectionLineType, ConnectionMode, Controls, ReactFlow, SelectionMode, ViewportPortal,
+  Background, BackgroundVariant, ConnectionLineType, ConnectionMode, Controls, ControlButton, useViewport, ReactFlow, SelectionMode, ViewportPortal,
   useReactFlow, type NodeChange, type NodePositionChange, type OnConnectEnd, type OnNodeDrag, type Viewport,
 } from '@xyflow/react'
 import { alignmentGuides } from '@/lib/diagrams/guides'
@@ -82,13 +82,23 @@ function GuideLines() {
   )
 }
 
+function ZoomLevel() {
+  const { zoom } = useViewport()
+  const { zoomTo } = useReactFlow()
+  return (
+    <ControlButton className="diagram-zoom" title="Reset zoom to 100%" aria-label="Reset zoom to 100%"
+      onClick={() => void zoomTo(1, { duration: 160 })}>
+      {Math.round(zoom * 100)}%
+    </ControlButton>
+  )
+}
+
 export function DiagramCanvas() {
   const doc = useDiagramStudio((state) => state.doc)
   const onNodesChange = useDiagramStudio((state) => state.onNodesChange)
   const onEdgesChange = useDiagramStudio((state) => state.onEdgesChange)
   const connect = useDiagramStudio((state) => state.connect)
   const connectToNew = useDiagramStudio((state) => state.connectToNew)
-  const reconnect = useDiagramStudio((state) => state.reconnect)
   const checkpoint = useDiagramStudio((state) => state.checkpoint)
   const setViewport = useDiagramStudio((state) => state.setViewport)
   const addShape = useDiagramStudio((state) => state.addShape)
@@ -196,9 +206,9 @@ export function DiagramCanvas() {
         onEdgesChange={onEdgesChange}
         onConnect={connect}
         onConnectEnd={onConnectEnd}
-        onReconnect={reconnect}
-        onReconnectStart={checkpoint}
-        edgesReconnectable
+        edgesReconnectable={false}
+        connectionRadius={18}
+        connectionLineStyle={{ strokeWidth: 2, strokeDasharray: '6 4' }}
         onNodeDragStart={checkpoint}
         onNodeDragStop={onDragStop}
         onNodeDoubleClick={(_event, node) => { if (!node.data.locked) editNode(node.id) }}
@@ -230,7 +240,9 @@ export function DiagramCanvas() {
         {settings.grid !== 'none' && (
           <Background variant={BackgroundVariant.Lines} gap={settings.gridSize} className="diagram-grid" />
         )}
-        <Controls position="bottom-right" showInteractive={false} className="diagram-controls diagram-no-export" />
+        <Controls position="bottom-right" showInteractive={false} orientation="horizontal" className="diagram-controls diagram-no-export">
+          <ZoomLevel />
+        </Controls>
         <GuideLines />
         <SelectionToolbar />
       </ReactFlow>

@@ -6,10 +6,10 @@
   --diagram-node-fill: var(--color-surface-2);
   --diagram-node-stroke: var(--color-border-3);
   --diagram-node-text: var(--color-text-1);
-  --diagram-edge: var(--color-text-3);
+  --diagram-edge: var(--color-text-2);
   --diagram-flow: var(--color-success);
   --diagram-grid: color-mix(in srgb, var(--color-text-4) 40%, transparent);
-  --diagram-select: var(--color-accent);
+  --diagram-select: var(--color-info);
   --xy-background-color: var(--diagram-canvas);
   --xy-edge-stroke: var(--diagram-edge);
   --xy-edge-stroke-selected: var(--diagram-select);
@@ -147,11 +147,11 @@ textarea.diagram-input { height: auto; padding: 5px 7px; resize: vertical; line-
 .diagram-studio .react-flow__node.selectable:focus-visible { outline: none; }
 
 /* connection points: hidden until the node is hovered or selected, or a connection is being drawn */
-.diagram-studio .react-flow__handle.diagram-handle { width: 8px; min-width: 0; min-height: 0; height: 8px; border: 1.5px solid var(--diagram-select); border-radius: 50%; background: var(--color-surface-0); opacity: 0; transition: opacity 120ms ease, transform 120ms ease; }
+.diagram-studio .react-flow__handle.diagram-handle { width: 8px; min-width: 0; min-height: 0; height: 8px; border: 1.5px solid var(--diagram-select); border-radius: 50%; background: var(--color-surface-0); opacity: 0; transition: opacity 100ms ease, box-shadow 100ms ease; }
 /* A hit area larger than the dot, so a connection can start at any zoom. */
 .diagram-studio .diagram-handle::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
 .diagram-studio .react-flow__node:hover .diagram-handle, .diagram-studio .diagram-node.is-selected .diagram-handle, .diagram-studio .react-flow.connecting .diagram-handle { opacity: 1; }
-.diagram-studio .diagram-handle:hover, .diagram-studio .diagram-handle.connectingto { transform: translate(-50%, -50%) scale(1.4); background: var(--diagram-select); }
+.diagram-studio .react-flow__handle.diagram-handle:hover, .diagram-studio .react-flow__handle.diagram-handle.connectingto { box-shadow: 0 0 0 5px color-mix(in srgb, var(--diagram-select) 22%, transparent); background: var(--diagram-select); }
 .diagram-resizer-line { border-color: color-mix(in srgb, var(--diagram-select) 70%, transparent) !important; }
 .diagram-resizer-handle { width: 7px !important; height: 7px !important; border: 1.5px solid var(--diagram-select) !important; border-radius: 2px; background: var(--color-surface-0) !important; }
 .diagram-rotate { position: absolute; top: -28px; left: 50%; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: -9px; border: 1px solid var(--diagram-select); border-radius: 50%; background: var(--color-surface-1); color: var(--diagram-select); cursor: grab; }
@@ -214,7 +214,7 @@ textarea.diagram-input { height: auto; padding: 5px 7px; resize: vertical; line-
 .diagram-legend-add:hover { border-color: var(--color-accent); color: var(--color-text-1); }
 
 /* ---- pages */
-.diagram-pages { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 140px); overflow-x: auto; padding: 3px; border: 1px solid var(--color-border-1); border-radius: 7px; background: var(--color-surface-1); }
+.diagram-pages { position: absolute; left: 10px; bottom: 10px; z-index: 5; display: flex; align-items: center; gap: 2px; max-width: calc(100% - 192px); overflow-x: auto; padding: 3px; border: 1px solid var(--color-border-1); border-radius: 7px; background: var(--color-surface-1); }
 .diagram-page { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 4px; font-family: var(--font-mono); font-size: 10.5px; color: var(--color-text-3); white-space: nowrap; }
 .diagram-page:hover { background: var(--color-surface-2); color: var(--color-text-1); }
 .diagram-page.is-active { background: var(--color-surface-2); color: var(--color-text-1); box-shadow: inset 0 -2px 0 var(--color-accent); }
@@ -443,3 +443,65 @@ textarea.diagram-input { height: auto; padding: 5px 7px; resize: vertical; line-
 .diagram-context-menu .diagram-menu-swatches button[aria-pressed='true'] { outline: 2px solid var(--color-text-1); outline-offset: 2px; }
 .diagram-context-menu .diagram-menu-radii { padding: 4px 10px 8px; gap: 6px; }
 .diagram-context-menu .diagram-menu-radii button { flex: 1; justify-content: center; height: 28px; }
+
+/* Connector editing stays in the canvas, including when the inspector is collapsed. */
+.diagram-canvas-host { container-type: inline-size; }
+.diagram-tip {
+  position: absolute;
+  z-index: 8;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--diagram-select);
+  border-radius: 50%;
+  background: var(--diagram-canvas);
+  pointer-events: all;
+  cursor: grab;
+}
+.diagram-tip, .diagram-waypoint, .diagram-waypoint-add { touch-action: none; }
+.diagram-tip::after, .diagram-waypoint-add::after, .diagram-waypoint::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+.diagram-tip:hover, .diagram-tip:active, .diagram-waypoint:hover {
+  background: var(--diagram-select);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--diagram-select) 20%, transparent);
+}
+.diagram-tip:active { cursor: grabbing; }
+.diagram-studio .react-flow__edge.selected .react-flow__edge-path { stroke: var(--diagram-select); }
+.diagram-studio .react-flow__edge:hover .react-flow__edge-path { filter: drop-shadow(0 0 2px var(--diagram-select)); }
+.diagram-studio .diagram-connector-tools { padding: 5px; gap: 3px; border-radius: 10px; }
+.diagram-connector-tools > button { height: 29px; border-radius: 6px; font-size: 12px; }
+.diagram-connector-tools > button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--diagram-select) 15%, transparent);
+  color: var(--diagram-select);
+}
+.diagram-connector-tools > button:disabled { opacity: .4; }
+@container (max-width: 470px) {
+  .diagram-connector-tools > button span { display: none; }
+  .diagram-connector-tools > button { padding: 0 5px; }
+}
+.diagram-studio .diagram-controls { border-radius: 10px; box-shadow: 0 3px 14px rgb(0 0 0 / .14); }
+.diagram-studio .diagram-controls button { width: 32px; height: 32px; }
+.diagram-studio .diagram-search { height: 34px; border-radius: 8px; }
+.diagram-studio .diagram-tile { border-radius: 8px; }
+.diagram-studio .diagram-tile:hover { border-color: var(--diagram-select); }
+.diagram-studio .diagram-tile-label { font-size: 11px; }
+.diagram-studio .diagram-bar { height: 44px; }
+.diagram-studio .diagram-bar-button, .diagram-studio .diagram-bar-icon { height: 30px; border-radius: 7px; font-size: 12px; }
+
+.diagram-studio .diagram-controls .diagram-zoom {
+  width: 58px;
+  order: -1;
+  font: 600 12px var(--font-mono);
+  color: var(--color-text-1);
+}
+.diagram-studio .diagram-controls button { border-bottom: 0; border-right: 1px solid var(--color-border-1); }
+.diagram-studio .diagram-controls button:nth-child(3) { border-right: 0; }
+@container (min-width: 821px) and (max-width: 1120px) {
+  .diagram-body { grid-template-columns: 196px minmax(0,1fr) 224px; }
+  .diagram-body--no-library { grid-template-columns: minmax(0,1fr) 224px; }
+  .diagram-body--no-inspector { grid-template-columns: 196px minmax(0,1fr); }
+  .diagram-body--no-library.diagram-body--no-inspector { grid-template-columns: minmax(0,1fr); }
+  .diagram-tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}

@@ -223,6 +223,8 @@ type stressRunArgs struct {
 	Seed       uint64            `json:"seed"`
 	Reporter   string            `json:"reporter"`
 	Out        string            `json:"out"`
+	// InApp runs the test in the open adOmnia app (live in its Performance Lab); nil means "when the app is open".
+	InApp *bool `json:"inApp"`
 }
 
 type stressRunReply struct {
@@ -232,6 +234,8 @@ type stressRunReply struct {
 	Manifest *loadtest.Manifest `json:"manifest,omitempty"`
 	Report   string             `json:"report,omitempty"`
 	Written  string             `json:"written,omitempty"`
+	// InApp is true when the run went to the open adOmnia app and its Performance Lab showed it live.
+	InApp bool `json:"inApp,omitempty"`
 }
 
 // stressRunTool is the stress_run tool: the result with pass/fail, gate failures, the run
@@ -286,11 +290,19 @@ func (s *mcpServer) runStress(args stressRunArgs) (stressRunReply, error) {
 			return stressRunReply{}, err
 		}
 	}
-	result, res, err := executeStressFile(file, vars, rows)
+	inApp := args.InApp != nil && *args.InApp
+	if args.InApp == nil {
+		inApp = appOpen()
+	}
+	var runner stressRunner
+	if inApp {
+		runner = appStressRunner
+	}
+	result, res, err := executeStressFile(file, vars, rows, runner)
 	if err != nil {
 		return stressRunReply{}, err
 	}
-	reply := stressRunReply{Result: result, Failures: loadtest.Failures(res), Manifest: res.Manifest}
+	reply := stressRunReply{Result: result, Failures: loadtest.Failures(res), Manifest: res.Manifest, InApp: inApp}
 	reply.Passed = result.Stats.Errors == 0 && len(reply.Failures) == 0
 	if args.Reporter != "" && args.Reporter != "json" {
 		rendered, err := renderStressResult(result, res, args.Reporter)

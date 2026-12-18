@@ -274,11 +274,11 @@ func (s *Service) HierarchyPreview(sessionID, token string) (QuickDefinitionResu
 	if err != nil {
 		return QuickDefinitionResult{}, err
 	}
-	uri, err := langserver.HierarchyTokenURI(token)
+	source, err := s.lsp.HierarchyTokenPath(SessionID(sessionID), token)
 	if err != nil {
 		return QuickDefinitionResult{}, err
 	}
-	path, err := filepath.EvalSymlinks(langserver.PathFromURI(uri))
+	path, err := filepath.EvalSymlinks(source)
 	if err != nil {
 		return QuickDefinitionResult{}, fmt.Errorf("could not resolve hierarchy source: %w", err)
 	}

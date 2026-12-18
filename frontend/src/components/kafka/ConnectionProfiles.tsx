@@ -12,6 +12,7 @@ import {
   type BrokerProtocol,
 } from '@/lib/brokerConnections'
 import { cn } from '@/lib/utils'
+import { BROKER_PROFILES_CHANGED } from '@/lib/agentAppSync'
 
 interface ConnectionProfilesProps<T extends object> {
   protocol: BrokerProtocol
@@ -51,7 +52,11 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
       setReady(true)
     }
     void load()
+    // An agent saved a profile: list it without reopening the panel.
+    const reload = () => { void listBrokerConnectionProfiles<T>(protocol).then((saved) => { if (alive) setProfiles(saved) }) }
+    document.addEventListener(BROKER_PROFILES_CHANGED, reload)
     return () => {
+      document.removeEventListener(BROKER_PROFILES_CHANGED, reload)
       alive = false
       if (autosaveRef.current !== null) window.clearTimeout(autosaveRef.current)
     }

@@ -35,15 +35,15 @@
 メインのワークスペースから始めて、最近のアクティビティを確認し、必要な領域を開きます。Code Studio、API とプロトコル、データとメッセージング、ドキュメント、バージョン管理、各種ツールに移動できます。
 
 <p align="center">
-  <img src="assets/images/ado-hub.png" alt="モジュールへのショートカットと最近のアクティビティを表示した adOmnia Workspace Hub" width="100%">
+  <img src="assets/screenshots/hub.png" alt="モジュールへのショートカットと最近のアクティビティを表示した adOmnia Workspace Hub" width="100%">
 </p>
 
 ### Code Studio
 
-Go サービスの編集と実行を、プロジェクトツリー、ソースエディタ、ターミナル、状況に応じた AI アシスタントを同じワークスペースに表示したまま行えます。
+Code Studio で Go のルートを開き、ハンドラの上にある **Open in API Workspace** から注文 API を試せます。
 
 <p align="center">
-  <img src="assets/images/ado-ide.png" alt="Go プロジェクト、ソースエディタ、実行中のサービス、Claude Code パネルを表示した Code Studio" width="100%">
+  <img src="assets/screenshots/code-studio-go.png" alt="Go の注文 API のルートとプロジェクトツリーを表示した Code Studio" width="100%">
 </p>
 
 ### API Workspace
@@ -51,7 +51,7 @@ Go サービスの編集と実行を、プロジェクトツリー、ソース�
 リクエストをコレクションに整理し、実行中のサービスに送信してレスポンスを確認できます。認識されたルートは、対応する Go ハンドラに直接リンクします。
 
 <p align="center">
-  <img src="assets/images/ado-api.png" alt="ヘルスチェックのリクエスト、レスポンス、Go ハンドラへのリンクを表示した API Workspace" width="100%">
+  <img src="assets/screenshots/api-workspace.png" alt="注文の検索条件と JSON レスポンスを表示した API Core" width="100%">
 </p>
 
 ### Database Studio

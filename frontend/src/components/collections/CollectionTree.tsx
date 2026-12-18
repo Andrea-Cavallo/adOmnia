@@ -38,6 +38,8 @@ import {
   type ExportFormat,
 } from '@/lib/collectionTransfer'
 import { exportCollectionInBackground } from '@/lib/collectionExport'
+import { droppedOutsideWindow, exportToDesktop } from '@/lib/dragOutExport'
+import { showEntityNotice } from '@/lib/entities/notice'
 import { httpRequestsOf, prepareLoadTests } from '@/lib/loadTestPrepare'
 import { rememberScenarioFolder, scenarioFolder } from '@/lib/loadtest-api'
 import { pickFolder } from '@/lib/fileDialogs'
@@ -806,6 +808,18 @@ export function CollectionTree({
     void runExport(`${slug(full.name)}.${format}.json`, { kind: 'collection', collection: full, format })
   }
 
+  // Dragged out of the window onto the desktop: the adOmnia export lands on the Desktop, like a file.
+  const exportCollectionToDesktop = async (collection: Collection) => {
+    const full = exportSource().find((item) => item.id === collection.id) ?? collection
+    try {
+      const text = await exportCollectionInBackground({ kind: 'collection', collection: full, format: 'adomnia' })
+      const path = await exportToDesktop(`${slug(full.name)}.adomnia.json`, text)
+      showEntityNotice(`${full.name} exported to the Desktop · ${path}`)
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Could not export the collection to the Desktop')
+    }
+  }
+
   const exportCollectionOASYaml = (collection: Collection) => {
     const full = exportSource().find((item) => item.id === collection.id) ?? collection
     void runExport(`${slug(full.name)}.openapi.yaml`, { kind: 'oas-yaml', collection: full }, 'text/yaml')
@@ -1046,7 +1060,10 @@ export function CollectionTree({
               setDropTarget(current => current?.id === collection.id ? current : { id: collection.id, position: 'inside' })
             }}
             onDrop={(event) => handleCollectionDrop(event, collection, collection.children.length)}
-            onDragEnd={() => { setDragPayload(null); setDropTarget(null) }}
+            onDragEnd={(event) => {
+              setDragPayload(null); setDropTarget(null)
+              if (droppedOutsideWindow(event)) void exportCollectionToDesktop(collection)
+            }}
           >
             <div
               data-node-id={collection.id}

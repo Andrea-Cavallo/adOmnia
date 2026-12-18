@@ -338,6 +338,22 @@ jobs:
           ADOMNIA_UPDATE_SIGNING_KEY: ${{ secrets.ADOMNIA_UPDATE_SIGNING_KEY }}
         run: go run ./cmd/update-manifest -dir dist -version "${{ github.ref_name }}"
 
+      # One MCP bundle (MCPB) with the three binaries: MCP clients and the MCP Registry install
+      # `adomnia mcp` from it. The binaries come from the updater artifacts, so they are the released ones.
+      - name: Build MCP bundle
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          stage="$(mktemp -d)"
+          mkdir -p "$stage/bin/windows" "$stage/bin/linux" "$stage/bin/darwin"
+          cp "dist/adomnia-$VER-windows-amd64.exe" "$stage/bin/windows/adomnia.exe"
+          unzip -j "dist/adomnia-$VER-linux-amd64-update.zip" adomnia -d "$stage/bin/linux"
+          unzip -j "dist/adomnia-$VER-macos-universal-update.zip" 'adomnia.app/Contents/MacOS/adomnia' -d "$stage/bin/darwin"
+          chmod +x "$stage/bin/linux/adomnia" "$stage/bin/darwin/adomnia"
+          jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
+          npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
+
       - name: Generate checksums
         run: |
           cd dist
@@ -363,3 +379,64 @@ jobs:
           generate_release_notes: ${{ steps.notes.outputs.path == '' }}
           prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
           make_latest: ${{ !(contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha')) }}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# MCP REGISTRY · io.github.Andrea-Cavallo/adomnia
+# Points the registry at the .mcpb attached to the release just published.
+# Separate job: if the registry is down, "Re-run failed jobs" retries only this.
+# ─────────────────────────────────────────────────────────────────────────────
+  mcp-registry:
+    name: Publish to MCP Registry
+    needs: [bundle]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && !(contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC login to the registry, no secret
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.36
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      # The hash is taken from the public download, i.e. exactly the file clients will verify.
+      - name: Fill server.json for this release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          bundle="adomnia-$ver.mcpb"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$bundle" --dir "$RUNNER_TEMP"
+          sha="$(sha256sum "$RUNNER_TEMP/$bundle" | cut -d' ' -f1)"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$bundle"
+          jq --arg v "$ver" --arg url "$url" --arg sha "$sha" \
+            '.version = $v | .packages[0].identifier = $url | .packages[0].fileSha256 = $sha' \
+            server.json > "$RUNNER_TEMP/server.json"
+          mv "$RUNNER_TEMP/server.json" server.json
+          cat server.json
+
+      - name: Publish
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

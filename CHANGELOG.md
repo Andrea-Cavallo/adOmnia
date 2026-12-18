@@ -6,6 +6,18 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.35] — 2026-12-18
+
+- Official MCP server: Settings → Agents (MCP) with ready configurations for Claude Code, Claude Desktop, Cursor, VS Code and Codex; [docs/MCP.md](docs/MCP.md); an `.mcpb` bundle per release published to the MCP Registry as `io.github.Andrea-Cavallo/adomnia`.
+- Kafka from an agent: TLS with CA and client PEM files (mTLS), `kafka_test_connection`, `kafka_create_topics`, and `broker_prepare` / `broker_save` that fill Broker Studio with the connection and a message format per topic, then save it as a profile (secrets through the Vault). *Topic format…* in Publish.
+- `stress_run` runs in the open app, and its Performance Lab tab follows the test live; Stop ends it for the agent too.
+- One sidebar for the whole app, opened and closed from the logo; environment matrix from the Hub and the API bar, with standard stages.
+- Code Studio: the Camel logo beside every route opens its flow; readable route flows and topology on multi-module projects; one caller and callee map for every language.
+- Dropped `.pem`/`.crt`/`.cer`/`.key`/`.csr` files open decoded in the Certificate Inspector; a collection dragged out of the window is exported to the Desktop without overwriting.
+- Fixes: JDK and library methods in the caller/callee map ("hierarchy source is outside the permitted source roots"); whole-key colours in `.properties`; `build.ps1` without the Wails CLI (icon and "manifest is required"); diagram connector editing and undoable bends; proxy traffic recorded before the response.
+
+See [release notes](docs/releases/v1.0.35.md) for details and verification limits.
+
 ## [1.0.34] — 2026-12-17
 
 - Apache Camel in Code Studio: routes from Java, YAML, XML and REST DSL per Maven/Gradle module, static `direct`/`seda`/`vm` links, dynamic endpoints marked instead of guessed, `{{property}}` resolution and diagnostics; *Camel Routes…* with route flows and a project Topology.

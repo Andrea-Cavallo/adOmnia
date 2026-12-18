@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.4",
+  "name": "adomnia",
+  "display_name": "adOmnia",
+  "version": "0.0.0",
+  "description": "Local-first API toolbox: collections, environments, Kafka, load tests and Code Studio over MCP.",
+  "author": { "name": "Andrea Cavallo" },
+  "repository": { "type": "git", "url": "https://github.com/Andrea-Cavallo/adOmnia" },
+  "homepage": "https://github.com/Andrea-Cavallo/adOmnia",
+  "license": "GPL-3.0-only",
+  "server": {
+    "type": "binary",
+    "entry_point": "bin/linux/adomnia",
+    "mcp_config": {
+      "command": "${__dirname}/bin/linux/adomnia",
+      "args": ["mcp"],
+      "platform_overrides": {
+        "win32": { "command": "${__dirname}/bin/windows/adomnia.exe", "args": ["mcp"] },
+        "darwin": { "command": "${__dirname}/bin/darwin/adomnia", "args": ["mcp"] }
+      }
+    }
+  },
+  "compatibility": { "platforms": ["win32", "darwin", "linux"] }
+}

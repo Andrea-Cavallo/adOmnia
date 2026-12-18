@@ -95,8 +95,10 @@ function autoRoute(source: Anchor, target: Anchor, obstacles: readonly Rect[]): 
   let best = candidates[0]
   let bestScore = Infinity
   for (const middle of candidates) {
+    // The short exit segments necessarily touch their own padded shapes. Only
+    // score the path between exits for crossings, but count bends on the full line.
     const route = simplify([source, ...middle, target])
-    const score = scoreRoute(route, inflated)
+    const score = scoreRoute(simplify(middle), inflated) + Math.max(0, route.length - 2) * BEND_COST
     if (score < bestScore) { best = middle; bestScore = score }
   }
   return best
@@ -132,7 +134,7 @@ function scoreRoute(points: readonly Point[], obstacles: readonly Rect[]): numbe
     score += distance(from, to)
     for (const rect of obstacles) if (segmentCrossesRect(from, to, rect)) score += CROSSING_COST
   }
-  return score + (points.length - 2) * BEND_COST
+  return score
 }
 
 function overlapsSpan(rect: Rect, a: Point, b: Point): boolean {

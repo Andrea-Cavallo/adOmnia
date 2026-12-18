@@ -1,0 +1,97 @@
+# adOmnia MCP server
+
+adOmnia ships its own MCP server inside the same executable: `adomnia mcp`. There is nothing extra to install or download, and nothing leaves your machine. The agent starts the executable as a local stdio process.
+
+With the adOmnia app open, much of what the agent does shows up in the app as it happens: a Kafka connection prepared in Broker Studio, a load test running in the Performance Lab, a file opened in Code Studio, a review of the agent's changes.
+
+## Connect an agent
+
+The quickest way: **Settings → Agents (MCP)**. It shows the configuration for Claude Code, Claude Desktop, Cursor, VS Code and Codex, already pointing at your executable, with a Copy button.
+
+By hand, replace the path with the one of your `adomnia.exe` (or `adomnia` on macOS/Linux):
+
+**Claude Code**
+
+```bash
+claude mcp add adomnia --scope user -- "C:\Tools\adOmnia\adomnia.exe" mcp --write
+```
+
+**Claude Desktop, Cursor, Windsurf, Cline** (`claude_desktop_config.json`, `~/.cursor/mcp.json`…)
+
+```json
+{
+  "mcpServers": {
+    "adomnia": {
+      "command": "C:\\Tools\\adOmnia\\adomnia.exe",
+      "args": ["mcp", "--write"]
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`): same entry under `"servers"` instead of `"mcpServers"`.
+
+**Codex CLI** (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.adomnia]
+command = 'C:\Tools\adOmnia\adomnia.exe'
+args = ["mcp", "--write"]
+```
+
+### Arguments
+
+| Argument | Effect |
+|---|---|
+| `[folder]` | Default collection folder (a folder containing `collection.json`). |
+| `--workspace <folder>` | Project root for the `workspace_*`, `osgi_*`, `flow_*`, `project_*` and `ide_*` tools. Defaults to the collection folder. |
+| `--write` | Lets the agent change things: requests and environments, workspace files, Broker Studio profiles, and start tests, debuggers, builds and database queries. Without it the agent mostly reads. `ADOMNIA_MCP_WRITE=1` does the same. |
+
+## What the agent can do
+
+| Area | Tools |
+|---|---|
+| Collections | `collection_list_requests`, `collection_get_request`, `collection_upsert_request`, `collection_delete_request`, `collection_list_environments`, `collection_upsert_environment`, `collection_delete_environment`, `collection_run`, `collection_create_from_code`, `project_list_routes` |
+| Mock server | `mock_start`, `mock_status`, `mock_hits`, `mock_clear_hits`, `mock_stop` |
+| Load tests | `loadtest_prepare`, `loadtest_presets`, `loadtest_list`, `stress_run`, `collection_benchmark`, `performance_report`, `app_startup_time` |
+| Kafka / Broker Studio | `kafka_test_connection`, `kafka_topics`, `kafka_create_topics`, `kafka_produce`, `kafka_browse`, `kafka_load_test`, `broker_prepare`, `broker_save` |
+| Build | `project_build_plan`, `project_build` |
+| Workspace files | `workspace_overview`, `workspace_list_files`, `workspace_find_files`, `workspace_read_file`, `workspace_write_file` |
+| Code flows | `flow_discover`, `flow_trace`, `flow_explain`, `flow_find_paths`, `flow_impact`, `flow_runtime` |
+| Diagrams | `diagram_create`, `diagram_from_markdown`, `diagram_shapes`, `diagram_find_entity`, `diagram_workspace_overview` |
+| OSGi / Eclipse PDE | `osgi_workspace`, `osgi_bundles`, `osgi_bundle`, `osgi_search`, `osgi_impact`, `osgi_diagnose`, `osgi_resolve`, `osgi_target`, `osgi_set_target`, `osgi_manifest_set`, `osgi_manifest_requirement`, `osgi_import_plugins`, `osgi_add_target_jars`, `osgi_runtime*` |
+| Code Studio (app open) | `ide_status`, `ide_open_file`, `ide_test_start`, `ide_test_status`, `ide_debug_start`, `ide_debug`, `ide_logs`, `ide_database_connections`, `ide_database_query`, `ide_review_begin`, `ide_review_end` — see [AGENT-IDE-CONTROL.md](AGENT-IDE-CONTROL.md) |
+
+Prompts (ready-made tasks the client can offer): `test_endpoint`, `mock_dependency`, `configure_environment`, `create_collection_from_code`, `run_collection_report`.
+
+### Kafka from an agent
+
+Tell the agent, for example: *"In adOmnia, connect to `broker.example.com:9093` with TLS using `certs/ca.pem`, `certs/client.pem` and `certs/client.key`, create the topics orders, payments, refunds, invoices and audit with these formats, and test the connection."* The agent:
+
+1. checks the cluster with `kafka_test_connection` (TLS with the CA and client PEM files, SASL PLAIN/SCRAM);
+2. creates the topics with `kafka_create_topics` (partitions, replication, configs; an existing topic is reported, not overwritten);
+3. calls `broker_prepare`: Broker Studio opens with the connection filled in and one message format per topic in **Publish → Topic format…**, **not saved**;
+4. when you say *"save it"*, calls `broker_save`: the connection becomes a Broker Studio profile. Passwords go to the Vault, as for a connection saved by hand. Saving again under the same name updates it.
+
+PEM paths may be relative to the MCP workspace; they are stored as absolute paths, read by adOmnia when it connects, and never copied.
+
+### Load tests you watch live
+
+`stress_run` runs in the open adOmnia app when there is one: a Performance Lab tab opens and shows the run live (VUs, RPS, p95, errors). **Stop** in the app stops it for the agent too, and the result lands in the history. The agent receives the same result it gets without the app. With the app closed, or with `"inApp": false`, the test runs inside the MCP process.
+
+## Safety
+
+- Everything is local: the agent talks to an executable on this machine, and the executable talks to the open app only through a loopback channel that needs a token.
+- Secrets in requests and environments are masked in every reply.
+- Without `--write` the agent cannot change your data or start processes.
+- Code Studio tools follow the project's AI policy and tool authorization (an untrusted project starts nothing).
+- Several open adOmnia apps: the app tools refuse to guess and ask you to close the extra one.
+
+## MCP Registry
+
+Every stable release publishes adOmnia to the official MCP Registry as `io.github.Andrea-Cavallo/adomnia`, with no extra step:
+
+1. The release build (`Build Desktop Artifacts` on a `v*` tag, or the manual `Release` workflow) packs `adomnia-<version>.mcpb` (`build/mcpb/manifest.json` with the Windows, Linux and macOS binaries, started as `adomnia mcp`) and attaches it to the GitHub release.
+2. The `mcp-registry` job takes the SHA-256 of the published bundle, fills `server.json` (version, download URL, hash) and runs `mcp-publisher publish` with GitHub OIDC login (no secret).
+
+Pre-releases (`-rc`, `-beta`, `-alpha`) are not published to the registry. If the registry is unavailable, re-run only the failed `mcp-registry` job. The committed `server.json` holds placeholders: CI writes the real values.

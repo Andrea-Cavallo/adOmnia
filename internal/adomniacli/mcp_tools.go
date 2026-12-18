@@ -69,7 +69,7 @@ func mcpTools() []mcpTool {
 		{"mock_hits", "Mock hits", "Return the requests the mock server received (use it to verify what the code under development sent).", object(map[string]any{}), readOnly},
 		{"mock_clear_hits", "Clear mock hits", "Forget the recorded mock hits.", object(map[string]any{}), local},
 		{"mock_stop", "Stop the mock server", "Stop the mock server.", object(map[string]any{}), local},
-		{"stress_run", "Run a load test", "Run a .loadtest.json scenario file (see loadtest_prepare / loadtest_list) or a .stress.json flow plan on adOmnia's load testing engine. Returns p50/p95/p99, RPS, APDEX, errors, gate failures (passed=false when a gate breaks), the run manifest (seed, scenario hash) and, with reporter, the rendered report.", object(map[string]any{
+		{"stress_run", "Run a load test", "Run a .loadtest.json scenario file (see loadtest_prepare / loadtest_list) or a .stress.json flow plan on adOmnia's load testing engine. With the adOmnia app open the run happens there and its Performance Lab shows it live. Returns p50/p95/p99, RPS, APDEX, errors, gate failures (passed=false when a gate breaks), the run manifest (seed, scenario hash) and, with reporter, the rendered report.", object(map[string]any{
 			"plan":       str("Path to the .loadtest.json scenario file or .stress.json plan."),
 			"collection": str("Collection folder whose .env and environments provide the variables ({{baseUrl}}, tokens)."),
 			"env":        str("Environment name loaded from <collection>/environments/<name>.json."),
@@ -77,6 +77,7 @@ func mcpTools() []mcpTool {
 			"seed":       map[string]any{"type": "integer", "description": "Seed for think time, random dataset rows and {{__uuid}} (0 = the file's or a new one)."},
 			"reporter":   str("json (default), html, md, csv or junit."),
 			"out":        str("Write the rendered report to this file instead of returning it."),
+			"inApp":      map[string]any{"type": "boolean", "description": "Run in the open adOmnia app so its Performance Lab shows the test live (default: yes when the app is open, otherwise in this process). false forces this process."},
 		}, "plan"), network},
 		{"collection_benchmark", "Benchmark a collection", "Run the collection N times (1–20) and return latency percentiles p50/p95/p99, min/max/avg and per-request fail rate. Use for regression checks after deployments.", object(map[string]any{
 			"collection": collection,
@@ -159,6 +160,9 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	}
 	if kafkaTool(name) {
 		return s.callKafkaTool(name, raw)
+	}
+	if brokerTool(name) {
+		return s.callBrokerTool(name, raw)
 	}
 	switch name {
 	case "project_list_routes":

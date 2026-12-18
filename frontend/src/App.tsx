@@ -72,8 +72,8 @@ function App() {
     // Dynamic import keeps the gO store out of the startup bundle (check:startup budget).
     let disposers: Array<() => void> = []
     let disposed = false
-    void Promise.all([import('@/stores/devcontext'), import('@/lib/entities/openers'), import('@/stores/devSession')]).then(([devcontext, openers, devSession]) => {
-      if (!disposed) disposers = [devcontext.startDevContextSync(), openers.registerDefaultOpeners(), devSession.startDevSessionSync()]
+    void Promise.all([import('@/stores/devcontext'), import('@/lib/entities/openers'), import('@/stores/devSession'), import('@/lib/agentAppSync')]).then(([devcontext, openers, devSession, agentApp]) => {
+      if (!disposed) disposers = [devcontext.startDevContextSync(), openers.registerDefaultOpeners(), devSession.startDevSessionSync(), agentApp.startAgentAppSync()]
     })
     return () => { disposed = true; disposers.forEach((dispose) => dispose()) }
   }, [])
