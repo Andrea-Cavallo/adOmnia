@@ -108,7 +108,11 @@ func Clear() {
 	mu.Lock()
 	defer mu.Unlock()
 	if logFile != nil {
-		_ = logFile.Truncate(0)
+		// On Windows an O_APPEND handle has no write-data access and cannot be truncated:
+		// truncate by path instead (writes keep appending at the new end).
+		if logFile.Truncate(0) != nil {
+			_ = os.Truncate(logFile.Name(), 0) // best effort: a failed clear only leaves old entries
+		}
 		_, _ = logFile.Seek(0, 0)
 	}
 }

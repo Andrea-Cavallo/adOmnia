@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"strconv"
 	"strings"
 )
@@ -23,7 +24,13 @@ func RetryPolicies(filename, source string, line int) ([]RetryPolicyCandidate, e
 	packages := map[string]string{}
 	for _, spec := range file.Imports {
 		value, _ := strconv.Unquote(spec.Path.Value)
-		name := value[strings.LastIndex(value, "/")+1:]
+		name := path.Base(value)
+		// A major version suffix is not the package identifier.
+		if version, ok := strings.CutPrefix(name, "v"); ok {
+			if major, err := strconv.Atoi(version); err == nil && major >= 2 {
+				name = path.Base(path.Dir(value))
+			}
+		}
 		if spec.Name != nil {
 			name = spec.Name.Name
 		}

@@ -41,6 +41,7 @@ var storeBuckets = []string{
 	"flows",              // editable API flow definitions (created on opening existing DBs)
 	"pdfprojects",        // PDF Editor projects (base64 PDF bytes + annotation layer)
 	"diagrams",           // Diagram Studio documents: meta:<id> summaries and doc:<id> versioned JSON
+	"devsession",         // Local service names for linked requests
 	"goide",              // Code Studio session metadata; project files remain on disk
 	"collab",             // encrypted collaboration recovery snapshots
 	"loadtest",           // load test run history: run:<key> summaries, result:<key> full reports
@@ -128,6 +129,7 @@ func DB() *bolt.DB { return db }
 func Close() {
 	if db != nil {
 		db.Close()
+		db = nil
 		log.Println("[store] bbolt closed")
 	}
 }
