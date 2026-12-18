@@ -1,3 +1,4 @@
+import { KafkaLoadDashboard, type KafkaLoadResult, type ProducerPlan } from './KafkaLoadDashboard'
 import { useEffect, useMemo, useState } from 'react'
 import { withContentKeys } from '@/lib/contentKeys'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
@@ -200,10 +201,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Metric({ icon: Icon, label, value, tone = 'default' }: { icon: LucideIcon; label: string; value: string; tone?: 'default' | 'good' | 'warn' | 'bad' }) {
   return (
-    <div className="min-w-0 border-b border-border-1 px-3 py-3">
+    <div className="min-w-0 rounded-xl border border-border-1 bg-surface-1 p-4">
       <div className="flex items-center gap-2">
         <Icon size={14} className={cn(tone === 'good' && 'text-success', tone === 'warn' && 'text-warning', tone === 'bad' && 'text-error', tone === 'default' && 'text-text-3')} />
-        <span className="text-[10px] uppercase tracking-wider text-text-4">{label}</span>
+        <span className="text-xs font-medium text-text-3">{label}</span>
       </div>
       <p className="mt-2 truncate text-lg font-medium tabular-nums text-text-1">{value}</p>
     </div>
@@ -336,11 +337,8 @@ export function KafkaPanel({
   const [bulkCount, setBulkCount] = useState(10)
   const [bulkDelayMs, setBulkDelayMs] = useState(0)
   const [varyField, setVaryField] = useState('sequence')
-  const [loadConcurrency, setLoadConcurrency] = useState(8)
-  const [loadTotalMsgs, setLoadTotalMsgs] = useState(1000)
-  const [loadUseDuration, setLoadUseDuration] = useState(false)
-  const [loadDurationS, setLoadDurationS] = useState(15)
-  const [loadRampUpMs, setLoadRampUpMs] = useState(1000)
+  const [producerPlan, setProducerPlan] = useState<ProducerPlan>({ concurrency: 8, messages: 1000, timed: false, duration: 15, ramp: 1000 })
+  const [loadResult, setLoadResult] = useState<KafkaLoadResult | null>(null)
   const [maxWait, setMaxWait] = useState(5)
   const [maxMsgs, setMaxMsgs] = useState(25)
   const [fromStart, setFromStart] = useState(false)
@@ -438,7 +436,7 @@ export function KafkaPanel({
       const data = await response.json() as T
       setActionResult(data)
       if (!response.ok || data.ok === false) {
-        setError(data.error || 'Request failed')
+        setError(data.error || (label === 'load' ? 'Some messages failed. Check the producer report.' : 'Request failed'))
         onConnectionState?.('error', data.error || 'Request failed')
       } else {
         onConnectionState?.('connected', 'Kafka reachable')
@@ -578,14 +576,13 @@ export function KafkaPanel({
   }
 
   const runLoad = async () => {
-    await post<KafkaResult>('/kafka/loadtest', {
-      ...producePayload,
-      concurrency: loadConcurrency,
-      totalMsgs: loadUseDuration ? undefined : loadTotalMsgs,
-      durationS: loadUseDuration ? loadDurationS : undefined,
-      rampUpMs: loadRampUpMs,
-      varyField,
+    const { concurrency, timed, messages, duration, ramp } = producerPlan
+    setLoadResult(null)
+    const data = await post<KafkaLoadResult>('/kafka/loadtest', {
+      ...producePayload, concurrency, totalMsgs: timed ? undefined : messages,
+      durationS: timed ? duration : undefined, rampUpMs: ramp, varyField,
     }, 'load')
+    if (data && typeof data.totalMessages === 'number') setLoadResult(data)
   }
 
   const runConsume = async () => {
@@ -639,7 +636,7 @@ export function KafkaPanel({
           <div className="mb-3 border-b border-border-1">
             <div className="flex flex-wrap items-center gap-2 px-3 py-2">
               <Radio size={13} className="text-text-3" />
-              <span className="text-xs font-semibold text-text-1">{cfg.topic || 'Select a topic'}</span>
+              <span className="min-w-0 truncate text-xs font-semibold text-text-1">{cfg.topic || 'Select a topic'}</span>
               <span className="max-w-[280px] truncate font-mono text-[10px] text-text-4">{brokers.join(', ') || 'Broker address required'}</span>
 
               <button type="button" aria-expanded={connectionEditorOpen} onClick={() => setConnectionEditorOpen((open) => !open)} className="ml-auto rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:text-text-1">Connection settings</button>
@@ -647,13 +644,13 @@ export function KafkaPanel({
             {connectionEditorOpen && <div className="border-t border-border-1 p-3"><ConnectionCard cfg={cfg} setCfg={setCfg} compact /></div>}
           </div>
 
-          <nav aria-label="Kafka views" className="mb-4 flex flex-wrap gap-1 border-b border-border-1">
+          <nav aria-label="Kafka views" className="kld-navigation mb-4 flex flex-wrap gap-1 border-b border-border-1">
             <button aria-pressed={tab === 'messages'} className={tabClass('messages')} onClick={() => setTab('messages')}><Search size={14} /> Messages</button>
             <button aria-pressed={tab === 'produce'} className={tabClass('produce')} onClick={() => setTab('produce')}><Send size={14} /> Publish</button>
             <button aria-pressed={tab === 'topics'} className={tabClass('topics')} onClick={() => setTab('topics')}><ListTree size={14} /> Topics</button>
             <button aria-pressed={tab === 'groups'} className={tabClass('groups')} onClick={() => setTab('groups')}><Users size={14} /> Consumer groups</button>
             <button aria-pressed={tab === 'overview'} className={tabClass('overview')} onClick={() => setTab('overview')}><Gauge size={14} /> Cluster</button>
-            <button aria-pressed={tab === 'load'} className={tabClass('load')} onClick={() => setTab('load')}><Activity size={14} /> Load</button>
+            <button aria-pressed={tab === 'load'} className={tabClass('load')} onClick={() => setTab('load')}><Activity size={14} /> Load test</button>
           </nav>
 
           {tab === 'overview' && (
@@ -667,13 +664,13 @@ export function KafkaPanel({
                   <RefreshCcw size={14} /> {busy('overview') ? 'Refreshing...' : 'Refresh'}
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-x-4 xl:grid-cols-4">
+              <div className="kld-cluster-metrics">
                 <Metric icon={CheckCircle2} label="Health" value={overview?.health ?? '-'} tone={!overview ? 'default' : overview.health === 'healthy' ? 'good' : overview?.health === 'critical' ? 'bad' : 'warn'} />
                 <Metric icon={Database} label="Brokers" value={String(overview?.brokerCount ?? '-')} />
                 <Metric icon={ListTree} label="Topics" value={`${overview?.topicCount ?? '-'} (${overview?.internalTopicCount ?? '-'} internal)`} />
                 <Metric icon={Split} label="Partitions" value={String(overview?.partitionCount ?? '-')} />
               </div>
-              <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-3">
+              <div className="kld-cluster-metrics">
                 <Metric icon={Gauge} label="Controller" value={String(overview?.controllerId ?? '-')} />
                 <Metric icon={AlertTriangle} label="Under replicated" value={String(overview?.underReplicated ?? '-')} tone={!overview ? 'default' : (overview?.underReplicated ?? 0) > 0 ? 'warn' : 'good'} />
                 <Metric icon={AlertTriangle} label="Offline partitions" value={String(overview?.offlinePartitions ?? '-')} tone={!overview ? 'default' : (overview?.offlinePartitions ?? 0) > 0 ? 'bad' : 'good'} />
@@ -898,29 +895,11 @@ export function KafkaPanel({
           )}
 
           {tab === 'load' && (
-            <section className="space-y-4">
-              <div className="border-b border-border-1 py-4">
-                <h3 className="text-sm font-semibold text-text-1">Producer load test</h3>
-                <p className="mt-1 text-[11px] text-text-4">Send messages concurrently and measure broker acknowledgement latency and throughput.</p>
-                <div className="mt-3 grid grid-cols-4 gap-3">
-                  <Field label="Concurrency"><input type="number" min={1} max={100} value={loadConcurrency} onChange={(event) => setLoadConcurrency(Number(event.target.value))} className={inputClass} /></Field>
-                  <Field label={loadUseDuration ? 'Duration seconds' : 'Total messages'}>
-                    <input type="number" min={1} max={loadUseDuration ? 300 : 100000} value={loadUseDuration ? loadDurationS : loadTotalMsgs} onChange={(event) => loadUseDuration ? setLoadDurationS(Number(event.target.value)) : setLoadTotalMsgs(Number(event.target.value))} className={inputClass} />
-                  </Field>
-                  <Field label="Ramp-up ms"><input type="number" min={0} value={loadRampUpMs} onChange={(event) => setLoadRampUpMs(Number(event.target.value))} className={inputClass} /></Field>
-                  <label className="flex items-end gap-2 pb-2 text-xs text-text-2"><input type="checkbox" checked={loadUseDuration} onChange={(event) => setLoadUseDuration(event.target.checked)} className="accent-accent" /> Run for duration</label>
-                </div>
-                <div className="mt-3 grid grid-cols-[220px_1fr] gap-3">
-                  <Field label="JSON vary field"><input value={varyField} onChange={(event) => setVaryField(event.target.value)} className={inputClass} /></Field>
-                  <div className="flex items-end gap-2">
-                    <button onClick={runLoad} disabled={!!loading || !cfg.topic || brokers.length === 0} className="inline-flex items-center gap-2 rounded bg-accent px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
-                      <Activity size={14} /> {busy('load') ? 'Running...' : 'Run load'}
-                    </button>
-                    <p className="max-w-sm text-[11px] text-text-4">Consumer testing is intentionally separate in <span className="font-medium text-text-2">Messages → Consume with group</span>, so a load test cannot accidentally join an application group.</p>
-                  </div>
-                </div>
-              </div>
-            </section>
+            <KafkaLoadDashboard topic={cfg.topic} connectedConfig={brokers.length > 0}
+              topics={topicsResult?.topics ?? overview?.topics ?? []} onTopic={topic => setCfg(current => ({ ...current, topic }))}
+              plan={producerPlan} update={patch => setProducerPlan(current => ({ ...current, ...patch }))}
+              varyField={varyField} setVaryField={setVaryField} payload={value} busy={!!loading} running={busy('load')}
+              run={runLoad} edit={() => setTab('produce')} result={loadResult} />
           )}
 
           {embedded && error && <div className="mt-4 rounded border border-error/30 bg-error/10 px-3 py-2 text-xs text-error">{error}</div>}
@@ -1003,7 +982,7 @@ function ConnectionCard({ cfg, setCfg, compact = false }: { cfg: BrokerConfig; s
 
 function BrokerTable({ brokers }: { brokers: Array<{ id?: number; addr?: string; controller?: boolean }> }) {
   return (
-    <div className="overflow-x-auto border-y border-border-1">
+    <div className="overflow-x-auto rounded-xl border border-border-1 bg-surface-1">
       <div className="flex items-center justify-between border-b border-border-1 px-3 py-3 text-xs text-text-1"><h3 className="font-semibold">Brokers</h3><span className="font-mono text-text-3">{brokers.length}</span></div>
       {brokers.length === 0 ? (
         <p className="px-3 py-4 text-xs text-text-4">Check the connection or refresh the cluster to load brokers.</p>
@@ -1092,7 +1071,7 @@ function ConsumerGroupDetail({
   }
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-x-4 xl:grid-cols-4">
+      <div className="kld-cluster-metrics">
         <Metric icon={Users} label="Group" value={group.groupId} />
         <Metric icon={Activity} label="State" value={group.state || '-'} />
         <Metric icon={Database} label="Members" value={String(group.memberCount)} />
