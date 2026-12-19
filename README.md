@@ -73,7 +73,7 @@ adOmnia puts that loop in one window. It reads your routes from the code, so the
 ## Try it in 2 minutes
 
 <p align="center">
-  <img src="assets/images/adomnia-demo.gif" alt="adOmnia demo" width="100%">
+  <img src="assets/images/adomnia-demo.gif" alt="adOmnia demo: the adomnia-logistics workspace in Code Studio with Go, Java and Python services, docker-compose and the Run console" width="100%">
 </p>
 
 1. **Download and open it.** See [Install](#install) for the SmartScreen / Gatekeeper prompt on first launch.
