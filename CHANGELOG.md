@@ -10,7 +10,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 - adOmnia is released again under the **MIT License** (GPL-3.0-only is dropped). `LICENSE`, README, NOTICE, citation, package manifests, MCP bundle, Windows installer and file metadata, Homebrew and Scoop manifests and *Settings → About* all say MIT. elkjs is used under the EPL-2.0 branch of its dual license.
 - Every release now carries `SHA256SUMS.txt.sigstore.json`, a Sigstore keyless signature of the checksums made by the release workflow (`.github/workflows/sign-release.yml`).
-- Settings → AI → Free providers: 42 free tiers on the OpenAI-compatible endpoint; that endpoint never receives `OPENAI_API_KEY`, and switching provider drops the stored key.
+- Documented here, shipped in the v1.0.35 build: Settings → AI → Free providers (42 free tiers on the OpenAI-compatible endpoint), which never receives `OPENAI_API_KEY`; switching provider drops the stored key.
 - Performance Lab: plan summary before launch, warm-up apart from measured requests, p95 beside throughput, read-only script editor, setup run once; opt-in Go CPU sampling during HTTP load tests.
 - Kafka: producer load test with topic, count/duration, concurrency and ramp-up, results with percentiles and error samples; partition and record sizes.
 - Database Studio: searchable driver picker, responsive schema explorer, details pane for SQL rows and MongoDB documents.

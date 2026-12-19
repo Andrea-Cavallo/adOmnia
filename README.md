@@ -59,7 +59,6 @@
 ## What's new in v1.0.36
 
 - **MIT again, signed releases.** adOmnia is back under the MIT License, and every release carries a Sigstore signature of its checksums.
-- **Free AI providers.** *Settings → AI* lists 42 free tiers ready to use, and a key is never sent to a different host.
 - **Clearer load tests.** The Performance Lab and the [Kafka](#broker-studio-with-kafka) producer load test show the plan before the run and the results first, with optional Go CPU sampling.
 - **[Database Studio](#database-studio)** gets a driver picker and a details pane for SQL rows and MongoDB documents; the [Hub](#workspace-hub) names every running service of a multi-language project.
 

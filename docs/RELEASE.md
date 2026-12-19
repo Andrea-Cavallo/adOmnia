@@ -8,7 +8,7 @@ The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOP
 
 ## v1.0.36 — MIT and Sigstore, free AI providers, clearer load tests, Database Studio details
 
-[Release notes](releases/v1.0.36.md). MIT license again and Sigstore-signed checksums; free AI providers without key leaks to other hosts; Performance Lab and Kafka producer load tests with plan summaries and results first; opt-in Go CPU sampling; Database Studio driver picker and details pane; per-unit services in the Hub; Java routes with constants; `app_import_workspace`; dependency updates and a shorter README. Covered by automated tests and wider Go integration coverage; Go CPU sampling on a real service, Kafka sizes on a secured cluster, free providers end to end and macOS/Linux acceptance remain manual.
+[Release notes](releases/v1.0.36.md). MIT license again and Sigstore-signed checksums; Performance Lab and Kafka producer load tests with plan summaries and results first; opt-in Go CPU sampling; Database Studio driver picker and details pane; per-unit services in the Hub; Java routes with constants; `app_import_workspace`; dependency updates and a shorter README. Covered by automated tests and wider Go integration coverage; Go CPU sampling on a real service, Kafka sizes on a secured cluster, free providers end to end and macOS/Linux acceptance remain manual.
 
 ## v1.0.35 — Official MCP server, Kafka and load tests from an agent, one sidebar
 
