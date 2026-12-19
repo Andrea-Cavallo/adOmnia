@@ -32,9 +32,10 @@ func splitOutsideQuotes(text string, separator byte) []string {
 		c := text[i]
 		switch {
 		case quote != 0:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == quote {
+			case quote:
 				quote = 0
 			}
 		case c == '"' || c == '\'':
@@ -84,8 +85,8 @@ func pathExpression(args string) string {
 		} else if index > 0 {
 			continue
 		}
-		if strings.HasPrefix(argument, "{") {
-			argument = strings.TrimSpace(splitOutsideQuotes(strings.TrimSuffix(strings.TrimPrefix(argument, "{"), "}"), ',')[0])
+		if inner, braced := strings.CutPrefix(argument, "{"); braced {
+			argument = strings.TrimSpace(splitOutsideQuotes(strings.TrimSuffix(inner, "}"), ',')[0])
 		}
 		expression, ok := concatExpression(argument)
 		if ok && HasConstantMarker(expression) {
