@@ -54,6 +54,7 @@ export function RightRail(props: RightRailProps) {
   } = props
 
   const isFav = favorites.includes(currentQuery)
+  const [page, setPage] = useState('Items')
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const inQuery = new Set(queryTables)
   const filteredSchema = schemaItems
@@ -63,6 +64,10 @@ export function RightRail(props: RightRailProps) {
 
   return (
     <aside className="flex flex-none flex-col overflow-y-auto bg-surface-1" style={{ width }}>
+      <div className="db-pages">
+        {['Items', 'Queries', 'History'].map(name => <button key={name} aria-pressed={page === name} onClick={() => setPage(name)}>{name}</button>)}
+      </div>
+      {page === 'Queries' && <>
       {/* ── Favorites ─────────────────────────────────────────────────── */}
       <SectionHeader
         icon={<Star size={14} />}
@@ -97,6 +102,8 @@ export function RightRail(props: RightRailProps) {
 
       <div className="h-px bg-border-1" />
 
+      </>}
+      {page === 'History' && <>
       {/* ── History ───────────────────────────────────────────────────── */}
       <SectionHeader
         icon={<Clock size={14} />}
@@ -130,6 +137,8 @@ export function RightRail(props: RightRailProps) {
 
       <div className="h-px bg-border-1" />
 
+      </>}
+      {page === 'Items' && <>
       {/* ── Schema Explorer ───────────────────────────────────────────── */}
       <SectionHeader
         icon={<Database size={14} />}
@@ -207,6 +216,7 @@ export function RightRail(props: RightRailProps) {
           <Plus size={13} /> {props.isRedis ? 'New Key' : isMongo ? 'New Collection' : 'New Table'}
         </button>
       </div>
+      </>}
     </aside>
   )
 }

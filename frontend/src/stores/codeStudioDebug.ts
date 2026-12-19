@@ -348,7 +348,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
       }
       // In esecuzione i dati di pausa non valgono più: si svuotano per non mostrare valori vecchi.
       const view: GoIDEDebugView = paused
-        ? { ...base, info, console, loading: true, pauseRevision: pauseTokens[info.id] }
+        ? { ...base, info, console, threadId: info.threadId ?? null, loading: true, pauseRevision: pauseTokens[info.id] }
         : { ...base, info, console, frames: [], scopes: [], children: {}, watchValues: {}, frameId: null, loading: false, goroutines: null, goroutinesLoading: false }
       return { debuggers: { ...state.debuggers, [info.id]: view } }
     })
@@ -561,7 +561,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
 
     step: async (debugId, action) => {
       const view = get().debuggers[debugId]
-      if (!view) return
+      if (!view || view.info.state !== (action === 'pause' ? 'running' : 'stopped')) return
       try {
         await stepGoIDEDebug(debugId, action, view.threadId ?? view.info.threadId ?? 0)
       } catch (error) {

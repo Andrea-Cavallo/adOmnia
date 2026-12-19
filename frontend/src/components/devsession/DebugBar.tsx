@@ -24,6 +24,7 @@ function debugKey(event: KeyboardEvent): DebugAction | 'stop' | null {
   if (event.ctrlKey && event.key === 'F2') return 'stop'
   if (event.ctrlKey || event.altKey || event.metaKey) return null
   if (event.key === 'F9' && !event.shiftKey) return 'continue'
+  if ((event.key === 'F6' || event.key === 'F10') && !event.shiftKey) return 'next'
   if (event.key === 'F8') return event.shiftKey ? 'stepOut' : 'next'
   if (event.key === 'F7' && !event.shiftKey) return 'stepIn'
   return null
@@ -42,21 +43,23 @@ export function DebugBar() {
   const state = useDevSessionStore((s) => s)
   const session = primarySession(state, distributed.sessionIds.find(id => state.sessions[id]?.state === 'paused') ?? state.focusedSessionId)
   const live = liveSessions(state)
+  const split = useAppStore(s => s.splitView)
   const hidden = !session || activeRail === 'codestudio'
 
   useEffect(() => {
-    if (hidden || session?.kind !== 'debug') return
+    if ((hidden && !split) || session?.kind !== 'debug') return
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return
       const action = debugKey(event)
       if (!action) return
-      if (action !== 'stop' && action !== 'continue' && session.state !== 'paused') return
+      if (action !== 'stop' && session.state !== 'paused') return
       event.preventDefault()
       if (action === 'stop') void useDevSessionStore.getState().stop(session.id)
       else void useDevSessionStore.getState().step(session.id, action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [hidden, session?.id, session?.kind, session?.state])
+  }, [hidden, split, session?.id, session?.kind, session?.state])
 
   if (hidden || !session) return null
   const paused = session.state === 'paused'
@@ -84,7 +87,7 @@ export function DebugBar() {
           {paused
             ? <BarButton label="Continue" shortcut="F9" tone="text-success" onClick={() => step('continue')}><Play size={12} fill="currentColor" /></BarButton>
             : <BarButton label="Pause" disabled={session.state !== 'running'} onClick={() => step('pause')}><Pause size={12} /></BarButton>}
-          <BarButton label="Step Over" shortcut="F8" disabled={!paused} tone="text-info" onClick={() => step('next')}><Redo2 size={12} /></BarButton>
+          <BarButton label="Step Over" shortcut="F6" disabled={!paused} tone="text-info" onClick={() => step('next')}><Redo2 size={12} /></BarButton>
           <BarButton label="Step Into" shortcut="F7" disabled={!paused} tone="text-info" onClick={() => step('stepIn')}><ArrowDownToLine size={12} /></BarButton>
           <BarButton label="Step Out" shortcut="Shift+F8" disabled={!paused} tone="text-info" onClick={() => step('stepOut')}><ArrowUpFromLine size={12} /></BarButton>
         </div>

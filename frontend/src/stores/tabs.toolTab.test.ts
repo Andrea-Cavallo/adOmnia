@@ -56,6 +56,22 @@ describe('openPerformanceTab', () => {
     useTabsStore.setState({ tabs: [], activeTabId: null })
   })
 
+  it('refreshes request scripts without replacing the lab headers', async () => {
+    const { blankRequest } = await import('@/lib/types')
+    const request = blankRequest('GET', 'Orders')
+    const { openPerformanceTab } = useTabsStore.getState()
+    openPerformanceTab(request)
+    const lab = useTabsStore.getState().tabs[0]
+    const scripts = { pre: 'setup()', post: 'check()', tests: 'assert()' }
+    openPerformanceTab({ ...request, headers: [], scripts })
+    const refreshed = useTabsStore.getState().tabs[0]
+    expect(refreshed.request.scripts).toEqual(scripts)
+    expect(refreshed.request.scripts).not.toBe(scripts)
+    expect(refreshed.request.headers).toBe(lab.request.headers)
+    openPerformanceTab(request)
+    expect(useTabsStore.getState().tabs[0].request.scripts).toEqual(request.scripts)
+  })
+
   it('opens one Performance Lab tab per API, on a copy of the request', async () => {
     const { blankRequest } = await import('@/lib/types')
     const orders = { ...blankRequest('GET', 'Orders'), url: 'https://api.test/orders' }

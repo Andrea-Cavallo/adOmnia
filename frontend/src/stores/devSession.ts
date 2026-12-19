@@ -1,3 +1,4 @@
+import type { LiveSession } from '@/lib/devsession-api'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { Events } from '@wailsio/runtime'
@@ -66,6 +67,7 @@ interface DevSessionState extends LiveModel {
   clearError: () => void
 }
 
+const pendingSteps = new WeakSet<LiveSession>()
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export const useDevSessionStore = create<DevSessionState>((set, get) => ({
@@ -93,7 +95,17 @@ export const useDevSessionStore = create<DevSessionState>((set, get) => ({
   },
   focus: (sessionId) => set({ focusedSessionId: sessionId }),
   step: async (sessionId, action) => {
-    try { await stepLiveSession(sessionId, action) } catch (error) { set({ error: message(error) }) }
+    const session = get().sessions[sessionId]
+    if (!session || session.state !== (action === 'pause' ? 'running' : 'paused') || pendingSteps.has(session)) return
+    pendingSteps.add(session)
+    set({ error: '' })
+    try {
+      await stepLiveSession(sessionId, action)
+    } catch (error) {
+      set({ error: message(error) })
+    } finally {
+      pendingSteps.delete(session)
+    }
   },
   stop: async (sessionId) => {
     try { await stopLiveSession(sessionId) } catch (error) { set({ error: message(error) }) }

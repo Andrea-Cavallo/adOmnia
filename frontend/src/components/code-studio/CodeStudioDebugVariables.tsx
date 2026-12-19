@@ -44,6 +44,7 @@ const VariableRow = memo(function VariableRow({ debugId, name, value, type, refe
     setExpanded(!expanded)
   }
   const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || (event.key === 'ArrowRight' && !expanded) || (event.key === 'ArrowLeft' && expanded)) { event.preventDefault(); toggle() }
   }
   const tone = muted ? 'italic text-text-4' : error ? 'text-danger' : valueTone(value)
@@ -51,21 +52,27 @@ const VariableRow = memo(function VariableRow({ debugId, name, value, type, refe
     <>
       <div role="treeitem" aria-expanded={expandable ? expanded : undefined} aria-level={depth + 1} tabIndex={0} onClick={toggle} onKeyDown={onKeyDown}
         data-value-changed={changed || undefined}
-        className={`group flex min-h-7 cursor-default items-center gap-1.5 rounded-md pr-1.5 font-mono text-[13px] outline-none hover:bg-surface-2 focus-visible:bg-accent/10 ${changed ? 'bg-warning/10 ring-1 ring-inset ring-warning/25' : ''}`}
-        style={{ paddingLeft: 6 + depth * INDENT_PX }} title={type ? `${name} (${type})\n${value}` : value}>
+        className={`group relative flex items-start gap-1 border-b border-border-1 py-1 pr-1.5 font-mono text-[13px] outline-none hover:bg-surface-2 focus-visible:bg-accent/10 ${changed ? 'bg-warning/10 ring-1 ring-inset ring-warning/25' : ''}`}
+        style={{ paddingLeft: 6 + Math.min(depth, 7) * INDENT_PX }} title={type ? `${name} (${type})\n${value}` : value}>
         <span className="grid w-3.5 shrink-0 place-items-center text-text-4">{expandable ? (expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}</span>
-        <span className="shrink-0 text-accent-light">{name}</span>
-        <span className="shrink-0 text-text-4">=</span>
-        <span className={`min-w-0 flex-1 break-words whitespace-pre-wrap ${tone}`}>{value}{changed && <span className="ml-1 text-warning" title="Changed since the previous pause" aria-label="Changed since the previous pause">●</span>}</span>
-        {type && <span className="hidden max-w-[35%] shrink-0 truncate text-[12.5px] text-text-4 xl:inline">{type}</span>}
-        <button type="button" aria-label={`Copy value of ${name}`} title="Copy value" onClick={(event) => { event.stopPropagation(); void WailsClipboard.SetText(value) }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 opacity-0 hover:text-text-1 group-hover:opacity-100 focus:opacity-100"><Copy size={11} /></button>
-        {onInspect && summarizeCodeStudioDebugValue({ type: type ?? '', value }) && <button type="button" aria-label={`Inspect ${name}`} title="Inspect Go runtime value" onClick={(event) => { event.stopPropagation(); onInspect({ name, value, type: type ?? '', variablesReference: reference }, expression) }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 opacity-0 hover:text-accent group-hover:opacity-100 focus:opacity-100"><Eye size={11} /></button>}
-        {onRemove && <button type="button" aria-label={`Remove watch ${name}`} title="Remove watch" onClick={(event) => { event.stopPropagation(); onRemove() }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 opacity-0 hover:text-danger group-hover:opacity-100 focus:opacity-100"><X size={11} /></button>}
+        <span className="min-w-0 flex-1 leading-[18px]">
+          <span className="flex items-baseline gap-2">
+            {changed && <span className="text-warning" title="Changed since the previous pause" aria-label="Changed since the previous pause">●</span>}
+            <span className="truncate font-semibold text-text-1">{name}</span>
+            {type && <span className="max-w-[45%] truncate text-[11px] text-text-3" title={type}>{type}</span>}
+          </span>
+          <span className={`block truncate ${tone}`}>{value || '""'}</span>
+        </span>
+        <span className="pointer-events-none absolute right-1 top-0.5 flex rounded bg-surface-2 opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+        <button type="button" aria-label={`Copy value of ${name}`} title="Copy value" onClick={(event) => { event.stopPropagation(); void WailsClipboard.SetText(value) }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 hover:text-text-1"><Copy size={11} /></button>
+        {onInspect && summarizeCodeStudioDebugValue({ type: type ?? '', value }) && <button type="button" aria-label={`Inspect ${name}`} title="Inspect Go runtime value" onClick={(event) => { event.stopPropagation(); onInspect({ name, value, type: type ?? '', variablesReference: reference }, expression) }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 hover:text-accent"><Eye size={11} /></button>}
+        {onRemove && <button type="button" aria-label={`Remove watch ${name}`} title="Remove watch" onClick={(event) => { event.stopPropagation(); onRemove() }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 hover:text-danger"><X size={11} /></button>}
+        </span>
       </div>
       {expanded && (children ?? []).map((child: GoIDEDebugVariable, index: number) => (
         <VariableRow key={`${child.name}-${index}`} debugId={debugId} name={child.name} value={child.value} type={child.type} reference={child.variablesReference} depth={depth + 1} expression={childExpression(expression, child.name)} changePath={`${changePath}.${child.name}`} onInspect={onInspect} />
       ))}
-      {expanded && !children && <div className="py-1 text-[12.5px] text-text-4" style={{ paddingLeft: 26 + depth * INDENT_PX }}>Loading…</div>}
+      {expanded && !children && <div className="py-1 text-[12.5px] text-text-4" style={{ paddingLeft: 26 + Math.min(depth, 7) * INDENT_PX }}>Loading…</div>}
     </>
   )
 })
@@ -110,6 +117,8 @@ export function CodeStudioDebugVariables({ view, sessionId }: { view: GoIDEDebug
   const watches = useCodeStudioDebugStore((state) => state.watches[sessionId] ?? EMPTY_WATCHES)
   // oxlint-disable-next-line react/hooks -- Zustand store access (getState), not a hook call
   const { addWatch, removeWatch, loadChildren } = useCodeStudioDebugStore.getState()
+  const [filter, setFilter] = useState('')
+  const query = filter.trim().toLowerCase()
   const [draft, setDraft] = useState('')
   const [inspected, setInspected] = useState<{ variable: GoIDEDebugVariable; expression: string } | null>(null)
   const paused = view.info.state === 'stopped'
@@ -146,6 +155,8 @@ export function CodeStudioDebugVariables({ view, sessionId }: { view: GoIDEDebug
         <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Add watch, e.g. len(items)" aria-label="New watch expression"
           className="min-w-0 flex-1 bg-transparent font-mono text-[13px] text-text-1 outline-none" />
       </form>
+      {paused && <input type="search" aria-label="Filter local variables" placeholder="Filter by name, type or value" value={filter} onChange={event => setFilter(event.target.value)}
+        className="mx-2 mb-1 h-7 min-w-0 shrink-0 rounded border border-border-1 bg-transparent px-2 text-xs text-text-1 focus:border-accent" />}
       <CodeStudioDebugValueInspector variable={inspected?.variable ?? null} expression={inspected?.expression ?? ''} debugId={view.info.id} frameId={view.frameId} />
       <div role="tree" aria-label="Variables" className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
         {watches.length > 0 && <div className="px-2 pb-0.5 pt-1 text-[12.5px] font-semibold text-text-3">Watches</div>}
@@ -156,7 +167,8 @@ export function CodeStudioDebugVariables({ view, sessionId }: { view: GoIDEDebug
         {!paused && watches.length === 0 && <p className="px-2 py-1 text-[13px] text-text-4">Variables appear when the program is paused.</p>}
         {paused && view.loading && view.scopes.length === 0 && <p className="px-2 py-1 text-[13px] text-text-4">Reading variables…</p>}
         {paused && view.scopes.map((scope) => {
-          const variables = view.children[scope.variablesReference]
+          const entries = view.children[scope.variablesReference]
+          const variables = query ? entries?.filter(item => [item.name, item.type, item.value].some(field => field?.toLowerCase().includes(query))) : entries
           return (
             <div key={scope.variablesReference}>
               <div className="flex items-center gap-2 px-2 pb-0.5 pt-2 text-[12.5px] font-semibold text-text-3">
@@ -166,7 +178,7 @@ export function CodeStudioDebugVariables({ view, sessionId }: { view: GoIDEDebug
               {(variables ?? []).map((variable, index) => (
                 <VariableRow key={`${scope.variablesReference}-${variable.name}-${index}`} debugId={view.info.id} name={variable.name} value={variable.value} type={variable.type} reference={variable.variablesReference} depth={0} expression={variable.name} changePath={`${scope.name}:${variable.name}`} onInspect={(inspectedVariable, expression) => setInspected({ variable: inspectedVariable, expression })} />
               ))}
-              {variables && variables.length === 0 && <p className="px-2 text-[12.5px] italic text-text-4">No variables in this scope yet: declarations on the paused line are not executed.</p>}
+              {variables && variables.length === 0 && <p className="px-2 text-[12.5px] italic text-text-4">{query ? 'No matching variables' : 'No variables in this scope yet.'}</p>}
               {!variables && scope.expensive && <button type="button" onClick={() => void loadChildren(view.info.id, scope.variablesReference)} className="mx-2 rounded-md px-2 py-0.5 text-[12.5px] text-accent hover:bg-accent/10">Load {scope.name.toLowerCase()}</button>}
             </div>
           )
@@ -312,7 +324,7 @@ export function CodeStudioDebugConsole({ view }: { view: GoIDEDebugView }) {
   useEffect(() => {
     const element = scroller.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [view.console.length])
+  }, [view.console])
   const submit = () => {
     const value = expression.trim()
     if (!value) return
@@ -330,7 +342,6 @@ export function CodeStudioDebugConsole({ view }: { view: GoIDEDebugView }) {
   }
   return (
     <section aria-label="Debug console" className="flex min-h-0 flex-col">
-      <PaneHeader title="Console" />
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto px-3 pb-1 font-mono text-[13px] leading-5">
         {view.console.length === 0 && <p className="font-sans text-[13px] text-text-4">Program output and evaluation results appear here.</p>}
         {view.console.map((line) => (

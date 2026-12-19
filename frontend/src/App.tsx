@@ -52,6 +52,9 @@ function App() {
   const showSidebar    = isWorkspaceRail(activeRail) && !sidebarCollapsed
   const splitView = useAppStore((s) => s.splitView)
   const codeStudioMaximized = useAppStore((s) => s.codeStudioMaximized || s.codeStudioZen) && activeRail === 'codestudio' && !splitView
+  // Code Studio keeps the adOmnia navigation like every other module; only Zen hides it.
+  const codeStudioZen = useAppStore((s) => s.codeStudioZen) && activeRail === 'codestudio' && !splitView
+  const codeStudioRailHidden = useAppStore((s) => s.codeStudioRailHidden) && activeRail === 'codestudio' && !splitView
   const workspaceHydrated = useWorkspaceHydration()
   const workspaceShellPhase = useWorkspaceHydrationShell(workspaceHydrated)
   const addDevLog = useDevLogsStore((s) => s.addEntry)
@@ -141,7 +144,7 @@ function App() {
           <StorageQuotaBanner />
           <div className="flex flex-1 min-h-0">
             {/* Una sola navigazione per tutta l'app (Hub compresa): rail da 64 px, il logo la apre e la chiude. */}
-            {!codeStudioMaximized && <AppSidebar />}
+            {!codeStudioZen && !codeStudioRailHidden && <AppSidebar />}
             {/* Resizable collections sidebar — hidden on welcome hub */}
             {showSidebar && <WorkspaceSidebarColumn />}
             <ErrorBoundary><MainAreaRouter /></ErrorBoundary>

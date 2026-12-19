@@ -1,3 +1,4 @@
+import { WorkspaceContextPickers } from './WorkspaceContextPickers'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, FolderKanban, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/stores/app'
@@ -168,6 +169,7 @@ export function Sidebar() {
         onReorderCollections={reorderCollections}
         onMoveNode={moveNode}
       />
+      {activeRail === 'collections' && <WorkspaceContextPickers />}
 
       <Prompt
         open={showAddCollection}

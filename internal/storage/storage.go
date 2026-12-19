@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
@@ -23,6 +24,7 @@ import (
 
 var (
 	db      *bolt.DB
+	opened  atomic.Bool
 	baseDir string
 )
 
@@ -41,6 +43,7 @@ var storeBuckets = []string{
 	"flows",              // editable API flow definitions (created on opening existing DBs)
 	"pdfprojects",        // PDF Editor projects (base64 PDF bytes + annotation layer)
 	"diagrams",           // Diagram Studio documents: meta:<id> summaries and doc:<id> versioned JSON
+	"devsession",         // Local service names for linked requests
 	"goide",              // Code Studio session metadata; project files remain on disk
 	"collab",             // encrypted collaboration recovery snapshots
 	"loadtest",           // load test run history: run:<key> summaries, result:<key> full reports
@@ -117,16 +120,21 @@ func Open(dataDirectory string) error {
 	}
 
 	db = openedDB
+	opened.Store(true)
 	log.Printf("[store] bbolt opened: %s", storePath())
 	return nil
 }
 
-// DB returns the currently opened local database.
+// IsOpen reports whether Open completed and Close has not started.
+func IsOpen() bool { return opened.Load() }
+
+// DB retains the last handle after Close so callers receive bbolt's
+// ErrDatabaseNotOpen from transactions instead of a nil pointer panic.
 func DB() *bolt.DB { return db }
 
 // Close closes the local storage database.
 func Close() {
-	if db != nil {
+	if opened.Swap(false) && db != nil {
 		db.Close()
 		log.Println("[store] bbolt closed")
 	}
@@ -134,8 +142,20 @@ func Close() {
 
 // --- generic helpers ---
 
-func Get(bucket, key string) ([]byte, error) {
+// ready validates the bucket and fails cleanly when Open has not run yet:
+// services are built in main() before OnStartup opens the database.
+func ready(bucket string) error {
 	if err := validateStoreBucket(bucket); err != nil {
+		return err
+	}
+	if db == nil {
+		return fmt.Errorf("storage not initialized")
+	}
+	return nil
+}
+
+func Get(bucket, key string) ([]byte, error) {
+	if err := ready(bucket); err != nil {
 		return nil, err
 	}
 	var val []byte
@@ -200,7 +220,7 @@ func GetMany(keys []Key) (map[Key][]byte, error) {
 }
 
 func Put(bucket, key string, value []byte) error {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return err
 	}
 	err := db.Update(func(tx *bolt.Tx) error {
@@ -217,7 +237,7 @@ func Put(bucket, key string, value []byte) error {
 }
 
 func Delete(bucket, key string) error {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return err
 	}
 	err := db.Update(func(tx *bolt.Tx) error {
@@ -234,7 +254,7 @@ func Delete(bucket, key string) error {
 }
 
 func List(bucket, prefix string) ([]string, error) {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return nil, err
 	}
 	var keys []string

@@ -54,8 +54,23 @@ function makeLine(segment: string, chunk: ConsoleChunk, id: number): ConsolePars
   return { id, text, raw, stream: chunk.stream, sequence: chunk.sequence, path: location?.path, line: location?.line, column: location?.column ?? 1 }
 }
 
+/**
+ * Chiave di una riga che, in un terminale vero, verrebbe ridisegnata sul posto. `docker compose`/`docker run`
+ * senza TTY scrivono ogni aggiornamento delle barre come riga nuova: con la chiave (layer, servizio,
+ * `Container x`) la console sostituisce la riga precedente invece di accodarne migliaia.
+ */
+export type ConsoleRedrawKey = (text: string) => string | null
+
+const DOCKER_STATUS = 'Pulling fs layer|Waiting|Downloading|Verifying Checksum|Download complete|Extracting|Pull complete|Already exists|Pulling|Pulled|Creating|Created|Recreate|Recreated|Starting|Started|Healthy|Running|Stopping|Stopped|Removing|Removed|Skipped|Exited|Error'
+const dockerRedrawPattern = new RegExp(String.raw`^\s*((?:Container|Network|Volume)\s+\S+|[^\s|]+?):?\s+(?:${DOCKER_STATUS})\b`)
+
+/** Righe di avanzamento di docker pull/compose: una per layer o risorsa, come nel loro output su TTY. */
+export const dockerRedrawKey: ConsoleRedrawKey = (text) => dockerRedrawPattern.exec(text)?.[1] ?? null
+
 interface ParseCache {
   chunks: ConsoleChunk[]
+  /** Ultima riga per chiave di ridisegno: la successiva con la stessa chiave la rimpiazza. */
+  redraw: Map<string, ConsoleParsedLine>
   /** Righe completate da ciascun chunk: servono a togliere quelle dei chunk usciti dal buffer. */
   lineCounts: number[]
   pending: string
@@ -95,23 +110,44 @@ function continuedCache(chunks: ConsoleChunk[]): { cache: ParseCache; start: num
   return null
 }
 
-function parsedCache(chunks: ConsoleChunk[]): ParseCache {
+/** Sostituisce sul posto la riga con la stessa chiave ancora nel buffer; false se va accodata. */
+function redrawInPlace(cache: ParseCache, line: ConsoleParsedLine, redrawKey: ConsoleRedrawKey | undefined): boolean {
+  const key = redrawKey?.(line.text)
+  if (!key) return false
+  const previous = cache.redraw.get(key)
+  const index = previous && cache.lines.length ? previous.id - cache.lines[0].id : -1
+  if (!previous || index < 0 || cache.lines[index] !== previous) {
+    cache.redraw.set(key, line)
+    return false
+  }
+  // Gli id delle righe accodate sono consecutivi: l'indice si ricava dall'id. La riga tiene il suo id (chiave React).
+  const replaced = { ...line, id: previous.id }
+  cache.lines[index] = replaced
+  cache.redraw.set(key, replaced)
+  return true
+}
+
+function parsedCache(chunks: ConsoleChunk[], redrawKey?: ConsoleRedrawKey): ParseCache {
   const last = chunks[chunks.length - 1]
   const known = caches.get(last)
   if (known?.chunks === chunks) return known
   const continued = continuedCache(chunks)
-  const cache: ParseCache = continued?.cache ?? { chunks, lineCounts: [], pending: '', pendingChunk: chunks[0], lines: [], nextId: 0, result: [], serverURL: '' }
+  const cache: ParseCache = continued?.cache ?? { chunks, redraw: new Map(), lineCounts: [], pending: '', pendingChunk: chunks[0], lines: [], nextId: 0, result: [], serverURL: '' }
   for (let index = continued?.start ?? 0; index < chunks.length; index++) {
     const chunk = chunks[index]
     const segments = (cache.pending + chunk.text).split('\n')
     cache.pending = segments.pop() ?? ''
     cache.pendingChunk = chunk
-    cache.lineCounts.push(segments.length)
+    let pushed = 0
     for (const segment of segments) {
-      const line = makeLine(segment, chunk, cache.nextId++)
+      const line = makeLine(segment, chunk, cache.nextId)
+      if (redrawInPlace(cache, line, redrawKey)) continue
+      cache.nextId++
+      pushed++
       cache.lines.push(line)
       if (!cache.serverURL && hasLocalHost(line.text)) cache.serverURL = firstLocalServerURL(line.text) ?? ''
     }
+    cache.lineCounts.push(pushed)
   }
   cache.chunks = chunks
   cache.result = cache.pending ? [...cache.lines, makeLine(cache.pending, cache.pendingChunk, cache.nextId)] : [...cache.lines]
@@ -119,14 +155,14 @@ function parsedCache(chunks: ConsoleChunk[]): ParseCache {
   return cache
 }
 
-export function parseConsoleLines(chunks: ConsoleChunk[]): ConsoleParsedLine[] {
-  return chunks.length === 0 ? [] : parsedCache(chunks).result
+export function parseConsoleLines(chunks: ConsoleChunk[], redrawKey?: ConsoleRedrawKey): ConsoleParsedLine[] {
+  return chunks.length === 0 ? [] : parsedCache(chunks, redrawKey).result
 }
 
 /** Il primo URL locale dichiarato dall'esecuzione: resta anche quando la sua riga esce dal buffer. */
-export function consoleServerURL(chunks: ConsoleChunk[]): string | undefined {
+export function consoleServerURL(chunks: ConsoleChunk[], redrawKey?: ConsoleRedrawKey): string | undefined {
   if (chunks.length === 0) return undefined
-  const cache = parsedCache(chunks)
+  const cache = parsedCache(chunks, redrawKey)
   if (cache.serverURL) return cache.serverURL
   return hasLocalHost(cache.pending) ? firstLocalServerURL(cache.pending) ?? undefined : undefined
 }

@@ -428,15 +428,19 @@ func (m *LSPManager) CodeActions(ctx context.Context, sessionID SessionID, docum
 	}
 	for _, item := range raw {
 		var action lsp.CodeAction
-		if json.Unmarshal(item, &action) != nil || action.Title == "" || lsp.MatchesKind(action.Kind, state.options.HiddenCodeActionKinds) {
-			continue
-		}
-		if action.Edit == nil && action.Command == nil && len(action.Data) == 0 {
+		if json.Unmarshal(item, &action) != nil {
+			// A bare Command (allowed by LSP) has a string "command": it does not decode as a CodeAction.
 			var command lsp.Command
 			if json.Unmarshal(item, &command) != nil || command.Command == "" {
 				continue
 			}
-			action.Command = &command
+			action = lsp.CodeAction{Title: command.Title, Command: &command}
+		}
+		if action.Title == "" || lsp.MatchesKind(action.Kind, state.options.HiddenCodeActionKinds) {
+			continue
+		}
+		if action.Edit == nil && action.Command == nil && len(action.Data) == 0 {
+			continue
 		}
 		id := workspace.NewID("action")
 		state.codeActions[id] = action

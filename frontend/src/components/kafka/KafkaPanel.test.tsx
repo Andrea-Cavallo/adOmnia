@@ -1,0 +1,49 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { KafkaPanel } from './KafkaPanel'
+import { loadLastBrokerConnection } from '@/lib/brokerConnections'
+import { sidecarFetch } from '@/lib/useServerPort'
+
+const storage = vi.hoisted(() => new Map<string, string>())
+vi.mock('@/wailsjs/go/main/App', async importOriginal => ({
+  ...await importOriginal<object>(),
+  StorageGet: async (_bucket: string, key: string) => storage.get(key) ?? '',
+  StoragePut: async (_bucket: string, key: string, value: string) => storage.set(key, value),
+}))
+vi.mock('@/lib/useServerPort', async importOriginal => ({
+  ...await importOriginal<object>(),
+  useServerPort: () => 48000,
+  sidecarFetch: vi.fn(),
+}))
+
+it('restores a checked cluster without opening settings or consuming records on mount', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const el = document.createElement('div')
+  const root = createRoot(el)
+  const payload = JSON.stringify({ id: 'a'.repeat(230) })
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const post = vi.mocked(sidecarFetch)
+  post.mockImplementation(async () => new Response(JSON.stringify({ ok: true, topics: ['orders'], messages: [{ value: payload, partition: 0, offset: 1 }] })))
+  try {
+    await act(async () => root.render(<KafkaPanel embedded initial={{ brokers: 'localhost:29092', topic: 'orders' }} />))
+    expect(post).not.toHaveBeenCalled()
+    const read = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Read messages'))
+    await act(async () => { read!.click() })
+    await act(async () => { el.querySelector<HTMLButtonElement>('.broker-copy')!.click() })
+    expect(copy).toHaveBeenCalledWith(payload)
+    act(() => root.render(null))
+    const initial = await loadLastBrokerConnection('kafka')
+    expect(initial).toMatchObject({ brokers: 'localhost:29092', topic: 'orders', reconnect: true })
+    post.mockClear()
+    await act(async () => root.render(<KafkaPanel embedded initial={initial ?? {}} />))
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(post.mock.calls[0][0]).toContain('/kafka/cluster-overview')
+    expect(JSON.parse(String(post.mock.calls[0][1]?.body)).config.brokers).toEqual(['localhost:29092'])
+  } finally {
+    act(() => root.unmount())
+    copy.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})

@@ -273,6 +273,8 @@ func ComposeCommandSpec(file, target string, values []string) (CommandSpec, erro
 	if err != nil {
 		return CommandSpec{}, err
 	}
+	// Senza TTY docker scrive ogni aggiornamento delle barre come riga nuova: la console Run le
+	// ridisegna sul posto (dockerRedrawKey nel frontend), quindi l'avanzamento del pull resta visibile.
 	full := append([]string{"compose", "-f", file}, arguments...)
 	spec := CommandSpec{Executable: docker, Arguments: full, DisplayCommand: displayCommand("docker", append([]string{"compose", "-f", target}, arguments...))}
 	if arguments[0] == "up" {

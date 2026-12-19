@@ -1,19 +1,25 @@
-import { Loader2, Maximize2, Minimize2, Save } from 'lucide-react'
+import { BookOpen, Loader2, Maximize2, Minimize2, Save } from 'lucide-react'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 
 interface CodeStudioEditorTabActionsProps {
   document: GoIDEEditorDocument
+  docsOpen?: boolean
+  onDocs?: () => void
   onSave: () => void
 }
 
 /** Azioni dell'editor a destra delle tab: nessuna riga in più sopra il codice. */
-export function CodeStudioEditorTabActions({ document, onSave }: CodeStudioEditorTabActionsProps) {
+export function CodeStudioEditorTabActions({ document, onSave, docsOpen, onDocs }: CodeStudioEditorTabActionsProps) {
   const toggleEditorMaximized = useCodeStudioStore((state) => state.toggleEditorMaximized)
   const editorMaximized = useCodeStudioStore((state) => !state.layout.projectOpen && !state.layout.structureOpen && !state.layout.bottomOpen)
   const canSave = document.dirty && !document.saving && !document.document.readOnly
 
   return (
     <div role="toolbar" aria-label="Editor actions" className="code-studio-editor-actions">
+      {onDocs && <button type="button" aria-pressed={docsOpen} onClick={onDocs} title="Context documentation"
+        className="flex h-7 items-center gap-1 rounded px-2 text-[12px] text-text-2 hover:bg-surface-3 aria-pressed:bg-surface-3 aria-pressed:text-text-1">
+        <BookOpen size={14} /> Docs
+      </button>}
       <button
         type="button"
         disabled={!canSave}

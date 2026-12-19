@@ -19,6 +19,8 @@ const (
 	EventBrokerAgentDraft = "broker:agent-draft"
 	// EventLoadTestAgentStarted opens the Performance Lab on a run an agent started.
 	EventLoadTestAgentStarted = "loadtest:agent-started"
+	// EventWorkspaceAgentImport carries collections, environments and flows an agent imports.
+	EventWorkspaceAgentImport = "workspace:agent-import"
 	maxAgentRunResults        = 20
 )
 
@@ -70,6 +72,34 @@ type brokerAgentDraft struct {
 	Save     bool             `json:"save"`
 }
 
+// workspaceAgentImport is what app_import_workspace sends (already normalized by the MCP server);
+// the renderer merges it into the stores, as Workspace → Import does.
+type workspaceAgentImport struct {
+	Collections         []map[string]any `json:"collections"`
+	Environments        []map[string]any `json:"environments"`
+	ActiveEnvID         string           `json:"activeEnvId"`
+	Flows               []map[string]any `json:"flows"`
+	ReplaceEnvironments bool             `json:"replaceEnvironments"`
+}
+
+func (w workspaceAgentImport) validate() error {
+	if len(w.Collections) == 0 && len(w.Environments) == 0 && len(w.Flows) == 0 {
+		return errors.New("nothing to import")
+	}
+	if w.ReplaceEnvironments && len(w.Environments) == 0 {
+		return errors.New("replaceEnvironments needs at least one environment")
+	}
+	for _, env := range w.Environments {
+		if name, _ := env["name"].(string); strings.TrimSpace(name) == "" {
+			return errors.New("every environment needs a name")
+		}
+		if _, ok := env["variables"].([]any); !ok {
+			return errors.New("environment variables must be an array")
+		}
+	}
+	return nil
+}
+
 func agentAppOperations(desktop *application.App, lt *LoadTest) map[string]agentcontrol.Operation {
 	return map[string]agentcontrol.Operation{
 		"loadtest_start": agentcontrol.Typed(func(_ context.Context, _ string, args agentLoadTestStart) (any, error) {
@@ -109,6 +139,18 @@ func agentAppOperations(desktop *application.App, lt *LoadTest) map[string]agent
 			}
 			desktop.Event.Emit(EventBrokerAgentDraft, draft)
 			return map[string]any{"shownInBrokerStudio": true, "saveRequested": draft.Save, "name": draft.Name}, nil
+		}),
+		"workspace_import": agentcontrol.Typed(func(_ context.Context, _ string, payload workspaceAgentImport) (any, error) {
+			if err := payload.validate(); err != nil {
+				return nil, err
+			}
+			desktop.Event.Emit(EventWorkspaceAgentImport, payload)
+			return map[string]any{
+				"collections":         len(payload.Collections),
+				"environments":        len(payload.Environments),
+				"flows":               len(payload.Flows),
+				"replaceEnvironments": payload.ReplaceEnvironments,
+			}, nil
 		}),
 	}
 }

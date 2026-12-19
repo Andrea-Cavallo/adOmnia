@@ -5,6 +5,7 @@ import type { HubProjectFallback } from './HubStudio'
 
 // Code Studio stays lazy: its stores load only when the Hub needs the project card.
 const Build = lazy(() => import('./HubStudio').then(m => ({ default: m.Build })))
+const Services = lazy(() => import('./HubStudio').then(m => ({ default: m.Services })))
 const ProjectCard = lazy(() => import('./HubStudio').then(m => ({ default: m.HubProjectCard })))
 
 export function HubOverview({ now, italian, project }: { now: Date; italian: boolean; project: HubProjectFallback | null }) {
@@ -12,7 +13,8 @@ export function HubOverview({ now, italian, project }: { now: Date; italian: boo
   const proxy = useAppStore(s => s.proxyRunning)
   const ws = useAppStore(s => s.websocketRunning)
   const sse = useAppStore(s => s.sseRunning)
-  const services = [mock && 'Mock', proxy && 'Proxy', ws && 'WebSocket', sse && 'SSE'].filter(Boolean)
+  // adOmnia's own servers: shown apart, they are not the project's services.
+  const tools = [mock && 'Mock', proxy && 'Proxy', ws && 'WebSocket', sse && 'SSE'].filter(Boolean)
   const history = useTabsStore(s => s.responseHistory)
   const day = now.toDateString()
   const hours = useMemo(() => {
@@ -27,8 +29,9 @@ export function HubOverview({ now, italian, project }: { now: Date; italian: boo
   const peak = Math.max(1, ...hours)
   const current = now.getHours()
   const stats = <>
-    <div><div>{italian ? 'Servizi attivi' : 'Active Services'}<strong>{services.length} / 4</strong>
-      <small>{services.join(' · ') || (italian ? 'Nessun servizio attivo' : 'No services running')}</small></div></div>
+    <div><div>{italian ? 'Servizi del progetto' : 'Project Services'}
+      <Suspense fallback={<strong>—</strong>}><Services italian={italian} /></Suspense>
+      {tools.length > 0 && <small>{italian ? 'Strumenti adOmnia' : 'adOmnia tools'}: {tools.join(' · ')}</small>}</div></div>
     <div><div>{italian ? 'Richieste oggi' : 'Requests Today'}<strong>{hours.reduce((n, count) => n + count, 0)}</strong>
       <small>{italian ? 'Nella cronologia' : 'In history'}</small></div>
       {/* The last hours up to now light up in the signal color. */}

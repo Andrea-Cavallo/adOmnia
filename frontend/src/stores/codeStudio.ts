@@ -29,6 +29,7 @@ import {
   quickOpenGoIDEFiles,
   removeRecentGoIDEProject,
   restartGoIDERun,
+  forgetGoIDERun,
   saveGoIDEDocument,
   setGoIDEToolAuthorization,
   startGoIDERun,
@@ -191,7 +192,8 @@ function loadLayout(): GoIDELayout {
       projectWidth: clampPane(parsed.projectWidth ?? DEFAULT_LAYOUT.projectWidth, MIN_PANE_WIDTH, globalThis.innerWidth, 0.5),
       structureWidth: clampPane(parsed.structureWidth ?? DEFAULT_LAYOUT.structureWidth, MIN_PANE_WIDTH, globalThis.innerWidth, 0.5),
       bottomHeight: clampPane(parsed.bottomHeight ?? DEFAULT_LAYOUT.bottomHeight, MIN_PANE_HEIGHT, globalThis.innerHeight, 0.7),
-      projectOpen: parsed.projectOpen ?? true,
+      // Il pannello Files si apre sempre all'avvio: con un progetto aperto i file devono vedersi subito.
+      projectOpen: true,
       structureOpen: parsed.structureOpen ?? true,
       bottomOpen: parsed.bottomOpen ?? true,
     }
@@ -284,6 +286,7 @@ export interface GoIDEState {
   /** Modifiche su disco segnalate dal watcher: ricarica i buffer puliti, avvisa sui modificati, aggiorna l'albero. */
   handleFilesChanged: (sessionId: string, batch: GoIDEFilesChanged) => Promise<void>
   stopRun: (runId?: string) => Promise<void>
+  closeRun: (runId: string) => Promise<void>
   restartRun: (runId?: string) => Promise<void>
   sendRunInput: (runId: string, text: string) => Promise<boolean>
   hasActiveRuns: (sessionId: string) => Promise<boolean>
@@ -1308,6 +1311,28 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     const runId = providedId ?? (sessionId ? get().activeRunBySession[sessionId] : null)
     if (!runId) return
     try { await stopGoIDERun(runId) } catch (error) { set({ error: errorMessage(error) }) }
+  },
+
+  closeRun: async (runId) => {
+    try {
+      await forgetGoIDERun(runId)
+    } catch (error) {
+      set({ error: errorMessage(error) })
+      return
+    }
+    set((state) => {
+      const closed = state.executions.find((execution) => execution.id === runId)
+      const executions = state.executions.filter((execution) => execution.id !== runId)
+      const { [runId]: _console, ...consoleByRun } = state.consoleByRun
+      if (!closed) return { executions, consoleByRun }
+      const remaining = executions.filter((execution) => execution.sessionId === closed.sessionId)
+      const active = state.activeRunBySession[closed.sessionId]
+      return {
+        executions,
+        consoleByRun,
+        activeRunBySession: active === runId ? { ...state.activeRunBySession, [closed.sessionId]: remaining[remaining.length - 1]?.id ?? null } : state.activeRunBySession,
+      }
+    })
   },
 
   restartRun: async (providedId) => {

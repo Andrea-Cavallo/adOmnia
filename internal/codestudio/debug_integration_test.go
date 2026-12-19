@@ -155,6 +155,37 @@ func TestDebuggerBreakpointStepVariablesAndEvaluate(t *testing.T) {
 	}
 }
 
+func TestDebuggerStepIntoThenContinue(t *testing.T) {
+	ide, recorder, session := startDebugProject(t)
+	line := debugFixtureLine(t, "\ttotal := sum(")
+	if _, err := ide.SetBreakpoints(string(session.ID), "main.go", lineBreakpoints(line)); err != nil {
+		t.Fatal(err)
+	}
+	started, err := ide.StartDebug(DebugRequest{SessionID: session.ID, Mode: "debug", Target: "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := string(started.ID)
+	stopped := waitDebugState(t, recorder, started.ID, DebugStopped, 0)
+	mark := len(recorder.all())
+	if err := ide.DebugStep(id, "stepIn", stopped.ThreadID); err != nil {
+		t.Fatal(err)
+	}
+	inside := waitDebugState(t, recorder, started.ID, DebugStopped, mark)
+	frames, err := ide.DebugStackTrace(id, inside.ThreadID)
+	if err != nil || len(frames) < 2 || !strings.HasSuffix(frames[0].Name, ".sum") || frames[1].Line != line {
+		t.Fatalf("step into sum: %v %+v", err, frames)
+	}
+	mark = len(recorder.all())
+	if err := ide.DebugStep(id, "continue", inside.ThreadID); err != nil {
+		t.Fatal(err)
+	}
+	waitDebugState(t, recorder, started.ID, DebugTerminated, mark)
+	if output := debugOutput(recorder, started.ID); !strings.Contains(output, "total 6 3") {
+		t.Fatalf("missing program output after continue: %q", output)
+	}
+}
+
 func TestDebuggerSingleTest(t *testing.T) {
 	ide, recorder, session := startDebugProject(t)
 	if _, err := ide.SetBreakpoints(string(session.ID), "main_test.go", lineBreakpoints(7)); err != nil {

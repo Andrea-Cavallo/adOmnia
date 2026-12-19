@@ -59,6 +59,8 @@ type KafkaMessage struct {
 	Offset    int64             `json:"offset"`
 	Timestamp string            `json:"timestamp"`
 	Headers   map[string]string `json:"headers,omitempty"`
+	// Size is the record's payload in bytes: key + value + header keys and values.
+	Size int `json:"size"`
 }
 
 type KafkaAdminRequest struct {
@@ -706,6 +708,49 @@ func kafkaAdminAndClient(cfg KafkaBrokerConfig) (sarama.ClusterAdmin, sarama.Cli
 	return admin, client, nil
 }
 
+// partitionSizes reads the on-disk bytes of every partition from the brokers' log dirs,
+// keeping the largest replica of each one. Brokers that refuse DescribeLogDirs (missing
+// ACL, old version) are left out: sizes are informative, never a reason to fail.
+func partitionSizes(admin sarama.ClusterAdmin, brokerIDs []int32) map[string]map[int32]int64 {
+	sizes := map[string]map[int32]int64{}
+	logDirs, err := admin.DescribeLogDirs(brokerIDs)
+	if err != nil {
+		return sizes
+	}
+	for _, dirs := range logDirs {
+		for _, dir := range dirs {
+			if dir.ErrorCode != sarama.ErrNoError {
+				continue
+			}
+			for _, topic := range dir.Topics {
+				if sizes[topic.Topic] == nil {
+					sizes[topic.Topic] = map[int32]int64{}
+				}
+				for _, partition := range topic.Partitions {
+					sizes[topic.Topic][partition.PartitionID] = max(sizes[topic.Topic][partition.PartitionID], partition.Size)
+				}
+			}
+		}
+	}
+	return sizes
+}
+
+func brokerIDs(client sarama.Client) []int32 {
+	ids := make([]int32, 0, len(client.Brokers()))
+	for _, broker := range client.Brokers() {
+		ids = append(ids, broker.ID())
+	}
+	return ids
+}
+
+func sumSizes(partitions map[int32]int64) int64 {
+	var total int64
+	for _, size := range partitions {
+		total += size
+	}
+	return total
+}
+
 func kafkaClusterOverviewHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -774,6 +819,14 @@ func kafkaClusterOverviewHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	sizes := partitionSizes(admin, brokerIDs(client))
+	topicSizes := make(map[string]int64, len(sizes))
+	var totalBytes int64
+	for name, partitions := range sizes {
+		topicSizes[name] = sumSizes(partitions)
+		totalBytes += topicSizes[name]
+	}
+
 	health := "healthy"
 	if offlinePartitions > 0 {
 		health = "critical"
@@ -794,6 +847,8 @@ func kafkaClusterOverviewHandler(w http.ResponseWriter, r *http.Request) {
 		"offlinePartitions":  offlinePartitions,
 		"brokers":            brokers,
 		"topics":             topicNames,
+		"topicSizes":         topicSizes,
+		"totalBytes":         totalBytes,
 	})
 }
 
@@ -840,6 +895,7 @@ func kafkaTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	oldest, _ := admin.ListOffsets(offsetReq, nil)
 
+	sizes := partitionSizes(admin, brokerIDs(client))[req.Topic]
 	partitions := make([]map[string]any, 0, len(metadata[0].Partitions))
 	for _, partition := range metadata[0].Partitions {
 		latestOffset := int64(-1)
@@ -859,6 +915,7 @@ func kafkaTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 			"oldestOffset":    oldestOffset,
 			"latestOffset":    latestOffset,
 			"messages":        maxInt64(0, latestOffset-oldestOffset),
+			"sizeBytes":       sizes[partition.ID],
 		})
 	}
 	sort.Slice(partitions, func(i, j int) bool { return partitions[i]["id"].(int32) < partitions[j]["id"].(int32) })
@@ -895,6 +952,7 @@ func kafkaTopicDetailHandler(w http.ResponseWriter, r *http.Request) {
 		"isInternal": metadata[0].IsInternal,
 		"partitions": partitions,
 		"configs":    configs,
+		"sizeBytes":  sumSizes(sizes),
 	})
 }
 
@@ -1346,8 +1404,10 @@ func flattenGroupOffsets(resp *sarama.OffsetFetchResponse) []map[string]any {
 
 func kafkaMessageFromSarama(msg *sarama.ConsumerMessage) KafkaMessage {
 	headers := make(map[string]string)
+	size := len(msg.Key) + len(msg.Value)
 	for _, hdr := range msg.Headers {
 		headers[string(hdr.Key)] = string(hdr.Value)
+		size += len(hdr.Key) + len(hdr.Value)
 	}
 	return KafkaMessage{
 		Key:       string(msg.Key),
@@ -1356,6 +1416,7 @@ func kafkaMessageFromSarama(msg *sarama.ConsumerMessage) KafkaMessage {
 		Offset:    msg.Offset,
 		Timestamp: msg.Timestamp.UTC().Format(time.RFC3339),
 		Headers:   headers,
+		Size:      size,
 	}
 }
 
@@ -1446,19 +1507,7 @@ func (h *consumerGroupHandler) ConsumeClaim(session sarama.ConsumerGroupSession,
 			return nil
 		}
 
-		headers := make(map[string]string)
-		for _, hdr := range msg.Headers {
-			headers[string(hdr.Key)] = string(hdr.Value)
-		}
-
-		h.messages = append(h.messages, KafkaMessage{
-			Key:       string(msg.Key),
-			Value:     string(msg.Value),
-			Partition: msg.Partition,
-			Offset:    msg.Offset,
-			Timestamp: msg.Timestamp.UTC().Format(time.RFC3339),
-			Headers:   headers,
-		})
+		h.messages = append(h.messages, kafkaMessageFromSarama(msg))
 		h.mu.Unlock()
 		session.MarkMessage(msg, "")
 	}

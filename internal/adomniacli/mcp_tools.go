@@ -103,7 +103,7 @@ func mcpTools() []mcpTool {
 			"outputDir":  str("Directory to save the .md report (optional; content always returned even if omitted)."),
 		}), network},
 	}
-	tools = append(append(tools, mcpLoadTestTools()...), mcpKafkaTools()...)
+	tools = append(append(append(tools, mcpLoadTestTools()...), mcpKafkaTools()...), mcpAppWorkspaceTools()...)
 	return append(append(append(append(tools, mcpWorkspaceTools()...), mcpFlowTools()...), mcpDiagramTools()...), mcpIDETools()...)
 }
 
@@ -163,6 +163,9 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	}
 	if brokerTool(name) {
 		return s.callBrokerTool(name, raw)
+	}
+	if appWorkspaceTool(name) {
+		return s.callAppWorkspaceTool(raw)
 	}
 	switch name {
 	case "project_list_routes":

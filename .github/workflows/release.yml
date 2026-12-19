@@ -359,6 +359,17 @@ jobs:
 # Points the registry at the .mcpb attached to the release just published.
 # Separate job: if the registry is down, "Re-run failed jobs" retries only this.
 # ─────────────────────────────────────────────────────────────────────────────
+  # Sigstore signature of SHA256SUMS.txt, attached to the release (OpenSSF Signed-Releases).
+  sign:
+    name: Sign release
+    needs: [release]
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/sign-release.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   mcp-registry:
     name: Publish to MCP Registry
     needs: [release]
@@ -376,7 +387,7 @@ jobs:
           ref: ${{ inputs.tag }}
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Download and verify mcp-publisher
         run: |

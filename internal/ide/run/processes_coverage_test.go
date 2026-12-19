@@ -562,6 +562,25 @@ func TestPruneHistoryDropsOnlyInactiveOldest(t *testing.T) {
 	})
 }
 
+func TestForgetRemovesOnlyFinishedRuns(t *testing.T) {
+	manager := &ProcessManager{
+		processes: map[RunID]*managedProcess{"live": {}},
+		history:   map[RunID]Execution{"live": {ID: "live"}, "done": {ID: "done"}},
+	}
+	if manager.Forget("live") {
+		t.Fatal("an active run must not be forgotten")
+	}
+	if !manager.Forget("done") {
+		t.Fatal("a finished run should be forgotten")
+	}
+	if _, ok := manager.history["done"]; ok {
+		t.Fatal("done still in history")
+	}
+	if _, ok := manager.history["live"]; !ok {
+		t.Fatal("live removed from history")
+	}
+}
+
 func TestNewIDHasPrefixAndRandomSuffix(t *testing.T) {
 	id := newID("run")
 	if !strings.HasPrefix(id, "run-") {

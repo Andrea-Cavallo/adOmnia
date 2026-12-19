@@ -8,6 +8,7 @@ import type { LiveSession, RequestRun } from '@/lib/devsession-api'
 import { liveLogs, liveMessages, liveQueries } from '@/lib/devsession-api'
 import { cn } from '@/lib/utils'
 import { withContentKeys } from '@/lib/contentKeys'
+import { useAppStore } from '@/stores/app'
 import { useDevSessionStore, type DebugRequestProgress } from '@/stores/devSession'
 import { runForTab } from '@/stores/devSessionModel'
 import { openFrameInCodeStudio } from '@/lib/devsession/navigation'
@@ -54,7 +55,7 @@ export function LiveResponseFrame({ tabId, loading, children }: { tabId: string;
 
   if (progress) return <ProgressCard tabId={tabId} progress={progress} />
   if (!run) return <>{children}</>
-  if (run.state === 'paused' && session) return <PausedCard run={run} session={session} />
+  if (run.state === 'paused' && session?.state === 'paused') return <PausedCard run={run} session={session} />
   const inFlight = run.state === 'sent' || loading
 
   return (
@@ -199,40 +200,37 @@ function replay(tabId: string) {
 
 /** PAUSED AT BREAKPOINT: the request is stopped inside the service. */
 function PausedCard({ run, session }: { run: RequestRun; session: LiveSession }) {
+  const split = useAppStore(state => state.splitView)
+  const error = useDevSessionStore(state => state.error)
   const step = useDevSessionStore((state) => state.step)
   const stop = useDevSessionStore((state) => state.stop)
   const openSplit = useDevSessionStore((state) => state.openSplit)
   const hit = run.hits[run.hits.length - 1]
   const where = session.pause ?? hit
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-6 py-8" role="status" aria-live="polite">
+    <div className="flex min-h-0 flex-1 flex-col items-start gap-2 overflow-auto p-3" role="status" aria-live="polite">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-warning">
         <span className="h-2 w-2 animate-pulse rounded-full bg-warning" aria-hidden="true" />Paused at breakpoint
       </div>
       {where && (
-        <button type="button" onClick={() => void openFrameInCodeStudio(session, where)} className="group text-center">
-          <span className="block font-mono text-[15px] text-text-1 group-hover:text-accent">{basename(where.relativePath || where.file || '')}:{where.line}</span>
-          <span className="block font-mono text-[12px] text-text-3">{where.function}()</span>
+        <button type="button" onClick={() => void openFrameInCodeStudio(session, where)} className="group w-full text-left">
+          <span className="block truncate font-mono text-[13px] text-text-1 group-hover:text-accent">{basename(where.relativePath || where.file || '')}:{where.line}</span>
+          <span className="block truncate font-mono text-[12px] text-text-3">{where.function}()</span>
         </button>
       )}
-      <div className="flex w-full max-w-md items-center gap-2 text-[10.5px] text-text-4" aria-label="Request lifecycle">
-        <span>Request</span>
-        <span className="h-px flex-1 bg-accent/60" />
-        <span className="h-3 w-3 rounded-full border-2 border-warning bg-warning/30" title="Breakpoint" />
-        <span className="h-px flex-1 border-t border-dashed border-border-2" />
-        <span>Response</span>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        <ActionButton tone="primary" onClick={() => void openFrameInCodeStudio(session, where)}><Bug size={13} />Open in Code Studio</ActionButton>
-        <ActionButton onClick={() => void step(session.id, 'continue')} title="F9"><Play size={12} fill="currentColor" />Continue</ActionButton>
-        <ActionButton onClick={() => void step(session.id, 'next')} title="F8"><Redo2 size={13} />Step Over</ActionButton>
-        <ActionButton onClick={() => void step(session.id, 'stepIn')} title="F7"><ArrowDownToLine size={13} />Step Into</ActionButton>
-        {run.protocol !== 'grpc' && <ActionButton onClick={() => openSplit(run.tabId ?? null)}><Columns2 size={13} />Split view</ActionButton>}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ActionButton tone="primary" onClick={() => void step(session.id, 'continue')} title="F9"><Play size={12} fill="currentColor" />Continue</ActionButton>
+        {!split && <>
+          <ActionButton onClick={() => void step(session.id, 'next')} title="F6"><Redo2 size={13} />Step Over</ActionButton>
+          <ActionButton onClick={() => void step(session.id, 'stepIn')} title="F7"><ArrowDownToLine size={13} />Step Into</ActionButton>
+          <ActionButton onClick={() => void openFrameInCodeStudio(session, where)}><Bug size={13} />Open in Code Studio</ActionButton>
+          {run.protocol !== 'grpc' && <ActionButton onClick={() => openSplit(run.tabId ?? null)}><Columns2 size={13} />Split view</ActionButton>}
+        </>}
         {run.tabId && run.protocol !== 'grpc' && <ActionButton title="Send the same request again from a copy of this tab (edit its body first if needed)" onClick={() => replay(run.tabId!)}><RotateCcw size={12} />Replay</ActionButton>}
         <ActionButton tone="danger" onClick={() => void stop(session.id)}><Square size={10} fill="currentColor" />Stop</ActionButton>
       </div>
-      <div className="w-full max-w-2xl max-h-64 overflow-auto"><RequestGoroutines run={run} /></div>
-      <p className="text-[12px] text-text-4">Waiting for debugger… the response arrives when execution resumes.</p>
+      <details className="w-full text-xs text-text-3"><summary className="cursor-pointer">Goroutine snapshots</summary><RequestGoroutines run={run} /></details>
+      {split && error ? <p role="alert" className="break-words text-xs text-danger">{error}</p> : <p className="text-[12px] text-text-4">Waiting for debugger…</p>}
       {hit?.confidence === 'probable' && <p className="max-w-md text-center text-[11px] text-text-4">Several requests were in flight when the debugger stopped: this is the most recent one.</p>}
     </div>
   )
@@ -243,7 +241,7 @@ function ProgressCard({ tabId, progress }: { tabId: string; progress: DebugReque
   const setProgress = useDevSessionStore((state) => state.setProgress)
   const current = PROGRESS_STEPS.findIndex((item) => item.step === progress.step)
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 px-6 py-8" role="status" aria-live="polite">
+    <div className="flex min-h-0 flex-1 flex-col items-start gap-2 overflow-auto p-3" role="status" aria-live="polite">
       <ol className="flex items-center gap-2" aria-label="Debug Request progress">
         {PROGRESS_STEPS.map((item, index) => {
           const done = index < current

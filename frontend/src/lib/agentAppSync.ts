@@ -1,8 +1,8 @@
 // What an external agent (adomnia mcp) changes in the running app: a Broker Studio connection it prepared
-// or saved, and a load test it started, which the Performance Lab follows live.
+// or saved, a load test it started, which the Performance Lab follows live, and a workspace it imported.
 import { Events } from '@wailsio/runtime'
 import { saveLastBrokerConnection, upsertBrokerConnectionProfile } from '@/lib/brokerConnections'
-import { blankRequest, type HttpMethod } from '@/lib/types'
+import { blankRequest, type Collection, type Environment, type HttpMethod } from '@/lib/types'
 
 /** DOM events: Broker Studio reloads its profiles, applies a draft, the Performance Lab follows a run. */
 export const BROKER_PROFILES_CHANGED = 'adomnia:broker-profiles-changed'
@@ -24,6 +24,15 @@ interface BrokerAgentDraft {
   config: Record<string, unknown>
   topics?: KafkaTopicFormat[]
   save: boolean
+}
+
+/** A `.adomnia` workspace imported by `app_import_workspace` (environments already in the app format). */
+interface AgentWorkspaceImport {
+  collections?: Collection[]
+  environments?: Environment[]
+  activeEnvId?: string
+  flows?: unknown[]
+  replaceEnvironments?: boolean
 }
 
 interface AgentRunStarted {
@@ -51,6 +60,45 @@ async function applyBrokerDraft(draft: BrokerAgentDraft): Promise<void> {
   useAppStore.getState().setActiveRail('broker')
 }
 
+/** Incoming items replace the existing ones with the same id or name; the others are kept in place. */
+export function mergeByIdOrName<T extends { id: string; name: string }>(existing: T[], incoming: T[]): T[] {
+  const used = new Set<T>()
+  const merged = existing.map((item) => {
+    const match = incoming.find((candidate) => !used.has(candidate) && (candidate.id === item.id || candidate.name === item.name))
+    if (!match) return item
+    used.add(match)
+    return match
+  })
+  return [...merged, ...incoming.filter((item) => !used.has(item))]
+}
+
+async function applyWorkspaceImport(payload: AgentWorkspaceImport): Promise<void> {
+  const [{ useCollectionsStore }, { useEnvironmentsStore }, { useAppStore }] = await Promise.all([
+    import('@/stores/collections'), import('@/stores/environments'), import('@/stores/app'),
+  ])
+  if (payload.collections?.length) {
+    const collections = useCollectionsStore.getState()
+    collections.hydrateNow()
+    collections.replaceCollections(mergeByIdOrName(useCollectionsStore.getState().collections, payload.collections))
+  }
+  if (payload.environments?.length) {
+    const environments = useEnvironmentsStore.getState()
+    const next = payload.replaceEnvironments
+      ? payload.environments
+      : mergeByIdOrName(environments.environments, payload.environments)
+    environments.setEnvironments(next)
+    if (payload.activeEnvId && next.some((env) => env.id === payload.activeEnvId)) {
+      useEnvironmentsStore.getState().setActiveEnv(payload.activeEnvId)
+    }
+  }
+  if (payload.flows?.length) {
+    const { loadFlowDefinitions, normalizeFlowDefinitions, saveFlowDefinitions } = await import('@/lib/flowStorage')
+    const incoming = normalizeFlowDefinitions(payload.flows)
+    await saveFlowDefinitions(mergeByIdOrName(await loadFlowDefinitions(), incoming))
+  }
+  useAppStore.getState().setActiveRail('collections')
+}
+
 async function followAgentRun(started: AgentRunStarted): Promise<void> {
   const method = (started.scenario.request?.method || 'GET').toUpperCase() as HttpMethod
   const request = blankRequest(method, `${started.scenario.name || 'Load test'} · agent`)
@@ -69,6 +117,7 @@ export function startAgentAppSync(): () => void {
   const offs = [
     Events.On('broker:agent-draft', (event) => { void applyBrokerDraft(event.data as BrokerAgentDraft) }),
     Events.On('loadtest:agent-started', (event) => { void followAgentRun(event.data as AgentRunStarted) }),
+    Events.On('workspace:agent-import', (event) => { void applyWorkspaceImport(event.data as AgentWorkspaceImport) }),
   ]
   return () => offs.forEach((off) => off())
 }

@@ -1026,6 +1026,18 @@ func (s *Service) StopRun(runID string) error {
 	return s.processes.Stop(RunID(runID))
 }
 
+// ForgetRun chiude dalla lista un'esecuzione terminata; una ancora attiva va prima fermata.
+func (s *Service) ForgetRun(runID string) error {
+	id := RunID(runID)
+	if !s.processes.Forget(id) {
+		return errors.New("stop the run before closing it")
+	}
+	s.runMu.Lock()
+	delete(s.runRequests, id)
+	s.runMu.Unlock()
+	return nil
+}
+
 // RestartRun arresta l'esecuzione e riapplica la configurazione strutturata originale.
 func (s *Service) RestartRun(runID string) (Execution, error) {
 	id := RunID(runID)

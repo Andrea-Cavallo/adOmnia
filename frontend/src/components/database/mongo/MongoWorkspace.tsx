@@ -1,3 +1,4 @@
+import { useRowSelection, RowDetails, type Selection } from '../DatabaseTools'
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useResizableSize } from '@/hooks/useResizableSize'
@@ -111,6 +112,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
       ? m.docs.map((doc) => flattenRow(normalizeCell(doc, 'mongodb') as Record<string, unknown>))
       : (m.docs as Record<string, unknown>[])
   }, [view, tab, m.docs, expandNested])
+  const selection = useRowSelection(tableRows)
   const windowed = useWindowedRows<Record<string, unknown>>(tableRows, 32, { enabled: tableRows.length > 80 })
   const columnWidths = useColumnWidths()
 
@@ -401,50 +403,54 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
               </div>
             </div>
 
-            <div ref={windowed.scrollRef} className="min-h-0 flex-1 overflow-auto">
-              <ErrorBox message={m.error} className="m-3" />
-              {!m.loading && !m.error && m.docs.length === 0 ? (
-                <EmptyState title="No documents" text="Nothing matches this query. Change the filter or add data." />
-              ) : view === 'list' ? (
-                <div className="space-y-2 p-3">
-                  {m.docs.map((doc, i) => (
-                    <DocumentCard
-                      key={`${treeOpen.n}:${JSON.stringify(doc._id ?? i)}`}
-                      doc={doc}
-                      defaultOpen={treeOpen.open}
-                      fieldEdit={{
-                        set: (path, value) => m.updateField(doc, { $set: { [path]: value } }),
-                        unset: async (path) => {
-                          if (await confirm({ title: 'Remove field', message: `Remove ${path} from this document?`, confirmLabel: 'Remove field', variant: 'danger' })) {
-                            try { await m.updateField(doc, { $unset: { [path]: '' } }) } catch (e) { setNotice(errorText(e)) }
-                          }
-                        },
-                      }}
-                      busy={m.busy}
-                      onSave={(text) => m.replaceDocument(doc, text)}
-                      onDelete={() => m.deleteDocument(doc)}
-                      onClone={() => openInsert(withoutId(doc))}
-                    />
-                  ))}
-                </div>
-              ) : view === 'json' ? (
-                // JSON comprimibile (DB-1.8), con i valori Mongo già leggibili.
-                <JsonTree value={m.docs.map((doc) => toEditable(doc))} className="min-h-0 flex-1" startExpanded={1} />
-              ) : (
-                <DocumentTable
-                  allRows={tableRows}
-                  rows={windowed.rows}
-                  start={windowed.start}
-                  paddingTop={windowed.paddingTop}
-                  paddingBottom={windowed.paddingBottom}
-                  widthOf={columnWidths.widthOf}
-                  gripProps={columnWidths.gripProps}
-                  rawDocs={m.docs}
-                  offset={m.page * limit}
-                  expandNested={expandNested}
-                  onInspect={setInspector}
-                />
-              )}
+            <div className="db-result-split">
+              <div ref={windowed.scrollRef} className="min-h-0 flex-1 overflow-auto">
+                <ErrorBox message={m.error} className="m-3" />
+                {!m.loading && !m.error && m.docs.length === 0 ? (
+                  <EmptyState title="No documents" text="Nothing matches this query. Change the filter or add data." />
+                ) : view === 'list' ? (
+                  <div className="space-y-2 p-3">
+                    {m.docs.map((doc, i) => (
+                      <DocumentCard
+                        key={`${treeOpen.n}:${JSON.stringify(doc._id ?? i)}`}
+                        doc={doc}
+                        defaultOpen={treeOpen.open}
+                        fieldEdit={{
+                          set: (path, value) => m.updateField(doc, { $set: { [path]: value } }),
+                          unset: async (path) => {
+                            if (await confirm({ title: 'Remove field', message: `Remove ${path} from this document?`, confirmLabel: 'Remove field', variant: 'danger' })) {
+                              try { await m.updateField(doc, { $unset: { [path]: '' } }) } catch (e) { setNotice(errorText(e)) }
+                            }
+                          },
+                        }}
+                        busy={m.busy}
+                        onSave={(text) => m.replaceDocument(doc, text)}
+                        onDelete={() => m.deleteDocument(doc)}
+                        onClone={() => openInsert(withoutId(doc))}
+                      />
+                    ))}
+                  </div>
+                ) : view === 'json' ? (
+                  // JSON comprimibile (DB-1.8), con i valori Mongo già leggibili.
+                  <JsonTree value={m.docs.map((doc) => toEditable(doc))} className="min-h-0 flex-1" startExpanded={1} />
+                ) : (
+                  <DocumentTable
+                    {...selection}
+                    allRows={tableRows}
+                    rows={windowed.rows}
+                    start={windowed.start}
+                    paddingTop={windowed.paddingTop}
+                    paddingBottom={windowed.paddingBottom}
+                    widthOf={columnWidths.widthOf}
+                    gripProps={columnWidths.gripProps}
+                    rawDocs={m.docs}
+                    offset={m.page * limit}
+                    expandNested={expandNested}
+                    onInspect={setInspector}
+                  />
+                )}
+              </div>
+              {selection.selected && <RowDetails row={selection.selected} mongo close={() => selection.select()} />}
             </div>
           </>
         )}
@@ -524,7 +530,7 @@ function ToolbarButton({ icon, label, onClick, disabled, title }: { icon: ReactN
   )
 }
 
-interface DocumentTableProps {
+interface DocumentTableProps extends Selection {
   /** Tutte le righe della pagina (già piatte in modalità "Expand nested"). */
   allRows: Record<string, unknown>[]
   /** Sole righe da rendere, dalla virtualizzazione. */
@@ -544,7 +550,7 @@ interface DocumentTableProps {
   onInspect: (request: CellInspectorRequest) => void
 }
 
-function DocumentTable({ allRows, rows, start, paddingTop, paddingBottom, widthOf, gripProps, rawDocs, offset, expandNested, onInspect }: DocumentTableProps) {
+function DocumentTable({ selected, select, allRows, rows, start, paddingTop, paddingBottom, widthOf, gripProps, rawDocs, offset, expandNested, onInspect }: DocumentTableProps) {
   const columns = useMemo(
     () => (expandNested
       ? [...new Set(allRows.flatMap((row) => Object.keys(row)))]
@@ -575,7 +581,14 @@ function DocumentTable({ allRows, rows, start, paddingTop, paddingBottom, widthO
         {rows.map((row, i) => {
           const raw = rawDocs[start + i]
           return (
-            <tr key={JSON.stringify(raw?._id ?? start + i)} className="group">
+            <tr key={JSON.stringify(raw?._id ?? start + i)} className="group db-record" role="row" aria-selected={selected === row}
+              onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                event.preventDefault()
+                select(row)
+              }}
+              tabIndex={0}>
               <td className="sticky left-0 border-b border-r border-border-1 bg-surface-1 px-2 text-right font-mono text-[10px] text-text-4 group-hover:bg-surface-2">
                 {/* Il numero di riga apre la vista documento (DB-1.4). */}
                 <button

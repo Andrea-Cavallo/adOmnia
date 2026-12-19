@@ -6,11 +6,11 @@ describe('v1 release discovery', () => {
   const stable = { showAdvancedFeatures: true, showLabFeatures: false }
   const experimental = { ...stable, showLabFeatures: true }
   it('keeps deferred tools out of discovery even with lab tools enabled', () => {
-    for (const id of ['pdfeditor','latex','kube','plugins'] as const) {
+    for (const id of ['latex','kube','plugins'] as const) {
       expect(isFeatureVisible(id, stable)).toBe(false)
       expect(isFeatureVisible(id, experimental)).toBe(false)
     }
-    for (const id of ['database','broker','codestudio','collections','soap','grpc'] as const) expect(isFeatureVisible(id, stable)).toBe(true)
+    for (const id of ['database','broker','codestudio','collections','soap','grpc','pdfeditor'] as const) expect(isFeatureVisible(id, stable)).toBe(true)
     expect(isFeatureVisible('collab', stable)).toBe(false)
     expect(isFeatureVisible('collab', experimental)).toBe(true)
   })

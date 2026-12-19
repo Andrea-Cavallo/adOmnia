@@ -123,3 +123,21 @@ export function unitBadges(project: ProjectRef | null | undefined): Record<strin
   }
   return badges
 }
+
+/**
+ * "(shipment-legacy)" per il titolo di External Libraries quando la cartella ha più unità: con Go, Maven e
+ * Python insieme i nodi altrimenti si chiamano tutti uguali. Vuoto con un'unità sola o per la radice.
+ */
+export function libraryOwnerLabel(project: ProjectRef | null | undefined, languages: readonly string[]): string {
+  const units = project?.units ?? []
+  if (units.length < 2) return ''
+  const base = normalizePath(project?.rootPath ?? '')
+  const names = new Set<string>()
+  for (const unit of units) {
+    if (!languages.includes(unit.language)) continue
+    const root = normalizePath(unit.root)
+    const name = root.toLowerCase() === base.toLowerCase() ? (unit.name || root.split('/').pop() || '') : root.split('/').pop() || ''
+    if (name) names.add(name)
+  }
+  return names.size ? `(${[...names].sort((a, b) => a.localeCompare(b)).join(', ')})` : ''
+}

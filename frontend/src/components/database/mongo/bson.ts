@@ -250,3 +250,44 @@ export function documentColumns(docs: BsonDoc[]): string[] {
   for (const doc of docs) for (const key of Object.keys(doc)) seen.add(key)
   return [...seen]
 }
+
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length
+const bsonString = (text: unknown): number => 4 + utf8Length(String(text ?? '')) + 1
+const cstring = (text: unknown): number => utf8Length(String(text ?? '')) + 1
+
+function base64Length(value: unknown): number {
+  const text = String(value ?? '').replace(/=+$/, '')
+  return Math.floor((text.length * 3) / 4)
+}
+
+function bsonValueSize(value: unknown): number {
+  const obj = isPlainObject(value) ? value : {}
+  switch (bsonKind(value)) {
+    case 'String': return bsonString(value)
+    case 'Boolean': return 1
+    case 'Null': case 'MinKey': case 'MaxKey': return 0
+    case 'Int32': return 4
+    case 'Int64': case 'Double': case 'Date': case 'Timestamp': return 8
+    case 'Decimal128': return 16
+    case 'ObjectId': return 12
+    case 'Symbol': return bsonString(obj.$symbol)
+    case 'Binary': {
+      const payload = isPlainObject(obj.$binary) ? obj.$binary.base64 : undefined
+      return 4 + 1 + (payload === undefined ? 16 : base64Length(payload))
+    }
+    case 'RegExp': {
+      const regex = isPlainObject(obj.$regularExpression) ? obj.$regularExpression : {}
+      return cstring(regex.pattern) + cstring(regex.options)
+    }
+    case 'Code': return '$scope' in obj ? 4 + bsonString(obj.$code) + bsonSize(obj.$scope as BsonDoc) : bsonString(obj.$code)
+    case 'Array': return bsonSize(Object.fromEntries((value as unknown[]).map((item, index) => [String(index), item])))
+    default: return bsonSize(obj)
+  }
+}
+
+/** Size in bytes the document takes as BSON, computed from its canonical Extended JSON. */
+export function bsonSize(doc: BsonDoc): number {
+  let size = 4 + 1
+  for (const [name, value] of Object.entries(doc)) size += 1 + cstring(name) + bsonValueSize(value)
+  return size
+}

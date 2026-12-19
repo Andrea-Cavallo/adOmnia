@@ -20,21 +20,36 @@ const (
 // ServiceNames maps a project root to its declared service name
 // ("users-service"), persisted in the local DB.
 type ServiceNames struct {
-	mu    sync.Mutex
-	names map[string]string
+	mu     sync.Mutex
+	names  map[string]string
+	loaded bool
 }
 
+// LoadServiceNames is called while main() builds the services, before
+// OnStartup opens the DB, so the names are read on first use instead.
 func LoadServiceNames() *ServiceNames {
-	names := map[string]string{}
-	if data, err := storage.Get(servicesBucket, servicesKey); err == nil && len(data) > 0 {
-		_ = json.Unmarshal(data, &names)
+	return &ServiceNames{names: map[string]string{}}
+}
+
+// load reads the persisted names once the DB is open; callers hold s.mu.
+func (s *ServiceNames) load() {
+	if s.loaded {
+		return
 	}
-	return &ServiceNames{names: names}
+	data, err := storage.Get(servicesBucket, servicesKey)
+	if err != nil {
+		return // DB not open yet: retry on the next call
+	}
+	s.loaded = true
+	if len(data) > 0 {
+		_ = json.Unmarshal(data, &s.names)
+	}
 }
 
 func (s *ServiceNames) Get(root string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.load()
 	return s.names[root]
 }
 
@@ -42,6 +57,7 @@ func (s *ServiceNames) Get(root string) string {
 func (s *ServiceNames) Set(root, name string) error {
 	name = strings.TrimSpace(name)
 	s.mu.Lock()
+	s.load()
 	if name == "" {
 		delete(s.names, root)
 	} else {

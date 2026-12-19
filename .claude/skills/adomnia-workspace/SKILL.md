@@ -64,6 +64,7 @@ Claude is the parser — read the source with Grep/Read, never execute it.
 node -e 'const o=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
 for(const k of ["collections","environments"]) if(!Array.isArray(o[k])) throw new Error(k+" not array");
 if("flows" in o && !Array.isArray(o.flows)) throw new Error("flows not array");
+for(const e of o.environments) if(!Array.isArray(e.variables) || e.variables.some(v=>!v.id||!v.key||typeof v.enabled!=="boolean")) throw new Error("environment "+e.name+": variables must be an array of {id,key,value,enabled}");
 console.log("OK", (o.collections[0]||{}).name || "(no collection)");' <path-to-generated.adomnia>
 ```
 

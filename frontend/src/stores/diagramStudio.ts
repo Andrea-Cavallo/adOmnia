@@ -4,7 +4,7 @@
  * gestures (drag, resize) record one step at their start with `checkpoint`.
  */
 import { create } from 'zustand'
-import { applyEdgeChanges, applyNodeChanges, reconnectEdge, type Connection, type EdgeChange, type NodeChange, type Viewport, type XYPosition } from '@xyflow/react'
+import { reconnectEdge, type Connection, type EdgeChangeset, type NodeChange, type NodeChangeset, type Viewport, type XYPosition } from '@xyflow/react'
 import { createAutosave, type SaveStatus } from '@/lib/diagrams/autosave'
 import { diagramFromBlueprint, lanesFromBlueprint } from '@/lib/diagrams/blueprint'
 import type { GeneratedDiagram } from '@/lib/diagrams/workspace'
@@ -83,8 +83,8 @@ interface DiagramStudioState {
   flush: () => Promise<void>
   dismissNotice: () => void
 
-  onNodesChange: (changes: NodeChange<DiagramNode>[]) => void
-  onEdgesChange: (changes: EdgeChange<DiagramEdge>[]) => void
+  onNodesChange: (changes: NodeChangeset<DiagramNode>) => void
+  onEdgesChange: (changes: EdgeChangeset<DiagramEdge>) => void
   setViewport: (viewport: Viewport) => void
   updateSettings: (patch: Partial<DiagramSettings>) => void
 
@@ -429,8 +429,8 @@ export function createDiagramStudioStore(repository: DiagramRepository = diagram
       onNodesChange(changes) {
         const { doc } = get()
         if (!doc) return
-        const nodes = applyNodeChanges(changes, doc.nodes) as DiagramNode[]
-        if (changes.every(isSilentNodeChange)) {
+        const nodes = changes.applyTo(doc.nodes) as DiagramNode[]
+        if (changes.toArray().every(isSilentNodeChange)) {
           set({ doc: { ...doc, nodes } })
           return
         }
@@ -440,8 +440,8 @@ export function createDiagramStudioStore(repository: DiagramRepository = diagram
       onEdgesChange(changes) {
         const { doc } = get()
         if (!doc) return
-        const edges = applyEdgeChanges(changes, doc.edges) as DiagramEdge[]
-        if (changes.every((change) => change.type === 'select')) set({ doc: { ...doc, edges } })
+        const edges = changes.applyTo(doc.edges) as DiagramEdge[]
+        if (changes.toArray().every((change) => change.type === 'select')) set({ doc: { ...doc, edges } })
         else store({ ...doc, edges })
       },
 

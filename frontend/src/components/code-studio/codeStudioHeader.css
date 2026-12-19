@@ -54,7 +54,7 @@
 .code-studio-menu button { border-radius: 3px; font-size: 14px; }
 .code-studio-explorer { position: relative; }
 .code-studio-explorer [role=tree] { font-family: var(--gs-font-ui); }
-.code-studio-explorer .code-studio-tree-row, .code-studio-explorer .code-studio-tree-root { font-size: 14px; }
+.code-studio-explorer .code-studio-tree-row, .code-studio-explorer .code-studio-tree-root { font-size: 13px; gap: 5px; }
 .code-studio-explorer .code-studio-tree-row-selected { background: color-mix(in srgb, var(--color-text-1) 12%, var(--gs-island)); box-shadow: none; border-radius: 3px; }
 .code-studio-project-navigation { display: flex; height: 38px; flex-shrink: 0; align-items: center; gap: 2px; padding: 4px 6px; font-size: 14px; }
 .code-studio-project-navigation > button, .code-studio-project-navigation > span { display: flex; height: 28px; flex-shrink: 0; align-items: center; gap: 4px; padding: 0 6px; border-radius: 3px; }

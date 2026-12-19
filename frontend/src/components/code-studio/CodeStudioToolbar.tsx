@@ -7,7 +7,7 @@ import { configurationTestTarget } from '@/lib/code-studio/runToolbarActions'
 import { useEffect, useMemo, useState } from 'react'
 import { useCodeStudioWindowsStore } from '@/stores/codeStudioWindows'
 import { FolderGit2, GitBranch, FolderOpen, FolderPlus, FolderX, History, PackageCheck, PackageSearch, RefreshCw, Settings2, Terminal } from 'lucide-react'
-import { AlertCircle, Bug, Check, ChevronDown, Hammer, Loader2, Maximize2, PanelLeft, PanelBottom, PanelRight, Play, Plus, Search, Square } from 'lucide-react'
+import { AlertCircle, Bug, Check, ChevronDown, Hammer, Loader2, Maximize2, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelBottom, PanelRight, Play, Plus, Search, Square } from 'lucide-react'
 import { Container, Database, Layers, LayoutGrid, LayoutList, Send, Server, ServerCog } from 'lucide-react'
 import type { RailItem } from '@/lib/navigation'
 import { openRailItemInWindow, usePanelWindowsStore } from '@/stores/panelWindows'
@@ -18,6 +18,7 @@ import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { ideLanguage, IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { LanguageBrandIcon } from '@/components/ide/LanguageBrandIcon'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useAppStore } from '@/stores/app'
 import { groupConfigurationsByUnit, unitOfConfiguration } from '@/lib/code-studio/runUnits'
 import { useDetectedRunItems } from './useDetectedRunItems'
 import { useCodeStudioTitlebar, CodeStudioWindowControls } from './CodeStudioTitlebar'
@@ -220,6 +221,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   return (
     <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`code-studio-toolbar flex h-11 shrink-0 items-center gap-1.5 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>
       <div className="code-studio-header-start">
+      <RailToggle />
       {mainMenu}
       {([{ key: 'projectOpen', label: 'Toggle project pane', icon: PanelLeft }, { key: 'bottomOpen', label: 'Toggle bottom pane', icon: PanelBottom }, { key: 'structureOpen', label: 'Toggle structure pane', icon: PanelRight }] as const).map(({ key, label, icon: Icon }) => (
         <button key={key} type="button" aria-label={label} title={label} className="code-studio-icon-button h-8 w-8" onClick={() => { const state = useCodeStudioStore.getState(); state.updateLayout({ [key]: !state.layout[key] }) }}><Icon size={16} /></button>
@@ -263,4 +265,13 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={menuItems(menu.kind)} onSelect={select} onClose={() => setMenu(null)} />}
     </div>
   )
+}
+
+/** Nasconde/mostra la rail di adOmnia a sinistra, per avere tutto lo spazio al codice. */
+function RailToggle() {
+  const hidden = useAppStore((state) => state.codeStudioRailHidden)
+  const toggle = useAppStore((state) => state.toggleCodeStudioRail)
+  const label = hidden ? 'Show adOmnia sidebar' : 'Hide adOmnia sidebar'
+  const Icon = hidden ? PanelLeftOpen : PanelLeftClose
+  return <button type="button" aria-label={label} aria-pressed={hidden} title={label} className="code-studio-icon-button h-8 w-8" onClick={toggle}><Icon size={16} /></button>
 }

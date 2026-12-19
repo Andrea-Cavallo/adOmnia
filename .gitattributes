@@ -6,3 +6,5 @@ go.sum text eol=lf
 *.sh text eol=lf
 assets/images/export-1791702740230.mp4 filter=lfs diff=lfs merge=lfs -text
 assets/images/export-1791702820789.gif filter=lfs diff=lfs merge=lfs -text
+# Parser fixtures are compared byte-for-byte with generated LF output.
+frontend/src/features/visual-editor/vendor/packages/parser/test/data/** text eol=lf

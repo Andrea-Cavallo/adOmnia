@@ -48,8 +48,9 @@ function ToolButton({ label, shortcut, disabled, onClick, children, tone }: { la
   const title = shortcut ? `${tr(label)} · ${shortcut}` : tr(label)
   return (
     <button type="button" title={title} aria-label={tr(label)} disabled={disabled} onClick={onClick}
-      className={`code-studio-icon-button h-8 w-8 ${tone ?? ''}`}>
+      className={`code-studio-icon-button h-8 ${label === 'Step Over' || label === 'Step Into' ? '!flex gap-1 px-1.5' : 'w-8'} ${tone ?? ''}`}>
       {children}
+      {(label === 'Step Over' || label === 'Step Into') && <kbd className="font-mono text-[11px] text-text-2">{shortcut}</kbd>}
     </button>
   )
 }
@@ -170,6 +171,7 @@ export const CodeStudioDebugPanel = memo(function CodeStudioDebugPanel({ session
   const races = useRaceReports(session.id).reports
   const [tab, setTab] = useState<DebugTab>('session')
   const request = useDebuggedRequest(view?.info.id)
+  useEffect(() => { if (view?.info.id) setTab('session') }, [view?.info.id])
   useEffect(() => { void loadBreakpoints(session.id) }, [loadBreakpoints, session.id])
   const alerts = raceDiagnostics(races).length + diagnoseConcurrency(view?.goroutines?.goroutines ?? []).filter((item) => item.severity !== 'info').length
   if (!view && tab === 'concurrency') {

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-
 import { showModule } from '@/lib/moduleRouting'
+import { AppLogo } from '@/components/ui/AppLogo'
+import { useAppStore } from '@/stores/app'
+
 import { History, Menu } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
-import { AppLogo } from '@/components/ui/AppLogo'
 import type { GoIDERecentProject } from '@/lib/code-studio-api'
 import { CODE_STUDIO_COMMANDS, CODE_STUDIO_MENUS, commandShortcut, type CodeStudioCommandId, type CodeStudioMenuId } from './codeStudioCommands'
 import { CODE_STUDIO_COMMAND_ICONS, CODE_STUDIO_MENU_ICONS } from './codeStudioCommandIcons'
@@ -92,6 +93,7 @@ export function mainMenuItems(state: CodeStudioCommandState, recentProjects: GoI
 }
 
 export function CodeStudioMenuBar({ state, recentProjects, openProjectPaths, onCommand, onOpenRecent }: CodeStudioMenuBarProps) {
+  const railHidden = useAppStore((state) => state.codeStudioRailHidden)
   const [open, setOpen] = useState<{ x: number; y: number } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const close = (restoreFocus = true) => { setOpen(null); if (restoreFocus) trigger.current?.focus() }
@@ -105,10 +107,12 @@ export function CodeStudioMenuBar({ state, recentProjects, openProjectPaths, onC
 
   return (
     <>
-      {/* Logo adOmnia: torna all'hub principale (la rail e il menu di adOmnia ricompaiono). */}
-      <button type="button" onClick={() => showModule('welcome')} title="Back to the adOmnia hub" aria-label="Back to the adOmnia hub" className="code-studio-icon-button code-studio-brand-button h-9 w-9">
-        <AppLogo decorative className="h-8 w-8 object-contain" />
-      </button>
+      {/* Con la rail di adOmnia nascosta il logo resta l'unica via per tornare all'hub. */}
+      {railHidden && (
+        <button type="button" onClick={() => showModule('welcome')} title="Back to the adOmnia hub" aria-label="Back to the adOmnia hub" className="code-studio-icon-button code-studio-brand-button h-9 w-9">
+          <AppLogo decorative className="h-8 w-8 object-contain" />
+        </button>
+      )}
       <button
         type="button"
         ref={trigger}

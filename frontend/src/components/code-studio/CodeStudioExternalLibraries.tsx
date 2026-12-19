@@ -7,6 +7,7 @@ import { ensureGoModDependencySource } from './codeStudioDependencySource'
 import { ExternalFolder, ExternalNote, ExternalRow, reasonText } from './CodeStudioExternalTree'
 import { displayName, displayVersion, libraryOfPath, mergeLibraries, type ExternalLibrary } from '@/lib/code-studio/externalLibraries'
 import { TreeChevron } from './codeStudioTreeRow'
+import { libraryOwnerLabel } from '@/lib/code-studio/projectUnits'
 
 function libraryKey(library: Pick<ExternalLibrary, 'path' | 'version'>): string {
   return `${library.path}@${library.version}`
@@ -83,11 +84,14 @@ interface CodeStudioExternalLibrariesProps {
   collapseEpoch: number
 }
 
+const GO_LANGUAGES = ['go']
+
 /**
  * Le dipendenze del go.mod come nodo dell'albero: codice da leggere, cartelle comprese, con la versione
  * installata in vista. Legge solo il filesystem; contatta il proxy Go solo con "Check for newer versions".
  */
 export function CodeStudioExternalLibraries({ session, activeExternalPath, collapseEpoch }: CodeStudioExternalLibrariesProps) {
+  const owner = libraryOwnerLabel(session.project, GO_LANGUAGES)
   const sessionId = session.id
   const modules = useMemo(() => goModules(session.project), [session.project])
   const [open, setOpen] = useState(false)
@@ -184,7 +188,7 @@ export function CodeStudioExternalLibraries({ session, activeExternalPath, colla
       >
         <TreeChevron open={open} />
         <Library size={14} className="shrink-0 text-text-3" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">External Libraries</span>
+        <span className="min-w-0 flex-1 truncate">External Libraries{owner && <span className="ml-1 text-text-4">{owner}</span>}</span>
         {libraries && <span className="shrink-0 font-mono text-[10px] text-text-4">{libraries.length}</span>}
         {updates && libraries && (newer > 0
           ? <span className="shrink-0 font-mono text-[10px] text-warning" title={`${newer} of these modules have a newer version`}>{newer} ↑</span>

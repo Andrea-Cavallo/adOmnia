@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleCheck, CircleDot, GitBranch, Layers } from 'lucide-react'
 import { Browser } from '@wailsio/runtime'
 import * as GitSync from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/gitsync'
@@ -9,7 +9,21 @@ import { useEnvironmentsStore } from '@/stores/environments'
 import { APP_VERSION } from '@/lib/buildInfo'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { openEnvironmentManager } from '@/components/environment/EnvironmentManagerHost'
+import { hubServices } from '@/lib/code-studio/hubServices'
 import { parseLogLine, remoteLabel, type HubCommit } from './hubCommit'
+
+/** Services of the open project started from Code Studio (Run/Debug), out of the project's units. */
+export function Services({ italian }: { italian: boolean }) {
+  const sessionId = useCodeStudioStore(s => s.activeSessionId)
+  const units = useCodeStudioStore(s => s.sessions.find(item => item.id === s.activeSessionId)?.project.units)
+  const executions = useCodeStudioStore(s => s.executions)
+  const { running, total } = useMemo(() => hubServices(units ?? [], executions, sessionId), [units, executions, sessionId])
+  if (!sessionId) return <><strong>—</strong><small>{italian ? 'Apri un progetto in Code Studio' : 'Open a project in Code Studio'}</small></>
+  return <>
+    <strong>{running.length} / {total}</strong>
+    <small title={running.join(', ')}>{running.join(' · ') || (italian ? 'Nessun servizio avviato da Code Studio' : 'None started from Code Studio')}</small>
+  </>
+}
 
 export function Build({ italian }: { italian: boolean }) {
   const build = useCodeStudioStore(s => s.executions.findLast(e => e.sessionId === s.activeSessionId && e.kind === 'build'))

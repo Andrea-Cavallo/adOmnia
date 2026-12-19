@@ -4,10 +4,12 @@ import { EMPTY_PYTHON_SECURITY_STATE, usePythonSecurityStore, type PythonSecurit
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { editorModelUri } from './codeStudioModelUri'
+import { installPythonDependenciesForManifest } from './codeStudioPythonInstall'
 
 const MARKER_OWNER = 'adomnia-python-manifest-security'
 const SCAN_COMMAND = 'codeStudio.pythonManifestScan'
 const FIX_COMMAND = 'codeStudio.pythonManifestFix'
+const INSTALL_COMMAND = 'codeStudio.pythonManifestInstall'
 const NEXT_PROBLEM_COMMAND = 'editor.action.marker.next'
 /** `requirements*.txt` arriva come `plaintext`, `pyproject.toml` come `ini`: il filtro vero è il nome del file. */
 const LANGUAGES = ['plaintext', 'ini']
@@ -69,6 +71,9 @@ function lensesFor(model: Monaco.editor.ITextModel, document: GoIDEEditorDocumen
   const vulnerable = vulnerableOf(document.document.id, model.getValue(), document.document.relativePath)
   const lenses: Monaco.languages.CodeLens[] = [{
     range: lensRange(1),
+    command: { id: INSTALL_COMMAND, title: '⤓ Install dependencies', tooltip: 'Install the dependencies of this Python unit into its environment (the command is shown before it runs)', arguments: [document.document.id] },
+  }, {
+    range: lensRange(1),
     command: { id: SCAN_COMMAND, title: state.scanning ? '… Scanning' : '⛨ Scan vulnerabilities', tooltip: 'Match the requirements against OSV (only package names and versions leave your machine)', arguments: [document.document.id] },
   }]
   if (state.error) lenses.push({ range: lensRange(1), command: { id: NEXT_PROBLEM_COMMAND, title: `⚠ ${state.error}` } })
@@ -98,6 +103,10 @@ export function registerCodeStudioPythonSecurity(): void {
   monaco.editor.registerCommand(SCAN_COMMAND, (_accessor, documentId: string) => {
     const document = documentById(documentId)
     if (document) void usePythonSecurityStore.getState().scan(documentId, document.document.path, document.document.relativePath)
+  })
+  monaco.editor.registerCommand(INSTALL_COMMAND, (_accessor, documentId: string) => {
+    const document = documentById(documentId)
+    if (document) void installPythonDependenciesForManifest(document.document.sessionId, document.document.relativePath)
   })
   monaco.editor.registerCommand(FIX_COMMAND, (_accessor, documentId: string, line: number) => applyFix(documentId, line))
   const changed = new monaco.Emitter<Monaco.languages.CodeLensProvider>()

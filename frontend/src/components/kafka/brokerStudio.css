@@ -18,3 +18,83 @@
   .broker-studio .broker-sidebar { width: 100%; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--color-border-1); }
   .broker-studio .broker-content { overflow: visible; }
 }
+
+.broker-studio .broker-sidebar { background: var(--color-surface-1); }
+.broker-studio .broker-sidebar button { font-size: 12px; }
+.broker-studio .broker-sidebar button[aria-pressed=true] { border-left: 2px solid var(--color-accent); }
+.broker-studio .broker-content { padding: 8px 16px 16px; }
+.broker-query, .broker-records, .broker-inspector {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-1);
+  border-radius: 8px;
+  min-width: 0;
+}
+.broker-query { padding: 10px 12px; margin-bottom: 4px; }
+.broker-query button, .broker-query summary { font-size: 12px; }
+.broker-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 10px; padding-block: 10px; }
+.broker-options input { min-width: 0; width: 100%; }
+.broker-results { container-type: inline-size; }
+.broker-reader { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
+.broker-reader.has-detail { grid-template-columns: minmax(0,1.35fr) minmax(300px,1fr); }
+.broker-inspector, .broker-records { overflow: auto; max-height: max(320px, 66vh); }
+.broker-records { container-type: inline-size; }
+.broker-record-line { display: flex; border-top: 1px solid var(--color-border-1); }
+.broker-record {
+  display: grid; grid-template-columns: 72px minmax(60px,1fr) minmax(80px,3fr) 42px 64px 60px;
+  align-items: center; gap: 8px; padding: 0 10px; flex: 1; min-width: 0;
+  text-align: left; height: 34px; font: 12px Consolas, monospace; color: var(--color-text-2);
+}
+.broker-record span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.broker-record span:nth-child(3) { color: var(--color-text-1); }
+.broker-record span:nth-child(2) { color: var(--color-api-json-key, #91c6f5); }
+.broker-columns { position: sticky; top: 0; padding-right: 46px; background: var(--color-surface-2); font: 600 12px var(--font-ui, sans-serif); }
+.broker-record-line:hover { background: var(--color-surface-2); }
+.broker-record-line:has([aria-pressed=true]) { background: color-mix(in srgb,var(--color-info) 14%,transparent); box-shadow: inset 2px 0 var(--color-accent); }
+.broker-copy { display: grid; place-items: center; width: 36px; color: var(--color-text-3); }
+.broker-copy:hover { color: var(--color-accent); }
+.broker-studio .broker-record-line button:focus-visible { outline-offset: -2px; }
+@container (max-width: 740px) {
+  .broker-reader.has-detail { grid-template-columns: minmax(0,1fr); }
+  .broker-reader.has-detail .broker-records { max-height: 150px; }
+}
+@container (max-width: 490px) {
+  .broker-record { grid-template-columns: 70px minmax(0,1fr) 52px; }
+  .broker-record span:is(:nth-child(2),:nth-child(4),:nth-child(6)) { display: none; }
+}
+
+.kafka-nav { align-items: center; }
+.kafka-nav button { font-size: 13px; }
+.kafka-nav .kafka-settings {
+  display: flex; align-items: center; gap: 8px; max-width: 230px; margin-left: auto;
+  font: 12px Consolas, monospace; color: var(--color-text-2); padding: 6px 8px;
+}
+.kafka-settings span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kafka-settings:hover, .kafka-settings[aria-expanded=true] { background: var(--color-surface-2); }
+.kafka-topic-row, .kafka-filters, .kafka-detail-heading, .kafka-detail-tabs {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
+.kafka-topic-row > div:first-child { flex: 1 1 240px; }
+.kafka-topic-row input { font: 13px Consolas, monospace; }
+.kafka-topic-row .kafka-read { background: #eab354; color: #20170b; border-radius: 6px; }
+.kafka-read:hover { filter: brightness(1.08); }
+.kafka-filters { margin-top: 7px; column-gap: 22px; row-gap: 4px; color: var(--color-text-3); }
+.kafka-filters details[open] { flex: 1 0 100%; }
+.kafka-filters summary:hover { color: var(--color-text-1); }
+.kafka-filters label { font-size: 12px; margin-left: auto; }
+.kafka-detail-heading { font-size: 12px; color: var(--color-text-3); }
+.kafka-detail-heading strong { font-size: 13px; color: var(--color-text-1); }
+.kafka-detail-heading button {
+  display: inline-flex; gap: 6px; align-items: center; margin-left: auto;
+  padding: 5px 8px; background: var(--color-surface-2); border-radius: 5px; color: var(--color-text-1);
+}
+.kafka-detail-heading button:hover { color: var(--color-accent); }
+.kafka-detail-tabs { gap: 16px; margin-bottom: -9px; }
+.kafka-detail-tabs button { font-size: 12px; color: var(--color-text-3); padding: 4px 0 8px; border-bottom: 2px solid transparent; }
+.kafka-detail-tabs button[aria-pressed=true] { color: var(--color-text-1); border-color: #eab354; }
+.kafka-payload { counter-reset: row; font: 13px/21px Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.kafka-code-line { display: block; position: relative; padding-left: 35px; counter-increment: row; }
+.kafka-code-line::before { content: counter(row); position: absolute; left: 0; width: 22px; text-align: right; color: var(--color-text-4); user-select: none; }
+.kafka-code-line [data-token=key] { color: var(--color-api-json-key, light-dark(#195c94,#91c6f5)); }
+.kafka-code-line [data-token=string] { color: var(--color-api-json-string, light-dark(#855511,#eac58c)); }
+.kafka-code-line [data-token=number] { color: var(--color-api-json-number, light-dark(#862d85,#dc9de0)); }
+.kafka-code-line [data-token=bool] { color: var(--color-api-json-bool, light-dark(#a93426,#ff9281)); }

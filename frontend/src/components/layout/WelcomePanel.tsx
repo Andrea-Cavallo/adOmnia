@@ -1,3 +1,4 @@
+import { panelIntent } from './panelIntent'
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
@@ -116,7 +117,7 @@ export function WelcomePanel() {
 
         <section className="hub-start-actions" aria-label={t('Start here')}>
           {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark, description }) => (
-            <button type="button" key={id} data-action={id} onClick={() => open(id)}>
+            <button type="button" key={id} {...panelIntent(id)} data-action={id} onClick={() => open(id)}>
               <i className="hub-module-mark" aria-hidden="true" style={{ '--mark': `url(${mark})` } as CSSProperties} />
               <div>{label}<small>{description[language === 'it' ? 1 : 0]}</small></div>
               <ArrowUpRight size={18} strokeWidth={1.5} />
@@ -130,12 +131,12 @@ export function WelcomePanel() {
         <section className="hub-recent" aria-labelledby="hub-recent-title">
           <header>
             <p id="hub-recent-title" className="hub-eyebrow">{t('Recent files')}</p>
-            {recent.length > 0 && <button type="button" onClick={() => open('codestudio')}>{t('View all')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>}
+            {recent.length > 0 && <button type="button" {...panelIntent('codestudio')} onClick={() => open('codestudio')}>{t('View all')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>}
           </header>
           {recent.length > 0
             ? <ul>{recent.slice(0, RECENT_ROWS).map((file) => (
                 <li key={`${file.projectRoot}:${file.relativePath}`}>
-                  <button type="button" onClick={() => void openRecentFile(file)} title={`${file.projectRoot}/${file.relativePath}`}>
+                  <button type="button" {...panelIntent('codestudio')} onClick={() => void openRecentFile(file)} title={`${file.projectRoot}/${file.relativePath}`}>
                     <span className="hub-file-icon"><Suspense fallback={<FileText size={22} strokeWidth={1.4} />}><FileIcon name={file.name} relativePath={file.relativePath} size={26} /></Suspense></span>
                     <span className="hub-file-name">{file.name}</span>
                     <span className="hub-file-path">{file.projectName}/{file.relativePath}</span>
@@ -149,14 +150,14 @@ export function WelcomePanel() {
         <section className="hub-recent hub-requests" aria-labelledby="hub-requests-title">
           <header>
             <p id="hub-requests-title" className="hub-eyebrow">{t('Recent Requests')}</p>
-            <button type="button" onClick={() => open('history')}>{t('History')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>
+            <button type="button" {...panelIntent('history')} onClick={() => open('history')}>{t('History')}<ArrowUpRight size={16} strokeWidth={1.5} /></button>
           </header>
           {requests.length === 0 ? (
             <p className="hub-empty">{language === 'it' ? 'Le richieste inviate da API Core appariranno qui.' : 'Requests sent from API Core will appear here.'}</p>
           ) : <ul>
             {requests.map((entry) => (
               <li key={entry.id}>
-                <button type="button" onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
+                <button type="button" {...panelIntent('collections')} onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
                   <span className="hub-request-method" data-method={entry.method.toUpperCase()}>{entry.method}</span>
                   <span className="hub-file-name">{entry.name}</span>
                   <span className="hub-file-path">{entry.url}</span>

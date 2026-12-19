@@ -1,3 +1,5 @@
+import { DriverPicker } from './DatabaseTools'
+import { DbDriverIcon, type SelectableDbDriver } from './dbShared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DATABASE_PENDING_CONNECTION_KEY, takeDatabaseQueryHandoff } from '@/lib/moduleHandoff'
 import { Braces, CheckCircle2, Database, LayoutList, X } from 'lucide-react'
@@ -51,8 +53,8 @@ import { useEntityHandoff } from '@/lib/entities/dispatch'
 import { showEntityNotice } from '@/lib/entities/notice'
 
 export function DatabasePanel() {
-  const connectionsPane = useResizableSize({ storageKey: 'adomnia.database.connectionsWidth', defaultSize: 336, min: 260, maxRatio: 0.4 })
-  const rightPane = useResizableSize({ storageKey: 'adomnia.database.sideWidth', defaultSize: 280, min: 220, maxRatio: 0.4, direction: -1 })
+  const connectionsPane = useResizableSize({ storageKey: 'adomnia.database.connectionsWidth', defaultSize: 284, min: 260, maxRatio: 0.4 })
+  const rightPane = useResizableSize({ storageKey: 'adomnia.database.sideWidth', defaultSize: 246, min: 210, maxRatio: 0.4 })
   const editorPane = useResizableSize({ storageKey: 'adomnia.database.editorHeight', defaultSize: 320, min: 140, maxRatio: 0.7, axis: 'y' })
   const port = useServerPort()
   const vars = useResolvedVars()
@@ -310,10 +312,30 @@ export function DatabasePanel() {
     setSchemaError('')
   }
 
-  const addConnection = () => {
-    const conn = { ...blankConnection(), name: `Local SQLite ${connections.length + 1}` }
+  const [choosing, setChoosing] = useState(false)
+  const [showExplorer, setShowExplorer] = useState(true)
+  const workspace = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+    })
+    if (workspace.current) observer.observe(workspace.current)
+    return () => observer.disconnect()
+  }, [])
+  const documents = isMongo && mongoView === 'documents'
+  const explorer = showExplorer && (connectionsCollapsed || size.width >= 1250)
+  const addConnection = (driver: SelectableDbDriver) => {
+    const conn = { ...blankConnection(), driver, name: defaultConnectionName(driver) + ' ' + (connections.length + 1),
+      port: DRIVER_META[driver].port, database: driver === 'redis' ? '0' : '' }
     void persistConnections([...connections, conn])
-    setActiveId(conn.id)
+    selectConnection(conn.id)
+    const tab = blankTab(DRIVER_META[driver].short, driver === 'mongodb' ? MONGO_DEFAULT_QUERY : driver === 'redis' ? REDIS_DEFAULT_QUERY : SQL_DEFAULT_QUERY)
+    setTabs(current => [...current, tab])
+    setActiveTabId(tab.id)
+    setMongoView('documents')
+    setCollapsed(false)
+    setChoosing(false)
   }
 
   useEntityHandoff('database', (ref, intent, payload) => {
@@ -794,16 +816,30 @@ export function DatabasePanel() {
   )
 
   return (
-    <div className="relative flex min-h-0 flex-1 overflow-hidden bg-surface-0">
+    <div className="db-studio">
+      <header className="db-bar">
+        <button disabled={running || !hydrated} onClick={() => setChoosing(true)}>+ New</button>
+        {!documents && <button aria-pressed={explorer} onClick={() => {
+          if (!explorer && size.width < 1250) setCollapsed(true)
+          setShowExplorer(!explorer)
+        }}>Explorer</button>}
+        <div className="db-location" data-live={connected}>
+          <DbDriverIcon driver={active.driver} size={16} />
+          <span>{DRIVER_META[active.driver].label}　/　{active.name}{active.database && '　/　' + active.database}　/　{documents ? 'Documents' : activeTab?.name}</span>
+          <b>{connected ? statuses[active.id].latencyMs + ' ms' : statuses[active.id]?.state ?? 'Offline'}</b>
+        </div>
+        <button disabled={running || !hydrated || !connections.length} onClick={() => void connectActive(connected)}>{connected ? 'Disconnect' : 'Connect'}</button>
+      </header>
+      {choosing && <DriverPicker create={addConnection} close={() => setChoosing(false)} />}
+      <div ref={workspace} className="relative flex min-h-0 flex-1 overflow-hidden bg-surface-0">
       <ConnectionsSidebar
-        width={connectionsPane.size}
+        width={Math.min(connectionsPane.size, Math.max(260, size.width * 0.29))}
         collapsed={connectionsCollapsed}
         onToggleCollapsed={() => setCollapsed(!connectionsCollapsed)}
         connections={connections}
         active={active}
         running={running}
         onSelect={selectConnection}
-        onAdd={addConnection}
         onDelete={deleteConnection}
         onRename={(id, name) => { void persistConnections(connectionDrafts.current.map((connection) => connection.id === id ? { ...connection, name } : connection)) }}
         onUpdate={updateActive}
@@ -817,12 +853,37 @@ export function DatabasePanel() {
       />
       {!connectionsCollapsed && <ResizeHandle label="Drag to resize connections" onMouseDown={connectionsPane.startResize} />}
 
-      {isMongo && mongoView === 'documents' ? (
+      {!documents && explorer && <>
+      <RightRail
+        width={Math.min(rightPane.size, Math.max(210, size.width * 0.23))}
+        isMongo={isMongo}
+        isRedis={isRedis}
+        favorites={visibleSaved.filter((q) => !q.personal).map((q) => q.query)}
+        history={history}
+        schemaItems={schemaItems}
+        schemaDb={schemaDb}
+        schemaLoading={schemaLoading}
+        schemaError={schemaError}
+        schemaSearch={schemaSearch}
+        schemaColumns={schemaColumns}
+        queryTables={queryTables}
+        currentQuery={query}
+        onAddFavorite={toggleFavorite}
+        onPickQuery={pickQuery}
+        onClearHistory={clearHistory}
+        onRefreshSchema={() => void refreshSchema()}
+        onSchemaSearch={setSchemaSearch}
+        onPickCollection={(name) => pickQuery(browseQuery(active.driver, name))}
+        onCreateObject={() => { setCreateObjectName(''); setCreateObjectError(''); setCreateObjectOpen(true) }}
+      />
+      <ResizeHandle label="Drag to resize favorites, history and schema" onMouseDown={rightPane.startResize} />
+      </>}
+      {documents ? (
         <MongoWorkspace connection={active} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
       ) : (<>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {isMongo && <div className="@container flex h-9 items-center justify-end border-b border-border-1 bg-surface-1 px-3">{mongoModeSwitch}</div>}
-        <div className="flex min-h-0 flex-none" style={{ height: editorPane.size }}>
+        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(140, size.height * 0.55)) }}>
         {consoleOpen && (
           <QueryConsole
             driver={active.driver}
@@ -912,29 +973,6 @@ export function DatabasePanel() {
         />
       </section>
 
-      <ResizeHandle label="Drag to resize favorites, history and schema" onMouseDown={rightPane.startResize} />
-      <RightRail
-        width={rightPane.size}
-        isMongo={isMongo}
-        isRedis={isRedis}
-        favorites={visibleSaved.filter((q) => !q.personal).map((q) => q.query)}
-        history={history}
-        schemaItems={schemaItems}
-        schemaDb={schemaDb}
-        schemaLoading={schemaLoading}
-        schemaError={schemaError}
-        schemaSearch={schemaSearch}
-        schemaColumns={schemaColumns}
-        queryTables={queryTables}
-        currentQuery={query}
-        onAddFavorite={toggleFavorite}
-        onPickQuery={pickQuery}
-        onClearHistory={clearHistory}
-        onRefreshSchema={() => void refreshSchema()}
-        onSchemaSearch={setSchemaSearch}
-        onPickCollection={(name) => pickQuery(browseQuery(active.driver, name))}
-        onCreateObject={() => { setCreateObjectName(''); setCreateObjectError(''); setCreateObjectOpen(true) }}
-      />
       </>)}
 
       {createObjectOpen && (
@@ -968,6 +1006,7 @@ export function DatabasePanel() {
         </div>
       )}
 
+      </div>
       {/* success toast */}
       {message && !error && (
         <div className="absolute bottom-4 left-[352px] z-40 flex items-center gap-2 rounded-lg border border-success/30 bg-surface-2 px-3.5 py-2 text-[11.5px] text-success shadow-xl">

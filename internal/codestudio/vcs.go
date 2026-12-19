@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -56,10 +57,11 @@ type VCSCommit struct {
 
 // VCSBlameLine è l'autore di una riga del file su disco.
 type VCSBlameLine struct {
-	Line   int    `json:"line"`
-	Hash   string `json:"hash"`
-	Author string `json:"author"`
-	Date   string `json:"date"`
+	GitHubAuthor string `json:"githubAuthor,omitempty"`
+	Line         int    `json:"line"`
+	Hash         string `json:"hash"`
+	Author       string `json:"author"`
+	Date         string `json:"date"`
 }
 
 // repositoryRoot trova la radice del repository Git che contiene il progetto; stringa vuota se non c'è.
@@ -270,6 +272,24 @@ func (s *Service) VCSPatchLines(sessionID, base string) (map[string][]git.LineRa
 	return result, nil
 }
 
+// GitHub noreply addresses encode a public user ID or, on older commits,
+// just a login. Do not send personal email addresses to the webview.
+var githubNoreply = regexp.MustCompile(`(?i)^(?:([1-9][0-9]{0,19})\+)?([a-z0-9][a-z0-9-]{0,38})(?:\[bot\])?@users\.noreply\.github\.com$`)
+
+func githubAuthor(email string) string {
+	match := githubNoreply.FindStringSubmatch(email)
+	if match == nil {
+		return ""
+	}
+	if match[1] != "" {
+		return "id:" + match[1]
+	}
+	if strings.Contains(email, "[") {
+		return ""
+	}
+	return "login:" + match[2]
+}
+
 // VCSBlame restituisce autore, commit e data di ogni riga del file salvato.
 func (s *Service) VCSBlame(sessionID, relativePath string) ([]VCSBlameLine, error) {
 	_, paths, err := s.vcsPathsForFile(sessionID, relativePath)
@@ -285,8 +305,14 @@ func (s *Service) VCSBlame(sessionID, relativePath string) ([]VCSBlameLine, erro
 		return nil, err
 	}
 	result := make([]VCSBlameLine, 0, len(lines))
+	authors := make(map[string]string)
 	for _, line := range lines {
-		result = append(result, VCSBlameLine{Line: line.LineNumber, Hash: line.Hash, Author: line.Author, Date: line.Date})
+		identity, ok := authors[line.Email]
+		if !ok {
+			identity = githubAuthor(line.Email)
+			authors[line.Email] = identity
+		}
+		result = append(result, VCSBlameLine{GitHubAuthor: identity, Line: line.LineNumber, Hash: line.Hash, Author: line.Author, Date: line.Date})
 	}
 	return result, nil
 }

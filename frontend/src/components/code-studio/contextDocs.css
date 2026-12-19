@@ -1,0 +1,47 @@
+.cs-docs {
+  width: clamp(264px, 30%, 425px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--color-surface-1);
+  border-left: 1px solid var(--color-border-2);
+  color: var(--color-text-2);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.cs-docs[data-overlay=true] {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 18;
+  width: min(340px, 90%);
+  box-shadow: -8px 0 24px #0002;
+}
+.cs-docs header, .cs-docs > button, .cs-docs-index, .cs-docs-endpoint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.cs-docs header { min-height: 35px; border-bottom: 1px solid var(--color-border-1); padding: 0 8px 0 14px; color: var(--color-text-1); }
+.cs-docs header strong { flex: 1; font-weight: 550; }
+.cs-docs header button { padding: 6px; border-radius: 5px; }
+.cs-docs button { cursor: pointer; }
+.cs-docs button:hover, .cs-docs button[aria-pressed=true] { background: var(--color-surface-3); color: var(--color-text-1); }
+.cs-docs-scroll { padding: 12px 14px; min-height: 0; overflow: auto; flex: 1; user-select: text; }
+.cs-docs-source, .cs-docs h4, .cs-docs small { font-size: 11px; color: var(--color-text-3); }
+.cs-docs-source { font-family: var(--font-mono); margin-bottom: 10px; }
+.cs-docs h4 { margin: 20px 0 6px; letter-spacing: .08em; text-transform: uppercase; }
+.cs-docs pre { font: 12px/1.6 var(--font-mono); background: var(--color-surface-0); border: 1px solid var(--color-border-1); padding: 10px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 12px; }
+.cs-docs .cs-docs-markdown { background: transparent; padding: 0; overflow: visible; font-size: 13px; }
+.cs-docs-index, .cs-docs-endpoint { padding: 6px; font: 12px/1.55 var(--font-mono); border-radius: 5px; }
+.cs-docs-endpoint { background: var(--color-surface-2); margin: 0 0 10px; }
+.cs-docs-index b, .cs-docs-endpoint b { color: var(--color-success); }
+.cs-docs-index small, .cs-docs-endpoint svg { margin-left: auto; flex: none; }
+.cs-docs .cs-docs-project { justify-content: space-between; border-top: 1px solid var(--color-border-1); font-size: 12px; padding: 9px 14px; }
+.cs-docs-author { display: flex; align-items: center; gap: 10px; padding: 2px 0 12px; margin-bottom: 12px; border-bottom: 1px solid var(--color-border-1); }
+.cs-docs-author > span { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--color-surface-3); font-weight: 600; font-size: 12px; }
+.cs-docs-author strong { display: block; color: var(--color-text-1); font-weight: 550; }
+.cs-docs-author small { display: block; font-size: 11px; color: var(--color-text-3); }

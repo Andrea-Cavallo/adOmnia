@@ -30,6 +30,7 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
   const [vaultPassphrase, setVaultPassphrase] = useState('')
+  const pendingSave = useRef<(() => void) | null>(null)
   const autosaveRef = useRef<number | null>(null)
   const restoringRef = useRef(false)
   const onLoadRef = useRef(onLoad)
@@ -40,7 +41,7 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
     let alive = true
     const load = async () => {
       const [lastUsed, savedProfiles] = await Promise.all([
-        loadLastBrokerConnection<T>(protocol),
+        protocol === 'kafka' ? null : loadLastBrokerConnection<T>(protocol),
         listBrokerConnectionProfiles<T>(protocol),
       ])
       if (!alive) return
@@ -58,20 +59,23 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
     return () => {
       document.removeEventListener(BROKER_PROFILES_CHANGED, reload)
       alive = false
+      pendingSave.current?.()
       if (autosaveRef.current !== null) window.clearTimeout(autosaveRef.current)
     }
   }, [protocol])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || protocol === 'kafka') return
     if (restoringRef.current) {
       restoringRef.current = false
       return
     }
     if (autosaveRef.current !== null) window.clearTimeout(autosaveRef.current)
-    autosaveRef.current = window.setTimeout(() => {
+    pendingSave.current = () => {
+      pendingSave.current = null
       void saveLastBrokerConnection(protocol, config).catch(() => setStatus('Could not save connection locally'))
-    }, 220)
+    }
+    autosaveRef.current = window.setTimeout(pendingSave.current, 220)
   }, [config, protocol, ready])
 
   const saveProfile = async () => {
@@ -81,6 +85,7 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
     try {
       const profile = await saveBrokerConnectionProfile(protocol, name, config)
       setProfiles((current) => [profile, ...current])
+      document.dispatchEvent(new Event(BROKER_PROFILES_CHANGED))
       setName('')
       setStatus(credentialState === 'session'
         ? 'Profile saved. Plain credentials remain session-only.'
@@ -117,6 +122,7 @@ export function ConnectionProfiles<T extends object>({ protocol, config, onLoad 
   const removeProfile = async (id: string) => {
     try {
       await deleteBrokerConnectionProfile(id)
+      document.dispatchEvent(new Event(BROKER_PROFILES_CHANGED))
       setProfiles((current) => current.filter((profile) => profile.id !== id))
     } catch {
       setStatus('Could not delete connection profile')

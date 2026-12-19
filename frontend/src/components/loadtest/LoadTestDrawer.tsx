@@ -1,6 +1,8 @@
+import { useLoadProfile, ProfileEvidence } from './LoadProfile'
+import { liveVars } from '@/lib/devsession/liveRequest'
 import { useState, useEffect, useRef } from 'react'
 import { X, Download, FileJson, Square, Activity, Play, Users, Zap, Timer, Gauge, FolderOpen, Plus, Trash2 } from 'lucide-react'
-import { blankKVRow, type RequestItem } from '@/lib/types'
+import { blankKVRow, type RequestItem, type ScriptRunResult } from '@/lib/types'
 import { runRequestScript } from '@/lib/scriptRuntime'
 import { substVars } from '@/lib/substVars'
 import { useEnvironmentsStore } from '@/stores/environments'
@@ -20,6 +22,7 @@ import { LoadTestInspector } from './LoadTestInspector'
 import { restoreLoadScenario } from './loadTestScenario'
 import { LOAD_PRESETS, workloadSummary, type LoadPreset } from './loadTestPresets'
 import { ComparisonView, LoadTestHistory } from './LoadTestHistory'
+import { LoadRequestScripts } from './LoadRequestScripts'
 import './loadTestDrawer.css'
 
 const MODE_HINT: Record<LoadMode, string> = {
@@ -79,23 +82,39 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const [preset, setPreset] = useState<LoadPreset | null>(null)
   // JMeter's setUp thread group: the pre-request script runs once and its variables feed every request.
   const [runSetup, setRunSetup] = useState(true)
+  const [setupResult, setSetupResult] = useState<ScriptRunResult | null>(null)
+  const resultsPane = useRef<HTMLDivElement>(null)
+  const cancelled = useRef(false)
+  const [planFirst, setPlanFirst] = useState(true)
+  const [showScripts, setShowScripts] = useState(false)
+  const scriptCount = Object.values(request.scripts ?? {}).filter(code => code?.trim()).length
+  const vars = liveVars(getResolvedVars())
+  const resolvedUrl = substVars(request.url, vars)
+  const cpu = useLoadProfile(resolvedUrl)
+  const showResults = () => {
+    cpu.reset()
+    cancelled.current = false
+    setShowScripts(false)
+    setSetupResult(null)
+    resultsPane.current?.scrollTo(0, 0)
+    setPlanFirst(false)
+    resultsPane.current?.parentElement?.scrollTo(0, 0)
+  }
   const setupScript = request.scripts?.pre?.trim() ? request.scripts.pre : ''
 
-  const vars = getResolvedVars()
-  const resolvedUrl = substVars(request.url, vars)
   const unresolved = resolvedUrl.match(/\{\{[^{}]+\}\}/)?.[0]
   const inputs = { concurrency, totalReqs, durationS, useDuration, warmupReqs, rampUpS, thinkTimeMs, burst, gapRequests, gapMs, rps, maxVUs }
   const configProblem = preset ? undefined : validateLoadInputs(mode, inputs)
   const workload = preset?.workload ?? buildLoadPlan(mode, inputs)
   // A run still going when the drawer closes is stopped: nobody would see its result.
-  useEffect(() => () => runRef.current?.stop(), [])
+  useEffect(() => () => { cancelled.current = true; runRef.current?.stop() }, [])
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e))
 
   // A run an agent started (adomnia mcp stress_run): this lab shows it live, like a run started here.
   useEffect(() => {
     const follow = async (runId: string) => {
-      setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
+      showResults(); setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
       setNotice('Started by an agent: live progress below, Stop ends it for the agent too.')
       try {
         const run = followLoadTestRun(runId, (update) => {
@@ -204,11 +223,13 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const runFile = async (entry: LoadTestScenarioFileEntry) => {
     if (loading) return
     if (configProblem) { setError(configProblem); return }
-    setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
+    showResults(); setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
     try {
       const file = await readScenarioFile(entry.path)
       setResultGated(Boolean(file.gates))
-      const run = runScenarioFile(file, await appRunInput(vars), (update) => setProgress(update))
+      const runInput = await appRunInput(vars)
+      if (cancelled.current) return
+      const run = runScenarioFile(file, runInput, (update) => setProgress(update))
       runRef.current = run
       setResult(await run.result)
       setHistoryKey((n) => n + 1)
@@ -239,21 +260,27 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
     if (!Number.isFinite(timeoutMs) || timeoutMs < 100) { setError('Timeout must be at least 100 ms.'); return }
     if (gatesEnabled && (!Number.isFinite(maxP95Ms) || maxP95Ms < 0 || !Number.isFinite(maxErrorPct) || maxErrorPct < 0 || maxErrorPct > 100 || !Number.isFinite(minRps) || minRps < 0)) { setError('Enter valid SLO thresholds: nonnegative latency and throughput, errors between 0 and 100%.'); return }
     setResultGated(gatesEnabled)
-    setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
+    showResults(); setLoading(true); setError(''); setResult(null); setComparison(null); setProgress(null); setLiveTimeline([])
     try {
       const runVars = { ...vars }
       if (setupScript && runSetup) {
         const setup = await runRequestScript(setupScript, { request, vars: runVars, phase: 'pre' })
+        if (cancelled.current) return
+        setSetupResult(setup)
         if (setup && !setup.passed) { setError(`The setUp script failed: ${setup.error || 'see the script console'}`); return }
         for (const [key, value] of Object.entries(setup?.mutations ?? {})) {
           if (value === null) delete runVars[key]
           else runVars[key] = value
         }
       }
+      const missing = substVars(request.url, runVars).match(/\{\{[^{}]+\}\}/)?.[0]
+      if (missing) { setError(`Missing URL variable ${missing} after setup.`); return }
       // The same resolution as Send: vault, auth (OAuth2, AWS4…), cookies, hosts map, TLS, PSD2.
       const prepared = await prepareExecution(request, runVars)
+      if (cancelled.current) return
       if (prepared.kind === 'error') { setError(prepared.response.error?.message || 'The request could not be prepared'); return }
       if (prepared.kind === 'browser') { setError('Multipart form-data bodies cannot be load tested yet: use a raw, JSON or URL-encoded body.'); return }
+      cpu.start(prepared.fullUrl, prepared.exec.hostsMap)
       const run = runLoadTest({ ...prepared.exec, timeoutMs }, workload, (update) => {
         setProgress(update)
         setLiveTimeline((points) => [...points.filter((point) => point.second !== Math.floor(update.elapsedS)).slice(-599), { second: Math.floor(update.elapsedS), reqs: update.rps, avgMs: update.p95Ms }])
@@ -265,7 +292,8 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   }
 
   const maxP = result ? Math.max(result.p50Ms, result.p75Ms, result.p90Ms, result.p95Ms, result.p99Ms, result.p999Ms, 1) : 1
-  const probe = mode === 'burst' || mode === 'gap'
+  const executor = result?.executor ?? workload.executor
+  const probe = executor === 'probe'
   const firstError = result?.timeline?.find((t) => t.error)?.error
   const numberField = (label: string, value: number, set: (n: number) => void, min = 1, max?: number) => (
     <label className="ltd-field">
@@ -278,22 +306,32 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
     <div className="ltd">
       <div className="ltd-head">
         <Activity size={24} className="ltd-brand-icon" />
-        <div className="ltd-heading"><span className="ltd-title">Performance lab</span><span className="ltd-subtitle">Configure. Run. Understand.</span></div>
+        <div className="ltd-heading"><span className="ltd-title">Performance lab</span><span className="ltd-subtitle">{loading ? 'Running' : result ? result.aborted ? 'Stopped' : 'Run complete' : 'HTTP load test'}</span></div>
         <span className="ltd-method">{request.method}</span>
         <span className="ltd-url" title={resolvedUrl}>{resolvedUrl || request.url || '—'}</span>
+        {loading
+          ? <button type="button" className="ltd-run" data-running onClick={() => {
+            cancelled.current = true
+            runRef.current?.stop()
+          }}><Square size={11} /> <span className="ltd-run-label">Stop</span></button>
+          : <button type="button" className="ltd-run" onClick={() => void handleRun()} disabled={!resolvedUrl || Boolean(unresolved && !(runSetup && setupScript)) || Boolean(configProblem)}><Play size={14} fill="currentColor" /><span className="ltd-run-label">Start test</span></button>}
         <button type="button" className="ltd-icon" onClick={onClose} aria-label="Close load test"><X size={14} /></button>
       </div>
 
-      <div className="ltd-workbench">
+      <button className="ltd-switch-pane" type="button" onClick={() => {
+        setPlanFirst(!planFirst)
+        resultsPane.current?.parentElement?.scrollTo(0, 0)
+      }}>{planFirst ? loading || result ? 'Show results & scripts' : 'Show overview & scripts' : 'Show test plan'}</button>
+      <div className="ltd-workbench" data-plan-first={planFirst}>
       <aside className="ltd-plan" aria-label="Test plan configuration">
-      <div className="ltd-plan-heading"><span>Presets</span><span>01</span></div>
+      <div className="ltd-plan-heading"><span>Workload presets</span><span>01</span></div>
       <div className="ltd-presets" role="group" aria-label="Load test presets">
         {LOAD_PRESETS.map((item) => (
           <button key={item.id} type="button" className="ltd-preset" disabled={loading} aria-pressed={preset?.id === item.id} title={item.description} onClick={() => applyPreset(item)}>{item.name}</button>
         ))}
       </div>
       {preset && <p className="ltd-hint">{preset.description}</p>}
-      <div className="ltd-plan-heading"><span>Thread group</span><span>02</span></div>
+      <div className="ltd-plan-heading"><span>Custom load</span><span>02</span></div>
       <div className="ltd-modes" role="group" aria-label="Test type">
         {([['load', 'Virtual users', Users], ['rate', 'Arrival rate', Gauge], ['burst', 'Parallel burst', Zap], ['gap', 'Paced requests', Timer]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" className="ltd-mode" disabled={loading} aria-pressed={!preset && mode === id} onClick={() => manual(setMode)(id)}><Icon size={16} />{label}</button>
@@ -302,6 +340,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
       {!preset && <p className="ltd-hint">{MODE_HINT[mode]}</p>}
 
       <div className="ltd-config">
+        {!preset && <>
         {mode === 'burst' && numberField('At once', burst, setBurst, 1, MAX_PROBE)}
         {mode === 'gap' && <>{numberField('Requests', gapRequests, setGapRequests, 2, 50)}{numberField('Gap (ms)', gapMs, setGapMs, 0, 60000)}</>}
         {mode === 'load' && <>
@@ -320,6 +359,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           {numberField('Ramp-up (s)', rampUpS, setRampUpS, 0)}
           {numberField('Max VUs', maxVUs, setMaxVUs, 1, MAX_VUS)}
         </>}
+        </>}
         {numberField('Timeout (ms)', timeoutMs, setTimeoutMs, 100)}
         <label className="ltd-check ltd-gate-toggle"><input type="checkbox" disabled={loading} checked={gatesEnabled} onChange={(event) => setGatesEnabled(event.target.checked)} /> Evaluate SLO thresholds</label>
         {gatesEnabled && <>
@@ -328,25 +368,42 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           {numberField('Min req/s (0 off)', minRps, setMinRps, 0)}
           <label className="ltd-check"><input type="checkbox" disabled={loading} checked={abortOnFail} onChange={(event) => setAbortOnFail(event.target.checked)} /> Stop as soon as p95 or errors break (last 10 s)</label>
         </>}
-        {loading
-          ? <button type="button" className="ltd-run" data-running onClick={() => runRef.current?.stop()}><Square size={11} /> <span className="ltd-run-label">Stop</span></button>
-          : <button type="button" className="ltd-run" onClick={() => void handleRun()} disabled={!resolvedUrl || Boolean(unresolved) || Boolean(configProblem)}><Play size={14} fill="currentColor" /><span className="ltd-run-label">Start test</span></button>}
+
       </div>
       {configProblem && <p className="ltd-note" data-tone="error" role="status">{configProblem}</p>}
+      {cpu.session && <label className="ltd-check"><input type="checkbox" disabled={loading} checked={cpu.enabled} onChange={e => cpu.toggle(e.target.checked)} /> Profile CPU · {cpu.session.service} (Go pprof, 5 s)</label>}
       {!configProblem && <div className="ltd-plan-summary" aria-live="polite"><strong>Planned workload{preset ? ` · ${preset.name}` : ''}</strong><p>{preset ? workloadSummary(preset.workload) : mode === 'burst' ? `${burst} requests start in parallel.` : mode === 'gap' ? `${gapRequests} requests, starting ${gapMs} ms apart.` : mode === 'rate' ? `${rps} requests/s for ${durationS} s, with a pool of up to ${maxVUs} users.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ''}` : useDuration ? `${concurrency} users for ${durationS} s.${rampUpS ? ` Plus ${rampUpS} s of unmeasured ramp-up.` : ` ${warmupReqs} initial requests excluded from metrics.`}` : `${totalReqs} total requests across ${concurrency} users. ${Math.min(warmupReqs, Math.max(0, totalReqs - 1))} warm-up requests excluded; ${totalReqs - Math.min(warmupReqs, Math.max(0, totalReqs - 1))} measured.`}</p></div>}
       {onRequestChange && <HeaderManager request={request} disabled={loading} onChange={onRequestChange} />}
-      {setupScript && <label className="ltd-check ltd-setup"><input type="checkbox" disabled={loading} checked={runSetup} onChange={(event) => setRunSetup(event.target.checked)} /> Run the pre-request script once before the test (setUp): its variables feed every request</label>}
-      <div className="ltd-plan-summary"><strong>Request context included</strong><p>Uses the active request’s authentication, headers, variables, cookies and TLS settings.</p><strong>Local execution</strong><p>Results stay on this machine. Save a scenario to repeat the same workload.</p></div>
       </aside>
 
-      <div className="ltd-body">
-        {unresolved && <div className="ltd-note" data-tone="warn">The URL still contains <b>{unresolved}</b>: that variable has no value (is the service or environment running?), so requests will fail.</div>}
-        {error && <div className="ltd-note" data-tone="error">{error}</div>}
-        {!result && !loading && !error && <div className="ltd-welcome"><div className="ltd-welcome-icon"><Activity size={36} strokeWidth={1.3} /></div><h2>Find your API’s limits.</h2><p>Choose how traffic arrives, set the workload, then watch latency, throughput and failures together.</p><div className="ltd-welcome-steps"><span><b>1</b> Configure workload</span><span><b>2</b> Run locally</span><span><b>3</b> Inspect & compare</span></div></div>}
+      <div ref={resultsPane} className="ltd-body">
+        <div className="ltd-viewbar">
+          <button type="button" aria-pressed={!showScripts} onClick={() => setShowScripts(false)}>{loading ? 'Live results' : result ? 'Results' : 'Overview'}</button>
+          <button type="button" aria-pressed={showScripts} onClick={() => setShowScripts(true)}>Scripts · {scriptCount}</button>
+          {setupScript && <span>{setupResult ? setupResult.passed ? 'Setup passed' : 'Setup failed' : runSetup ? 'Setup enabled' : 'Setup off'}</span>}
+        </div>
+        {unresolved && !loading && !result && !error && <div className="ltd-note" data-tone="warn">Missing <b>{unresolved}</b>. {setupScript && runSetup ? 'The pre-request script must set this variable before the test starts.' : 'Set the variable in the active environment.'}</div>}
+        {error && <div className="ltd-note" data-tone="error" role="alert">{error}</div>}
+        {!result && !loading && !showScripts && (
+          <div className="ltd-brief">
+            <h2>{request.name || 'Request overview'}</h2>
+            <p>{configProblem || (probe ? mode === 'burst' ? `${burst} simultaneous requests` : `${gapRequests} requests · ${gapMs} ms apart` : workloadSummary(workload))}</p>
+            <div>
+              <span>Timeout<strong>{timeoutMs} ms</strong></span>
+              <span>p95 target<strong>{gatesEnabled && maxP95Ms ? `≤ ${maxP95Ms} ms` : 'Off'}</strong></span>
+              <span>Error budget<strong>{gatesEnabled ? `${maxErrorPct}%` : 'Off'}</strong></span>
+              <span>Min throughput<strong>{gatesEnabled && minRps ? `${minRps} req/s` : 'Off'}</strong></span>
+            </div>
+          </div>
+        )}
+        {(showScripts || (!result && !loading && scriptCount > 0)) && <LoadRequestScripts
+          key={request.id} scripts={request.scripts} enabled={runSetup} disabled={loading} onToggle={setRunSetup} setup={setupResult} />}
+        {!showScripts && <>
         {loading && <LiveProgress progress={progress} timeline={liveTimeline} />}
 
         {result && (
           <>
+            {cpu.evidence && <ProfileEvidence evidence={cpu.evidence} elapsed={result.totalTimeMs} onClose={onClose} />}
             {(resultGated || Boolean(result.gateFailures?.length)) && <div className="ltd-verdict" data-failed={Boolean(result.gateFailures?.length) || !result.totalRequests}><strong>{result.gateFailures?.length ? 'SLO thresholds failed' : result.totalRequests ? 'SLO thresholds passed' : 'No measured requests'}</strong>{result.gateFailures?.map((failure) => <p key={failure}>{failure}</p>)}</div>}
             {(result.droppedIterations ?? 0) > 0 && <div className="ltd-note" data-tone="warn"><b>{result.droppedIterations}</b> requests were not sent: all {result.maxVUs} VUs were busy. The server could not keep up with the rate, or the VU pool is too small.</div>}
             {(result.schedulerLagP99Ms ?? 0) > 10 && <div className="ltd-note" data-tone="warn">Requests started up to {result.schedulerLagP99Ms?.toFixed(0)} ms late (p99): this machine is saturated, so the latencies include its own delay. Lower the rate or the VUs.</div>}
@@ -355,17 +412,19 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
               : result.aborted && <div className="ltd-note" data-tone="warn">Stopped before the end. Requests cancelled in flight are excluded from the recorded results and are not counted as API failures.</div>}
             {result.manifest?.saturated && <div className="ltd-note" data-tone="warn">This machine was saturated during the run: treat these latencies as unreliable.</div>}
             {result.failed > 0 && result.successful === 0 && firstError && <div className="ltd-note" data-tone="error">Every request failed: {firstError}</div>}
-            <div className="ltd-stats">
+            {!!result.warmupSkipped && <p className="ltd-hint">{result.warmupSkipped} warm-up requests excluded from measurements.</p>}
+            <div className="ltd-stats ltd-completed">
               {[
-                { label: 'Recorded', value: String(result.totalRequests), bad: false },
+                { label: 'Measured', value: String(result.successful + result.failed), bad: false },
                 { label: 'Success', value: String(result.successful), bad: false },
                 { label: 'Failed', value: String(result.failed), bad: result.failed > 0 },
+                { label: 'p95 latency', value: `${result.p95Ms.toFixed(1)}ms`, bad: false },
                 { label: 'Avg', value: `${result.avgMs.toFixed(1)}ms`, bad: false },
                 { label: 'Min', value: `${result.minMs.toFixed(1)}ms`, bad: false },
                 { label: 'Max', value: `${result.maxMs.toFixed(1)}ms`, bad: false },
                 ...(probe ? [] : [
                   { label: 'Peak VUs', value: String(result.maxVUs ?? 0), bad: false },
-                  ...(mode === 'rate' ? [{ label: 'Dropped', value: String(result.droppedIterations ?? 0), bad: (result.droppedIterations ?? 0) > 0 }] : []),
+                  ...(executor === 'arrival-rate' ? [{ label: 'Dropped', value: String(result.droppedIterations ?? 0), bad: (result.droppedIterations ?? 0) > 0 }] : []),
                   { label: 'Throughput', value: `${result.throughput.toFixed(1)}/s`, bad: false },
                   { label: 'Error %', value: `${result.errorRate.toFixed(1)}%`, bad: result.errorRate > 1 },
                 ]),
@@ -479,7 +538,8 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           ))}
         </details>
 
-        <LoadTestHistory refreshKey={historyKey} targetLabel={targetLabel} disabled={loading} onOpen={(saved) => { setResult(saved); setResultGated(Boolean(saved.gateFailures)); setComparison(null) }} />
+        <LoadTestHistory refreshKey={historyKey} targetLabel={targetLabel} disabled={loading} onOpen={(saved) => { showResults(); setResult(saved); setResultGated(Boolean(saved.gateFailures)); setComparison(null) }} />
+        </>}
       </div>
       </div>
     </div>

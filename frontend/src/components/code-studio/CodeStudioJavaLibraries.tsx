@@ -7,6 +7,7 @@ import { useJavaLibrariesStore } from '@/stores/codeStudioJavaLibraries'
 import { downloadLibrarySources } from './codeStudioJavaLibrarySource'
 import { ExternalFolder, ExternalNote, ExternalRow, reasonText } from './CodeStudioExternalTree'
 import { TreeChevron } from './codeStudioTreeRow'
+import { libraryOwnerLabel } from '@/lib/code-studio/projectUnits'
 
 /** Sopra questa soglia l'elenco mostra il filtro: un progetto Spring ne ha facilmente un centinaio. */
 const FILTER_THRESHOLD = 15
@@ -75,12 +76,15 @@ interface CodeStudioJavaLibrariesProps {
   collapseEpoch: number
 }
 
+const JAVA_LANGUAGES = ['java']
+
 /**
  * Le librerie Java del progetto (Maven e Gradle) come nodo dell'albero, come External Libraries per Go:
  * transitive comprese, dai build file e dal repository/cache locale. Il codice viene dal jar dei sorgenti, in
  * sola lettura.
  */
 export function CodeStudioJavaLibraries({ session, activeExternalPath, collapseEpoch }: CodeStudioJavaLibrariesProps) {
+  const owner = libraryOwnerLabel(session.project, JAVA_LANGUAGES)
   const sessionId = session.id
   const buildTools = useMemo(() => javaBuildTools(session.project.units ?? []), [session.project.units])
   const hasJava = buildTools.length > 0
@@ -133,7 +137,7 @@ export function CodeStudioJavaLibraries({ session, activeExternalPath, collapseE
       >
         <TreeChevron open={open} />
         <Library size={14} className="shrink-0 text-text-3" aria-hidden="true" />
-        <span className="min-w-0 truncate">External Libraries</span>
+        <span className="min-w-0 truncate">External Libraries{owner && <span className="ml-1 text-text-4">{owner}</span>}</span>
         <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3">{buildLabel}</span>
         <span className="flex-1" />
         {state?.result && <span className="shrink-0 font-mono text-[10px] text-text-4" title={`${direct} declared, ${libraries.length - direct} transitive`}>{libraries.length}</span>}

@@ -1,6 +1,6 @@
 # Notices
 
-Third-party software notices, disclaimer and attribution request for adOmnia. adOmnia itself is Copyright © 2026 Andrea Cavallo and is released under the GNU General Public License, version 3 only (GPL-3.0-only), in [LICENSE](LICENSE). The third-party components below keep their own licenses, all compatible with GPL-3.0.
+Third-party software notices, disclaimer and attribution request for adOmnia. adOmnia itself is Copyright © 2026 Andrea Cavallo and is released under the MIT License, in [LICENSE](LICENSE). The third-party components below keep their own licenses.
 
 ## Third-Party Licenses
 
@@ -23,7 +23,7 @@ adOmnia includes or depends on the following third-party software:
 - Bundled: the canvas engine of Diagram Studio.
 
 ### ELK.js (elkjs)
-- **License**: EPL-2.0 OR GPL-3.0-or-later (used under GPL-3.0-or-later, compatible with adOmnia's GPL-3.0-only)
+- **License**: EPL-2.0 OR GPL-3.0-or-later (used under EPL-2.0, unmodified; source at https://github.com/kieler/elkjs)
 - **Copyright**: Copyright (c) Kiel University and others (Eclipse Layout Kernel contributors)
 - **Repository**: https://github.com/kieler/elkjs
 - Bundled: Diagram Studio's auto-layout, loaded only when Auto-layout is used.
@@ -38,7 +38,7 @@ adOmnia includes or depends on the following third-party software:
 - **License**: dual MIT / Unlicense (the binary is distributed under the Unlicense; the source is offered under either)
 - **Copyright**: Copyright (c) 2016 Andrew Gallant
 - **Repository**: https://github.com/BurntSushi/ripgrep
-- Bundled: release packages include a pinned `rg` binary (14.1.1) for Windows, Linux and macOS, staged by `scripts/fetch-ripgrep.mjs` with SHA-256 verification. Its `LICENSE-MIT` and `UNLICENSE` files ship next to the app (`bin/`, `Contents/Resources/licenses/`, `licenses/`). Both licenses are GPL-3.0-compatible; the app works without it, falling back to its own Go search engine.
+- Bundled: release packages include a pinned `rg` binary (14.1.1) for Windows, Linux and macOS, staged by `scripts/fetch-ripgrep.mjs` with SHA-256 verification. Its `LICENSE-MIT` and `UNLICENSE` files ship next to the app (`bin/`, `Contents/Resources/licenses/`, `licenses/`). Both licenses are permissive; the app works without it, falling back to its own Go search engine.
 
 ### Babel Standalone
 - **License**: MIT License
@@ -67,7 +67,7 @@ adOmnia includes or depends on the following third-party software:
 - **Terms**: AWS Architecture Icons terms of use — https://aws.amazon.com/architecture/icons/
 - **Copyright**: © Amazon.com, Inc. or its affiliates. All rights reserved.
 - Bundled: 783 PNG icons in `frontend/public/diagram-icons/aws/` (Diagram Studio → *Icons* tab), with a copy of these terms in `frontend/public/diagram-icons/NOTICE.md`.
-- They are **not** covered by adOmnia's GPL-3.0 license. AWS lets customers and partners use these icons to draw architecture diagrams (in documents, presentations and similar material); the icons may not be modified, used as a logo, or used in a way that suggests AWS endorses or sponsors adOmnia or the diagram. Amazon Web Services, AWS and the service names are trademarks of Amazon.com, Inc. or its affiliates; they are used here only to identify the services the icons depict.
+- They are **not** covered by adOmnia's MIT license. AWS lets customers and partners use these icons to draw architecture diagrams (in documents, presentations and similar material); the icons may not be modified, used as a logo, or used in a way that suggests AWS endorses or sponsors adOmnia or the diagram. Amazon Web Services, AWS and the service names are trademarks of Amazon.com, Inc. or its affiliates; they are used here only to identify the services the icons depict.
 
 ---
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { languageName, languageOfPath, unitBadges, unitForPath, unitLabel, type ProjectRef } from './projectUnits'
+import { languageName, languageOfPath, unitBadges, unitForPath, unitLabel, libraryOwnerLabel, type ProjectRef } from './projectUnits'
 
 const project: ProjectRef = {
   rootPath: 'C:\\work\\shop',
@@ -84,5 +84,24 @@ describe('unitBadges', () => {
   it('non inventa etichette per progetti senza unità', () => {
     expect(unitBadges({ rootPath: 'C:\\p', units: [] })).toEqual({})
     expect(unitBadges(null)).toEqual({})
+  })
+})
+
+describe('libraryOwnerLabel', () => {
+  const project = {
+    rootPath: 'C:/Users/Andrea/Desktop/adomnia-logistics',
+    units: [
+      { language: 'go', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/shipment-legacy' },
+      { language: 'java', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/tracking-service' },
+      { language: 'python', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/ops-analytics' },
+    ],
+  }
+  it('names the unit each External Libraries node belongs to', () => {
+    expect(libraryOwnerLabel(project, ['go'])).toBe('(shipment-legacy)')
+    expect(libraryOwnerLabel(project, ['java'])).toBe('(tracking-service)')
+    expect(libraryOwnerLabel(project, ['python'])).toBe('(ops-analytics)')
+  })
+  it('stays quiet in a single-unit project', () => {
+    expect(libraryOwnerLabel({ ...project, units: [project.units[0]] }, ['go'])).toBe('')
   })
 })
