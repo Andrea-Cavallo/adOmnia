@@ -419,6 +419,10 @@ export async function stopGoIDERun(runId: string): Promise<void> {
   await GoIDEBindings.StopRun(runId)
 }
 
+export async function forgetGoIDERun(runId: string): Promise<void> {
+  await GoIDEBindings.ForgetRun(runId)
+}
+
 export async function restartGoIDERun(runId: string): Promise<GoIDEExecution> {
   return GoIDEBindings.RestartRun(runId)
 }

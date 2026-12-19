@@ -1075,6 +1075,13 @@ export function ForgetBuffer(sessionID: string, relativePath: string): $Cancella
 }
 
 /**
+ * ForgetRun chiude dalla lista un'esecuzione terminata.
+ */
+export function ForgetRun(runID: string): $CancellablePromise<void> {
+    return $Call.ByID(1816216212, runID);
+}
+
+/**
  * FormatDocument restituisce gli edit di formattazione del buffer.
  */
 export function FormatDocument(sessionID: string, documentID: string): $CancellablePromise<codestudio$0.FormatResult> {

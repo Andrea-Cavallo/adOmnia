@@ -262,6 +262,17 @@ func (m *ProcessManager) Execution(runID RunID) (Execution, bool) {
 	return execution, ok
 }
 
+// Forget rimuove dallo storico un'esecuzione terminata; una ancora attiva resta.
+func (m *ProcessManager) Forget(runID RunID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, active := m.processes[runID]; active {
+		return false
+	}
+	delete(m.history, runID)
+	return true
+}
+
 // HasActiveSession indica se la sessione possiede processi ancora attivi.
 func (m *ProcessManager) HasActiveSession(sessionID SessionID) bool {
 	m.mu.RLock()

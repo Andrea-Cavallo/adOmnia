@@ -973,6 +973,11 @@ func (g *GoIDE) WriteRunInput(runID, text string) error {
 	return g.service.WriteRunInput(runID, text)
 }
 
+// ForgetRun chiude dalla lista un'esecuzione terminata.
+func (g *GoIDE) ForgetRun(runID string) error {
+	return g.service.ForgetRun(runID)
+}
+
 // ListRuns restituisce le esecuzioni note per una sessione.
 func (g *GoIDE) ListRuns(sessionID string) ([]codestudio.Execution, error) {
 	return g.service.ListRuns(sessionID)

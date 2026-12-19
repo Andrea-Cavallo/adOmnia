@@ -20,6 +20,8 @@ export interface TreeMenuContext {
   osgi?: boolean
   /** Il progetto ha un'unità Python: sul manifest compare l'installazione delle dipendenze. */
   hasPython?: boolean
+  /** La cartella del menu è un'unità di build (badge Go/Java/Python…): compaiono Run e Debug dell'unità. */
+  unitLanguage?: string
   /** Percorsi modificati rispetto a HEAD, relativi alla radice del progetto. */
   changedPaths: string[]
 }
@@ -134,6 +136,14 @@ function findItem(entry: Entry): ContextMenuItem {
     { id: 'replaceInFiles', label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R' },
     ...(goFile ? [{ id: 'inspectCode', label: 'Inspect Code…', separatorBefore: true }] : []),
   ] }
+}
+
+function unitItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
+  if (!entry?.directory || !context.unitLanguage) return []
+  return [
+    { id: 'runUnit', label: `Run '${entry.name}'`, icon: Play, iconClassName: 'text-success', separatorBefore: true },
+    { id: 'debugUnit', label: `Debug '${entry.name}'`, icon: Bug },
+  ]
 }
 
 function goItems(entry: Entry): ContextMenuItem[] {
@@ -261,6 +271,7 @@ function handoffItems(entry: Entry): ContextMenuItem[] {
 export function buildTreeMenu(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   return [
     ...openItems(entry),
+    ...unitItems(entry, context),
     newItem(entry, context),
     ...clipboardItems(entry, context),
     ...editItems(entry),

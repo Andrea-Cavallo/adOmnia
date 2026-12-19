@@ -19,7 +19,9 @@ Every generated file uses this wrapper:
   "savedAt": "2026-06-28T00:00:00.000Z",
   "name": "My Workspace",
   "environments": [
-    { "id": "env-lab", "name": "Local Lab", "variables": { "sidecarBase": "http://localhost:34115" } }
+    { "id": "env-lab", "name": "Local Lab", "variables": [
+      { "id": "env-lab-sidecarBase", "key": "sidecarBase", "value": "http://localhost:34115", "enabled": true, "type": "text" }
+    ] }
   ],
   "activeEnvId": "env-lab",
   "collections": [],
@@ -28,7 +30,11 @@ Every generated file uses this wrapper:
 ```
 
 - `savedAt`: ISO 8601, current time.
-- `environments[].variables`: a flat key→string map. Reference them anywhere as `{{key}}`.
+- `environments[].variables`: an **array** of `{id, key, value, enabled, type}` (`type` is `text` or
+  `secret`), exactly the app's `EnvVariable`. Reference them anywhere as `{{key}}`.
+  **Never a flat `{key: value}` map**: Workspace → Import stores the environments as they are, and the
+  app reads `variables` as an array, so a map imports environments that look empty and break `{{key}}`.
+  (`app_import_workspace` in `adomnia mcp` converts old flat-map files; Workspace → Import does not.)
 - `sidecarBase` is dynamic — the app shows the runtime sidecar port; tell the user to
   update it after import.
 
@@ -73,8 +79,13 @@ A `children` entry is either a folder (`type:"folder"` with its own `children`) 
 ### Environment
 
 ```json
-{ "id": "env-lab", "name": "Local Lab", "variables": { "key": "value" } }
+{ "id": "env-lab", "name": "Local Lab", "variables": [
+  { "id": "env-lab-key", "key": "key", "value": "value", "enabled": true, "type": "text" }
+] }
 ```
+
+`id` must be unique per variable (prefixing it with the environment id is enough). Use
+`"type": "secret"` for passwords and tokens.
 
 ### SavedFlowDefinition (v3)
 
@@ -115,11 +126,11 @@ Sidecar endpoints (all POST, body is raw JSON):
   "savedAt": "2026-06-28T00:00:00.000Z",
   "name": "Kafka Lab",
   "environments": [
-    { "id": "env-kafka", "name": "Kafka Lab", "variables": {
-      "sidecarBase": "http://localhost:34115",
-      "kafkaBroker": "localhost:19092",
-      "kafkaTopic": "adomnia.lab.events"
-    } }
+    { "id": "env-kafka", "name": "Kafka Lab", "variables": [
+      { "id": "env-kafka-sidecarBase", "key": "sidecarBase", "value": "http://localhost:34115", "enabled": true, "type": "text" },
+      { "id": "env-kafka-kafkaBroker", "key": "kafkaBroker", "value": "localhost:19092", "enabled": true, "type": "text" },
+      { "id": "env-kafka-kafkaTopic", "key": "kafkaTopic", "value": "adomnia.lab.events", "enabled": true, "type": "text" }
+    ] }
   ],
   "activeEnvId": "env-kafka",
   "collections": [
@@ -192,11 +203,14 @@ mysql 3306, sqlite 0 (use `dsn` = file path).
   "savedAt": "2026-06-28T00:00:00.000Z",
   "name": "Postgres DB",
   "environments": [
-    { "id": "env-db", "name": "Postgres DB", "variables": {
-      "sidecarBase": "http://localhost:34115",
-      "dbHost": "localhost", "dbPort": "5432", "dbName": "appdb",
-      "dbUser": "postgres", "dbPassword": "postgres"
-    } }
+    { "id": "env-db", "name": "Postgres DB", "variables": [
+      { "id": "env-db-sidecarBase", "key": "sidecarBase", "value": "http://localhost:34115", "enabled": true, "type": "text" },
+      { "id": "env-db-dbHost", "key": "dbHost", "value": "localhost", "enabled": true, "type": "text" },
+      { "id": "env-db-dbPort", "key": "dbPort", "value": "5432", "enabled": true, "type": "text" },
+      { "id": "env-db-dbName", "key": "dbName", "value": "appdb", "enabled": true, "type": "text" },
+      { "id": "env-db-dbUser", "key": "dbUser", "value": "postgres", "enabled": true, "type": "text" },
+      { "id": "env-db-dbPassword", "key": "dbPassword", "value": "postgres", "enabled": true, "type": "secret" }
+    ] }
   ],
   "activeEnvId": "env-db",
   "collections": [
@@ -242,7 +256,9 @@ hints; the app re-normalizes them.
   "version": 2,
   "savedAt": "2026-06-28T00:00:00.000Z",
   "name": "Login flow",
-  "environments": [{ "id": "env-f", "name": "Flow env", "variables": { "baseUrl": "https://api.example.com" } }],
+  "environments": [{ "id": "env-f", "name": "Flow env", "variables": [
+    { "id": "env-f-baseUrl", "key": "baseUrl", "value": "https://api.example.com", "enabled": true, "type": "text" }
+  ] }],
   "activeEnvId": "env-f",
   "collections": [],
   "flows": [

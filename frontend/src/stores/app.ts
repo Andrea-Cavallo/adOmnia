@@ -40,6 +40,9 @@ interface AppState {
   toggleCodeStudioMaximized: () => void
   /** Zen Mode: solo il codice. Implica Code Studio a tutta finestra; vale solo mentre Code Studio è attivo. */
   codeStudioZen: boolean
+  /** Rail di adOmnia nascosta mentre Code Studio è attivo (tasto nella toolbar di Code Studio). */
+  codeStudioRailHidden: boolean
+  toggleCodeStudioRail: () => void
   setCodeStudioZen: (zen: boolean) => void
   setActiveRail: (rail: RailItem) => void
   /** Panels kept mounted (hidden) once visited, so switching tools never loses their state. */
@@ -96,6 +99,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   setAppWindowChrome: (enabled) => set({ appWindowChrome: enabled }),
   toggleCodeStudioMaximized: () => set((s) => ({ codeStudioMaximized: !s.codeStudioMaximized })),
   codeStudioZen: false,
+  codeStudioRailHidden: false,
+  toggleCodeStudioRail: () => set((s) => ({ codeStudioRailHidden: !s.codeStudioRailHidden })),
   setCodeStudioZen: (zen) => set({ codeStudioZen: zen }),
   setActiveRail: (rail) => {
     rememberActiveRail(rail)

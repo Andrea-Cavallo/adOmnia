@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { consoleServerURL, parseConsoleLines, resetConsoleLineCache, resolveCarriageReturns, type ConsoleChunk } from './codeStudioConsoleLines'
+import { consoleServerURL, dockerRedrawKey, parseConsoleLines, resetConsoleLineCache, resolveCarriageReturns, type ConsoleChunk } from './codeStudioConsoleLines'
 
 function chunk(text: string, sequence = 1, stream: ConsoleChunk['stream'] = 'stdout'): ConsoleChunk {
   return { text, sequence, stream }
@@ -105,5 +105,26 @@ describe('parseConsoleLines', () => {
 describe('resolveCarriageReturns', () => {
   it('leaves text without carriage returns untouched', () => {
     expect(resolveCarriageReturns('plain text')).toBe('plain text')
+  })
+})
+
+describe('docker progress redraw', () => {
+  const chunk = (sequence: number, text: string) => ({ sequence, stream: 'stdout' as const, text })
+
+  it('keeps one live line per layer and per container, like docker on a TTY', () => {
+    resetConsoleLineCache()
+    const chunks = [
+      chunk(1, ' postgres Pulling \n d738b2b81e3f Downloading [=>   ]  32.41MB/269.2MB\n'),
+      chunk(2, ' c9d5474fbbdf Extracting [==>  ]  6.2MB/29.88MB\n d738b2b81e3f Downloading [==>  ]  68.62MB/269.2MB\n'),
+      chunk(3, ' d738b2b81e3f Pull complete \n postgres Pulled \n Container app-db-1  Creating\n Container app-db-1  Started\ndb-1  | ready\n'),
+    ]
+    const lines = parseConsoleLines(chunks, dockerRedrawKey).map((line) => line.text.trim())
+    expect(lines).toEqual(['postgres Pulled', 'd738b2b81e3f Pull complete', 'c9d5474fbbdf Extracting [==>  ]  6.2MB/29.88MB', 'Container app-db-1  Started', 'db-1  | ready'])
+  })
+
+  it('leaves other programs untouched', () => {
+    resetConsoleLineCache()
+    const lines = parseConsoleLines([chunk(1, 'server Started\nserver Started\n')])
+    expect(lines).toHaveLength(2)
   })
 })

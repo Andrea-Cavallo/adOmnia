@@ -172,3 +172,18 @@ func TestVCSStatusFindsNestedRepositories(t *testing.T) {
 		t.Fatal("accepted an unrelated repository")
 	}
 }
+
+func TestGitHubAuthor(t *testing.T) {
+	for email, want := range map[string]string{
+		"123+octocat@users.noreply.github.com":     "id:123",
+		"octocat@users.noreply.github.com":         "login:octocat",
+		"123+ci[bot]@users.noreply.github.com":     "id:123",
+		"ada@example.com":                          "",
+		"123+ada@users.noreply.github.com.invalid": "",
+		"../avatar@users.noreply.github.com":       "",
+	} {
+		if got := githubAuthor(email); got != want {
+			t.Errorf("githubAuthor(%q) = %q, want %q", email, got, want)
+		}
+	}
+}

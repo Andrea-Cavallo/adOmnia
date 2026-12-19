@@ -13,6 +13,7 @@ import {
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { ExternalFolder, ExternalNote, ExternalRow, reasonText } from './CodeStudioExternalTree'
 import { TreeChevron } from './codeStudioTreeRow'
+import { libraryOwnerLabel } from '@/lib/code-studio/projectUnits'
 
 export type LibraryLanguage = 'python' | 'native'
 
@@ -147,6 +148,7 @@ interface CodeStudioLanguageLibrariesProps {
 }
 
 export function CodeStudioLanguageLibraries({ session, language, activeExternalPath, collapseEpoch }: CodeStudioLanguageLibrariesProps) {
+  const owner = libraryOwnerLabel(session.project, [language === 'python' ? 'python' : 'cpp'])
   const config = CONFIG[language]
   const sessionId = session.id
   const hasUnits = (session.project.units ?? []).some((unit) => unit.language === (language === 'python' ? 'python' : 'cpp'))
@@ -220,7 +222,7 @@ export function CodeStudioLanguageLibraries({ session, language, activeExternalP
       >
         <TreeChevron open={open} />
         <Library size={14} className="shrink-0 text-text-3" aria-hidden="true" />
-        <span className="min-w-0 truncate">External Libraries</span>
+        <span className="min-w-0 truncate">External Libraries{owner && <span className="ml-1 text-text-4">{owner}</span>}</span>
         <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3">{config.badge}</span>
         <span className="flex-1" />
         {result && <span className="shrink-0 font-mono text-[10px] text-text-4" title={`${direct} declared, ${libraries.length - direct} transitive`}>{libraries.length}</span>}

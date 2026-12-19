@@ -3,6 +3,7 @@ package devcontext
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,10 @@ func detectJavaFile(rel string, data []byte) []Entity {
 		return nil // cheap exit: most sources are not controllers or DTOs
 	}
 	out := append(append(detectServlets(rel, data), detectJavaEnterprise(rel, data)...), detectJPAEntities(rel, data)...)
+	if constants := java.StringConstantsInFile(data); len(constants) > 0 {
+		// Un'unica entità per progetto: merge unisce le costanti di tutti i file (vince il primo in ordine).
+		out = append(out, entity(javaConstantsKind, "project", "Java constants", ConfidenceInferred, constants, Source{"springroutes", rel, 0}))
+	}
 	if bytes.Contains(data, []byte("Mapping")) || bytes.Contains(data, []byte("@Path")) || bytes.Contains(data, []byte("@GET")) {
 		out = append(out, javaRoutes(rel, data)...)
 	}
@@ -79,6 +84,49 @@ func javaRoutes(rel string, data []byte) []Entity {
 		out = append(out, routeEntity(method, path, ConfidenceInferred, attrs, Source{"springroutes", rel, endpoint.Line}))
 	}
 	return out
+}
+
+// javaConstantsKind è interna: serve solo a linkJavaConstants e non esce dallo snapshot.
+const javaConstantsKind = "javaconstants"
+
+// linkJavaConstants risolve i mapping scritti con costanti (`@GetMapping(Api.SHIPMENTS)`) con le costanti
+// `static final String` di tutto il progetto: la costante può stare in un altro file.
+func linkJavaConstants(entities []Entity) []Entity {
+	var constants map[string]string
+	rest := make([]Entity, 0, len(entities))
+	for _, e := range entities {
+		if e.Kind == javaConstantsKind {
+			constants = e.Attrs
+			continue
+		}
+		rest = append(rest, e)
+	}
+	out := make([]Entity, 0, len(rest))
+	changed := false
+	for _, e := range rest {
+		if e.Kind != "route" || !java.HasConstantMarker(e.Attrs["path"]) {
+			out = append(out, e)
+			continue
+		}
+		path, resolved := java.ResolveConstants(e.Attrs["path"], constants)
+		// `/` + costante che inizia già con `/` (classe e metodo uniti prima di conoscere il valore).
+		for strings.Contains(path, "//") {
+			path = strings.ReplaceAll(path, "//", "/")
+		}
+		attrs := make(map[string]string, len(e.Attrs)+1)
+		maps.Copy(attrs, e.Attrs)
+		if !resolved {
+			attrs["unresolvedConstants"] = "true"
+		}
+		moved := routeEntity(e.Attrs["method"], path, e.Confidence, attrs, e.Sources[0])
+		moved.Sources = append([]Source(nil), e.Sources...)
+		out = append(out, moved)
+		changed = true
+	}
+	if !changed {
+		return out
+	}
+	return merge(out)
 }
 
 func javaRequestParams(params []java.SpringParam) string {

@@ -8,7 +8,7 @@ import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
 import { consoleOutputLines } from './codeStudioConsolePresentation'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo } from 'react'
 import type { CodeStudioCommandId } from './codeStudioCommands'
-import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Square } from 'lucide-react'
+import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Square, X } from 'lucide-react'
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
 import { useCodeStudioStore, type GoIDEConsoleChunk } from '@/stores/codeStudio'
 import { selectedTestRun, useCodeStudioTestsStore } from '@/stores/codeStudioTests'
@@ -19,7 +19,7 @@ import { openExternal } from '@/lib/openExternal'
 import { handOffOpenApiURL } from '@/lib/moduleHandoff'
 import { useAppStore } from '@/stores/app'
 import { resolveConsolePath } from './codeStudioConsolePaths'
-import { consoleServerURL, parseConsoleLines, type ConsoleParsedLine } from './codeStudioConsoleLines'
+import { consoleServerURL, dockerRedrawKey, parseConsoleLines, type ConsoleParsedLine } from './codeStudioConsoleLines'
 import { CONSOLE_WINDOW, CONSOLE_WINDOW_STEP, MAX_RENDERED_LINES, consoleVisibleStart } from './codeStudioConsoleWindow'
 import { consoleLogLevel, consoleSegments, type ConsoleLogLevel } from './codeStudioLogLevels'
 import { CodeStudioProblems, type CodeStudioBuildProblem } from './CodeStudioProblems'
@@ -220,6 +220,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   const activeRunId = useCodeStudioStore((state) => state.activeRunBySession[sessionId] ?? null)
   const stopRun = useCodeStudioStore((state) => state.stopRun)
   const restartRun = useCodeStudioStore((state) => state.restartRun)
+  const closeRun = useCodeStudioStore((state) => state.closeRun)
   const sendRunInput = useCodeStudioStore((state) => state.sendRunInput)
   const openLocation = useCodeStudioStore((state) => state.openLocation)
   const active = executions.find((execution) => execution.id === activeRunId) ?? executions[executions.length - 1] ?? null
@@ -231,7 +232,8 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   // PY-7.3: l'URL locale dichiarato dal server avviato si apre solo su azione esplicita.
   // Con la console nascosta l'analisi aspetta: riparte incrementale da dove era arrivata.
   const consoleInUse = visible && (view === 'run' || view === 'problems')
-  const serverURL = useMemo(() => consoleInUse ? consoleServerURL(chunks) : undefined, [chunks, consoleInUse])
+  const redrawKey = active?.kind === 'docker-compose' || active?.kind === 'docker-run' ? dockerRedrawKey : undefined
+  const serverURL = useMemo(() => consoleInUse ? consoleServerURL(chunks, redrawKey) : undefined, [chunks, consoleInUse, redrawKey])
   // Una nuova esecuzione porta in primo piano la finestra Run; i test hanno la loro finestra.
   const seenRunId = useRef(activeRunId)
   useEffect(() => {
@@ -240,7 +242,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
     const started = executions.find((execution) => execution.id === activeRunId)
     if (started?.status === 'running' && started.kind !== 'tests' && started.kind !== 'devserver') showToolWindow('run')
   }, [activeRunId, executions, showToolWindow, standalone, fixedView])
-  const lines = useMemo(() => consoleInUse ? parseConsoleLines(chunks) : EMPTY_LINES, [chunks, consoleInUse])
+  const lines = useMemo(() => consoleInUse ? parseConsoleLines(chunks, redrawKey) : EMPTY_LINES, [chunks, consoleInUse, redrawKey])
   const buildSteps = useMemo(() => active?.kind === 'docker-build' ? buildKitProgress(chunks.map(chunk=>chunk.text).join('')) : [], [active?.kind, chunks])
   const buildProblems = useMemo<CodeStudioBuildProblem[]>(() => lines
     .filter((line) => line.path && line.line)
@@ -316,14 +318,22 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           {serverURL && <button type="button" onClick={() => { handOffOpenApiURL(serverURL); useAppStore.getState().setActiveRail('apidocs') }} aria-label="API docs" title={`Import the OpenAPI document of ${serverURL} into API Docs`} className="code-studio-icon-button h-7 w-7"><FileJson size={13} /></button>}
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-        {executions.length > 1 && (
+        {(executions.length > 1 || executions.some((execution) => execution.status !== 'running')) && (
           <div role="tablist" aria-label="Service logs" className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-1 px-2">
             {executions.map((execution) => (
-              <button key={execution.id} type="button" role="tab" aria-selected={execution.id === active?.id} onClick={() => void selectToolRun(sessionId, tool, execution.id)} title={`${execution.command}\n${execution.workingDirectory}`}
-                className={`flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[11px] ${execution.id === active?.id ? 'bg-[var(--gs-raised)] text-text-1' : 'text-text-3 hover:bg-surface-3'}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[execution.status] ?? 'bg-text-4'}`} aria-hidden="true" />
-                <span className="max-w-40 truncate">{executionLabel(execution)}</span>
-              </button>
+              <span key={execution.id} className={`group flex h-6 shrink-0 items-center rounded-md text-[11px] ${execution.id === active?.id ? 'bg-[var(--gs-raised)] text-text-1' : 'text-text-3 hover:bg-surface-3'}`}>
+                <button type="button" role="tab" aria-selected={execution.id === active?.id} onClick={() => void selectToolRun(sessionId, tool, execution.id)} title={`${execution.command}\n${execution.workingDirectory}`}
+                  className={`flex h-6 items-center gap-1.5 pl-2 ${execution.status === 'running' ? 'pr-2' : 'pr-1'}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[execution.status] ?? 'bg-text-4'}`} aria-hidden="true" />
+                  <span className="max-w-40 truncate">{executionLabel(execution)}</span>
+                </button>
+                {execution.status !== 'running' && (
+                  <button type="button" onClick={() => void closeRun(execution.id)} aria-label={`Close ${executionLabel(execution)}`} title="Close run"
+                    className="mr-1 flex h-4 w-4 items-center justify-center rounded text-text-4 opacity-60 hover:bg-surface-3 hover:text-text-1 hover:opacity-100 group-hover:opacity-100">
+                    <X size={11} />
+                  </button>
+                )}
+              </span>
             ))}
             <button type="button" aria-pressed={serviceLogs} onClick={() => setServiceLogs(!serviceLogs)} title="Show only the service's own output, without adOmnia's system lines"
               className={`ml-auto h-6 shrink-0 rounded-md px-2 text-[10.5px] font-semibold ${serviceLogs ? 'bg-accent/15 text-text-1' : 'text-text-3 hover:bg-surface-3'}`}>Logs only</button>

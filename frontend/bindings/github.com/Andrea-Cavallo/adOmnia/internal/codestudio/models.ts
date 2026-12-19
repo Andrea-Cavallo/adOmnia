@@ -6208,6 +6208,7 @@ export type TraceReport = golang$0.TraceReport;
  * VCSBlameLine è l'autore di una riga del file su disco.
  */
 export class VCSBlameLine {
+    "githubAuthor"?: string;
     "line": number;
     "hash": string;
     "author": string;

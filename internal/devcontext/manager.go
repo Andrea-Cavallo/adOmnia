@@ -348,7 +348,7 @@ func (st *sessionState) snapshot(sessionID string) Snapshot {
 // prefix the routes of their web modules, handlers and bodies
 // join their routes, WebSockets their handlers. Internal kinds never leave it.
 func linkEntities(merged []Entity) []Entity {
-	entities := linkHandlers(linkEARContextRoots(linkSOAP(linkServlets(merged))))
+	entities := linkHandlers(linkEARContextRoots(linkSOAP(linkServlets(linkJavaConstants(merged)))))
 	linkWebSockets(entities)
 	return entities
 }

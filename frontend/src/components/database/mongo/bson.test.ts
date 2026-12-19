@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bsonDisplay, bsonKind, parseEditorDocuments, parseShellDoc, toEditable } from './bson'
+import { bsonDisplay, bsonKind, bsonSize, parseEditorDocuments, parseShellDoc, toEditable } from './bson'
 
 describe('MongoDB BSON helpers', () => {
   it('detects canonical Extended JSON types', () => {
@@ -45,5 +45,17 @@ describe('MongoDB BSON helpers', () => {
     expect(parseEditorDocuments('{ a: 1 }')).toEqual([{ a: 1 }])
     expect(parseEditorDocuments('[{"a":1},{"b":2}]')).toHaveLength(2)
     expect(() => parseEditorDocuments('42')).toThrow()
+  })
+})
+
+describe('bsonSize', () => {
+  it('matches the BSON spec sizes', () => {
+    expect(bsonSize({})).toBe(5)
+    // {"a": 1} → 4 + (1 + 2 + 4) + 1
+    expect(bsonSize({ a: { $numberInt: '1' } })).toBe(12)
+    // {"_id": ObjectId, "s": "hi"} → 4 + (1+4+12) + (1+2+4+3) + 1
+    expect(bsonSize({ _id: { $oid: '65a0c0ffee0000000000abcd' }, s: 'hi' })).toBe(32)
+    // {"x": [true]} → 4 + (1 + 2 + (4 + (1+2+1) + 1)) + 1
+    expect(bsonSize({ x: [true] })).toBe(17)
   })
 })

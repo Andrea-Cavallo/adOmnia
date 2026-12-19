@@ -3,12 +3,14 @@ import { useHostsStore } from '@/stores/hosts'
 import { EnvBar } from '@/components/environment/EnvBar'
 import { HostBar } from '@/components/hosts/HostBar'
 
-// Environment and hosts switchers for the API Workspace header.
+import { Layers3, Server } from 'lucide-react'
+import './workspaceContext.css'
 export function WorkspaceContextPickers() {
   const env = useEnvironmentsStore()
   const hosts = useHostsStore()
-  return <div className="api-header-context flex min-w-0 items-center gap-2">
-    <div className="w-[240px] min-w-0">
+  return <div className="api-context-footer">
+    <div>
+      <Layers3 size={15} aria-hidden="true" />
       <EnvBar
         compact
         environments={env.environments}
@@ -21,7 +23,8 @@ export function WorkspaceContextPickers() {
         onSetPrivate={env.setEnvironmentPrivate}
       />
     </div>
-    <div className="w-[170px] min-w-0">
+    <div>
+      <Server size={15} aria-hidden="true" />
       <HostBar
         compact
         profiles={hosts.profiles}

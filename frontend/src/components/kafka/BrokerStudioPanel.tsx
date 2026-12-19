@@ -8,9 +8,10 @@ import {
 } from 'lucide-react'
 import { useServerPort, serverUrl, sidecarFetch } from '@/lib/useServerPort'
 import { cn } from '@/lib/utils'
-import { KafkaPanel } from './KafkaPanel'
+import { BROKER_PROFILES_CHANGED } from '@/lib/agentAppSync'
+import { KafkaPanel, type KafkaDraft } from './KafkaPanel'
 import { ConnectionProfiles } from './ConnectionProfiles'
-import { listAllBrokerConnectionProfiles, resolveBrokerPayload, type BrokerConnectionProfile } from '@/lib/brokerConnections'
+import { loadLastBrokerConnection, listAllBrokerConnectionProfiles, resolveBrokerPayload, type BrokerConnectionProfile } from '@/lib/brokerConnections'
 import { useEntityHandoff } from '@/lib/entities/dispatch'
 import { showEntityNotice } from '@/lib/entities/notice'
 import { loadBrokerWorkspace, saveBrokerWorkspace, type BrokerWorkspaceTab } from './brokerWorkspace'
@@ -794,6 +795,7 @@ export function BrokerStudioPanel() {
   const [showProtocolPicker, setShowProtocolPicker] = useState(false)
   const [connectionState, setConnectionState] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle')
   const [connectionDetail, setConnectionDetail] = useState('Not connected yet')
+  const [kafkaDraft, setKafkaDraft] = useState<KafkaDraft>({})
   const [workspaceHydrated, setWorkspaceHydrated] = useState(false)
 
   const refreshProfiles = useCallback(async () => {
@@ -805,11 +807,17 @@ export function BrokerStudioPanel() {
   }, [])
 
   useEffect(() => {
+    document.addEventListener(BROKER_PROFILES_CHANGED, refreshProfiles)
+    return () => document.removeEventListener(BROKER_PROFILES_CHANGED, refreshProfiles)
+  }, [refreshProfiles])
+
+  useEffect(() => {
     let alive = true
     const hydrate = async () => {
-      const [savedProfiles, workspace] = await Promise.all([
+      const [savedProfiles, workspace, lastKafka] = await Promise.all([
         listAllBrokerConnectionProfiles().catch(() => []),
         loadBrokerWorkspace(),
+        loadLastBrokerConnection<KafkaDraft>('kafka'),
       ])
       if (!alive) return
       const activeProfile = savedProfiles.find((profile) => profile.id === workspace.activeProfileId && profile.protocol === workspace.protocol)
@@ -817,7 +825,9 @@ export function BrokerStudioPanel() {
       setProtocol(workspace.protocol)
       setWorkspaceTab(workspace.kafkaTab)
       setActiveProfileId(activeProfile?.id ?? null)
-      if (activeProfile) {
+      setKafkaDraft(activeProfile?.protocol === 'kafka' && activeProfile.id !== lastKafka?.profileId
+        ? activeProfile.config : lastKafka ?? {})
+      if (activeProfile && workspace.protocol !== 'kafka') {
         sessionStorage.setItem('adomnia.broker.pending', JSON.stringify({ protocol: workspace.protocol, [workspace.protocol]: activeProfile.config }))
         setPanelKey((key) => key + 1)
       }
@@ -829,14 +839,16 @@ export function BrokerStudioPanel() {
 
   useEffect(() => {
     if (!workspaceHydrated) return
-    const timer = window.setTimeout(() => {
-      void saveBrokerWorkspace({ version: 1, protocol, activeProfileId, kafkaTab: workspaceTab })
-    }, 200)
-    return () => window.clearTimeout(timer)
+    void saveBrokerWorkspace({ version: 1, protocol, activeProfileId, kafkaTab: workspaceTab })
   }, [activeProfileId, protocol, workspaceHydrated, workspaceTab])
 
   const selectConnection = (nextProtocol: Protocol, profile?: BrokerConnectionProfile) => {
-    if (profile) {
+    if (nextProtocol === 'kafka') {
+      setKafkaDraft(profile?.config ?? {})
+      setActiveProfileId(profile?.id ?? null)
+      sessionStorage.removeItem('adomnia.broker.pending')
+      localStorage.removeItem('adomnia.broker.pending')
+    } else if (profile) {
       sessionStorage.setItem('adomnia.broker.pending', JSON.stringify({ protocol: nextProtocol, [nextProtocol]: profile.config }))
       setActiveProfileId(profile.id)
     } else {
@@ -873,6 +885,7 @@ export function BrokerStudioPanel() {
     setConnectNonce((nonce) => nonce + 1)
   }
 
+  if (!workspaceHydrated) return <div role="status" className="p-4 text-xs text-text-3">Loading connections…</div>
   const activeDef = PROTOCOL_DEFS.find(p => p.id === protocol)!
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId)
   const stateClass = connectionState === 'connected' ? 'text-success' : connectionState === 'error' ? 'text-error' : 'text-text-4'
@@ -887,7 +900,7 @@ export function BrokerStudioPanel() {
           {showProtocolPicker && <div className="mt-2 grid grid-cols-2 gap-1 rounded border border-border-1 bg-surface-1 p-1">{PROTOCOL_DEFS.map((item) => <button key={item.id} onClick={() => selectConnection(item.id)} className="rounded px-2 py-1.5 text-left text-[11px] text-text-3 hover:bg-surface-2 hover:text-text-1">{item.label}</button>)}</div>}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-2">
-          {profiles.length === 0 && <button onClick={() => selectConnection('kafka')} className={cn('mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded px-2 py-2 text-left', protocol === 'kafka' && !activeProfileId ? 'bg-surface-2 text-text-1' : 'text-text-3 hover:bg-surface-1')}><Server size={14} className="shrink-0 text-text-3" /><span><span className="block text-xs font-semibold">Kafka local</span><span className="text-[10px] text-text-4">Unsaved connection</span></span></button>}
+          {protocol === 'kafka' && !activeProfileId && <button onClick={() => setConnectNonce(n => n + 1)} className={cn('mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded px-2 py-2 text-left', protocol === 'kafka' && !activeProfileId ? 'bg-surface-2 text-text-1' : 'text-text-3 hover:bg-surface-1')}><Server size={14} className="shrink-0 text-text-3" /><span><span className="block text-xs font-semibold">Kafka</span><span className="text-[10px] text-text-4">Current workspace</span></span></button>}
           {profiles.map((profile) => {
             const definition = PROTOCOL_DEFS.find((item) => item.id === profile.protocol)!
             const active = profile.id === activeProfileId
@@ -897,13 +910,13 @@ export function BrokerStudioPanel() {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col min-h-0">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border-1 flex-shrink-0 bg-surface-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-border-1 flex-shrink-0 bg-surface-0">
           <div>
             <div className="flex items-center gap-2">
               <Server size={16} className="shrink-0 text-text-3" />
               <h2 className="broker-title text-text-1">{activeProfile?.name || activeDef.label}</h2>
             </div>
-            <p className="text-[10px] text-text-4 mt-0.5">{activeDef.desc}</p>
+            {protocol !== 'kafka' && <p className="text-[11px] text-text-3 mt-0.5">{activeDef.desc}</p>}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span className={cn('flex items-center gap-1.5 text-[11px]', stateClass)} role="status" title={connectionDetail}>
@@ -914,7 +927,7 @@ export function BrokerStudioPanel() {
           </div>
         </div>
         <div className="broker-content flex-1 min-h-0 overflow-y-auto p-4">
-          {protocol === 'kafka'    && <KafkaPanel key={panelKey} embedded requestedTab={workspaceTab} onTabChange={setWorkspaceTab} connectNonce={connectNonce} onConnectionState={(state, detail) => { setConnectionState(state); setConnectionDetail(detail) }} />}
+          {protocol === 'kafka'    && <KafkaPanel key={panelKey} embedded initial={kafkaDraft} profileId={activeProfileId} requestedTab={workspaceTab} onTabChange={setWorkspaceTab} connectNonce={connectNonce} onConnectionState={(state, detail) => { setConnectionState(state); setConnectionDetail(detail) }} />}
           {protocol === 'rabbitmq' && <RabbitMQPanel key={panelKey} port={port} onMessages={() => undefined} />}
           {protocol === 'mqtt'     && <MQTTPanel     key={panelKey} port={port} onMessages={() => undefined} />}
           {protocol === 'redis'    && <RedisPanel    key={panelKey} port={port} onMessages={() => undefined} />}

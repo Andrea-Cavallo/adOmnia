@@ -71,6 +71,20 @@ describe('live session UI', () => {
     expect(html).not.toContain('<p>response</p>')
   })
 
+  it('keeps only quick request actions alongside the debugger', () => {
+    seed()
+    useAppStore.setState({ splitView: true })
+    try {
+      const html = renderToStaticMarkup(<LiveResponseFrame tabId="tab-1" loading><p>response</p></LiveResponseFrame>)
+      expect(html).toContain('Continue')
+      expect(html).not.toContain('Open in Code Studio')
+      expect(html).not.toContain('Step Into')
+      expect(html).toContain('<details')
+    } finally {
+      useAppStore.setState({ splitView: false })
+    }
+  })
+
   it('shows the completion summary and live tabs once the response arrived', () => {
     seed({ state: 'completed', status: 200, durationMs: 142, completedAt: '2026-09-30T10:00:07Z', logs: 8, queries: 1, messages: 1 }, { state: 'running', pause: null })
     const html = renderToStaticMarkup(<LiveResponseFrame tabId="tab-1" loading={false}><p>response</p></LiveResponseFrame>)

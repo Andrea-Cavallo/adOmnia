@@ -116,14 +116,16 @@ A step-by-step version is in [Getting started](docs/GETTING-STARTED.md).
 
 ## Tour of adOmnia
 
-The Hub, Code Studio and API Core screenshots show the `develop` frontend with sample projects and simulated responses. The shared sidebar and environment matrix shortcuts arrived after v1.0.34. Click the adOmnia logo to expand or collapse the sidebar.
+Most screenshots below follow one sample project, **adomnia-logistics**: a Go `shipment-legacy` service on PostgreSQL, a Java `tracking-service` built with Apache Camel on MongoDB, a Python `ops-analytics` module and a Kafka topic fed by change data capture from the shipments table. One folder, three languages, two databases and a broker, all opened, run and inspected from the same app. Click the adOmnia logo to expand or collapse the sidebar.
 
 ### Workspace Hub
 
-The Hub shows which services are running, how many requests you sent today and how the last build went. Open a recent file to restore its project, or select a recent request to inspect its saved response without sending it again. Drop a Markdown file onto the Hub to read it in preview.
+The Hub is the start page. Four cards lead to **Code Studio**, **API Core**, **Database** and **Messaging**. Below them, the **current project** card shows the path of `adomnia-logistics`, how many of its services are running (here 2 of 3: `shipment-legacy` and the Docker stack), how many requests you sent today, the last build and the last commit.
+
+**Recent files** reopen the file and restore its project, across languages (`ShipmentRoute.java` next to `handlers.go`). **Recent requests** show method, URL with its `{{variables}}`, status and age: select one to inspect its saved response without sending it again. The status bar keeps the running service and its port in view (`adomnia-logistics :8081 RUNNING`, with a stop button), plus RAM, CPU, the number of servers and the theme switcher. Drop a Markdown file onto the Hub to read it in preview.
 
 <p align="center">
-  <img src="assets/screenshots/hub.png" alt="Workspace Hub with service status, recent files and requests for the orders API" width="100%">
+  <img src="assets/screenshots/hub.png" alt="Workspace Hub for the adomnia-logistics project: module cards, running services, requests today, recent Java and Go files and recent requests" width="100%">
 </p>
 
 ### Custom Hub: your own colors
@@ -146,12 +148,16 @@ When you rename a Go module, Code Studio previews changes to local imports, `go.
   <img src="assets/screenshots/code-studio-go.png" alt="Go handlers for GET and POST /api/orders with shortcuts to the API workspace" width="100%">
 </p>
 
-### Code Studio with Java
+### Code Studio with Java, Go and Python in one project
 
-The Java example implements the same orders API in Quarkus. Use the structure pane to jump between methods in `OrderResource.java`. In `application.properties`, hover over a setting to see which value wins for `%dev`, `%test` or `%prod`. You can also review the `pom.xml` diff before adding a Maven extension and save a native build as a run configuration.
+`adomnia-logistics` mixes languages in one folder, and Code Studio recognizes each unit on its own: the tree tags `ops-analytics` as **Python**, `shipment-legacy` as **Go** and `tracking-service` as **Java**, and **External Libraries** lists the dependencies of each one (Go modules, Maven, the Python environment). The workspace bar shows every running service with its port (`:8080`, `:8081`), with **Open API**, **Open logs** and **Snapshot** one click away.
+
+The editor shows `ShipmentRoute.java`, an Apache Camel route that reads CDC events from Kafka, logs them, stores the shipment and publishes an alert for late deliveries. Code lenses above each method show usages, callers and callees, and the Camel route itself (`route1`) is recognized with its generated id. Tabs keep the Go `main.go`, the `docker-compose.yml` and the `.adomnia` workspace file open side by side.
+
+The **Run** panel below follows every process of the project in its own tab (the Python module, the Go service, the Java service, Docker Compose). Here `shipment-legacy` runs as PID 30812 and its structured JSON logs stream in with wrapping and search; **Logs only** hides the rest. In Java projects you can also hover a setting in `application.properties` to see which profile value wins, and review the `pom.xml` diff before adding a Maven extension.
 
 <p align="center">
-  <img src="assets/screenshots/code-studio-java.png" alt="Quarkus OrderResource.java with its Maven project tree and method outline" width="100%">
+  <img src="assets/screenshots/code-studio-java.png" alt="Code Studio with the adomnia-logistics project: Python, Go and Java units in the tree, an Apache Camel route in ShipmentRoute.java, and the Run panel streaming JSON logs from the Go service" width="100%">
 </p>
 
 ### How Code Studio is built
@@ -200,20 +206,36 @@ Run a dev server and see the result inside Code Studio, next to the code, with n
 
 ### API Workspace
 
-In **API Core**, the sample GET request filters orders by payment status, limits the result to 20 and sorts by creation date. Compare the parameters with the numbered, color-coded JSON response, then use **Open in Code Studio** to jump back to the handler.
+**API Core** opens the collection of `adomnia-logistics`, grouped by service: `shipment-legacy · Go · Postgres` and `tracking-service · Java · MongoDB`, plus a demo script to run in order. The sidebar also counts the **486 endpoints** detected in the code and keeps environments (`local-debug`, 17 variables) and hosts at hand.
+
+Here `POST {{goBase}}/shipments` creates a shipment: the JSON body on the left, the `200 OK` response on the right, validated as JSON, with time, size and a passing test. Because the request is **linked to the running service**, the response also shows what happened inside it for that call: database queries, events, log lines and breakpoints hit, with tabs for Logs, Debug, Timeline, DB, Kafka and Goroutines. The bar names the handler (`handlers.go:68`) and **Open in Code Studio** jumps to it; **Mock this response** turns it into a mock in one click.
 
 The compact request bar leaves more room for the body and response. When the editing area drops below 660 pixels, the response moves below the request. Widen the window to return to your saved split.
 
 <p align="center">
-  <img src="assets/screenshots/api-workspace.png" alt="API Core listing paid orders with query parameters and a 200 OK JSON response" width="100%">
+  <img src="assets/screenshots/api-workspace.png" alt="API Core creating a shipment with POST /shipments on the Go service, the 200 OK JSON response and the linked handler" width="100%">
 </p>
 
 ### Database Studio
 
-Browse databases and collections, filter documents, run aggregations and inspect schema, indexes and validation. Shown here with MongoDB.
+One studio for SQL and NoSQL. With **MongoDB**, the `logistics.shipments` collection of the tracking service opens with its document count, storage, average document size and index stats. **Search documents** builds a filter without writing JSON: pick a field (dot notation works), an operator and a value, and combine conditions with AND or OR. The table shows each field with its detected type (`string`, `date`, `boolean`) and nested objects you can expand. Tabs cover aggregations, schema, indexes, validation and performance; **Explain**, **Export** and **To code** work on the current query, and **Advanced JSON** or the **JSON runner** take over when you want the raw filter.
 
 <p align="center">
-  <img src="assets/screenshots/database-studio-mongodb.png" alt="Database Studio exploring a MongoDB collection" width="100%">
+  <img src="assets/screenshots/database-studio-mongodb.png" alt="Database Studio on MongoDB: the logistics.shipments collection with a filter builder and typed document columns" width="100%">
+</p>
+
+With **PostgreSQL**, the same shipments live in the `tms` database of the Go service. The SQL editor explains what the query does (*Reads from `shipments`*) and offers quick actions such as **Add WHERE** or **Count rows**. Results come back as a typed table, tree or JSON, with row filtering and paging. **Explain**, **Analyze**, the console, **Ask AI** and the project variables sit above the editor, with an automatic row limit and a timeout.
+
+<p align="center">
+  <img src="assets/screenshots/database-studio-postgres.png" alt="Database Studio on PostgreSQL: a SELECT on the shipments table with typed result columns" width="100%">
+</p>
+
+### Broker Studio with Kafka
+
+**Broker Studio** connects to Kafka (here `localhost:29092`) and covers messages, publishing, topics, consumer groups, the cluster and a load test. In `adomnia-logistics`, every change to the PostgreSQL `shipments` table lands on the `tms.public.shipments` topic as a CDC event. **Inspect** reads them without joining a consumer group, **Consume with group** reads them as a real consumer; read options choose partitions, count and timeout, and filters narrow the list. Each row shows key, payload, partition, offset and size. Open one to read the formatted payload, the raw bytes or the metadata, including the CDC operation (`__op`) and the source timestamp. These are the events the Camel route in Code Studio consumes.
+
+<p align="center">
+  <img src="assets/screenshots/broker-studio-kafka.png" alt="Broker Studio reading CDC events from the tms.public.shipments Kafka topic, with the selected message payload formatted as JSON" width="100%">
 </p>
 
 ### Log Inspector

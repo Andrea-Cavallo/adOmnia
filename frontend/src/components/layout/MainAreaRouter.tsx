@@ -6,7 +6,6 @@ import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { DRAG, TitlebarWindowControls, WindowControls, useWindowTitlebar } from '@/components/layout/Titlebar'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useWorkspaceHydration, useWorkspaceHydrationShell } from '@/hooks/useWorkspaceHydration'
-import { WorkspaceContextPickers } from '@/components/layout/WorkspaceContextPickers'
 import { WorkspaceMainSkeleton, WorkspacePanelHeaderSkeleton } from '@/components/layout/WorkspaceHydrationShell'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { initialRailFromMemento } from '@/lib/uiSessionMemento'
@@ -19,7 +18,7 @@ import { startModuleActionListener, useModuleEpoch } from '@/lib/moduleRouting'
 import { useSplitViewStore } from '@/lib/api-code-link/splitView'
 import { canSplitHere, isInSplit, layoutBack, secondaryPane, SPLIT_PAIRS, useWorkspaceLayoutStore } from '@/lib/workspaceLayout'
 
-import { WelcomePanel, RequestHistoryPanel, DailyScenariosPanel, SsePanel, BrokerStudioPanel, MockPanel, ProxyPanel, BrowserDebugPanel, UtilsPanel, FlowsPanel, SoapPanel, LatexStudioPanel, PdfEditorPanel, DiagramStudioPanel, JsonViewerPanel, LogInspectorPanel, SecurityCenterPanel, ApiDocsPanel, StoragePanel, DatabasePanel, VaultPanel, SettingsPanel, CollabPanel, CodeStudioPanel, KubePanel } from './lazyPanels'
+import { WelcomePanel, RequestHistoryPanel, DailyScenariosPanel, SsePanel, BrokerStudioPanel, MockPanel, ProxyPanel, BrowserDebugPanel, UtilsPanel, FlowsPanel, SoapPanel, LatexStudioPanel, PdfEditorPanel, MarkdownReaderPanel, DiagramStudioPanel, JsonViewerPanel, LogInspectorPanel, SecurityCenterPanel, ApiDocsPanel, StoragePanel, DatabasePanel, VaultPanel, SettingsPanel, CollabPanel, CodeStudioPanel, KubePanel } from './lazyPanels'
 
 /** Segnaposto della Hub col fondo della finestra, finché il suo chunk non arriva. */
 function HubPanel() {
@@ -70,10 +69,9 @@ function PanelHeader({ titleKey }: { titleKey?: string }) {
       <button onClick={goBack} disabled={!hasHistory} title={tr('Back (Alt + ←)')} className="h-6 w-6 flex items-center justify-center rounded text-text-3 hover:text-text-1 hover:bg-surface-3 transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
         <ArrowLeft size={13} />
       </button>
-      {activeRail === 'collections'
-        ? <><WorkspaceContextPickers /><span className="flex-1" /></>
-        : <span className="flex-1 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-2">{label}</span>}
-      {canDetachPanel(activeRail) && !detached && (
+      <span className="flex-1 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-2">{label}</span>
+      {/* API Workspace: niente stacca/chiudi, è la vista principale (il rail porta altrove). */}
+      {activeRail !== 'collections' && canDetachPanel(activeRail) && !detached && (
         <button
           onClick={() => detachPanel(activeRail, label)}
           title={tr('Open in a new window')}
@@ -83,13 +81,15 @@ function PanelHeader({ titleKey }: { titleKey?: string }) {
           <AppWindow size={13} />
         </button>
       )}
-      <button
-        onClick={() => hasHistory ? goBack() : setActiveRail(activeRail === 'collections' ? 'welcome' : 'collections')}
-        title={tr('Close panel')}
-        className="h-6 w-6 flex items-center justify-center rounded text-text-3 hover:text-text-1 hover:bg-surface-3 transition-colors"
-      >
-        <X size={12} />
-      </button>
+      {activeRail !== 'collections' && (
+        <button
+          onClick={() => hasHistory ? goBack() : setActiveRail('collections')}
+          title={tr('Close panel')}
+          className="h-6 w-6 flex items-center justify-center rounded text-text-3 hover:text-text-1 hover:bg-surface-3 transition-colors"
+        >
+          <X size={12} />
+        </button>
+      )}
       <TitlebarWindowControls />
     </div>
   )
@@ -120,6 +120,7 @@ export function panelFor(activeRail: RailItem): PanelDef {
     case 'dockerlab': return { component: <UtilsPanel initialTool="dockerlab" />, titleKey: 'Power Tools', overflow: true }
     case 'latex': return { component: <LatexStudioPanel />, titleKey: 'latex', overflow: true }
     case 'pdfeditor': return { component: <PdfEditorPanel />, titleKey: 'pdfeditor', overflow: true }
+    case 'mdreader': return { component: <MarkdownReaderPanel />, titleKey: 'Markdown Reader' }
     case 'diagrams': return { component: <DiagramStudioPanel />, titleKey: 'diagrams', overflow: true }
     case 'storage': return { component: <StoragePanel />, titleKey: 'storage', overflow: true }
     case 'database': return { component: <DatabasePanel />, titleKey: 'Database Studio', overflow: true }

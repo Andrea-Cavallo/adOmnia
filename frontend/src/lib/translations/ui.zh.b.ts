@@ -575,6 +575,8 @@ export const ZH_NAVIGATION_MESSAGES: Record<string, string> = {
   "Markdown Notes": "Markdown 笔记",
   "Mermaid Diagrams": "Mermaid 图表",
   "LaTeX Studio": "LaTeX 工作台",
+  "Markdown Reader": "Markdown 阅读器",
+  "Extra Tools": "额外工具",
   "PDF Editor & Sign": "PDF 编辑与签名",
   "Diagram Studio": "图表工作室",
   "Git Sync": "Git 同步",

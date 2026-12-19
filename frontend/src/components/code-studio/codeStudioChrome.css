@@ -481,17 +481,19 @@ html.dark .code-studio-root {
 
 /* Directory that owns the active editor file: pinned above the tree and tinted
    in place. A selected row keeps its own stronger selection style. */
+.code-studio-explorer .code-studio-tree-row[aria-expanded="true"] .code-studio-folder-icon {
+  color: color-mix(in srgb, var(--color-info) 65%, var(--color-text-1));
+  fill-opacity: .22;
+}
 .code-studio-tree-active-directory:not(.code-studio-tree-row-selected) {
-  background: color-mix(in srgb, var(--color-accent) 7%, transparent);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent);
   color: var(--color-text-1);
+  font-weight: 600;
 }
-.code-studio-tree-active-directory .code-studio-folder-icon {
-  color: var(--color-accent);
-  fill-opacity: 0.5;
+.code-studio-tree-active-trail + .code-studio-tree-branch::before {
+  background: color-mix(in srgb, var(--color-info) 28%, transparent);
 }
-.code-studio-tree-active-trail:not(.code-studio-tree-row-selected) {
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-accent) 20%, transparent);
+.code-studio-tree-active-directory + .code-studio-tree-branch::before {
+  background: color-mix(in srgb, var(--color-info) 68%, transparent);
 }
 
 /* Selezione come nella sidebar delle collection: velo accent e filo a sinistra. */

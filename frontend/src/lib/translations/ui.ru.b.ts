@@ -575,6 +575,8 @@ export const RU_NAVIGATION_MESSAGES: Record<string, string> = {
   "Markdown Notes": "Заметки Markdown",
   "Mermaid Diagrams": "Диаграммы Mermaid",
   "LaTeX Studio": "Студия LaTeX",
+  "Markdown Reader": "Просмотр Markdown",
+  "Extra Tools": "Дополнительные инструменты",
   "PDF Editor & Sign": "PDF-редактор и подпись",
   "Diagram Studio": "Студия диаграмм",
   "Git Sync": "Синхронизация Git",

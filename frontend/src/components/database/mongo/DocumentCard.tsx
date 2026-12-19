@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Copy, CopyPlus, Eraser, Link2, Pencil, Trash2, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { bsonDisplay, bsonKind, isContainer, parseShellDoc, stringifyEditable, toEditable, type BsonDoc } from './bson'
+import { bsonDisplay, bsonKind, bsonSize, isContainer, parseShellDoc, stringifyEditable, toEditable, type BsonDoc } from './bson'
 import { DocumentEditor } from './DocumentEditor'
+import { formatBytes } from './ui'
 
 const FIELD_PREVIEW = 12
 
@@ -148,6 +149,7 @@ export function DocumentCard({ doc, busy = false, onSave, onDelete, onClone, def
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const entries = Object.entries(doc)
+  const size = useMemo(() => bsonSize(doc), [doc])
   const visible = showAll ? entries : entries.slice(0, FIELD_PREVIEW)
 
   const copy = async () => {
@@ -195,6 +197,9 @@ export function DocumentCard({ doc, busy = false, onSave, onDelete, onClone, def
               </button>
             )}
           </div>
+          {mode === 'view' && (
+            <span className="pointer-events-none absolute right-2 top-2.5 font-mono text-[10.5px] tabular-nums text-text-4 transition-opacity group-hover:opacity-0" title="Document size as BSON">{formatBytes(size)}</span>
+          )}
           {mode === 'view' && (
             <div className="absolute right-2 top-2 flex items-center gap-0.5 rounded-md border border-border-2 bg-surface-2 p-0.5 opacity-0 shadow-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100">
               {onSave && <button type="button" title="Edit document" aria-label="Edit document" onClick={() => setMode('edit')} className={actionClass}><Pencil size={12} /></button>}

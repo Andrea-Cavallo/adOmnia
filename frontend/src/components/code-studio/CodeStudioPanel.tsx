@@ -345,7 +345,8 @@ export function CodeStudioPanel() {
       }
       if (command.passThroughWhenUnavailable && availabilityRef.current(command.id) !== true) return
       event.preventDefault()
-      if (command.editorOwned) event.stopPropagation()
+      if (command.editorOwned || command.id.startsWith('debug.')) event.stopPropagation()
+      if (event.repeat && command.id.startsWith('debug.')) return
       runCommandRef.current(command.id)
     }
     window.addEventListener('keydown', onKeyDown, true)

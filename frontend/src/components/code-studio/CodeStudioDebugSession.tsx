@@ -57,6 +57,7 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
   const [dockOpen, setDockOpen] = useState(true)
   const [height, setHeight] = useState(180)
   const [details, setDetails] = useState(false)
+  useEffect(() => { setDock('Console'); setDockOpen(true) }, [view.info.id])
   const [leftWidth, setLeftWidth] = useState(300)
   const [rightWidth, setRightWidth] = useState(360)
   const container = useRef<HTMLDivElement>(null)
@@ -67,11 +68,10 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
   return (
     <div ref={container} className="flex min-h-0 flex-1 flex-col">
     <div className="flex min-h-0 flex-1">
-      <section aria-label="Goroutines and call stack" className="flex min-h-0 min-w-0 shrink-0 flex-col" style={{ width: leftWidth }}>
+      <section aria-label="Goroutines and call stack" className="flex min-h-0 min-w-0 shrink-0 flex-col" style={{ width: leftWidth, maxWidth: '24%' }}>
         {view.javaRequest ? <JavaThreadsPane view={view} /> : (
         <div className="flex min-h-0 flex-1 flex-col border-b border-border-1">
         <PaneHeader title="Goroutines" count={view.goroutines?.goroutines.length} />
-        {paused && <p className="px-3 pb-1 text-[11.5px] text-text-4">{tr('Runtime states captured at pause; session controls are above.')}</p>}
         {paused
           ? <CodeStudioGoroutineTree overview={view.goroutines} loading={view.goroutinesLoading} selectedId={view.threadId} sessionId={sessionId} onSelect={selectGoroutine} />
           : <p className="px-3 py-2 text-[13px] text-text-4">{view.info.state === 'running' ? 'Running. Pause or hit a breakpoint to inspect goroutines.' : 'No goroutines.'}</p>}
@@ -95,7 +95,7 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
         {editor ?? <button type="button" onClick={() => openFrame(frame)} className="m-auto text-accent">Open selected frame in editor</button>}
       </section>
       <ResizeHandle label="Resize variables column" onArrow={(delta) => setRightWidth(clampColumn(rightWidth - delta))} onDoubleClick={() => setRightWidth(360)} onMouseDown={(event) => dragColumn(event, rightWidth, -1, (value) => setRightWidth(clampColumn(value)))} />
-      <div className="flex min-h-0 min-w-0 shrink-0 flex-col" style={{ width: rightWidth }}><CodeStudioDebugVariables view={view} sessionId={sessionId} /></div>
+      <div className="flex min-h-0 min-w-0 shrink-0 flex-col" style={{ width: rightWidth, maxWidth: '32%' }}><CodeStudioDebugVariables view={view} sessionId={sessionId} /></div>
     </div>
     {dockOpen && <ResizeHandle orientation="horizontal" label="Resize debug console" onArrow={delta => resize(height - delta)} onDoubleClick={() => setHeight(180)} onMouseDown={event => {
       event.preventDefault(); dragCleanup.current?.()
@@ -108,7 +108,7 @@ export function CodeStudioDebugSession({ view, sessionId, editor }: CodeStudioDe
       <div role="tablist" aria-label={tr('Debug tools')} className="flex flex-1 gap-1">{dockTabs(view).map(tab => <button type="button" key={tab} role="tab" aria-selected={dockOpen && dock === tab} onClick={() => { setDock(tab); setDockOpen(true) }} className={`rounded px-2 py-1 text-[12.5px] ${dockOpen && dock === tab ? 'bg-surface-3 text-text-1' : 'text-text-3 hover:bg-surface-2'}`}>{tr(tab)}</button>)}</div>
       <button type="button" aria-label={dockOpen ? 'Collapse debug tools' : 'Expand debug tools'} aria-expanded={dockOpen} onClick={() => setDockOpen(!dockOpen)} className="code-studio-icon-button h-6 w-6">{dockOpen ? '−' : '+'}</button>
     </div>
-    {dockOpen && <div role="tabpanel" aria-label={dock} className="flex shrink-0 flex-col overflow-auto" style={{ height }}>
+    {dockOpen && <div role="tabpanel" aria-label={dock} className="flex shrink-0 flex-col overflow-auto" style={{ height, maxHeight: '35%' }}>
       {dock === 'Console' && <CodeStudioDebugConsole view={view} />}
       {dock === 'Breakpoints' && <DebugBreakpoints sessionId={sessionId} />}
       {dock === 'Memory' && (paused ? <MemoryInspector debugId={view.info.id} frameId={view.frameId} /> : <p className="p-3 text-xs text-text-4">Pause the session to read memory.</p>)}
@@ -467,12 +467,15 @@ function FramesPane({ view }: { view: GoIDEDebugView }) {
       </PaneHeader>
       <div role="listbox" aria-label="Stack frames" className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
         {!paused && <p className="px-2 py-1 text-[13px] text-text-4">Frames appear when the program is paused.</p>}
-        {paused && frames.map((frame) => (
+        {paused && frames.map((frame, index) => (
           <button key={frame.id} type="button" role="option" aria-selected={frame.id === view.frameId} onClick={() => void useCodeStudioDebugStore.getState().selectFrame(view.info.id, frame.id)}
             title={`${frame.name}\n${frame.relativePath || frame.path || ''}:${frame.line}`}
-            className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] ${frame.id === view.frameId ? 'code-studio-tree-row-selected' : 'hover:bg-surface-2'}`}>
-            <span className={`min-w-0 flex-1 truncate font-mono ${frame.relativePath ? 'text-text-1' : 'text-text-4'}`}>{splitFunctionName(frame.name).name}</span>
-            <span className="shrink-0 font-mono text-[12.5px] text-text-4">{shortLocation(frame.relativePath || frame.path, frame.line)}</span>
+            className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[13px] ${frame.id === view.frameId ? 'code-studio-tree-row-selected' : 'hover:bg-surface-2'}`}>
+            <span className="font-mono text-[11px] text-text-3">#{index}</span>
+            <span className="min-w-0 flex-1">
+            <span className={`block truncate font-mono ${frame.relativePath ? 'text-text-1' : 'text-text-4'}`}>{splitFunctionName(frame.name).name}</span>
+            <span className="block truncate font-mono text-[11.5px] text-text-3">{shortLocation(frame.relativePath || frame.path, frame.line)}</span>
+            </span>
           </button>
         ))}
         {paused && hidden > 0 && <button type="button" onClick={() => setShowLibrary(true)} className="px-2 py-1 text-[12.5px] text-text-4 hover:text-text-2">+ {hidden} runtime and library frames</button>}

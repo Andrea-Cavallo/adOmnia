@@ -268,7 +268,7 @@ func endpointsOf(sources []javaSource) []SpringEndpoint {
 			base := ""
 			for _, annotation := range decl.Annotations {
 				if annotation.Name == "RequestMapping" || annotation.Name == "Path" {
-					base = annotationPath(annotation.Args)
+					base = mappingPath(annotation.Args)
 				}
 			}
 			for _, member := range source.Members {
@@ -285,7 +285,7 @@ func endpointsOf(sources []javaSource) []SpringEndpoint {
 					method = strings.TrimPrefix(method, "REQUESTMETHOD.")
 				}
 				// JAX-RS: il metodo HTTP è l'annotation stessa e il percorso sta in `@Path`.
-				path := annotationPath(annotation.Args)
+				path := mappingPath(annotation.Args)
 				if isJaxRsMethod[annotation.Name] {
 					path = jaxRsPathOf(member)
 				}
@@ -411,7 +411,7 @@ func bodyElementType(typ string) (string, bool) {
 func jaxRsPathOf(member javaMember) string {
 	for _, annotation := range member.Annotations {
 		if annotation.Name == "Path" {
-			return annotationPath(annotation.Args)
+			return mappingPath(annotation.Args)
 		}
 	}
 	return ""
@@ -544,6 +544,14 @@ func annotationStrings(args string) []string {
 		}
 	}
 	return values
+}
+
+// mappingPath legge il percorso anche quando è scritto con costanti (marcatori da risolvere sul progetto).
+func mappingPath(args string) string {
+	if expression := pathExpression(args); expression != "" {
+		return expression
+	}
+	return annotationPath(args)
 }
 
 // annotationPath è il percorso di un mapping: il primo letterale che è una route, non un media type.

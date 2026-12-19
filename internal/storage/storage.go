@@ -142,8 +142,20 @@ func Close() {
 
 // --- generic helpers ---
 
-func Get(bucket, key string) ([]byte, error) {
+// ready validates the bucket and fails cleanly when Open has not run yet:
+// services are built in main() before OnStartup opens the database.
+func ready(bucket string) error {
 	if err := validateStoreBucket(bucket); err != nil {
+		return err
+	}
+	if db == nil {
+		return fmt.Errorf("storage not initialized")
+	}
+	return nil
+}
+
+func Get(bucket, key string) ([]byte, error) {
+	if err := ready(bucket); err != nil {
 		return nil, err
 	}
 	var val []byte
@@ -208,7 +220,7 @@ func GetMany(keys []Key) (map[Key][]byte, error) {
 }
 
 func Put(bucket, key string, value []byte) error {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return err
 	}
 	err := db.Update(func(tx *bolt.Tx) error {
@@ -225,7 +237,7 @@ func Put(bucket, key string, value []byte) error {
 }
 
 func Delete(bucket, key string) error {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return err
 	}
 	err := db.Update(func(tx *bolt.Tx) error {
@@ -242,7 +254,7 @@ func Delete(bucket, key string) error {
 }
 
 func List(bucket, prefix string) ([]string, error) {
-	if err := validateStoreBucket(bucket); err != nil {
+	if err := ready(bucket); err != nil {
 		return nil, err
 	}
 	var keys []string

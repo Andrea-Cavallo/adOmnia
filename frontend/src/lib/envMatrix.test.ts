@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Environment } from '@/lib/types'
-import { addMatrixKey, deleteMatrixKey, exportEnvironments, matrixRows, mergeEnvironments, parseEnvironmentsImport, renameMatrixKey, setMatrixValue, stageTone, standardEnvironments } from './envMatrix'
+import { addMatrixKey, deleteMatrixKeys, exportEnvironments, matrixRows, mergeEnvironments, parseEnvironmentsImport, renameMatrixKey, setMatrixValue, stageTone, standardEnvironments } from './envMatrix'
 
 const env = (id: string, name: string, vars: Array<[string, string, ('text' | 'secret')?]>, extra: Partial<Environment> = {}): Environment => ({
   id, name, variables: vars.map(([key, value, type], i) => ({ id: `${id}-${i}`, key, value, enabled: true, type: type ?? 'text' })), ...extra,
@@ -9,6 +9,20 @@ const env = (id: string, name: string, vars: Array<[string, string, ('text' | 's
 describe('environment matrix', () => {
   const dev = env('dev', 'Development', [['BASE_URL', 'http://localhost'], ['TOKEN', 't1', 'secret']])
   const prod = env('prod', 'Production', [['BASE_URL', 'https://api']])
+
+  it('unsets a single cell without changing the same key in other environments', () => {
+    const next = deleteMatrixKeys([dev, prod], ['BASE_URL'], 'prod')
+    expect(next[0]).toBe(dev)
+    expect(matrixRows(next)[0].values).toEqual({ dev: 'http://localhost' })
+    expect(prod.variables).toHaveLength(1)
+  })
+
+  it('removes selected rows across stages and preserves other variables', () => {
+    const before = addMatrixKey([dev, prod], 'KEEP')
+    const after = deleteMatrixKeys(before, ['TOKEN', 'BASE_URL'])
+    expect(matrixRows(after).map(row => row.key)).toEqual(['KEEP'])
+    expect(matrixRows(before)).toHaveLength(3)
+  })
 
   it('builds one row per key with a value per stage', () => {
     const rows = matrixRows([dev, prod])
@@ -23,7 +37,7 @@ describe('environment matrix', () => {
     expect(matrixRows(set)[1].values.prod).toBe('p1')
     expect(prod.variables).toHaveLength(1)
     expect(matrixRows(renameMatrixKey(set, 'BASE_URL', 'URL'))[0].key).toBe('URL')
-    expect(matrixRows(deleteMatrixKey(set, 'TOKEN')).map((r) => r.key)).toEqual(['BASE_URL'])
+    expect(matrixRows(deleteMatrixKeys(set, ['TOKEN'])).map((r) => r.key)).toEqual(['BASE_URL'])
     expect(addMatrixKey([dev, prod], 'NEW').every((e) => e.variables.some((v) => v.key === 'NEW'))).toBe(true)
   })
 

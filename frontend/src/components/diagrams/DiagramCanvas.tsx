@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import {
   Background, BackgroundVariant, ConnectionLineType, ConnectionMode, Controls, ControlButton, useViewport, ReactFlow, SelectionMode, ViewportPortal,
-  useReactFlow, type NodeChange, type NodePositionChange, type OnConnectEnd, type OnNodeDrag, type Viewport,
+  NodeChangeset, useReactFlow, type NodeChange, type PositionChange, type OnConnectEnd, type OnNodeDrag, type Viewport,
 } from '@xyflow/react'
 import { alignmentGuides } from '@/lib/diagrams/guides'
 import { absoluteRect, indexNodes, nodeSize } from '@/lib/diagrams/graphOps'
@@ -54,7 +54,7 @@ function withGuides(changes: NodeChange<DiagramNode>[], nodes: DiagramNode[]): N
     if (!changes.some((candidate) => candidate.type === 'position' && candidate.dragging)) ui.setGuides([])
     return changes
   }
-  const move = change as NodePositionChange
+  const move = change as PositionChange
   const byId = indexNodes(nodes)
   const node = byId.get(move.id)
   if (!node || node.parentId || !move.position) return changes
@@ -123,9 +123,9 @@ export function DiagramCanvas() {
     return () => cancelAnimationFrame(frame)
   }, [focusNodeId, fitView, focusNode])
 
-  const handleNodesChange = useCallback((changes: NodeChange<DiagramNode>[]) => {
+  const handleNodesChange = useCallback((changes: NodeChangeset<DiagramNode>) => {
     const nodes = useDiagramStudio.getState().doc?.nodes ?? []
-    onNodesChange(withGuides(changes, nodes))
+    onNodesChange(new NodeChangeset(withGuides(changes.toArray(), nodes)))
   }, [onNodesChange])
 
   const onDragStop = useCallback<OnNodeDrag<DiagramNode>>((_event, _node, dragged) => {
@@ -197,7 +197,7 @@ export function DiagramCanvas() {
     <div className="diagram-canvas" tabIndex={0} onKeyDown={onKeyDown} onDragOver={onDragOver} onDrop={onDrop}>
       <ReactFlow<DiagramNode, DiagramEdge>
         key={`${doc.id}:${doc.activePageId}`}
-        colorMode={colorMode}
+        forceColorMode={colorMode}
         nodes={doc.nodes}
         edges={doc.edges}
         nodeTypes={NODE_TYPES}

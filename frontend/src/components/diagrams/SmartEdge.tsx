@@ -4,7 +4,7 @@
  * "+" between two points and removed with a double-click, and optional data-flow pulses.
  */
 import { memo, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, useInternalNode, useReactFlow, useStore, type EdgeProps, type InternalNode, type ReactFlowState } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, Position, getBezierPath, useInternalNode, useNodesStore, useReactFlow, useViewportStore, type EdgeProps, type InternalNode, type NodesStore } from '@xyflow/react'
 import type { Rect } from '@/lib/diagrams/graphOps'
 import { DEFAULT_EDGE_DATA, type ArrowHead, type DiagramEdge, type Waypoint } from '@/lib/diagrams/model'
 import { EXIT_OFFSET, edgePoints, floatingAnchors, midpoint, pathOf, type Anchor, type Point, type Side } from '@/lib/diagrams/routing'
@@ -25,7 +25,7 @@ const MESSAGE_LABEL_LIFT = 11
  * The rectangles of the nodes near this edge, as a string so the edge re-renders only when one of
  * them really moves (React Flow's store changes on every frame of every drag).
  */
-function obstacleKey(state: ReactFlowState, box: Rect): string {
+function obstacleKey(state: NodesStore, box: Rect): string {
   const parts: string[] = []
   for (const node of state.nodeLookup.values()) {
     if (node.hidden) continue
@@ -166,7 +166,7 @@ function EdgeControls({ id, ends, waypoints, center, setBends, setTip }: {
   const { screenToFlowPosition } = useReactFlow()
   const updateEdges = useDiagramStudio((state) => state.updateEdges)
   const route = [ends[0], ...waypoints, ends[1]]
-  const scale = useStore(state => Math.max(0.65, Math.min(3, 1 / state.transform[2])))
+  const scale = useViewportStore(state => Math.max(0.65, Math.min(3, 1 / state.transform[2])))
   const start = useConnectorDrag()
   const drag = (event: ReactPointerEvent, list: Waypoint[], index: number) => {
     const moved = (next: PointerEvent) => {
@@ -267,7 +267,7 @@ export const SmartEdge = memo(function SmartEdge(props: EdgeProps<DiagramEdge>) 
     width: Math.abs(targetX - sourceX) + OBSTACLE_REACH * 2, height: Math.abs(targetY - sourceY) + OBSTACLE_REACH * 2,
   }
   // Include endpoint shapes too. The router scores the span between their exit points.
-  const key = useStore((state) => (autoRouted ? obstacleKey(state, box) : ''))
+  const key = useNodesStore((state) => (autoRouted ? obstacleKey(state, box) : ''))
   const obstacles = useMemo(() => parseObstacles(key), [key])
   const points = edgePoints(data.routing, sourceAnchor, targetAnchor, data.waypoints, obstacles)
   const bezierAuto = data.routing === 'bezier' && data.waypoints.length === 0

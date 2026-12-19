@@ -36,56 +36,64 @@ export function EndpointBrowser() {
   const [sources, setSources] = useState<CatalogSource[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const mounted = useRef(true)
+  const generation = useRef(0)
 
-  const readSources = useCallback(async (): Promise<CatalogSource[]> => {
-    const [{ useDevContextStore }, { listGoIDESessions }] = await Promise.all([
-      import('@/stores/devcontext'),
-      import('@/lib/code-studio-api'),
-    ])
-    const sessions = await listGoIDESessions()
-    await Promise.all(sessions.map((session) => useDevContextStore.getState().ensure(session.id)))
-    const snapshots = useDevContextStore.getState().snapshots
-    return sessions.map((session) => ({
-      sessionId: session.id,
-      projectName: session.project.name || session.project.rootPath.split(/[\\/]/).filter(Boolean).pop() || session.id,
-      root: session.project.rootPath,
-      snapshot: snapshots[session.id],
-    }))
+  const refresh = useCallback(async (force = false) => {
+    const version = ++generation.current
+    setError('')
+    setLoading(true)
+    try {
+      const [{ useDevContextStore }, { useCodeStudioStore, sessionsInWorkspace }] = await Promise.all([
+        import('@/stores/devcontext'), import('@/stores/codeStudio'),
+      ])
+      if (version !== generation.current) return
+      const studio = useCodeStudioStore.getState()
+      const sessions = sessionsInWorkspace(studio.sessions, studio.activeWorkspaceId)
+      const context = useDevContextStore.getState()
+      const next = sessions.map(session => ({
+        sessionId: session.id,
+        projectName: session.project.name || session.project.rootPath.split(/[\\/]/).filter(Boolean).pop() || session.id,
+        root: session.project.rootPath,
+        snapshot: context.snapshots[session.id],
+      }))
+      setSources(next)
+      if (!next.length) { setQuery(''); return }
+      await Promise.all(next.map(source => force ? context.rescan(source.sessionId) : context.ensure(source.sessionId)))
+      if (version !== generation.current) return
+      const { snapshots, errors } = useDevContextStore.getState()
+      setSources(next.map(source => ({ ...source, snapshot: errors[source.sessionId] ? undefined : snapshots[source.sessionId] })))
+      setError(next.map(source => errors[source.sessionId]).filter(Boolean).join(' · '))
+    } catch (reason) {
+      if (version === generation.current) {
+        setSources([])
+        setError(reason instanceof Error ? reason.message : String(reason))
+      }
+    } finally {
+      if (version === generation.current) setLoading(false)
+    }
   }, [])
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const next = await readSources()
-      if (mounted.current) setSources(next)
-    } catch (reason) {
-      if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      if (mounted.current) setLoading(false)
-    }
-  }, [readSources])
-
   useEffect(() => {
-    mounted.current = true
     let disposed = false
-    let unsubscribe = () => {}
-    // The endpoint index is optional context: let the workspace paint first.
-    const timer = window.setTimeout(() => { void refresh() }, 250)
-    void import('@/stores/devcontext').then(({ useDevContextStore }) => {
-      const off = useDevContextStore.subscribe((state) => {
-        if (!mounted.current) return
-        setSources((current) => current.map((source) => ({ ...source, snapshot: state.snapshots[source.sessionId] })))
-      })
-      if (disposed) off()
-      else unsubscribe = off
-    })
+    const subscriptions: Array<() => void> = []
+    const timer = window.setTimeout(() => {
+      void Promise.all([import('@/stores/codeStudio'), import('@/stores/devcontext')]).then(([studio, context]) => {
+        if (disposed) return
+        subscriptions.push(studio.useCodeStudioStore.subscribe((state, previous) => {
+          if (state.sessions !== previous.sessions || state.activeWorkspaceId !== previous.activeWorkspaceId) void refresh()
+        }))
+        subscriptions.push(context.useDevContextStore.subscribe((state, previous) => {
+          if (state.snapshots === previous.snapshots) return
+          setSources(current => current.map(source => ({ ...source, snapshot: state.errors[source.sessionId] ? undefined : state.snapshots[source.sessionId] })))
+        }))
+        void refresh()
+      }).catch(reason => { if (!disposed) setError(String(reason)) })
+    }, 250)
     return () => {
       disposed = true
-      mounted.current = false
+      generation.current++
       window.clearTimeout(timer)
-      unsubscribe()
+      subscriptions.forEach(unsubscribe => unsubscribe())
     }
   }, [refresh])
 
@@ -107,9 +115,9 @@ export function EndpointBrowser() {
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 py-0.5 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-text-3 hover:text-text-1">
           {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           <span className="truncate">{tr('Endpoints')}</span>
-          {items.length > 0 && <span className="shrink-0 rounded bg-surface-3 px-1 text-[9px] font-medium text-text-3">{filtered.length}</span>}
+          <span className="shrink-0 rounded bg-surface-3 px-1 text-[9px] font-medium text-text-3">{filtered.length}</span>
         </button>
-        <button type="button" onClick={() => void refresh()} disabled={loading} title={tr('Refresh endpoints')} aria-label={tr('Refresh endpoints')}
+        <button type="button" onClick={() => void refresh(true)} disabled={loading} title={tr('Refresh endpoints')} aria-label={tr('Refresh endpoints')}
           className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 hover:bg-surface-3 hover:text-text-1 disabled:opacity-40">
           <RefreshCw size={10} className={loading ? 'animate-spin' : ''} />
         </button>

@@ -179,7 +179,7 @@ async function readState(): Promise<PersistedBrokerConnections> {
     }
     const hydrated = hydrateState(normalized)
     const safe = sanitizeState(hydrated)
-    await StoragePut(STORAGE_BUCKET, STORAGE_KEY, JSON.stringify(safe))
+    if (legacy || JSON.stringify(safe) !== current) await StoragePut(STORAGE_BUCKET, STORAGE_KEY, JSON.stringify(safe))
     if (legacy) await StorageDelete(STORAGE_BUCKET, LEGACY_STORAGE_KEY)
     return hydrated
   } catch {
@@ -204,6 +204,7 @@ async function updateState<T>(mutate: (state: PersistedBrokerConnections) => T):
 }
 
 export async function loadLastBrokerConnection<T extends object>(protocol: BrokerProtocol): Promise<Partial<T> | null> {
+  await storageQueue
   const state = await readState()
   return (state.lastUsed[protocol] as Partial<T> | undefined) ?? null
 }

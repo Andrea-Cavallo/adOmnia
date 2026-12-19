@@ -15,6 +15,7 @@ export const UtilsPanel           = lazy(() => import('./optionalPanels').then(m
 export const FlowsPanel           = lazy(() => import('./optionalPanels').then(m => m.FlowsPanel()))
 export const SoapPanel            = lazy(() => import('./optionalPanels').then(m => m.SoapPanel()))
 export const LatexStudioPanel     = lazy(() => import('./optionalPanels').then(m => m.LatexStudioPanel()))
+export const MarkdownReaderPanel  = lazy(() => import('./optionalPanels').then(m => m.MarkdownReaderPanel()))
 export const PdfEditorPanel       = lazy(() => import('./optionalPanels').then(m => m.PdfEditorPanel()))
 export const DiagramStudioPanel   = lazy(() => import('./optionalPanels').then(m => m.DiagramStudioPanel()))
 export const JsonViewerPanel      = lazy(() => import('./optionalPanels').then(m => m.JsonViewerPanel()))

@@ -1,15 +1,19 @@
 import { KafkaLoadDashboard, type KafkaLoadResult, type ProducerPlan } from './KafkaLoadDashboard'
-import { useEffect, useMemo, useState } from 'react'
+import { Clipboard } from '@wailsio/runtime'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { withContentKeys } from '@/lib/contentKeys'
+import { formatBytes } from '@/components/database/mongo/ui'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import {
   Activity,
   AlertTriangle,
   Bug,
   CheckCircle2,
+  Copy,
   Database,
   Eye,
   Gauge,
+  HardDrive,
   Layers,
   ListTree,
   Lock,
@@ -31,12 +35,13 @@ import {
 import { useServerPort, serverUrl, sidecarFetch } from '@/lib/useServerPort'
 import { confirm } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
-import { resolveBrokerPayload } from '@/lib/brokerConnections'
+import { resolveBrokerPayload, saveLastBrokerConnection } from '@/lib/brokerConnections'
 import { ConnectionProfiles } from './ConnectionProfiles'
 import { useEntityHandoff } from '@/lib/entities/dispatch'
 import { showEntityNotice } from '@/lib/entities/notice'
 import { BROKER_AGENT_DRAFT, type KafkaTopicFormat } from '@/lib/agentAppSync'
 import { downloadText } from '@/lib/fileUtils'
+import { formatJsonViewerContent } from '@/lib/jsonViewer'
 import { goName, jsonToGo } from '@/lib/jsonToGo'
 import { showModule } from '@/lib/moduleRouting'
 import { fixtureFileName, parseFixture, toFixture } from '@/lib/kafkaFixture'
@@ -77,6 +82,7 @@ interface KafkaMessage {
   offset?: number
   timestamp?: string
   headers?: Record<string, string>
+  size?: number
 }
 
 interface KafkaBaseResult {
@@ -116,6 +122,8 @@ interface ClusterOverview extends KafkaBaseResult {
   offlinePartitions?: number
   brokers?: Array<{ id?: number; addr?: string; controller?: boolean }>
   topics?: string[]
+  topicSizes?: Record<string, number>
+  totalBytes?: number
 }
 
 interface TopicPartition {
@@ -127,6 +135,7 @@ interface TopicPartition {
   oldestOffset: number
   latestOffset: number
   messages: number
+  sizeBytes?: number
 }
 
 interface TopicConfig {
@@ -143,6 +152,7 @@ interface TopicDetail extends KafkaBaseResult {
   isInternal?: boolean
   partitions?: TopicPartition[]
   configs?: TopicConfig[]
+  sizeBytes?: number
 }
 
 interface ConsumerGroupPartition {
@@ -188,7 +198,7 @@ interface BrokerMessage {
 const mechanisms = ['PLAIN', 'SCRAM-SHA-256', 'SCRAM-SHA-512']
 const inputClass = 'h-8 px-2 bg-surface-2 border border-border-2 rounded text-xs text-text-1 outline-none focus:border-accent'
 const textAreaClass = 'px-3 py-2 bg-surface-2 border border-border-2 rounded text-xs text-text-1 font-mono outline-none focus:border-accent resize-y'
-const labelClass = 'text-[10px] text-text-3 uppercase tracking-wider'
+const labelClass = 'text-[11px] font-medium text-text-2'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -262,7 +272,13 @@ function JsonResult({ result }: { result: unknown }) {
   )
 }
 
+export type KafkaDraft = Partial<BrokerConfig> & { reconnect?: boolean; profileId?: string | null }
+
+const emptyDraft: KafkaDraft = {}
+
 export function KafkaPanel({
+  initial = emptyDraft,
+  profileId,
   onMessages,
   embedded = false,
   requestedTab,
@@ -270,19 +286,22 @@ export function KafkaPanel({
   connectNonce,
   onConnectionState,
 }: {
+  initial?: KafkaDraft
+  profileId?: string | null
   onMessages?: (msgs: BrokerMessage[]) => void
   embedded?: boolean
   requestedTab?: Tab
   onTabChange?: (tab: Tab) => void
   connectNonce?: number
-  onConnectionState?: (state: 'connected' | 'error', detail: string) => void
+  onConnectionState?: (state: 'idle' | 'connecting' | 'connected' | 'error', detail: string) => void
 }) {
   const port = useServerPort()
   const [tab, setTab] = useState<Tab>(requestedTab ?? 'messages')
   useEffect(() => { onTabChange?.(tab) }, [tab, onTabChange])
-  const [connectionEditorOpen, setConnectionEditorOpen] = useState(false)
+  const [connectionEditorOpen, setConnectionEditorOpen] = useState(!initial.brokers)
   const [readMode, setReadMode] = useState<'inspect' | 'consume'>('inspect')
   const [produceMode, setProduceMode] = useState<ProduceMode>('single')
+  const { reconnect, profileId: _savedProfileId, ...settings } = initial
   const [cfg, setCfg] = useState<BrokerConfig>({
     brokers: 'localhost:19092',
     topic: 'adomnia.lab.events',
@@ -293,6 +312,7 @@ export function KafkaPanel({
     saslMechanism: 'PLAIN',
     saslUsername: '',
     saslPassword: '',
+    ...settings,
   })
 
   useEntityHandoff('broker', (ref, _intent, payload) => {
@@ -379,6 +399,7 @@ export function KafkaPanel({
     try {
       const pending = JSON.parse(raw) as { protocol?: string; kafka?: Partial<BrokerConfig> }
       if (pending.protocol !== 'kafka' || !pending.kafka) return
+      autoCheck.current = false
       setCfg((current) => ({ ...current, ...pending.kafka }))
       sessionStorage.removeItem('adomnia.broker.pending')
       localStorage.removeItem('adomnia.broker.pending')
@@ -389,6 +410,44 @@ export function KafkaPanel({
   }, [])
 
   const brokers = useMemo(() => cfg.brokers.split(',').map((broker) => broker.trim()).filter(Boolean), [cfg.brokers])
+  const connectionKey = JSON.stringify([cfg.brokers, cfg.clientId, cfg.tls, cfg.caFile, cfg.certFile, cfg.keyFile, cfg.insecureSkipVerify, cfg.saslEnabled, cfg.saslMechanism, cfg.saslUsername, cfg.saslPassword])
+  const firstConfig = useRef(cfg)
+  const currentConnection = useRef(connectionKey)
+  const currentTopic = useRef(cfg.topic)
+  useEffect(() => {
+    currentTopic.current = cfg.topic
+    if (currentConnection.current === connectionKey) return
+    currentConnection.current = connectionKey
+    setOverview(null)
+    setTopicsResult(null)
+    setTopicDetail(null)
+    setGroupResult(null)
+    onConnectionState?.('idle', 'Connection settings changed')
+  }, [cfg.topic, connectionKey, onConnectionState])
+  const [verified, setVerified] = useState(() => reconnect ? connectionKey : '')
+  const [saveError, setSaveError] = useState(false)
+  const shouldReconnect = verified === connectionKey
+  const autoCheck = useRef(!!reconnect && (!cfg.saslEnabled || !!cfg.saslPassword))
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  useEffect(() => {
+    if (!initial.brokers && !shouldReconnect && cfg === firstConfig.current) return
+    const save = () => {
+      void saveLastBrokerConnection('kafka', { ...cfg, profileId, reconnect: shouldReconnect })
+        .then(() => setSaveError(false), () => setSaveError(true))
+    }
+    if (shouldReconnect) { save(); return }
+    let pending = true
+    const timer = window.setTimeout(() => { pending = false; save() }, 220)
+    return () => {
+      window.clearTimeout(timer)
+      if (pending && !mounted.current) save()
+    }
+  }, [cfg, profileId, shouldReconnect, connectionKey, initial.brokers])
+  useEffect(() => { setBrowseResult(null) }, [cfg.topic, connectionKey])
   const payloadJson = useMemo(() => jsonPayloadState(value), [value])
   const headerPayload = useMemo(() => Object.fromEntries(headers.filter((header) => header.key).map((header) => [header.key, header.value])), [headers])
   const configPayload = useMemo(() => ({
@@ -434,15 +493,19 @@ export function KafkaPanel({
         body: JSON.stringify(await resolveBrokerPayload(body)),
       })
       const data = await response.json() as T
+      if (!mounted.current || currentConnection.current !== connectionKey || currentTopic.current !== cfg.topic && label !== 'overview') return null
       setActionResult(data)
       if (!response.ok || data.ok === false) {
         setError(data.error || (label === 'load' ? 'Some messages failed. Check the producer report.' : 'Request failed'))
         onConnectionState?.('error', data.error || 'Request failed')
       } else {
+        setVerified(connectionKey)
+        setConnectionEditorOpen(false)
         onConnectionState?.('connected', 'Kafka reachable')
       }
       return data
     } catch (err) {
+      if (!mounted.current || currentConnection.current !== connectionKey) return null
       setError(String(err))
       onConnectionState?.('error', String(err))
       return null
@@ -457,12 +520,13 @@ export function KafkaPanel({
   }
 
   useEffect(() => {
-    if (!connectNonce) return
+    if (!port || (!connectNonce && !(autoCheck.current && shouldReconnect))) return
+    autoCheck.current = false
+    onConnectionState?.('connecting', 'Checking broker connection…')
     void refreshOverview()
-  // connectNonce is deliberately the only external trigger; the latest config
-  // is read when the user presses Connect in Broker Studio.
+  // Only restore once when the sidecar is ready. Editing fields must never trigger a request.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectNonce])
+  }, [connectNonce, port])
 
   const listTopics = async () => {
     const data = await post<KafkaResult>('/kafka/topics', configPayload, 'topics')
@@ -633,25 +697,19 @@ export function KafkaPanel({
             </div>
           )}
 
-          <div className="mb-3 border-b border-border-1">
-            <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-              <Radio size={13} className="text-text-3" />
-              <span className="min-w-0 truncate text-xs font-semibold text-text-1">{cfg.topic || 'Select a topic'}</span>
-              <span className="max-w-[280px] truncate font-mono text-[10px] text-text-4">{brokers.join(', ') || 'Broker address required'}</span>
-
-              <button type="button" aria-expanded={connectionEditorOpen} onClick={() => setConnectionEditorOpen((open) => !open)} className="ml-auto rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:text-text-1">Connection settings</button>
-            </div>
-            {connectionEditorOpen && <div className="border-t border-border-1 p-3"><ConnectionCard cfg={cfg} setCfg={setCfg} compact /></div>}
-          </div>
-
-          <nav aria-label="Kafka views" className="kld-navigation mb-4 flex flex-wrap gap-1 border-b border-border-1">
+          {saveError && <p role="alert" className="text-xs text-error">Could not save this connection locally.</p>}
+          <nav aria-label="Kafka views" className="kld-navigation kafka-nav mb-3 flex flex-wrap gap-1 border-b border-border-1">
             <button aria-pressed={tab === 'messages'} className={tabClass('messages')} onClick={() => setTab('messages')}><Search size={14} /> Messages</button>
             <button aria-pressed={tab === 'produce'} className={tabClass('produce')} onClick={() => setTab('produce')}><Send size={14} /> Publish</button>
             <button aria-pressed={tab === 'topics'} className={tabClass('topics')} onClick={() => setTab('topics')}><ListTree size={14} /> Topics</button>
             <button aria-pressed={tab === 'groups'} className={tabClass('groups')} onClick={() => setTab('groups')}><Users size={14} /> Consumer groups</button>
             <button aria-pressed={tab === 'overview'} className={tabClass('overview')} onClick={() => setTab('overview')}><Gauge size={14} /> Cluster</button>
             <button aria-pressed={tab === 'load'} className={tabClass('load')} onClick={() => setTab('load')}><Activity size={14} /> Load test</button>
+            <button type="button" className="kafka-settings" title="Connection settings" aria-label="Connection settings" aria-expanded={connectionEditorOpen} onClick={() => setConnectionEditorOpen(open => !open)}>
+              <Settings size={14} /><span>{brokers.join(', ') || 'Connection settings'}</span>
+            </button>
           </nav>
+          {connectionEditorOpen && <div className="mb-3 rounded-lg border border-border-1 bg-surface-1 p-3"><ConnectionCard cfg={cfg} setCfg={setCfg} compact /></div>}
 
           {tab === 'overview' && (
             <section className="space-y-4">
@@ -669,6 +727,7 @@ export function KafkaPanel({
                 <Metric icon={Database} label="Brokers" value={String(overview?.brokerCount ?? '-')} />
                 <Metric icon={ListTree} label="Topics" value={`${overview?.topicCount ?? '-'} (${overview?.internalTopicCount ?? '-'} internal)`} />
                 <Metric icon={Split} label="Partitions" value={String(overview?.partitionCount ?? '-')} />
+                <Metric icon={HardDrive} label="Storage" value={overview?.totalBytes != null ? formatBytes(overview.totalBytes) : '-'} />
               </div>
               <div className="kld-cluster-metrics">
                 <Metric icon={Gauge} label="Controller" value={String(overview?.controllerId ?? '-')} />
@@ -695,7 +754,9 @@ export function KafkaPanel({
                   ) : filteredTopics.map((topic) => (
                     <button key={topic} onClick={() => void loadTopicDetail(topic)} className={cn('flex w-full items-center justify-between gap-2 border-b border-border-1/50 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-surface-2', cfg.topic === topic && 'bg-accent/10 text-accent')}>
                       <span className="truncate font-mono">{topic}</span>
-                      <Eye size={12} />
+                      {overview?.topicSizes?.[topic] != null
+                        ? <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-text-4" title="Size on disk (largest replica of each partition)">{formatBytes(overview.topicSizes[topic])}</span>
+                        : <Eye size={12} />}
                     </button>
                   ))}
                 </div>
@@ -755,41 +816,42 @@ export function KafkaPanel({
           )}
 
           {tab === 'messages' && (
-            <section className="space-y-4">
-              <div className="border-b border-border-1 py-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-text-1">{cfg.topic || 'Topic messages'}</h3>
-                    <p className="mt-1 text-[11px] text-text-4">{readMode === 'inspect' ? 'Inspect uses explicit partition reads: no consumer-group membership and no offset commits.' : 'Consume joins the named group and is intended to reproduce consumer behaviour.'}</p>
+            <section className="broker-browser">
+              <div className="broker-query">
+                <div className="kafka-topic-row">
+                  <div className="min-w-0 flex-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold"><Radio size={15} /> Topic
+                      <input aria-label="Message topic" list="broker-read-topics" value={cfg.topic} onChange={event => setCfg(current => ({ ...current, topic: event.target.value }))} className={cn(inputClass, 'min-w-0 flex-1 font-mono')} />
+                    </label>
+                    <datalist id="broker-read-topics">{(topicsResult?.topics ?? overview?.topics ?? []).map(name => <option key={name} value={name} />)}</datalist>
+
                   </div>
                   <div className="inline-flex rounded border border-border-1 bg-surface-0 p-0.5 text-[10px]">
-                    <button type="button" onClick={() => setReadMode('inspect')} className={cn('rounded px-2 py-1', readMode === 'inspect' ? 'bg-accent text-white' : 'text-text-3')}>Inspect</button>
-                    <button type="button" onClick={() => setReadMode('consume')} className={cn('rounded px-2 py-1', readMode === 'consume' ? 'bg-warning/80 text-surface-0' : 'text-text-3')}>Consume with group</button>
+                    <button type="button" title="Read only. Consumer group offsets stay unchanged." onClick={() => setReadMode('inspect')} className={cn('rounded px-2 py-1', readMode === 'inspect' ? 'bg-accent text-white' : 'text-text-3')}>Inspect</button>
+                    <button type="button" title="Join the named consumer group" onClick={() => setReadMode('consume')} className={cn('rounded px-2 py-1', readMode === 'consume' ? 'bg-warning/80 text-surface-0' : 'text-text-3')}>Consume with group</button>
                   </div>
+                  {readMode === 'inspect' && <button onClick={browseMessages} disabled={!!loading || !cfg.topic || brokers.length === 0} className="kafka-read inline-flex items-center gap-2 rounded bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Search size={14} /> {busy('browse') ? 'Reading…' : 'Read messages'}</button>}
                 </div>
-                {readMode === 'inspect' ? <>
-                  <div className="mt-3 grid grid-cols-2 gap-3 xl:grid-cols-5">
+                {readMode === 'inspect' ? <div className="kafka-filters">
+                  <details ><summary className="cursor-pointer text-xs text-text-2">Read options · {browsePartition || 'All partitions'} · {maxMsgs} messages · {maxWait}s</summary>
+                  <div className="broker-options">
                     <Field label="Partitions"><input value={browsePartition} onChange={(event) => setBrowsePartition(event.target.value)} className={inputClass} placeholder="all" /></Field>
                     <Field label="From offset"><input value={browseOffset} onChange={(event) => setBrowseOffset(event.target.value)} className={inputClass} placeholder="oldest" /></Field>
                     <Field label="From timestamp"><input type="datetime-local" value={browseTimestamp} onChange={(event) => setBrowseTimestamp(event.target.value)} className={inputClass} /></Field>
                     <Field label="Limit"><input type="number" min={1} max={500} value={maxMsgs} onChange={(event) => setMaxMsgs(Number(event.target.value))} className={inputClass} /></Field>
                     <Field label="Scan timeout"><input type="number" min={1} max={30} value={maxWait} onChange={(event) => setMaxWait(Number(event.target.value))} className={inputClass} /></Field>
-                  </div>
-                  <details className="mt-3">
+                  </div></details>
+                  <details >
                     <summary className="cursor-pointer py-1 text-xs text-text-2">Message filters{[keyFilter, valueFilter, headerKeyFilter, headerValueFilter].some(Boolean) ? ' · active' : ''}</summary>
-                  <div className="mt-3 grid grid-cols-4 gap-3">
+                  <div className="broker-options">
                     <Field label="Key contains"><input value={keyFilter} onChange={(event) => setKeyFilter(event.target.value)} className={inputClass} /></Field>
                     <Field label="Payload contains"><input value={valueFilter} onChange={(event) => setValueFilter(event.target.value)} className={inputClass} /></Field>
                     <Field label="Header key"><input value={headerKeyFilter} onChange={(event) => setHeaderKeyFilter(event.target.value)} className={inputClass} /></Field>
                     <Field label="Header value"><input value={headerValueFilter} onChange={(event) => setHeaderValueFilter(event.target.value)} className={inputClass} /></Field>
                   </div>
                   </details>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
                     <label className="inline-flex items-center gap-2 text-xs text-text-2"><input type="checkbox" checked={tail} onChange={(event) => setTail(event.target.checked)} className="accent-accent" /> Live from latest offset</label>
-                    <span className="text-[10px] text-text-4">Scope: bounded broker scan · max {maxMsgs} messages · {maxWait}s</span>
-                    <button onClick={browseMessages} disabled={!!loading || !cfg.topic || brokers.length === 0} className="ml-auto inline-flex items-center gap-2 rounded bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Search size={14} /> {busy('browse') ? 'Reading…' : 'Read messages'}</button>
-                  </div>
-                </> : <div className="mt-3 flex flex-wrap items-end gap-3">
+                </div> : <div className="mt-3 flex flex-wrap items-end gap-3">
                   <Field label="Consumer group"><input value={cfg.groupId} onChange={(event) => setCfg((current) => ({ ...current, groupId: event.target.value }))} className={inputClass} placeholder="orders-worker" /></Field>
                   <Field label="Limit"><input type="number" min={1} max={100} value={maxMsgs} onChange={(event) => setMaxMsgs(Number(event.target.value))} className={inputClass} /></Field>
                   <Field label="Wait seconds"><input type="number" min={1} max={30} value={maxWait} onChange={(event) => setMaxWait(Number(event.target.value))} className={inputClass} /></Field>
@@ -799,7 +861,7 @@ export function KafkaPanel({
               </div>
               <MessageList
                 messages={browseResult?.messages ?? []}
-                empty={readMode === 'inspect' ? 'No messages returned for this bounded broker scan.' : 'No messages delivered to this consumer group in the selected window.'}
+                empty={!browseResult ? 'Choose a topic and read messages to inspect the payload, key and headers.' : readMode === 'inspect' ? 'No messages returned for this bounded broker scan.' : 'No messages delivered to this consumer group in the selected window.'}
                 topic={cfg.topic}
                 onReplay={async (message) => {
                   const data = await post<KafkaResult>('/kafka/produce', { ...producePayload, key: message.key ?? '', value: message.value ?? '', headers: message.headers ?? {}, partition: undefined }, 'replay')
@@ -997,6 +1059,12 @@ function BrokerTable({ brokers }: { brokers: Array<{ id?: number; addr?: string;
   )
 }
 
+// Same read-out as the Mongo collection header: bold value, muted label.
+function TopicStat({ label, value }: { label: string; value: string | undefined }) {
+  if (value == null) return null
+  return <span className="whitespace-nowrap"><b className="font-semibold tabular-nums text-text-2">{value}</b> {label}</span>
+}
+
 function TopicDetailView({ detail, onRefresh }: { detail: TopicDetail | null; onRefresh: () => void }) {
   if (!detail) {
     return (
@@ -1006,24 +1074,32 @@ function TopicDetailView({ detail, onRefresh }: { detail: TopicDetail | null; on
       </div>
     )
   }
+  const messages = (detail.partitions ?? []).reduce((total, partition) => total + partition.messages, 0)
   return (
     <div className="space-y-4">
       <div className="border-b border-border-1 py-4">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h3 className="font-mono text-sm font-semibold text-text-1">{detail.topic}</h3>
-            <p className="mt-1 text-[11px] text-text-4">{detail.isInternal ? 'Internal topic' : 'User topic'} / {detail.partitions?.length ?? 0} partitions</p>
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px] text-text-3">
+              <span>{detail.isInternal ? 'Internal topic' : 'User topic'}</span>
+              <TopicStat label="messages" value={messages.toLocaleString()} />
+              <TopicStat label="storage" value={detail.sizeBytes != null ? formatBytes(detail.sizeBytes) : undefined} />
+              <TopicStat label="avg msg" value={detail.sizeBytes != null && messages > 0 ? formatBytes(detail.sizeBytes / messages) : undefined} />
+              <TopicStat label={detail.partitions?.length === 1 ? 'partition' : 'partitions'} value={String(detail.partitions?.length ?? 0)} />
+            </div>
           </div>
           <button onClick={onRefresh} className="grid h-8 w-8 place-items-center rounded bg-surface-2 text-text-3 hover:text-accent"><RefreshCcw size={14} /></button>
         </div>
         <div className="max-h-64 overflow-auto rounded border border-border-1 bg-surface-0">
           {(detail.partitions ?? []).map((partition) => (
-            <div key={partition.id} className="grid grid-cols-[56px_70px_1fr_1fr_110px] gap-3 border-b border-border-1/50 px-3 py-2 text-xs last:border-b-0">
+            <div key={partition.id} className="grid grid-cols-[56px_70px_1fr_1fr_110px_72px] gap-3 border-b border-border-1/50 px-3 py-2 text-xs last:border-b-0">
               <span className="font-mono text-accent">p{partition.id}</span>
               <span className="font-mono text-text-3">L{partition.leader}</span>
               <span className="truncate text-text-3">replicas {partition.replicas.join(', ')}</span>
               <span className="truncate text-text-3">ISR {partition.isr.join(', ')}</span>
               <span className="font-mono text-text-2">{partition.oldestOffset} - {partition.latestOffset}</span>
+              <span className="text-right font-mono tabular-nums text-text-3">{partition.sizeBytes != null ? formatBytes(partition.sizeBytes) : '—'}</span>
             </div>
           ))}
         </div>
@@ -1131,7 +1207,19 @@ interface MessageListProps {
 function MessageList({ messages, empty, topic, onRepublish, onReplay }: MessageListProps) {
   const [replayState, setReplayState] = useState<{ busy: boolean; text: string }>({ busy: false, text: '' })
   const [showGo, setShowGo] = useState(false)
+  const [copyStatus, setCopyStatus] = useState('')
+  const [detailView, setDetailView] = useState<'Payload' | 'Raw' | 'Metadata'>('Payload')
+  const [search, setSearch] = useState('')
+  const needle = search.toLowerCase().trim()
+  const records = useMemo(() => withContentKeys(messages, message => `${message.partition}-${message.offset}-${message.timestamp}-${message.key}`).map((row, index) => ({ ...row, index })), [messages])
+  const matches = needle ? records.filter(({ item }) => [item.value, item.key, String(item.offset)].some(value => value?.toLowerCase().includes(needle))) : records
   const [pickedIndex, setPickedIndex] = useState<number | null>(null)
+  useEffect(() => {
+    setPickedIndex(null)
+    setSearch('')
+    setCopyStatus('')
+    setShowGo(false)
+  }, [messages])
   // A selection past the end of the list (messages cleared or trimmed) means nothing is selected.
   const selectedIndex = pickedIndex !== null && pickedIndex < messages.length ? pickedIndex : null
   const selected = selectedIndex === null ? null : messages[selectedIndex]
@@ -1144,7 +1232,7 @@ function MessageList({ messages, empty, topic, onRepublish, onReplay }: MessageL
   const payloadPreview = (value?: string) => (value ?? '').replace(/\s+/g, ' ').slice(0, 110) || '(empty payload)'
   const selectedValue = selected?.value
   const goStruct = useMemo(() => {
-    if (!selectedValue) return null
+    if (!selectedValue || selectedValue.length > 500000) return null
     try { return jsonToGo(selectedValue, goName(topic || 'Message')) } catch { return null }
   }, [selectedValue, topic])
   // Debug consumer: breakpoint where the Go consumer has the message, project under Delve, then replay.
@@ -1171,41 +1259,71 @@ function MessageList({ messages, empty, topic, onRepublish, onReplay }: MessageL
       setReplayState({ busy: false, text: `Debug failed: ${error instanceof Error ? error.message : String(error)}` })
     }
   }
-  const copyPayload = async () => {
-    if (selected?.value) await navigator.clipboard?.writeText(selected.value)
+  const copyPayload = async (value: string) => {
+    try {
+      try { await navigator.clipboard.writeText(value) }
+      catch { await Clipboard.SetText(value) }
+      setCopyStatus('Payload copied')
+    } catch { setCopyStatus('Copy failed. Select the payload and press Ctrl+C.') }
   }
+  const pretty = useMemo(() => {
+    if (!selectedValue) return ''
+    if (selectedValue.length > 500000) return selectedValue
+    try { return formatJsonViewerContent(selectedValue) }
+    catch { return selectedValue }
+  }, [selectedValue])
 
   return (
-    <div className="border-b border-border-1 py-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2"><Layers size={14} className="text-accent" /><h3 className="text-xs font-semibold text-text-1">Messages</h3></div>
-        {selected && <button onClick={() => setSelectedIndex(null)} className="text-[11px] text-text-4 hover:text-text-1">Close detail</button>}
+    <div className="broker-results">
+      <div className="flex flex-wrap items-center gap-2 py-2">
+        <Layers size={14} className="text-accent" />
+        <h3 className="text-xs font-semibold text-text-1">Messages · {needle && `${matches.length} / `}{messages.length}</h3>
+        {messages.length > 0 && <input type="search" aria-label="Search loaded messages" placeholder="Search messages" value={search} onChange={event => setSearch(event.target.value)} className="h-7 w-60 rounded border border-border-1 bg-surface-1 px-2 text-xs text-text-1" />}
+        <span role="status" className="text-xs text-text-2">{copyStatus}</span>
+        {selected && <button onClick={() => setSelectedIndex(null)} className="ml-auto text-xs text-text-2 hover:text-accent">Close detail ×</button>}
       </div>
-      <div className="max-h-[460px] overflow-auto rounded border border-border-1 bg-surface-0">
-        {messages.length === 0 ? (
-          <p className="px-3 py-4 text-xs text-text-4">{empty}</p>
-        ) : (
-          <table className="w-full table-fixed text-left text-xs">
-            <thead className="sticky top-0 bg-surface-2 text-[10px] uppercase tracking-wider text-text-4">
-              <tr><th className="w-40 px-3 py-2 font-medium">Timestamp</th><th className="w-36 px-3 py-2 font-medium">Key</th><th className="px-3 py-2 font-medium">Payload preview</th><th className="w-20 px-3 py-2 font-medium">Part.</th><th className="w-24 px-3 py-2 font-medium">Offset</th></tr>
-            </thead>
-            <tbody>{withContentKeys(messages, (message) => `${message.partition}-${message.offset}-${message.timestamp}-${message.key}`).map(({ key, item: message }, index) => (
-              <tr key={key} role="button" tabIndex={0} aria-label={`Open message at partition ${message.partition ?? 'unknown'}, offset ${message.offset ?? 'unknown'}`} onClick={() => setSelectedIndex(index)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedIndex(index) } }} className={cn('cursor-pointer border-t border-border-1/50 transition-colors hover:bg-surface-2/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent', selectedIndex === index && 'bg-accent/10')}>
-                <td className="truncate px-3 py-2 font-mono text-[10px] text-text-4">{message.timestamp || '-'}</td>
-                <td className="truncate px-3 py-2 font-mono text-text-2">{message.key || '(no key)'}</td>
-                <td className="truncate px-3 py-2 font-mono text-text-2">{payloadPreview(message.value)}</td>
-                <td className="px-3 py-2 font-mono text-accent">p{message.partition ?? '-'}</td>
-                <td className="px-3 py-2 font-mono text-text-3">{message.offset ?? '-'}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        )}
+      <div className={cn('broker-reader', selected && 'has-detail')}>
+      <div className="broker-records">
+        {messages.length === 0 ? <p className="p-5 text-xs text-text-3">{empty}</p> : <>
+          <div className="broker-record broker-columns"><span>Time</span><span>Key</span><span>Payload</span><span>Part.</span><span>Offset</span><span>Size</span></div>
+          {!matches.length && <p className="p-4 text-xs text-text-3">No matches in the loaded messages.</p>}
+          {matches.map(({ key, item: message, index }) => (
+            <div className="broker-record-line" key={key}>
+              <button type="button" className="broker-record" aria-pressed={selectedIndex === index}
+                aria-label={`Open message at partition ${message.partition ?? 'unknown'}, offset ${message.offset ?? 'unknown'}`}
+                onClick={() => { setSelectedIndex(index); setCopyStatus('') }}>
+                <span title={message.timestamp}>{message.timestamp?.match(/\d{2}:\d{2}:\d{2}/)?.[0] ?? message.timestamp ?? '—'}</span>
+                <span title={message.key}>{message.key || '—'}</span>
+                <span>{payloadPreview(message.value)}</span>
+                <span>{message.partition ?? '—'}</span><span>{message.offset ?? '—'}</span>
+                <span className="tabular-nums" title="Key + value + headers">{message.size != null ? formatBytes(message.size) : '—'}</span>
+              </button>
+              <button type="button" className="broker-copy" title="Copy full payload" aria-label={`Copy payload at partition ${message.partition}, offset ${message.offset}`} onClick={() => void copyPayload(message.value ?? '')}><Copy size={14} /></button>
+            </div>
+          ))}
+        </>}
       </div>
       {selected && (
-        <section className="mt-3 rounded border border-accent/30 bg-surface-0">
-          <div className="flex items-center justify-between border-b border-border-1 px-3 py-2">
-            <div><p className="text-xs font-semibold text-text-1">Message detail</p><p className="mt-0.5 font-mono text-[10px] text-text-4">partition {selected.partition ?? '-'} / offset {selected.offset ?? '-'} / {selected.timestamp || 'no timestamp'}</p></div>
-            <div className="flex items-center gap-2"><button onClick={() => void copyPayload()} className="rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:border-accent hover:text-accent">Copy payload</button><button onClick={() => setShowGo((v) => !v)} disabled={!goStruct} title={goStruct ? 'Go types for this payload, with json tags' : 'The payload is not a JSON document'} className={cn('rounded border px-2 py-1 text-[11px] disabled:opacity-40', showGo ? 'border-accent text-accent' : 'border-border-2 text-text-2 hover:border-accent hover:text-accent')}>Go struct</button><button onClick={() => downloadText(fixtureFileName(toFixture(topic, selected)), `${JSON.stringify(toFixture(topic, selected), null, 2)}\n`, 'application/json')} title="Save key, headers and payload as a JSON fixture you can commit and load back in the producer" className="rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:border-accent hover:text-accent">Save fixture</button><button onClick={() => onRepublish(selected)} className="rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:border-accent hover:text-accent">Open in composer</button><button
+        <section className="broker-inspector">
+          <div className="flex flex-col gap-2 border-b border-border-1 px-3 py-2">
+            <div className="kafka-detail-heading">
+              <strong>Offset {selected.offset ?? '—'}</strong>
+              <span>Partition {selected.partition ?? '—'}</span>
+              <button type="button" onClick={() => void copyPayload(selected.value ?? '')}><Copy size={13} /> Copy payload</button>
+            </div>
+            <div className="kafka-detail-tabs">
+              {(['Payload', 'Raw', 'Metadata'] as const).map(mode => <button key={mode} type="button" aria-pressed={detailView === mode} onClick={() => setDetailView(mode)}>{mode}</button>)}
+            </div>
+          </div>
+          <div className="min-w-0 p-3">
+            {detailView === 'Metadata' ? <div className="space-y-3 select-text text-xs text-text-2">
+              <p>{selected.timestamp}</p>
+              <p className="break-all">Key · {selected.key || '(no key)'}</p>
+              <p>Headers</p><pre className="whitespace-pre-wrap break-all">{Object.keys(selected.headers ?? {}).length ? JSON.stringify(selected.headers, null, 2) : '(none)'}</pre>
+            </div> : <pre className="kafka-payload">{detailView === 'Raw' ? selected.value || '(empty payload)' : <PayloadCode text={pretty} />}</pre>}
+          </div>
+          <div className="border-t border-border-1 px-3 py-2">
+            <details><summary className="cursor-pointer text-xs text-text-3">More actions</summary><div className="mt-2 flex flex-wrap gap-2"><button onClick={() => setShowGo((v) => !v)} disabled={!goStruct} title={goStruct ? 'Go types for this payload, with json tags' : 'The payload is not a JSON document'} className={cn('rounded border px-2 py-1 text-[11px] disabled:opacity-40', showGo ? 'border-accent text-accent' : 'border-border-2 text-text-2 hover:border-accent hover:text-accent')}>Go struct</button><button onClick={() => downloadText(fixtureFileName(toFixture(topic, selected)), `${JSON.stringify(toFixture(topic, selected), null, 2)}\n`, 'application/json')} title="Save key, headers and payload as a JSON fixture you can commit and load back in the producer" className="rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:border-accent hover:text-accent">Save fixture</button><button onClick={() => onRepublish(selected)} className="rounded border border-border-2 px-2 py-1 text-[11px] text-text-2 hover:border-accent hover:text-accent">Open in composer</button><button
                 disabled={replayState.busy || !topic}
                 title={`Produce this message again on ${topic || 'the selected topic'} with the same key and headers`}
                 onClick={async () => {
@@ -1219,7 +1337,7 @@ function MessageList({ messages, empty, topic, onRepublish, onReplay }: MessageL
                 title="Put a breakpoint where your Go consumer has read this message, run the project under Delve, and replay the message"
                 onClick={() => void debugConsumer(selected)}
                 className="inline-flex items-center gap-1 rounded border border-accent/60 px-2 py-1 text-[11px] font-semibold text-accent hover:bg-accent/10 disabled:opacity-50"
-              ><Bug size={11} /> Debug consumer</button></div>
+              ><Bug size={11} /> Debug consumer</button></div></details>
           </div>
           {replayState.text && <p className={cn('border-b border-border-1 px-3 py-1.5 text-[11px]', /^Replayed/.test(replayState.text) ? 'text-success' : !replayState.busy && /fail|No trusted/i.test(replayState.text) ? 'text-error' : 'text-text-3')}>{replayState.text}</p>}
           {showGo && goStruct && (
@@ -1231,12 +1349,24 @@ function MessageList({ messages, empty, topic, onRepublish, onReplay }: MessageL
               <pre className="max-h-72 overflow-auto border-b border-border-1 py-4 font-mono text-[11px] leading-relaxed text-text-2">{goStruct}</pre>
             </div>
           )}
-          <div className="grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_220px]">
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words border-b border-border-1 py-4 font-mono text-[11px] leading-relaxed text-text-2">{selected.value || '(empty payload)'}</pre>
-            <div className="space-y-3 text-[11px]"><div><p className="mb-1 uppercase tracking-wider text-text-4">Key</p><p className="break-words rounded border border-border-1 bg-surface-1 p-2 font-mono text-text-2">{selected.key || '(no key)'}</p></div><div><p className="mb-1 uppercase tracking-wider text-text-4">Headers</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-border-1 bg-surface-1 p-2 font-mono text-[10px] text-text-3">{Object.keys(selected.headers ?? {}).length ? JSON.stringify(selected.headers, null, 2) : '(none)'}</pre></div></div>
-          </div>
         </section>
       )}
+      </div>
     </div>
   )
+}
+
+function PayloadCode({ text }: { text: string }) {
+  if (!text) return <span>(empty payload)</span>
+  if (text.length > 50000 || !/^[{[]/.test(text.trimStart())) return <>{text}</>
+  return <>{text.split('\n').map((line, index) => (
+    <span className="kafka-code-line" key={index}>
+      {line.split(/("(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g).map((token, i, parts) => {
+        if (i % 2 === 0) return token
+        const kind = token.startsWith('"') ? (parts[i + 1]?.trimStart().startsWith(':') ? 'key' : 'string')
+          : /^(true|false|null)$/.test(token) ? 'bool' : 'number'
+        return <span key={i} data-token={kind}>{token}</span>
+      })}
+    </span>
+  ))}</>
 }

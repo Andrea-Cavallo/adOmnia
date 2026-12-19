@@ -64,13 +64,14 @@ export const FEATURE_REGISTRY: FeatureDef[] = [
   { id: 'jsonviewer', title: 'JSON Studio', group: 'Power Tools', keywords: 'json tree raw graph fullscreen format validate inspect diff sort repair diagnostics', maturity: 'core', railLabel: 'JSON Studio' },
   { id: 'loginspector', title: 'Log Inspector', group: 'Power Tools', keywords: 'log logs openshift oc pod jsonl ndjson stack trace correlation trace id inspect viewer', maturity: 'core' },
   { id: 'xmltools', title: 'XML Tools', group: 'Power Tools', keywords: 'xml format validate xpath diff soap envelope', maturity: 'advanced' },
-  { id: 'powertools', title: 'Power Tools', group: 'Power Tools', keywords: 'encode decode jwt uuid toolbox hash hmac regex yaml pem folder diff', maturity: 'core', railLabel: 'Tool Launcher' },
+  { id: 'powertools', title: 'Power Tools', group: 'Power Tools', keywords: 'encode decode jwt uuid toolbox hash hmac regex yaml pem folder diff', maturity: 'core', railLabel: 'Extra Tools' },
   { id: 'secretscanner', title: 'Secret Scanner', group: 'Power Tools', keywords: 'credential scan security token api key private key', maturity: 'advanced' },
 
   { id: 'security', title: 'Security Center', group: 'Security', keywords: 'security vulnerability cve ghsa osv epss kev sbom cyclonedx spdx sarif dependency dependencies maven pom.xml go.mod reachability remediation upgrade', maturity: 'core' },
 
   { id: 'latex', title: 'LaTeX Studio', group: 'Diagram Studio', keywords: 'tex latex cv resume curriculum pdf document template preset', maturity: 'lab' },
   { id: 'diagrams', title: 'Diagram Studio', group: 'Diagram Studio', keywords: 'diagram flowchart architecture uml c4 microservices saga camel kafka osgi draw canvas lucidchart whiteboard', maturity: 'core', description: 'Architectures, flows and UML on an infinite canvas.' },
+  { id: 'mdreader', title: 'Markdown Reader', group: 'Diagram Studio', keywords: 'markdown md readme docs documentation reader viewer preview', maturity: 'core' },
   { id: 'pdfeditor', title: 'PDF Editor & Sign', group: 'Diagram Studio', keywords: 'pdf edit annotate sign signature form fill text highlight document viewer', maturity: 'core' },
 
   { id: 'collab', title: 'Live Collaboration', group: 'Workspace', keywords: 'collaboration share invite lan team pair live session collection request environment', maturity: 'advanced' },
@@ -116,7 +117,7 @@ export const RAIL_CATEGORIES: FeatureRailCategory[] = [
   {
     key: 'docs', label: 'Diagram Studio', code: 'DIAG',
     groups: [
-      { title: 'Documents', items: ['diagrams', 'pdfeditor', 'latex'].map((id) => ({ id: id as RailItem })) },
+      { title: 'Documents', items: ['diagrams', 'mdreader', 'pdfeditor', 'latex'].map((id) => ({ id: id as RailItem })) },
     ],
   },
   {
@@ -145,7 +146,7 @@ export const COMMAND_PALETTE_PANEL_FEATURES = FEATURE_REGISTRY.filter(
 )
 
 // Discovery gate only: file imports and existing workspace data keep their openers.
-export const V1_HIDDEN_FEATURES: ReadonlySet<RailItem> = new Set(['pdfeditor', 'latex', 'kube', 'plugins'])
+export const V1_HIDDEN_FEATURES: ReadonlySet<RailItem> = new Set(['latex', 'kube', 'plugins'])
 
 export function isFeatureVisible(
   id: RailItem,

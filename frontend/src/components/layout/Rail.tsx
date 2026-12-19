@@ -80,6 +80,7 @@ export const FEATURE_ICONS: Partial<Record<RailItem, React.ElementType>> = {
   security: ShieldAlert,
   latex: FileCode,
   pdfeditor: FileText,
+  mdreader: BookOpen,
   diagrams: Workflow,
   collab: Users,
   themes: Settings,

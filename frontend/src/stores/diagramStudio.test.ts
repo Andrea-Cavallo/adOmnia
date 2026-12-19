@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NodeChangeset } from '@xyflow/react'
 import { createDiagramRepository, memoryBackend, type DiagramRepository } from '@/lib/diagrams/storage'
 import { serializeDiagram } from '@/lib/diagrams/serialization'
 import { emptyDiagram } from '@/lib/diagrams/model'
@@ -98,11 +99,11 @@ describe('Diagram Studio editing', () => {
     const a = store.getState().addShape('process', { x: 0, y: 0 })!
     await store.getState().flush()
     const steps = store.getState().history.past.length
-    store.getState().onNodesChange([{ type: 'select', id: a, selected: true }])
-    store.getState().onNodesChange([{ type: 'dimensions', id: a, dimensions: { width: 160, height: 72 } }])
+    store.getState().onNodesChange(new NodeChangeset([{ type: 'select', id: a, selected: true }]))
+    store.getState().onNodesChange(new NodeChangeset([{ type: 'dimensions', id: a, dimensions: { width: 160, height: 72 } }]))
     expect(store.getState().history.past).toHaveLength(steps)
     expect(store.getState().saveStatus).not.toBe('pending')
-    store.getState().onNodesChange([{ type: 'dimensions', id: a, dimensions: { width: 300, height: 72 }, resizing: true, setAttributes: true }])
+    store.getState().onNodesChange(new NodeChangeset([{ type: 'dimensions', id: a, dimensions: { width: 300, height: 72 }, resizing: true, setAttributes: true }]))
     expect(store.getState().saveStatus).toBe('pending')
     expect(store.getState().doc!.nodes[0].width).toBe(300)
   })

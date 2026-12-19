@@ -575,6 +575,8 @@ export const JA_NAVIGATION_MESSAGES: Record<string, string> = {
   "Markdown Notes": "Markdown ノート",
   "Mermaid Diagrams": "Mermaid ダイアグラム",
   "LaTeX Studio": "LaTeX Studio",
+  "Markdown Reader": "Markdown リーダー",
+  "Extra Tools": "追加ツール",
   "PDF Editor & Sign": "PDF エディターと署名",
   "Diagram Studio": "ダイアグラム スタジオ",
   "Git Sync": "Git 同期",

@@ -8,6 +8,7 @@ export const UtilsPanel = () => import('@/components/utils/UtilsPanel').then(m =
 export const FlowsPanel = () => import('@/components/flows/FlowsPanel').then(m => ({ default: m.FlowsPanel }))
 export const SoapPanel = () => import('@/components/soap/SoapPanel').then(m => ({ default: m.SoapPanel }))
 export const LatexStudioPanel = () => import('@/components/latex/LatexStudioPanel').then(m => ({ default: m.LatexStudioPanel }))
+export const MarkdownReaderPanel = () => import('@/components/markdown/MarkdownReaderPanel').then(m => ({ default: m.MarkdownReaderPanel }))
 export const PdfEditorPanel = () => import('@/components/pdfeditor/PdfEditorPanel').then(m => ({ default: m.PdfEditorPanel }))
 export const DiagramStudioPanel = () => import('@/components/diagrams/DiagramStudioPanel').then(m => ({ default: m.DiagramStudioPanel }))
 export const JsonViewerPanel = () => import('@/components/jsonviewer/JsonViewerPanel').then(m => ({ default: m.JsonViewerPanel }))

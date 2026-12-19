@@ -260,7 +260,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'debug.muteBreakpoints', menu: 'run', label: 'Mute / Unmute Breakpoints' },
   { id: 'debug.resume', menu: 'run', label: 'Resume Program', binding: { key: 'F9' }, altBindings: [{ key: 'F5' }], passThroughWhenUnavailable: true },
   { id: 'debug.pause', menu: 'run', label: 'Pause Program', passThroughWhenUnavailable: true },
-  { id: 'debug.stepOver', menu: 'run', label: 'Step Over', binding: { key: 'F8' }, altBindings: [{ key: 'F6' }, { key: 'F10' }], passThroughWhenUnavailable: true },
+  { id: 'debug.stepOver', menu: 'run', label: 'Step Over', binding: { key: 'F6' }, altBindings: [{ key: 'F8' }, { key: 'F10' }], passThroughWhenUnavailable: true },
   { id: 'debug.stepInto', menu: 'run', label: 'Step Into', binding: { key: 'F7' }, passThroughWhenUnavailable: true },
   { id: 'debug.stepOut', menu: 'run', label: 'Step Out', binding: { key: 'F8', shift: true }, passThroughWhenUnavailable: true },
   { id: 'debug.runToCursor', menu: 'run', label: 'Run to Cursor', binding: { key: 'F9', alt: true }, passThroughWhenUnavailable: true },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor } from '@monaco-editor/react'
 import { AlertTriangle, GitCompare, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
@@ -24,6 +24,9 @@ import { CodeStudioPreviewSplit } from './CodeStudioPreviewSplit'
 import { CodeStudioEditorEmpty } from './CodeStudioEditorEmpty'
 import { selectSessionPreview, useLivePreviewStore } from '@/stores/livePreview'
 
+const ContextDocs = lazy(() => import('./ContextDocs'))
+const docsKey = 'adomnia.codeStudio.contextDocs'
+
 interface CodeStudioEditorProps {
   documents: GoIDEEditorDocument[]
   active: GoIDEEditorDocument | null
@@ -33,6 +36,25 @@ interface CodeStudioEditorProps {
 }
 
 export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, onRunTarget }: CodeStudioEditorProps) {
+  const host = useRef<HTMLDivElement>(null)
+  const [wide, setWide] = useState(false)
+  const [docs, setDocs] = useState<boolean | null>(() => {
+    try { return localStorage.getItem(docsKey) === 'hidden' ? false : null } catch { return null }
+  })
+  const hasFile = !!active
+  useEffect(() => {
+    if (!host.current) return
+    const resize = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 660))
+    resize.observe(host.current)
+    return () => resize.disconnect()
+  }, [hasFile])
+  function toggleDocs(open: boolean) {
+    setDocs(open ? (wide ? null : true) : false)
+    try {
+      if (open) localStorage.removeItem(docsKey)
+      else localStorage.setItem(docsKey, 'hidden')
+    } catch { /* Per-session preference. */ }
+  }
   const [compare, setCompare] = useState(false)
   const [htmlModes, setHtmlModes] = useState<Record<string, CodeStudioHtmlMode>>({})
   const theme = useCodeStudioEditorTheme()
@@ -80,11 +102,13 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
 
   if (!active) return <CodeStudioEditorEmpty documents={documents} onRequestClose={onRequestClose} />
 
+  const canRead = !isImageDocument(active) && !isMarkdownDocument(active) && !previewTabShown && !isCertificateDocument(active.document.relativePath, active.buffer)
+  const open = canRead && (docs ?? (wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)))
   const main = (
     <section aria-label="Editor" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <CodeStudioEditorTabs
         documents={documents} activeId={active.document.id} onRequestClose={onRequestClose}
-        actions={<CodeStudioEditorTabActions document={active} onSave={() => void saveDocument(active.document.id)} />}
+        actions={<CodeStudioEditorTabActions docsOpen={open} onDocs={canRead ? () => toggleDocs(!open) : undefined} document={active} onSave={() => void saveDocument(active.document.id)} />}
         previewTab={previewInTab ? { active: livePreview.tabActive, label: 'Live Preview', onSelect: () => useLivePreviewStore.getState().setTabActive(active.document.sessionId, true), onClose: () => useLivePreviewStore.getState().hide(active.document.sessionId) } : undefined}
         onSelectDocument={previewInTab ? () => useLivePreviewStore.getState().setTabActive(active.document.sessionId, false) : undefined}
       />
@@ -165,5 +189,10 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
       <CodeStudioSplitPane documents={documents} document={splitDocument} onRunTarget={onRunTarget} onCursor={onCursor} />
     </div>
   )
-  return <CodeStudioPreviewSplit session={previewSession} open={previewInSplit} editor={body} />
+  return <div ref={host} className="relative flex min-h-0 min-w-0 flex-1">
+    <CodeStudioPreviewSplit session={previewSession} open={previewInSplit} editor={body} />
+    {open && <Suspense fallback={null}>
+      <ContextDocs key={active.document.id} active={active} overlay={!wide || !!split || previewInSplit} close={() => toggleDocs(false)} />
+    </Suspense>}
+  </div>
 }

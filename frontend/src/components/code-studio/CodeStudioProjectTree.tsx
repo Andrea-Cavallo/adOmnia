@@ -5,7 +5,7 @@ import { unitBadges } from '@/lib/code-studio/projectUnits'
 import { activeDirectoryOf, isActiveDirectoryTrail } from '@/lib/code-studio/activeDirectory'
 import { IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
-import { Eye, EyeOff, Loader2, Minus, Pin, RefreshCw } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Minus, Pin, Play, RefreshCw } from 'lucide-react'
 import { CodeStudioExplorerToolbar } from './CodeStudioExplorerToolbar'
 import { CodeStudioProjectNavigation } from './CodeStudioProjectNavigation'
 import { CodeStudioFolderIcon } from './CodeStudioFolderIcon'
@@ -16,6 +16,7 @@ import type { GoIDEFileEntry, GoIDESession } from '@/lib/code-studio-api'
 import { isJavaOsgiProject } from '@/lib/code-studio-api'
 import { openJavaOsgi, openJavaOsgiImport, runOsgiBuild, runOsgiFramework } from './CodeStudioJavaOsgi'
 import { installPythonDependenciesForManifest } from './codeStudioPythonInstall'
+import { runUnitFromTree, startUnit } from './codeStudioUnitRun'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { buildTreeMarks, sameTreeMark, type CodeStudioTreeMark } from './codeStudioTreeMarks'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
@@ -32,7 +33,7 @@ import { CodeStudioGistDialog } from './CodeStudioGistDialog'
 import { CodeStudioExternalLibraries } from './CodeStudioExternalLibraries'
 import { CodeStudioJavaLibraries } from './CodeStudioJavaLibraries'
 import { CodeStudioLanguageLibraries } from './CodeStudioLanguageLibraries'
-import { ROW_BASE_PX, ROW_INDENT_PX, TREE_ICON_PX, TreeChevron } from './codeStudioTreeRow'
+import { ROW_BASE_PX, TREE_ICON_PX, TreeChevron } from './codeStudioTreeRow'
 import { directoryMarkLabel, loadDirectoryMarks, saveDirectoryMark, type CodeStudioDirectoryMark } from './codeStudioDirectoryMarks'
 import type { GoIDETestRun } from '@/lib/code-studio-tests-api'
 
@@ -50,6 +51,8 @@ type TreeMarks = Map<string, CodeStudioTreeMark>
 const EMPTY_MARKS: TreeMarks = new Map()
 
 /** Colori: modificato blu, aggiunto verde, non tracciato ambra, conflitto rosso. */
+const ROW_INDENT_PX = 10
+
 const VCS_CLASS: Record<NonNullable<CodeStudioTreeMark['vcs']>, string> = {
   modified: 'text-info', added: 'text-success', untracked: 'text-warning', deleted: 'text-text-4 line-through', conflicted: 'text-danger',
 }
@@ -198,7 +201,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
           if (action) { event.preventDefault(); event.stopPropagation(); onKey(entry, action) }
         }}
         aria-current={activeDirectoryRow ? 'location' : selected ? 'true' : undefined}
-        className={`code-studio-tree-row flex h-7 w-full items-center gap-1.5 overflow-hidden rounded pr-2 text-left text-xs transition-colors ${isCut ? 'opacity-50' : ''} ${activeDirectoryRow ? 'code-studio-tree-active-directory' : ''} ${activeTrailRow ? 'code-studio-tree-active-trail' : ''} ${dropTarget === entry.relativePath ? 'bg-accent/10 ring-1 ring-inset ring-accent/70' : ''} ${selected ? 'code-studio-tree-row-selected' : `hover:bg-surface-2/60 hover:text-text-1 ${entry.ignored || (entry.directory && /^(node_modules|target|vendor|dist|build|\.git|__pycache__)$/.test(entry.name)) ? 'text-text-3' : 'text-text-2'}`}`}
+        className={`code-studio-tree-row group flex h-7 w-full items-center gap-1.5 overflow-hidden rounded pr-2 text-left text-xs transition-colors ${isCut ? 'opacity-50' : ''} ${activeDirectoryRow ? 'code-studio-tree-active-directory' : ''} ${activeTrailRow ? 'code-studio-tree-active-trail' : ''} ${dropTarget === entry.relativePath ? 'bg-accent/10 ring-1 ring-inset ring-accent/70' : ''} ${selected ? 'code-studio-tree-row-selected' : `hover:bg-surface-2/60 hover:text-text-1 ${entry.ignored || (entry.directory && /^(node_modules|target|vendor|dist|build|\.git|__pycache__)$/.test(entry.name)) ? 'text-text-3' : 'text-text-2'}`}`}
         style={{ paddingLeft: ROW_BASE_PX + (depth - 1) * ROW_INDENT_PX }}
         title={`${entry.relativePath}${entry.ignored ? ' (ignored by default)' : ''}${directoryMark ? ` · ${directoryMarkLabel(directoryMark)}` : ''}${markTitle(mark)}`}
       >
@@ -212,10 +215,12 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
         {/* La cartella che è una unità di build dichiara il suo linguaggio: in un monorepo misto le
             righe non si somigliano tutte (6.5). */}
         {unitLanguage && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3" title={`Build unit: ${unitLanguage}`}>{unitLanguage}</span>}
+        {/* ▶ avvia l'unità con un click (la riga è già un <button>: niente button annidato). */}
+        {unitLanguage && <span role="button" tabIndex={-1} aria-label={`Run ${entry.name}`} title={`Run ${entry.name}`} onClick={(event) => { event.stopPropagation(); runUnitFromTree(sessionId, entry.relativePath) }} className="code-studio-tree-unit-run grid h-5 w-5 shrink-0 place-items-center rounded text-success opacity-0 hover:bg-surface-3 group-hover:opacity-100 focus-visible:opacity-100"><Play size={11} fill="currentColor" /></span>}
         {directoryMark && <span className={`shrink-0 text-[10px] ${directoryMark === 'excluded' ? 'text-warning' : 'text-text-4'}`}>{directoryMarkLabel(directoryMark)}</span>}
-        <span className={`grid h-5 w-5 shrink-0 place-items-center font-mono text-[11px] leading-none ${mark?.vcs ? VCS_CLASS[mark.vcs] : 'text-text-3'}`} title={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined} aria-label={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined}>
+        {(mark?.vcs || entry.ignored) && <span className={`grid h-5 w-5 shrink-0 place-items-center font-mono text-[11px] leading-none ${mark?.vcs ? VCS_CLASS[mark.vcs] : 'text-text-3'}`} title={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined} aria-label={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined}>
           {mark?.vcs ? ({ modified: 'M', added: 'A', untracked: '?', deleted: 'D', conflicted: '!' } as const)[mark.vcs] : entry.ignored ? 'I' : ''}
-        </span>
+        </span>}
         {mark?.testFailed && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-danger" aria-label="failed tests" />}
       </button>
       {entry.directory && open && <div role="group" className="code-studio-tree-branch" style={{ '--tree-guide-x': `${ROW_BASE_PX + (depth - 1) * ROW_INDENT_PX + 6}px` } as React.CSSProperties}>{entries?.slice(0, limit).map((child) => (
@@ -368,6 +373,8 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
       case 'generatePackage': void runPackageCommand(session, path, directory, 'generate'); break
       case 'runCurrent': onCommand('run.run'); break
       case 'debugCurrent': onCommand('debug.debug'); break
+      case 'runUnit': void startUnit(session.id, path, 'run.run', onCommand); break
+      case 'debugUnit': void startUnit(session.id, path, 'debug.debug', onCommand); break
       case 'installPythonDependencies': void installPythonDependenciesForManifest(session.id, path); break
       case 'reveal': revealPath(session.id, path); break
       case 'terminal': openTerminalIn(folder); break
@@ -503,7 +510,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         <CodeStudioLanguageLibraries key={`native:${session.id}`} session={session} language="native" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
       </div>
       <div className="shrink-0 truncate border-t border-border-1 px-3 py-1.5 text-[10px] text-text-4" title={projectSummary}>{projectSummary}</div>
-      {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, menuContext)} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, { ...menuContext, unitLanguage: menu.entry?.directory ? unitLabels[menu.entry.relativePath] : undefined })} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}
       <CodeStudioPathDialog sessionId={session.id} request={pathRequest} onClose={() => setPathRequest(null)} />
       {compareRequest && <Suspense fallback={null}><CodeStudioCompareDialog sessionId={session.id} sourcePath={compareRequest.path} sourceDirectory={compareRequest.directory} onClose={() => setCompareRequest(null)} /></Suspense>}
       <CodeStudioGistDialog sessionId={session.id} relativePath={gistRequest} onClose={() => setGistRequest(null)} />

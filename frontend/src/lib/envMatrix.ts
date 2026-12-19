@@ -59,8 +59,9 @@ export function renameMatrixKey(environments: Environment[], from: string, to: s
   return mapVariables(environments, null, (vars) => vars.map((v) => (v.key === from ? { ...v, key: to } : v)))
 }
 
-export function deleteMatrixKey(environments: Environment[], key: string): Environment[] {
-  return mapVariables(environments, null, (vars) => vars.filter((v) => v.key !== key))
+export function deleteMatrixKeys(environments: Environment[], keys: readonly string[], envId: string | null = null): Environment[] {
+  const remove = new Set(keys)
+  return mapVariables(environments, envId, (vars) => vars.filter((v) => !remove.has(v.key)))
 }
 
 export function setMatrixSecret(environments: Environment[], key: string, secret: boolean): Environment[] {

@@ -1,17 +1,14 @@
-import { lazy, Suspense, useMemo, useState, type CSSProperties } from 'react'
-import { Home, Hexagon, Puzzle, Info, Search, Settings, Wrench } from 'lucide-react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Home, Hexagon, Info, Search, Settings, Wrench } from 'lucide-react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
 import { getFeatureLabel, visibleRailCategories } from '@/lib/featureRegistry'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { useNavigationTranslation, useUiTranslation, type UiMessage } from '@/lib/uiI18n'
-import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import { CATEGORY_ICONS, FEATURE_ICONS } from './Rail'
 import { HubBranchedMenu, type BranchSection } from './HubBranchedMenu'
 import './AppSidebar.css'
-
-const Extensions = lazy(() => import('@/components/code-studio/CodeStudioExtensionsDialog').then(m => ({ default: m.CodeStudioExtensionsDialog })))
 
 const PRIMARY = ['development', 'api', 'data', 'protocols']
 const SECTION_LABELS: Record<string, string> = { data: 'Database', protocols: 'Messaging', api: 'API Core' }
@@ -42,14 +39,12 @@ export function AppSidebar() {
   const tr = useUiTranslation()
   const t = (text: string) => tr(text as UiMessage) || text
   const nav = useNavigationTranslation()
-  const extensionsLabel = useTranslationLanguage() === 'it' ? 'Estensioni' : t('Extensions')
   const activeRail = useAppStore((state) => state.activeRail)
   const setActiveRail = useAppStore((state) => state.setActiveRail)
   const flags = useSettingsStore((state) => state.settings.features)
   const signal = useSettingsStore((state) => state.settings.appearance.signalColor)
   const running = useRunningSections()
   const [expanded, setExpanded] = useState(false)
-  const [extensionSession, setExtensionSession] = useState<string | null>(null)
 
   const categories = useMemo(() => {
     const visible = visibleRailCategories(flags)
@@ -77,18 +72,12 @@ export function AppSidebar() {
         children: items.map((item) => ({ id: item.id, label: nav(item.label ?? getFeatureLabel(item.id)), icon: FEATURE_ICONS[item.id] ?? Wrench, current: item.id === activeRail, onSelect: () => go(item.id) })),
       }
     }),
-    { key: 'extensions', label: extensionsLabel, icon: Puzzle, onSelect: async () => {
-      setExpanded(false)
-      const { useCodeStudioStore } = await import('@/stores/codeStudio')
-      setExtensionSession(useCodeStudioStore.getState().activeSessionId ?? '')
-    } },
   ]
 
   return (
     <aside className="hub-side" data-app-rail data-expanded={expanded || undefined} style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
       <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title={t('adOmnia')} onClick={() => setExpanded(value => !value)} />
       <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
-      {extensionSession !== null && <Suspense fallback={null}><Extensions open sessionId={extensionSession} onClose={() => setExtensionSession(null)} /></Suspense>}
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
         <button type="button" onClick={() => { setExpanded(false); document.dispatchEvent(new CustomEvent('adomnia:open-palette')) }} title={nav('Search all tools')}><Search size={20} strokeWidth={1.6} /><span>{nav('Search all tools')}</span></button>
         <button type="button" aria-current={activeRail === 'settings' ? 'page' : undefined} onClick={() => { setExpanded(false); openSettings() }} title={t('Settings')}><Settings size={20} strokeWidth={1.6} /><span>{t('Settings')}</span></button>
