@@ -391,6 +391,18 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') }}
           make_latest: ${{ !(contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha')) }}
 
+  # Sigstore signature of SHA256SUMS.txt, attached to the release (OpenSSF Signed-Releases).
+  sign:
+    name: Sign release
+    needs: [bundle]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+    uses: ./.github/workflows/sign-release.yml
+    with:
+      tag: ${{ github.ref_name }}
+
 # ─────────────────────────────────────────────────────────────────────────────
 # MCP REGISTRY · io.github.Andrea-Cavallo/adomnia
 # Points the registry at the .mcpb attached to the release just published.
