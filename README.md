@@ -56,14 +56,14 @@
 
 <p align="center"><sub>Star the repository and choose Watch → Releases to follow progress.</sub></p>
 
-## What's new in v1.0.35
+## What's new in v1.0.36
 
-- **[Official MCP server](#connect-claude-to-adomnia-mcp).** Connect Claude Code, Claude Desktop, Cursor, VS Code or Codex in one step from **Settings → Agents (MCP)**. adOmnia is also published to the official MCP Registry.
-- **Kafka from an agent.** The agent tests the cluster (TLS with PEM files), creates topics and prepares the connection in [Broker Studio](#broker-studio-with-kafka); it is saved only when you ask.
-- **Load tests you watch live.** A load test started by the agent opens in the Performance Lab with VUs, RPS, p95 and errors in real time.
-- **One sidebar for the whole app** and an environment matrix with Development, Testing, Staging and Production.
+- **MIT again, signed releases.** adOmnia is back under the MIT License, and every release carries a Sigstore signature of its checksums.
+- **Free AI providers.** *Settings → AI* lists 42 free tiers ready to use, and a key is never sent to a different host.
+- **Clearer load tests.** The Performance Lab and the [Kafka](#broker-studio-with-kafka) producer load test show the plan before the run and the results first, with optional Go CPU sampling.
+- **[Database Studio](#database-studio)** gets a driver picker and a details pane for SQL rows and MongoDB documents; the [Hub](#workspace-hub) names every running service of a multi-language project.
 
-[Read the full v1.0.35 release notes](docs/releases/v1.0.35.md)
+Since v1.0.35 there is also an [official MCP server](#connect-claude-to-adomnia-mcp). [Read the full v1.0.36 release notes](docs/releases/v1.0.36.md)
 
 ## The problem
 

@@ -6,8 +6,19 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.36] — 2026-12-19
+
 - adOmnia is released again under the **MIT License** (GPL-3.0-only is dropped). `LICENSE`, README, NOTICE, citation, package manifests, MCP bundle, Windows installer and file metadata, Homebrew and Scoop manifests and *Settings → About* all say MIT. elkjs is used under the EPL-2.0 branch of its dual license.
 - Every release now carries `SHA256SUMS.txt.sigstore.json`, a Sigstore keyless signature of the checksums made by the release workflow (`.github/workflows/sign-release.yml`).
+- Settings → AI → Free providers: 42 free tiers on the OpenAI-compatible endpoint; that endpoint never receives `OPENAI_API_KEY`, and switching provider drops the stored key.
+- Performance Lab: plan summary before launch, warm-up apart from measured requests, p95 beside throughput, read-only script editor, setup run once; opt-in Go CPU sampling during HTTP load tests.
+- Kafka: producer load test with topic, count/duration, concurrency and ramp-up, results with percentiles and error samples; partition and record sizes.
+- Database Studio: searchable driver picker, responsive schema explorer, details pane for SQL rows and MongoDB documents.
+- Hub counts the running services of a multi-language project per unit; Markdown Reader; PDF Editor visible again; Java routes declared with constants reach the API Workspace; `app_import_workspace` MCP tool.
+- Fixes for bbolt open state, deferred panel preloads, bare LSP commands and Windows log cleanup; dependency updates (vite, grpc, pgx, AWS SDK, @xyflow/react 13 and others).
+- README: install and MCP setup first, new screenshots.
+
+See [release notes](docs/releases/v1.0.36.md) for details and verification limits.
 
 ## [1.0.35] — 2026-12-18
 

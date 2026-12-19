@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.36 — MIT and Sigstore, free AI providers, clearer load tests, Database Studio details
+
+[Release notes](releases/v1.0.36.md). MIT license again and Sigstore-signed checksums; free AI providers without key leaks to other hosts; Performance Lab and Kafka producer load tests with plan summaries and results first; opt-in Go CPU sampling; Database Studio driver picker and details pane; per-unit services in the Hub; Java routes with constants; `app_import_workspace`; dependency updates and a shorter README. Covered by automated tests and wider Go integration coverage; Go CPU sampling on a real service, Kafka sizes on a secured cluster, free providers end to end and macOS/Linux acceptance remain manual.
+
 ## v1.0.35 — Official MCP server, Kafka and load tests from an agent, one sidebar
 
 [Release notes](releases/v1.0.35.md). Settings → Agents and docs/MCP.md, an `.mcpb` bundle in the MCP Registry; Kafka TLS with PEM files and Broker Studio connections prepared and saved by an agent; load tests followed live in the Performance Lab; one sidebar for every screen; dropped certificates decoded and collections dragged to the Desktop; caller/callee, `.properties` and `build.ps1` fixes. Covered by automated tests; an external agent against a real TLS cluster, live load tests from an agent, Desktop drag-out on every platform and macOS/Linux acceptance remain manual.
