@@ -276,7 +276,7 @@ Same machine, same script, the adOmnia repository itself (**45,958 files**, 3.3 
 | RAM, whole process tree | **477 MB** | 2.0 GB | 4.2× less |
 | Close | **63 ms** | 3.1 s | 50× faster |
 
-IntelliJ indexes the whole project; adOmnia relies on the language servers. Method and all numbers: [vs-intellij-2026-11-02.md](docs/performance/vs-intellij-2026-11-02.md) · [more measurements](docs/performance/).
+IntelliJ indexes the whole project; adOmnia relies on the language servers. Method and all numbers: [vs-intellij-2026-11-02.md](docs/performance/vs-intellij-2026-11-02.md) · [startup, memory and load test measurements](docs/performance/stress-2026-10-24.md).
 
 ## Documentation
 
@@ -292,7 +292,7 @@ IntelliJ indexes the whole project; adOmnia relies on the language servers. Meth
 | [Diagram Studio](docs/DIAGRAM-STUDIO.md) | Shapes, connectors, layout, export and file format |
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
-| [Performance](docs/performance/) | Startup, memory, gopls, load test and MCP measurements |
+| [Performance](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, load test and MCP measurements |
 | [Release notes](docs/releases/v1.0.35.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
