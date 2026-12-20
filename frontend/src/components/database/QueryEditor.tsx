@@ -9,6 +9,7 @@ import { sqlCompletions, type SqlColumnTypes, type SqlCompletion, type SqlComple
 import { jsonCompletions, type JsonCompleteContext } from './jsonComplete'
 import { activeStop, parseSnippet, renderSnippetText, type ParsedSnippet } from './snippet'
 import { splitStatements, statementAt, type DbKind, type QueryInterpretation } from './queryInterpreter'
+import { indentQuery, newlineQuery } from './queryEditing'
 import { applyChip, suggestChips } from './queryChips'
 
 /** A template to expand in the editor; `token` changes on every request so the same body can be inserted twice. */
@@ -458,13 +459,15 @@ export function QueryEditor(props: QueryEditorProps) {
                 goToStop(session.current.current + (e.shiftKey ? -1 : 1))
                 return
               }
-              if (e.key === 'Tab') {
+              if (e.key === 'Tab' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
                 e.preventDefault()
-                const t = e.currentTarget
-                const start = t.selectionStart
-                const end = t.selectionEnd
-                onChangeQuery(query.slice(0, start) + '  ' + query.slice(end))
-                requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = start + 2 })
+                const target = e.currentTarget
+                const next = e.key === 'Tab'
+                  ? indentQuery(query, target.selectionStart, target.selectionEnd, e.shiftKey)
+                  : newlineQuery(query, target.selectionStart, target.selectionEnd)
+                onChangeQuery(next.text)
+                requestAnimationFrame(() => { target.setSelectionRange(next.start, next.end); setCaret(caretPosition(next.text, next.start)) })
+                return
               }
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault()

@@ -9,6 +9,8 @@ import {
 export type FilterOp = '=' | '!=' | '<' | '<=' | '>' | '>=' | 'contains' | 'starts' | 'ends' | 'between' | 'in' | 'null' | 'notnull'
 
 export interface ColumnFilter {
+  filters?: ColumnFilter[]
+  match?: 'and' | 'or'
   column: string
   op: FilterOp
   value?: string
@@ -84,6 +86,7 @@ const UNARY: FilterOp[] = ['null', 'notnull']
 
 /** The filter as the backend reads it: IN takes a comma list, the rest one or two values. */
 export function filterPayload(f: ColumnFilter): Record<string, unknown> {
+  if (f.filters) return { filters: f.filters.map(filterPayload), match: f.match ?? 'and' }
   if (UNARY.includes(f.op)) return { column: f.column, op: f.op }
   if (f.op === 'in') return { column: f.column, op: f.op, values: (f.value ?? '').split(',').map((v) => v.trim()).filter(Boolean) }
   if (f.op === 'between') return { column: f.column, op: f.op, value: f.value ?? '', value2: f.value2 ?? '' }
@@ -186,7 +189,7 @@ export function useTableEditing(args: UseTableEditingArgs): TableEditing {
     try {
       const data = await api('/database/browse', {
         ...await connection(), schema: src.schema ?? '', table: src.table, timeoutMs, limit,
-        filters: state.filters.filter((f) => f.column).map((f) => filterPayload(f)), match: state.match,
+        filters: state.filters.filter((f) => f.filters || f.column).map((f) => filterPayload(f)), match: state.match,
         sort: state.sort.filter((s) => s.column), offset: state.offset,
       }) as BrowseResult
       setBrowsed({ result: data, state, source: src })

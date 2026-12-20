@@ -299,6 +299,22 @@ func (a *App) SelectFile(title, filterLabel, pattern string) (string, error) {
 	return strings.TrimSpace(path), nil
 }
 
+// SelectSaveFile opens a native save dialog and returns the chosen path only:
+// the caller (e.g. a Database Studio export) writes the file itself.
+func (a *App) SelectSaveFile(title, defaultName string) (string, error) {
+	if a.desktop == nil {
+		return "", fmt.Errorf("desktop runtime not initialized")
+	}
+	path, err := a.desktop.Dialog.SaveFile().
+		SetMessage(strings.TrimSpace(title)).
+		SetFilename(filepath.Base(strings.TrimSpace(defaultName))).
+		PromptForSingleSelection()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(path), nil
+}
+
 // maxDevLogEntries: voci al massimo per lettura, come il limite dello store dei log nel frontend.
 const maxDevLogEntries = 2000
 

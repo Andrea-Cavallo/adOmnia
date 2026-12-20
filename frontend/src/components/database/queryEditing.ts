@@ -57,3 +57,25 @@ export function formatSqlLayout(sql: string): string {
     .join('\n')
     .trim()
 }
+
+export interface QueryTextEdit { text: string; start: number; end: number }
+
+/** Indent complete selected lines, excluding a next line whose start is the selection end. */
+export function indentQuery(text: string, start: number, end: number, outdent = false): QueryTextEdit {
+  if (start === end && !outdent) return { text: text.slice(0, start) + '  ' + text.slice(end), start: start + 2, end: start + 2 }
+  const first = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1
+  const last = end > start && text[end - 1] === '\n' ? end - 1 : end
+  const next = text.indexOf('\n', last)
+  const stop = next < 0 ? text.length : next
+  const lines = text.slice(first, stop).split('\n')
+  const deltas = lines.map(line => outdent ? -(line.match(/^(?:\t| {1,2})/)?.[0].length ?? 0) : 2)
+  const block = lines.map((line, i) => outdent ? line.slice(-deltas[i]) : '  ' + line).join('\n')
+  return { text: text.slice(0, first) + block + text.slice(stop), start: Math.max(first, start + deltas[0]), end: Math.max(first, end + deltas.reduce((a, b) => a + b, 0)) }
+}
+
+export function newlineQuery(text: string, start: number, end: number): QueryTextEdit {
+  const first = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1
+  const indent = text.slice(first, start).match(/^[ \t]*/)?.[0] ?? ''
+  const insertion = '\n' + indent
+  return { text: text.slice(0, start) + insertion + text.slice(end), start: start + insertion.length, end: start + insertion.length }
+}

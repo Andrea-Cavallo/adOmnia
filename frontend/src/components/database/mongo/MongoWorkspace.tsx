@@ -2,17 +2,18 @@ import { useRowSelection, RowDetails, type Selection } from '../DatabaseTools'
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useResizableSize } from '@/hooks/useResizableSize'
-import { Braces, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Code2, Download, FileJson, Gauge, List, ListTree, Loader2, Maximize2, Minimize2, PencilLine, Plus, RefreshCw, Table2, Trash2, Upload, X } from 'lucide-react'
+import { Braces, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Code2, Download, FileJson, Gauge, List, ListTree, Loader2, Maximize2, Minimize2, PencilLine, Plus, RefreshCw, Table2, Trash2, Undo2, Upload, X } from 'lucide-react'
 import { confirm } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
 import { csvEscape, download, type DbConnection } from '../dbShared'
 import { AggregationsTab } from './AggregationsTab'
-import { documentColumns, parseShellDoc, stringifyEditable, toEditable, type BsonDoc } from './bson'
+import { bsonDisplay, documentColumns, parseShellDoc, stringifyEditable, toEditable, type BsonDoc } from './bson'
 import { validateUpdate } from './bulk'
 import { entriesFor, loadHistory, recordQuery, removeEntry, saveHistory, toggleFavorite, type MongoQueryEntry } from './queryHistory'
 import type { CodeRequest } from './codegen'
 import { CodeExportDialog } from './CodeExportDialog'
-import { DocumentCard } from './DocumentCard'
+import { DocumentCard, InlineValueEditor } from './DocumentCard'
+import { DraftRow, newObjectId, valueAtPath, type UndoEntry } from './DocumentGridEditing'
 import { DocumentEditor } from './DocumentEditor'
 import { ExplainDialog } from './ExplainDialog'
 import { documentsToCsv, parseImportFile } from './importExport'
@@ -100,6 +101,9 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const [history, setHistory] = useState<MongoQueryEntry[]>(loadHistory)
   const [bulkUpdateText, setBulkUpdateText] = useState<string | null>(null)
   const [bulkError, setBulkError] = useState('')
+  const [draftOpen, setDraftOpen] = useState(false)
+  // Previous saved versions of the quick edits, per collection, newest last (kept for the app session).
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   // Campi per l'autocomplete: dal campione della pagina corrente, array come path senza `[]`.
   const fieldPaths = useMemo(() => [...new Set(analyzeSchema(m.docs).map((f) => f.path.replace(/\[\]/g, '')))], [m.docs])
   const updateHistory = (next: MongoQueryEntry[]) => { setHistory(next); saveHistory(next) }
@@ -137,6 +141,45 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   }, [runMongo, selected, m.busy, tab])
 
   useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(''), 4000); return () => window.clearTimeout(t) }, [notice])
+
+  const collectionKey = selected ? `${selected.db}.${selected.collection}` : ''
+  const undoEntries = undoStack.filter((entry) => entry.key === collectionKey)
+  const pushUndo = (label: string, revert: () => Promise<void>) => setUndoStack((stack) => [...stack.slice(-49), { key: collectionKey, label, revert }])
+  const restoreVersion = (doc: BsonDoc) => () => m.replaceDocument(doc, stringifyEditable(doc))
+  const idText = (doc: BsonDoc) => bsonDisplay(doc._id)
+
+  const setFieldQuick = async (doc: BsonDoc, path: string, value: unknown) => {
+    if (!await confirm({ title: 'Update field', message: `Set ${path} of document ${idText(doc)}?`, confirmLabel: 'Update' })) return
+    await m.updateField(doc, { $set: { [path]: value } })
+    pushUndo(`Edit ${path} of ${idText(doc)}`, restoreVersion(doc))
+  }
+
+  const deleteQuick = async (doc: BsonDoc) => {
+    if (!await confirm({ title: 'Delete document', message: `Delete document ${idText(doc)}? You can restore it with Undo.`, confirmLabel: 'Delete', variant: 'danger' })) return
+    try {
+      await m.deleteDocument(doc)
+      pushUndo(`Delete ${idText(doc)}`, () => m.insertDocuments(stringifyEditable(doc)))
+    } catch (e) { setNotice(`Delete failed: ${errorText(e)}`) }
+  }
+
+  const insertQuick = async (doc: BsonDoc) => {
+    const withId: BsonDoc = '_id' in doc ? doc : { _id: { $oid: newObjectId() }, ...doc }
+    if (!await confirm({ title: 'Insert document', message: `Insert a document with ${Object.keys(doc).length} field(s) into ${selected?.collection}?`, confirmLabel: 'Insert' })) return
+    await m.insertDocuments(stringifyEditable(withId))
+    setDraftOpen(false)
+    pushUndo(`Insert ${idText(withId)}`, () => m.deleteDocument(withId))
+  }
+
+  const undoLast = async () => {
+    const last = undoEntries[undoEntries.length - 1]
+    if (!last) return
+    if (!await confirm({ title: 'Undo', message: `Undo "${last.label}"? The version saved before it is restored.`, confirmLabel: 'Undo' })) return
+    try {
+      await last.revert()
+      setUndoStack((stack) => stack.filter((entry) => entry !== last))
+      setNotice(`Restored: ${last.label}`)
+    } catch (e) { setNotice(`Undo failed: ${errorText(e)}`) }
+  }
 
   const openInsert = (doc?: BsonDoc) => { setInsertError(''); setInsertText(doc ? stringifyEditable(doc) : '{\n  \n}') }
 
@@ -346,6 +389,8 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
               <button type="button" onClick={() => openInsert()} title="Add data" className="flex h-7 flex-none items-center gap-1.5 rounded-md bg-accent/15 px-2.5 text-[11.5px] font-semibold text-accent hover:bg-accent/25">
                 <Plus size={13} /> <span className="hidden @2xl:inline">Add data</span>
               </button>
+              {view === 'table' && <ToolbarButton icon={<Plus size={13} />} label="Insert row" onClick={() => setDraftOpen(true)} disabled={m.busy || draftOpen} title="Add an empty row to fill in; double-click a cell to edit it, Delete removes the focused row" />}
+              <ToolbarButton icon={<Undo2 size={13} />} label={undoEntries.length ? `Undo (${undoEntries.length})` : 'Undo'} onClick={() => void undoLast()} disabled={m.busy || undoEntries.length === 0} title={undoEntries.length ? `Restore the version saved before: ${undoEntries[undoEntries.length - 1]?.label}` : 'No quick edit to undo in this collection'} />
               <div className="relative flex-none" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setExportOpen(false) }}>
                 <ToolbarButton icon={<Download size={13} />} label="Export" onClick={() => setExportOpen((v) => !v)} disabled={!!transfer} title="Export every document matching the filter" />
                 {exportOpen && (
@@ -416,16 +461,16 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
                         doc={doc}
                         defaultOpen={treeOpen.open}
                         fieldEdit={{
-                          set: (path, value) => m.updateField(doc, { $set: { [path]: value } }),
+                          set: async (path, value) => { await m.updateField(doc, { $set: { [path]: value } }); pushUndo(`Edit ${path} of ${idText(doc)}`, restoreVersion(doc)) },
                           unset: async (path) => {
                             if (await confirm({ title: 'Remove field', message: `Remove ${path} from this document?`, confirmLabel: 'Remove field', variant: 'danger' })) {
-                              try { await m.updateField(doc, { $unset: { [path]: '' } }) } catch (e) { setNotice(errorText(e)) }
+                              try { await m.updateField(doc, { $unset: { [path]: '' } }); pushUndo(`Remove ${path} of ${idText(doc)}`, restoreVersion(doc)) } catch (e) { setNotice(errorText(e)) }
                             }
                           },
                         }}
                         busy={m.busy}
-                        onSave={(text) => m.replaceDocument(doc, text)}
-                        onDelete={() => m.deleteDocument(doc)}
+                        onSave={async (text) => { await m.replaceDocument(doc, text); pushUndo(`Edit ${idText(doc)}`, restoreVersion(doc)) }}
+                        onDelete={async () => { await m.deleteDocument(doc); pushUndo(`Delete ${idText(doc)}`, () => m.insertDocuments(stringifyEditable(doc))) }}
                         onClone={() => openInsert(withoutId(doc))}
                       />
                     ))}
@@ -447,6 +492,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
                     offset={m.page * limit}
                     expandNested={expandNested}
                     onInspect={setInspector}
+                    edit={{ busy: m.busy, draftOpen, setField: setFieldQuick, remove: (doc) => void deleteQuick(doc), insert: insertQuick, closeDraft: () => setDraftOpen(false) }}
                   />
                 )}
               </div>
@@ -548,9 +594,18 @@ interface DocumentTableProps extends Selection {
   offset: number
   expandNested: boolean
   onInspect: (request: CellInspectorRequest) => void
+  edit: {
+    busy: boolean
+    draftOpen: boolean
+    setField: (doc: BsonDoc, path: string, value: unknown) => Promise<void>
+    remove: (doc: BsonDoc) => void
+    insert: (doc: BsonDoc) => Promise<void>
+    closeDraft: () => void
+  }
 }
 
-function DocumentTable({ selected, select, allRows, rows, start, paddingTop, paddingBottom, widthOf, gripProps, rawDocs, offset, expandNested, onInspect }: DocumentTableProps) {
+function DocumentTable({ selected, select, allRows, rows, start, paddingTop, paddingBottom, widthOf, gripProps, rawDocs, offset, expandNested, onInspect, edit }: DocumentTableProps) {
+  const [editingCell, setEditingCell] = useState<string | null>(null)
   const columns = useMemo(
     () => (expandNested
       ? [...new Set(allRows.flatMap((row) => Object.keys(row)))]
@@ -577,6 +632,7 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
         </tr>
       </thead>
       <tbody>
+        {edit.draftOpen && <DraftRow columns={columns} busy={edit.busy} onSave={edit.insert} onCancel={edit.closeDraft} />}
         {paddingTop > 0 && <tr role="presentation" style={{ height: paddingTop }}><td colSpan={columns.length + 1} /></tr>}
         {rows.map((row, i) => {
           const raw = rawDocs[start + i]
@@ -584,6 +640,7 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
             <tr key={JSON.stringify(raw?._id ?? start + i)} className="group db-record" role="row" aria-selected={selected === row}
               onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
               onKeyDown={event => {
+                if (event.target === event.currentTarget && event.key === 'Delete' && raw && '_id' in raw) { event.preventDefault(); edit.remove(raw); return }
                 if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
                 event.preventDefault()
                 select(row)
@@ -606,10 +663,18 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
                 >
                   {offset + start + i + 1}
                 </button>
+                {raw && '_id' in raw && <button type="button" onClick={() => edit.remove(raw)} aria-label="Delete document" title="Delete document (Delete)" className="ml-0.5 hidden rounded px-0.5 align-middle text-text-4 hover:text-error group-hover:inline"><Trash2 size={11} /></button>}
               </td>
-              {columns.map((col) => (
-                <td key={col} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}>
-                  {col in row ? (
+              {columns.map((col) => {
+                const cellKey = `${start + i}|${col}`
+                const editable = !!raw && '_id' in raw && col !== '_id'
+                return (
+                <td key={col} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}
+                  onDoubleClick={editable ? () => setEditingCell(cellKey) : undefined}
+                  title={editable && editingCell !== cellKey ? 'Double-click to edit' : undefined}>
+                  {editingCell === cellKey && raw ? (
+                    <InlineValueEditor value={valueAtPath(raw, col)} onCancel={() => setEditingCell(null)} onSave={async (value) => { await edit.setField(raw, col, value); setEditingCell(null) }} />
+                  ) : col in row ? (
                     <ValueCell
                       variant={expandNested ? 'sql' : 'mongo'}
                       column={col}
@@ -618,7 +683,8 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
                     />
                   ) : <span className="text-text-4">—</span>}
                 </td>
-              ))}
+                )
+              })}
             </tr>
           )
         })}
