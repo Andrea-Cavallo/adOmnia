@@ -4,6 +4,7 @@ export const environments = ['Automatic', 'Local', 'Development', 'Test', 'Stagi
 export type Environment = typeof environments[number]
 export interface DbPreference { schema?: string; favorite?: boolean; environment?: Environment }
 export function environmentOf(c: DbConnection, preference?: DbPreference) {
+  if (c.environment && c.environment !== 'Automatic') return c.environment as Environment
   if (preference?.environment && preference.environment !== 'Automatic') return preference.environment
   const label = [c.name, c.host, c.database].join(' ')
   if (/(^|[^a-z])(prod(uction)?|prd)([^a-z]|$)/i.test(label)) return 'Production'
@@ -11,6 +12,10 @@ export function environmentOf(c: DbConnection, preference?: DbPreference) {
   if (/(^|[^a-z])(test|qa)([^a-z]|$)/i.test(label)) return 'Test'
   if (c.driver === 'sqlite' || /^(localhost|127\.0\.0\.1|::1)$/i.test(c.host)) return 'Local'
   return 'Unspecified'
+}
+/** Safe Mode asks before every write; on by default for Production. */
+export function safeModeOf(c: DbConnection, preference?: DbPreference) {
+  return c.safeMode ?? environmentOf(c, preference) === 'Production'
 }
 export function moveTab(tabs: QueryTab[], from: string, to: string) {
   const start = tabs.findIndex(t => t.id === from)

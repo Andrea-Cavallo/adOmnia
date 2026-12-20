@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -44,8 +43,13 @@ func openRedisDatabase(c dbConnectionRequest) (*redis.Client, error) {
 			return nil, fmt.Errorf("invalid Redis port")
 		}
 		opts = &redis.Options{Addr: net.JoinHostPort(host, strconv.Itoa(port)), DB: index, Username: c.User, Password: c.Password}
-		if c.SSLMode != "" && c.SSLMode != "disable" {
-			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+		if c.SSLMode != "" && c.SSLMode != "disable" || c.hasTLSFiles() {
+			if c.SSLMode == "require" {
+				c.SSLMode = "verify-full" // the Redis TLS switch always verifies the server
+			}
+			if opts.TLSConfig, err = c.clientTLS(host); err != nil {
+				return nil, err
+			}
 		}
 	}
 	opts.DialTimeout = c.connectTimeout()

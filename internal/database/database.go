@@ -45,8 +45,21 @@ type dbConnectionRequest struct {
 	Password         string `json:"password"`
 	SSLMode          string `json:"sslMode"`
 	SQLitePath       string `json:"sqlitePath"`
-	// ReadOnly opens SQLite files with mode=ro and query_only, so nothing can write them.
-	ReadOnly bool `json:"readOnly,omitempty"`
+	// ReadOnly refuses every write in the backend (all engines); SQLite also opens
+	// with mode=ro + query_only and PostgreSQL/MySQL/Oracle run in read-only transactions.
+	ReadOnly bool   `json:"readOnly,omitempty"`
+	Name     string `json:"name,omitempty"`
+	// Environment is Local, Development, Test, Staging or Production; empty = automatic.
+	Environment string `json:"environment,omitempty"`
+	// SafeMode asks before every write; nil = on for Production connections.
+	SafeMode *bool `json:"safeMode,omitempty"`
+	// TLS files (PEM): CA bundle to verify the server, client certificate and key.
+	TLSCAFile   string          `json:"tlsCaFile,omitempty"`
+	TLSCertFile string          `json:"tlsCertFile,omitempty"`
+	TLSKeyFile  string          `json:"tlsKeyFile,omitempty"`
+	SSH         sshTunnelConfig `json:"ssh,omitzero"`
+	// tlsServerName is the real database host when an SSH tunnel rewrites Host to 127.0.0.1.
+	tlsServerName string
 	// MongoDB only: SRV lookup (mongodb+srv://) and extra URI options such as
 	// "authSource=admin&tls=true&replicaSet=rs0".
 	SRV     bool   `json:"srv"`
@@ -188,8 +201,26 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, safeDatabaseError(err), 400)
 			return
 		}
+		var tunnel *sshTunnel
+		if req.Connection, tunnel, err = openTunnel(r.Context(), req.Connection); err != nil {
+			http.Error(w, safeDatabaseError(err), 400)
+			return
+		}
+		defer tunnel.close()
 	}
 	req.Query = query
+	// Permissions are enforced here, not only in the UI: read-only connections
+	// refuse writes and Safe Mode asks before each one.
+	start := time.Now()
+	if err := enforcePolicy(req); err != nil {
+		recordOperation("console", req, dbQueryResponse{}, err, 0)
+		status := http.StatusForbidden
+		if errors.As(err, new(confirmationError)) {
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
 	// Opt in per request. Keep normal JSON and HTTP error statuses until the first batch.
 	streamed := false
 	writeFrame := func(value any) error {
@@ -216,6 +247,7 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	// r.Context() ends when the console aborts the request (Stop), which cancels the statement.
 	resp, err := eng.run(r.Context(), req)
+	recordOperation("console", req, resp, err, time.Since(start))
 	if streamed {
 		if err != nil {
 			_ = writeFrame(map[string]string{"error": safeDatabaseError(err)})
@@ -234,6 +266,12 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dbWriteJSON(w, resp)
+}
+
+// sqlRunner is a pool or a read-only transaction.
+type sqlRunner interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 // runSQLQuery is the engine runner shared by every database/sql driver.
@@ -271,10 +309,25 @@ func runSQLQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse, e
 	limitedQuery, limited := applyLimit(driver, query, req.Limit)
 	ctx, cancel := context.WithTimeout(parent, queryTimeout(req.TimeoutMS))
 	defer cancel()
+	var exec sqlRunner = db
+	if req.Connection.ReadOnly && driver != "sqlite" {
+		// The server enforces read-only too, so a function or trigger cannot write.
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			return dbQueryResponse{}, err
+		}
+		defer conn.Close()
+		tx, err := beginReadOnly(ctx, conn, driver)
+		if err != nil {
+			return dbQueryResponse{}, err
+		}
+		defer func() { _ = tx.Rollback() }()
+		exec = tx
+	}
 	start := time.Now()
 	resp := dbQueryResponse{Driver: driver, Limited: limited, Destructive: destructive, StatementType: stmtType, Explain: explainMode}
 	if isResultQuery(limitedQuery) {
-		rows, err := db.QueryContext(ctx, limitedQuery) // NOSONAR -- this is the SQL console: the statement the user typed is meant to run verbatim on their own connection; the sidecar is loopback-only and applyLimit only appends a numeric LIMIT
+		rows, err := exec.QueryContext(ctx, limitedQuery) // NOSONAR -- this is the SQL console: the statement the user typed is meant to run verbatim on their own connection; the sidecar is loopback-only and applyLimit only appends a numeric LIMIT
 		if err != nil {
 			return dbQueryResponse{}, err
 		}
@@ -284,7 +337,7 @@ func runSQLQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse, e
 			return dbQueryResponse{}, err
 		}
 	} else {
-		res, err := db.ExecContext(ctx, limitedQuery) // NOSONAR -- same as above: user-authored SQL executed by design in the database console
+		res, err := exec.ExecContext(ctx, limitedQuery) // NOSONAR -- same as above: user-authored SQL executed by design in the database console
 		if err != nil {
 			return dbQueryResponse{}, err
 		}
@@ -337,6 +390,7 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/query", databaseQueryHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
 	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
+	mux.HandleFunc("/database/audit", databaseAuditHandler)
 }
 
 func createLocalSQLite(baseDir, rawName string) (string, error) {
@@ -392,6 +446,11 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 			}
 			q := u.Query()
 			q.Set("sslmode", ssl)
+			for key, value := range map[string]string{"sslrootcert": c.TLSCAFile, "sslcert": c.TLSCertFile, "sslkey": c.TLSKeyFile} {
+				if strings.TrimSpace(value) != "" {
+					q.Set(key, strings.TrimSpace(value))
+				}
+			}
 			u.RawQuery = q.Encode()
 			dsn = u.String()
 		}
@@ -405,6 +464,13 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 				port = 3306
 			}
 			dsn = fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true&multiStatements=false", c.User, c.Password, c.Host, port, c.Database)
+			if c.SSLMode != "" && c.SSLMode != "disable" || c.hasTLSFiles() {
+				name, err := registerMySQLTLS(c)
+				if err != nil {
+					return nil, "", err
+				}
+				dsn += "&tls=" + name
+			}
 		}
 		db, err := sql.Open("mysql", dsn)
 		return db, "mysql", err
@@ -504,6 +570,16 @@ func openMongoDatabase(ctx context.Context, c dbConnectionRequest) (*mongo.Clien
 		SetServerSelectionTimeout(c.connectTimeout()).
 		SetConnectTimeout(c.connectTimeout()).
 		SetMaxPoolSize(uint64(c.poolSize()))
+	if c.hasTLSFiles() || c.SSLMode == "require" || c.SSLMode == "verify-full" || c.SSLMode == "verify-ca" {
+		cfg, err := c.clientTLS("")
+		if err != nil {
+			return nil, nil, err
+		}
+		if cfg.ServerName == "" {
+			cfg.ServerName = strings.TrimSpace(c.Host)
+		}
+		opts.SetTLSConfig(cfg)
+	}
 	client, err := connectMongo(ctx, opts)
 	if isScramSHA1Unavailable(err) && opts.Auth != nil && opts.Auth.AuthMechanism == "" {
 		// The driver falls back to SCRAM-SHA-1 when the server does not list the

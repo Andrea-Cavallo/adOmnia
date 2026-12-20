@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlignLeft, ChevronDown, History, Star, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
+import { ScrollText, AlignLeft, ChevronDown, History, Star, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   caretPosition, highlightedJson, highlightedSql, jsonValidity,
@@ -32,8 +32,8 @@ interface QueryEditorProps {
   connectionId: string
   onSelectConnection: (id: string) => void
   /** Open query library panel, null when closed. */
-  library: 'Favorites' | 'History' | null
-  onLibrary: (library: 'Favorites' | 'History' | null) => void
+  library: 'Favorites' | 'History' | 'Log' | null
+  onLibrary: (library: 'Favorites' | 'History' | 'Log' | null) => void
   connectionNames?: Record<string, string>
   onMoveTab?: (from: string, to: string) => void
   tabs: QueryTab[]
@@ -309,6 +309,7 @@ export function QueryEditor(props: QueryEditorProps) {
             </select>
           )}
           <ToolButton icon={<History size={13} />} label="History" active={props.library === 'History'} onClick={() => props.onLibrary(props.library === 'History' ? null : 'History')} />
+          <ToolButton icon={<ScrollText size={13} />} label="Log" active={props.library === 'Log'} onClick={() => props.onLibrary(props.library === 'Log' ? null : 'Log')} />
           <ToolButton icon={<Star size={13} />} label="Favorites" active={props.library === 'Favorites'} onClick={() => props.onLibrary(props.library === 'Favorites' ? null : 'Favorites')} />
           <ToolButton icon={<FilePlus2 size={13} />} label="New Query" onClick={onAddTab} />
           <ToolButton icon={<Save size={13} />} label="Save" onClick={onSave} />

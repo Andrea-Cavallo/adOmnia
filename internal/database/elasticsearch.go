@@ -3,7 +3,6 @@ package database
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"errors"
@@ -67,9 +66,12 @@ func openElasticsearch(c dbConnectionRequest) (*esClient, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxConnsPerHost = c.poolSize()
 	transport.TLSHandshakeTimeout = c.connectTimeout()
-	if c.SSLMode == "require" {
-		// The user chose encryption without certificate checks (self-signed dev cluster).
-		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // NOSONAR -- explicit "require" SSL mode, the verify-ca/verify-full modes check the certificate
+	if base.Scheme == "https" {
+		cfg, err := c.clientTLS(base.Hostname())
+		if err != nil {
+			return nil, err
+		}
+		transport.TLSClientConfig = cfg
 	}
 	client.http = &http.Client{Transport: transport}
 	return client, nil

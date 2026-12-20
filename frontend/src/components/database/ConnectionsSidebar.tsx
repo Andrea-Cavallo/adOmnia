@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { environments, environmentOf, type DbPreference, type Environment } from './dbNavigation'
+import { environments, environmentOf, safeModeOf, type DbPreference } from './dbNavigation'
+import { ConnectionSecurity } from './ConnectionSecurity'
 import { Star, ChevronDown, ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, FolderOpen, Archive, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pickFile } from '@/lib/fileDialogs'
@@ -189,8 +190,8 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         </button>
         {settingsOpen && <div id="dbc-settings" className="dbc-settings">
         <Field label="Environment">
-          <select className={inputCls} value={props.preferences[active.id]?.environment ?? 'Automatic'} onChange={event => props.onPreference(active.id, { environment: event.target.value as Environment })}>
-            {environments.map(env => <option value={env} key={env}>{env === 'Automatic' ? 'Automatic · ' + environmentOf(active) : env}</option>)}
+          <select className={inputCls} value={active.environment || props.preferences[active.id]?.environment || 'Automatic'} onChange={event => onUpdate({ environment: event.target.value === 'Automatic' ? '' : event.target.value })}>
+            {environments.map(env => <option value={env} key={env}>{env === 'Automatic' ? 'Automatic · ' + environmentOf({ ...active, environment: '' }) : env}</option>)}
           </select>
         </Field>
         <Field label="Name">
@@ -214,7 +215,6 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
                 </button>
               )}
             </div>
-            <label className="dbc-check"><input type="checkbox" checked={!!active.readOnly} onChange={(e) => onUpdate({ readOnly: e.target.checked })} />Open read-only</label>
           </>
         ) : (
           <>
@@ -300,6 +300,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         <Field label="Pool size"><input aria-label="Connection pool size" type="number" min={1} max={32} value={active.maxOpenConns ?? 4} onChange={(e) => onUpdate({ maxOpenConns: Math.max(1, Math.min(32, Number(e.target.value) || 4)) })} className={inputCls} /></Field>
         <Field label="Connect (s)"><input aria-label="Connect timeout seconds" type="number" min={1} max={60} value={Math.round((active.connectTimeoutMs ?? 5000) / 1000)} onChange={(e) => onUpdate({ connectTimeoutMs: Math.max(1, Math.min(60, Number(e.target.value) || 5)) * 1000 })} className={inputCls} /></Field>
         <label className="dbc-check"><input type="checkbox" checked={!!active.autoConnect} onChange={(e) => onUpdate({ autoConnect: e.target.checked })} />Auto-connect on selection</label>
+        <ConnectionSecurity active={active} safeMode={safeModeOf(active, props.preferences[active.id])} production={environmentOf(active, props.preferences[active.id]) === 'Production'} onUpdate={onUpdate} />
 
         {credentialState !== 'none' && (
           <div className="dbc-note" data-tone="warn">

@@ -42,6 +42,7 @@ export function hydrateDatabaseConnections(connections: DbConnection[]): DbConne
         next[field] = hydrateManagedSecret(scope(connection, field), value)
       }
     }
+    if (hasPlaintextSecret(connection.ssh?.password ?? '') || hasPlaintextSecret(connection.ssh?.passphrase ?? '')) throw new Error('Encrypt SSH credentials before saving')
     next.savedInVault = fields(next).some((field) => isVaultRef(next[field]))
     return next
   })

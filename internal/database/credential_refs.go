@@ -24,7 +24,8 @@ func IsCredentialRef(ref string) bool {
 		return false
 	}
 	for _, cfg := range list {
-		if strings.TrimSpace(cfg.Password) == ref || strings.TrimSpace(cfg.DSN) == ref {
+		if strings.TrimSpace(cfg.Password) == ref || strings.TrimSpace(cfg.DSN) == ref ||
+			strings.TrimSpace(cfg.SSH.Password) == ref || strings.TrimSpace(cfg.SSH.Passphrase) == ref {
 			return true
 		}
 	}

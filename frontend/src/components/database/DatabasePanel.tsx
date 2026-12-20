@@ -4,7 +4,11 @@ import { QueryStatus } from './QueryStatus'
 import { formatJsonViewerContent } from '@/lib/jsonViewer'
 import { formatSqlLayout } from './queryEditing'
 import { DbPalette, type DbChoice } from './DbPalette'
-import { chord, defaultKeys, environmentOf, moveTab, readPreference, type DbAction, type DbPreference } from './dbNavigation'
+import { chord, defaultKeys, environmentOf, moveTab, readPreference, safeModeOf, type DbAction, type DbPreference } from './dbNavigation'
+import { OperationLog } from './OperationLog'
+
+/** DROP, TRUNCATE, Mongo drops, FLUSHDB/FLUSHALL and Elasticsearch DELETE have no undo. */
+const IRREVERSIBLE_RE = /\b(DROP|TRUNCATE|dropCollection|dropDatabase|FLUSHDB|FLUSHALL)\b|"method"\s*:\s*"DELETE"/i
 import { usePanelActiveRef } from '@/components/layout/PanelActivity'
 import { detachedPanelOfThisWindow } from '@/lib/panel-windows-api'
 import { openRailItemInWindow } from '@/stores/panelWindows'
@@ -119,7 +123,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const { connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory } = shared
   const workspaceKey = secondary ? WORKSPACE_KEY + '-compare' : WORKSPACE_KEY
   const split = layout !== 'single'
-  const [library, setLibrary] = useState<'Favorites' | 'History' | null>(null)
+  const [library, setLibrary] = useState<'Favorites' | 'History' | 'Log' | null>(null)
   const [started, setStarted] = useState(0)
   const [progress, setProgress] = useState('')
 
@@ -179,7 +183,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const [aiOpen, setAiOpen] = useState(false)
   const aiSettings = useSettingsStore((s) => s.settings.ai)
   const aiAvailable = isAICompanionAvailable(aiSettings)
-  const runMongoRef = useRef<(command: Record<string, unknown>) => Promise<DbResult>>(() => Promise.reject(new Error('Backend not ready')))
+  const runMongoRef = useRef<(command: Record<string, unknown>, options?: { confirm?: boolean }) => Promise<DbResult>>(() => Promise.reject(new Error('Backend not ready')))
 
   // Stable until the connections load: a new id on every render makes useDbSchema reset its scope during render, forever (React #301).
   const [placeholderConnection] = useState(blankConnection)
@@ -651,13 +655,15 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   }
 
   /** Plain-language reason for the confirmation, with the issues and the estimate when there is one. */
-  const confirmationMessage = (interp: QueryInterpretation | null, estimate: number | null): string => {
+  const confirmationMessage = (interp: QueryInterpretation | null, estimate: number | null, text = ''): string => {
     const unit = isMongo ? 'document' : 'row'
     const lines = [interp?.summary ?? 'This query changes data on the selected connection.']
     if (estimate !== null) lines.push(`It will affect ${estimate.toLocaleString()} ${unit}${estimate === 1 ? '' : 's'}.`)
     else if (interp?.writes && interp.issues.includes('no filter')) lines.push('There is no filter, so every record is affected.')
     const notes = (interp?.issues ?? []).filter((issue) => issue !== 'no filter')
     if (notes.length) lines.push(`Notes: ${notes.join('; ')}.`)
+    if (IRREVERSIBLE_RE.test(text)) lines.push('This cannot be undone: there is no rollback for it.')
+    if (safeModeOf(active, preferences[active.id])) lines.push(`Safe Mode is on for this ${environment} connection.`)
     lines.push('Continue?')
     return lines.join('\n')
   }
@@ -667,7 +673,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     const count = estimate && kind ? await estimateImpact(kind, text) : null
     return confirm({
       title: isMongo || isRedis ? 'Confirm write operation' : 'Confirm dangerous query',
-      message: confirmationMessage(interp, count),
+      message: confirmationMessage(interp, count, text),
       confirmLabel: 'Run query',
       variant: 'danger',
     })
@@ -768,6 +774,12 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           setLogs([...lines])
         } catch (e) {
           const reason = abort.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e)
+          // Safe Mode or a backend-only check asked: confirm once, then retry this statement and keep going.
+          if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, statements[i], whole, false)) {
+            confirmed = true
+            i -= 1
+            continue
+          }
           lines.push(`[${label}] error: ${reason}`)
           setError(`Statement ${label} failed: ${reason}`)
           break
@@ -877,6 +889,10 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       body: JSON.stringify({ ...await queryConnection(active), query: JSON.stringify(command), limit: 1000, timeoutMs, explain: false, confirm: options?.confirm ?? false }),
     })
     const text = await res.text()
+    if (!res.ok && !options?.confirm && text.trim().endsWith('requires confirmation') &&
+      await confirm({ title: 'Confirm write operation', message: `${text.trim()}.\nContinue?`, confirmLabel: 'Run', variant: 'danger' })) {
+      return runMongoRef.current(command, { confirm: true })
+    }
     if (!res.ok) throw new Error(text.trim() || res.statusText)
     return JSON.parse(text) as DbResult
   }, [active, port, timeoutMs])
@@ -1230,7 +1246,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
             onClose={() => setAiOpen(false)}
           />
         )}
-        {library && <aside className="db-query-library">
+        {library === 'Log' && port && <OperationLog port={port} connectionId={active.id} onClose={() => setLibrary(null)} />}
+        {library && library !== 'Log' && <aside className="db-query-library">
           <header>{library === 'History' ? <History size={14} /> : <Star size={14} />}{library}<button aria-label="Close query library" onClick={() => setLibrary(null)}><X size={14} /></button></header>
           {(library === 'History' ? history.filter(h => !h.connectionId || h.connectionId === active.id) : visibleSaved.filter(q => !q.personal)).map(item =>
             <button key={item.id} title={item.query} disabled={running} onClick={() => { insertTemplate(item.query, true); setLibrary(null) }}>

@@ -37,12 +37,24 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 	if err != nil {
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
+	config, tunnel, err := openTunnel(parent, config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	defer tunnel.close()
+	start := time.Now()
+	var auditErr error
+	var auditRows int
+	defer func() {
+		recordOperation("agent", dbQueryRequest{Connection: config, Query: query}, dbQueryResponse{Rows: make([]map[string]any, auditRows)}, auditErr, time.Since(start))
+	}()
 	db, driver, err := openDatabase(config)
 	if err != nil {
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
 	defer db.Close()
 	if err := validateAgentReadQuery(driver, query); err != nil {
+		auditErr = policyError(err.Error())
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
@@ -75,8 +87,10 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 	}
 	columns, _, result, limited, err := scanRows(rows, limit)
 	if err != nil {
+		auditErr = err
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
+	auditRows = len(result)
 	return map[string]any{"columns": columns, "rows": result, "limited": limited}, nil
 }
 

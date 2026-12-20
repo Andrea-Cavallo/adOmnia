@@ -180,7 +180,9 @@ func databaseSQLiteBackupHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "backup is available for SQLite connections", http.StatusBadRequest)
 		return
 	}
+	start := time.Now()
 	path, err := backupSQLite(cfg, strings.TrimSpace(req.Target))
+	recordOperation("backup", dbQueryRequest{Connection: cfg, Query: "VACUUM INTO backup"}, dbQueryResponse{}, err, time.Since(start))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest) // our own messages; driver errors carry only local paths
 		return

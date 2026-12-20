@@ -105,3 +105,67 @@ Test opt-in:
 - **Explorer**: il selettore Keyspace (lo stesso degli schemi PostgreSQL) elenca i keyspace; le colonne mostrano `partition key`/`clustering`.
 
 Non verificato: Oracle 19c/21c reali (solo 23ai Free), TCPS/wallet su un server reale, Cassandra con TLS (solo il codice di configurazione), cluster multi-datacenter, ScyllaDB.
+
+## Connessioni e sicurezza (2026-12-20)
+
+Checklist P0 "Connessioni e sicurezza": stato dopo la verifica sul codice. *Già presente* = c'era prima di questa sessione.
+
+- [x] Connessioni dirette dal dispositivo, senza proxy cloud. *Già presente*: il sidecar Go apre la connessione sulla macchina dell'utente.
+- [x] Tunnel SSH con password, chiave privata e `~/.ssh/config` (`ssh_tunnel.go`).
+- [x] SSL/TLS, verifica del certificato, certificati client (`tls_files.go`).
+- [x] Segreti nell'archivio sicuro del sistema operativo. *Già presente* per password e DSN (chiave master in go-keyring, DPAPI come ripiego su Windows); ora anche password e passphrase SSH.
+- [x] Nessuna credenziale nei log. *Già presente* `safeDatabaseError`; il registro operazioni non salva literal né payload.
+- [x] Ambienti Local / Development / Test / Staging / Production, salvati nella connessione.
+- [x] Permessi read-only / read-write per connessione, applicati dal backend su tutti gli engine.
+- [x] Safe Mode configurabile, attiva di default sulle connessioni Production.
+- [x] Riconoscimento delle operazioni pericolose. *Già presente* per SQL, CQL, Mongo, Redis, Elasticsearch; aggiunto `EXPLAIN ANALYZE` su scritture.
+- [x] Conferma esplicita prima delle operazioni pericolose. *Già presente*, con stima delle righe coinvolte.
+- [x] Controlli anche su script, modifiche inline (documenti Mongo), AI e MCP. Sync e restore non esistono ancora; il backup SQLite è registrato.
+- [x] Controllo non affidato solo all'interfaccia: `enforcePolicy` in `databaseQueryHandler`; transazioni read-only lato server.
+- [x] Transazioni, rollback, anteprima; segnalazione delle operazioni non reversibili.
+- [x] Storico locale delle operazioni e del loro esito, senza segreti (`audit.go`).
+
+### Permessi (`policy.go`)
+
+`enforcePolicy` gira nel backend prima di ogni query della console, qualunque sia il chiamante (console, script, suggerimenti AI, modifiche ai documenti Mongo):
+
+- `isWriteQuery` classifica la query. SQL/CQL: la prima parola di ogni statement (dopo aver mascherato stringhe e commenti, con `;`, `GO` e `/` come separatori) deve essere tra `SELECT`, `WITH` (senza scritture nella CTE), `EXPLAIN` (non `ANALYZE` su una scrittura), `SHOW`, `DESCRIBE`, `VALUES`, `TABLE`, `USE`, `CONSISTENCY`. Mongo: `find`, `count*`, `list*`, `aggregate` senza `$out`/`$merge`, `runCommand` di sola lettura. Redis: comandi di lettura, `scan`, `inspect`. Elasticsearch: GET/HEAD e le ricerche POST. Il resto è scrittura.
+- **Read-only** (`readOnly`): scrittura → 403. PostgreSQL, MySQL e Oracle eseguono anche dentro una transazione read-only del server (`beginReadOnly`); SQLite apre con `mode=ro` + `query_only`.
+- **Safe Mode** (`safeMode`, assente = attiva se l'ambiente è Production): scrittura senza `confirm` → 409 con un messaggio che termina in `requires confirmation`, che la console, lo script runner e `runMongo` trasformano in una richiesta di conferma prima di reinviare.
+- **Ambiente** (`environment`): salvato nella connessione; se vuoto si ricava da nome, host e database come nella sidebar (`environment()`).
+- Gli agent (MCP) restano limitati a una SELECT in transazione read-only (`AgentQuery`).
+
+### Tunnel SSH (`ssh_tunnel.go`)
+
+- Campo `ssh` della connessione: `host` (anche alias di `~/.ssh/config`: HostName, User, Port, IdentityFile), `port`, `user`, `password`, `keyFile`, `passphrase`, `hostKey`.
+- Autenticazione: chiave privata (quella indicata, quella della config o `~/.ssh/id_ed25519|id_ecdsa|id_rsa`) e/o password.
+- Chiave del server: deve stare in `~/.ssh/known_hosts` oppure coincidere con `hostKey` (impronta `SHA256:…`). Un server sconosciuto è rifiutato e l'errore riporta l'impronta da fissare.
+- Inoltro locale su `127.0.0.1:<porta casuale>`; la connessione usa quell'indirizzo e il nome reale del server per la verifica TLS. Aperto in `connectionHandle.open`, chiuso con la connessione; lo usano anche le richieste senza connessione salvata e gli agent.
+- Rifiutato con un messaggio per SQLite, DSN grezzo, `mongodb+srv` e più contact point Cassandra.
+- `password` e `passphrase` passano da `/database/seal` come la password del database; il frontend rifiuta di salvarle in chiaro.
+
+### Certificati TLS (`tls_files.go`)
+
+Campi `tlsCaFile`, `tlsCertFile`, `tlsKeyFile` (PEM; chiave non cifrata, oppure certificato e chiave nello stesso file). `require` cifra senza verificare il server; `verify-ca`/`verify-full` e la CA lo verificano.
+
+| Engine | CA | Certificato client |
+|---|---|---|
+| PostgreSQL | `sslrootcert` | `sslcert` + `sslkey` |
+| MySQL | `tls` registrato per connessione | sì |
+| MongoDB, Redis, Elasticsearch, Cassandra | `tls.Config` | sì |
+| SQL Server | `certificate` | no (il driver non li supporta) |
+| Oracle | wallet in Options (`WALLET=…`) | wallet |
+
+### Registro operazioni (`audit.go`)
+
+- File `database-audit.jsonl` nella cartella dati, ruotato in `.1` oltre 4 MiB; `GET /database/audit?connectionId=` restituisce le ultime 500 voci, la più recente per prima; pulsante **Log** nella barra della console (`OperationLog.tsx`).
+- Ogni voce: ora, origine (`console`, `agent`, `backup`), connessione, driver, ambiente, statement, scrittura, irreversibile, confermata, esito (`ok`, `refused`, `needs-confirmation`, `cancelled`, `error`), righe, durata.
+- Niente segreti: SQL/CQL con stringhe e commenti sbiancati, troncato a 500 caratteri; Mongo solo operazione, database e collection; Redis solo il comando; Elasticsearch solo metodo e path.
+
+### Operazioni non reversibili
+
+DROP, TRUNCATE, drop di collection e database Mongo, `FLUSHDB`/`FLUSHALL`, DELETE Elasticsearch: la conferma lo dice ("This cannot be undone") e il registro le marca `irreversible`. L'anteprima resta la stima delle righe coinvolte (`estimateImpact`); gli script Oracle girano in una transazione con rollback al primo errore.
+
+Test: `policy_test.go` (classificazione, Read-only, Safe Mode, rifiuto nel handler e voce nel registro, registro senza segreti, config SSH, chiave del server sconosciuta o fissata, destinazioni del tunnel non supportate, file TLS), `dbNavigation.test.ts` (ambiente e Safe Mode nel frontend).
+
+Non verificato: tunnel SSH e mutual TLS contro server reali (solo test unitari); con PostgreSQL in `verify-full` attraverso il tunnel il certificato viene confrontato con 127.0.0.1. Non supportati: ssh-agent, jump host multipli (`ProxyJump`), chiavi client cifrate per TLS.

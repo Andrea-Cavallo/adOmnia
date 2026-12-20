@@ -37,6 +37,7 @@ type connectionHandle struct {
 	redis    *redis.Client
 	es       *esClient
 	cql      *gocql.Session
+	tunnel   *sshTunnel
 	driver   string
 	status   connectionStatus
 	used     time.Time
@@ -71,6 +72,7 @@ func (m *ConnectionManager) entry(id string) *connectionHandle {
 	return h
 }
 func (h *connectionHandle) close() {
+	defer func() { h.tunnel.close(); h.tunnel = nil }()
 	if h.sql != nil {
 		h.sql.Close()
 		h.sql = nil
@@ -105,6 +107,12 @@ func resolveCredentials(c dbConnectionRequest) (dbConnectionRequest, error) {
 		return c, err
 	}
 	c.DSN, err = vault.Open(c.DSN)
+	if err == nil {
+		c.SSH.Password, err = vault.Open(c.SSH.Password)
+	}
+	if err == nil {
+		c.SSH.Passphrase, err = vault.Open(c.SSH.Passphrase)
+	}
 	if err == nil && c.Variables != "" {
 		var vars map[string]string
 		if json.Unmarshal([]byte(c.Variables), &vars) != nil {
@@ -158,6 +166,9 @@ func (h *connectionHandle) open(ctx context.Context) error {
 		return h.fail(err)
 	}
 	start := time.Now()
+	if cfg, h.tunnel, err = openTunnel(ctx, cfg); err != nil {
+		return h.fail(err)
+	}
 	switch {
 	case isMongoDriver(cfg.Driver):
 		h.mongo, h.mongoDB, err = openMongoDatabase(ctx, cfg)
@@ -349,9 +360,18 @@ func databaseSealHandler(w http.ResponseWriter, r *http.Request) {
 	passphrase, _ := cfg["extraPassphrase"].(string)
 	delete(cfg, "extraPassphrase")
 	extraProtected, _ := cfg["extraProtected"].(bool)
-	for _, field := range []string{"password", "dsn"} {
-		value, valid := cfg[field].(string)
-		if _, exists := cfg[field]; exists && !valid {
+	type secretField struct {
+		in    map[string]any
+		field string
+	}
+	fields := []secretField{{cfg, "password"}, {cfg, "dsn"}}
+	if sshCfg, ok := cfg["ssh"].(map[string]any); ok {
+		fields = append(fields, secretField{sshCfg, "password"}, secretField{sshCfg, "passphrase"})
+	}
+	for _, target := range fields {
+		holder, field := target.in, target.field
+		value, valid := holder[field].(string)
+		if _, exists := holder[field]; exists && !valid {
 			http.Error(w, "credential fields must be strings", 400)
 			return
 		}
@@ -369,7 +389,7 @@ func databaseSealHandler(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "could not encrypt credentials", 500)
 				return
 			}
-			cfg[field] = ref
+			holder[field] = ref
 			cfg["extraProtected"] = true
 			continue
 		}
@@ -399,7 +419,7 @@ func databaseSealHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Could not save credentials: "+err.Error(), 500)
 			return
 		}
-		cfg[field] = sealed
+		holder[field] = sealed
 		fallback = fallback || usedFallback
 	}
 	cfg["savedInVault"] = true

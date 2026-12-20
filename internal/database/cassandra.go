@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -58,11 +57,12 @@ func openCassandra(c dbConnectionRequest) (*gocql.Session, error) {
 	if c.User != "" {
 		cluster.Authenticator = gocql.PasswordAuthenticator{Username: c.User, Password: c.Password}
 	}
-	switch c.SSLMode {
-	case "require": // encrypted, certificate not checked (self-signed dev clusters)
-		cluster.SslOpts = &gocql.SslOptions{Config: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}} // NOSONAR -- explicit "require" SSL mode; verify-ca/verify-full check the certificate
-	case "verify-ca", "verify-full":
-		cluster.SslOpts = &gocql.SslOptions{Config: &tls.Config{MinVersion: tls.VersionTLS12}, EnableHostVerification: true}
+	if c.SSLMode != "" && c.SSLMode != "disable" || c.hasTLSFiles() {
+		cfg, err := c.clientTLS("")
+		if err != nil {
+			return nil, err
+		}
+		cluster.SslOpts = &gocql.SslOptions{Config: cfg, EnableHostVerification: !cfg.InsecureSkipVerify && c.tlsServerName == ""}
 	}
 	return cluster.CreateSession()
 }

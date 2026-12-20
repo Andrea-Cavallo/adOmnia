@@ -46,6 +46,12 @@ func sqlServerDSN(c dbConnectionRequest) string {
 		q.Set("TrustServerCertificate", "true")
 	case "verify-ca", "verify-full":
 		q.Set("encrypt", "true")
+		if c.tlsServerName != "" {
+			q.Set("hostNameInCertificate", c.tlsServerName)
+		}
+	}
+	if ca := strings.TrimSpace(c.TLSCAFile); ca != "" {
+		q.Set("certificate", ca) // go-mssqldb verifies the server with this CA; it has no client certificates
 	}
 	if extra := strings.TrimPrefix(strings.TrimSpace(c.Options), "?"); extra != "" {
 		if parsed, err := url.ParseQuery(extra); err == nil {

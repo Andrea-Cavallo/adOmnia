@@ -26,8 +26,17 @@ export interface DbConnection {
   password: string
   sslMode: string
   sqlitePath: string
-  /** SQLite: open the file read-only (mode=ro + query_only). */
+  /** Refuse every write in the backend; SQLite also opens with mode=ro + query_only. */
   readOnly?: boolean
+  /** Local, Development, Test, Staging or Production; empty = guessed from name and host. */
+  environment?: string
+  /** Ask before every write; undefined = on for Production. */
+  safeMode?: boolean
+  /** PEM files: CA bundle, client certificate and key (mutual TLS). */
+  tlsCaFile?: string
+  tlsCertFile?: string
+  tlsKeyFile?: string
+  ssh?: DbSshTunnel
   savedInVault?: boolean
   credentialWarning?: string
   autoConnect?: boolean
@@ -39,6 +48,36 @@ export interface DbConnection {
   /** MongoDB: extra URI options (authSource=admin&tls=true) and SRV lookup. Oracle: sid=ORCL. Cassandra: datacenter=dc1&consistency=LOCAL_QUORUM. */
   options?: string
   srv?: boolean
+}
+
+/** SSH tunnel to the database host. Host may be an alias of ~/.ssh/config. Password and passphrase are sealed. */
+export interface DbSshTunnel {
+  enabled?: boolean
+  host?: string
+  port?: number
+  user?: string
+  password?: string
+  keyFile?: string
+  passphrase?: string
+  /** SHA256:… fingerprint, when the server is not in ~/.ssh/known_hosts. */
+  hostKey?: string
+}
+
+/** One line of the backend operation log (no secrets). */
+export interface DbAuditEntry {
+  time: string
+  source: string
+  driver: string
+  environment: string
+  statement: string
+  write: boolean
+  irreversible?: boolean
+  confirmed?: boolean
+  outcome: 'ok' | 'refused' | 'needs-confirmation' | 'cancelled' | 'error'
+  error?: string
+  rowsAffected?: number
+  rows?: number
+  durationMs: number
 }
 
 export interface DbResult {
