@@ -46,7 +46,7 @@ import { CodeStudioMenuBar, type CodeStudioCommandState } from './CodeStudioMenu
 import { CodeStudioWorkspaceSwitcher } from './CodeStudioWorkspaceSwitcher'
 import { currentActiveDocument, currentSessionDocuments, selectPanelState } from './codeStudioPanelState'
 import { scheduleLintOnSave, withRaceDetector } from './codeStudioPanelRun'
-import { ErrorBanner, NoticeBanner, ZenExit } from './CodeStudioBanners'
+import { ErrorBanner, ZenExit } from './CodeStudioBanners'
 
 // Font sans della UI di Code Studio, locale via @fontsource: il codice resta sul font mono dell'utente.
 import '@fontsource/inter/400.css'
@@ -240,7 +240,7 @@ export function CodeStudioPanel() {
   const lsp = useCodeStudioLspStore(useShallow((state) => {
     const sessionId = store.activeSessionId ?? ''
     return {
-      preferences: state.preferences, settings: state.settings, message: state.message, start: state.start, clearMessage: state.clearMessage,
+      preferences: state.preferences, settings: state.settings, start: state.start,
       statusInfo: state.status[sessionId], goplsInfo: state.gopls[sessionId], linterInfo: state.linter[sessionId], linting: !!state.lint[sessionId]?.running,
     }
   }))
@@ -1080,7 +1080,6 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       {!zen && <CodeStudioToolbar mainMenu={mainMenu} trailing={<CodeStudioWorkspaceSwitcher />} onSearchEverywhere={() => runCommand('nav.searchEverywhere')} onDebug={() => runCommand('debug.debug')} onTest={() => { const target = configurationTestTarget(activeSession.project, activeConfig); if (target) void useCodeStudioTestsStore.getState().start({ sessionId: activeSession.id, language: target.language, workingDirectory: target.workingDirectory, packages: target.packages }) }} activeLanguage={summary.activeLanguage ?? undefined} extra={<CodeStudioBranchWidget sessionId={activeSession.id} onCommit={() => setVcsDialog('commit')} />} maximized={codeStudioMaximized} onToggleMaximize={toggleCodeStudioMaximized} recentProjects={recentNotOpen} onOpenRecent={(path) => void store.openProject(path)} runConfigurations={runConfigurations} activeConfigId={activeConfigId} onSelectConfiguration={(id) => store.selectRunConfiguration(id)} sessions={workspaceSessions} activeSession={activeSession} activeExecution={activeExecution} toolchain={toolchain} loading={store.loading} onSelect={(id) => void store.selectSession(id)} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onDetectToolchain={() => void store.detectToolchain()} onToolchainSettings={() => setToolchainOpen(true)} onDependencies={() => setDependenciesOpen(true)} onConfigure={() => setConfigureOpen(true)} onBuild={() => startConfigured('build')} onRun={() => runCommand('run.run')} onTidy={() => void tidy()} onStop={() => void store.stopRun()} onClose={() => void closeFlow.requestCloseSession()} />}
       {store.error && <ErrorBanner message={store.error} onClose={store.clearError} />}
       {windowError}
-      {lsp.message && <NoticeBanner message={lsp.message} onClose={lsp.clearMessage} />}
       {!zen && <CodeStudioWorkspaceBar goSessionId={activeSession.id} />}
       <CodeStudioToasts />
       <CodeStudioSnapshots sessionId={activeSession.id} />
