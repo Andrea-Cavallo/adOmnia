@@ -8,6 +8,23 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 - Documentation: add a `docs/README.md` hub, a Performance Lab how-to, refreshed user guides, and link/metadata fixes so install, versions, and localized READMEs match the current product.
 
+Fixes and improvements from the v1.0.37 QA pass (adomnia-logistics workspace, Go + Java + Python):
+
+- **One service model everywhere**: a service is named after the module folder its run starts from (`shipment-legacy :8081`, `tracking-service :8082`, `ops-analytics :8000`) instead of the workspace root, in Code Studio, API Workspace, Performance Lab and Runtime snapshots. Java/Maven `spring-boot:run` runs count as services, the Hub reads the same live sessions as the top bar, and the status bar item that counted language servers is now called `LSP` instead of `Servers`.
+- **Status bar RAM split into App and Stack**: `App` is adOmnia + WebView2, `Stack` is your services and language servers; the tooltip lists each process. It used to add the whole process tree into one figure (2.7 GB shown for ~700 MB of app).
+- **Performance Lab scripts**: pre-request and post-response scripts are editable in the Lab on the Lab's copy of the request, run once with the same pipeline as Send, and can be saved back to the request. Agents can set them with the new MCP tool `collection_set_request_scripts` (only the phases passed are changed).
+- **Performance Lab latency precision**: on Windows Go's clock advances with the system timer tick (~0.5 ms), so fast local calls were measured as 0 or 0.5 ms (Min 0.0 ms, p75–p95 all 1.0 ms). HTTP latency is now timed with the high-resolution performance counter; the Lab shows µs below 1 ms and two decimals below 10 ms, and the latency histogram splits sub-millisecond runs into bins down to 10 µs.
+- **Performance Lab Go CPU profiling**: the Lab checks `/debug/pprof/` on the target service silently and offers *Profile CPU (Go pprof)* only when it answers, instead of a 404 error on top of every run against a service without pprof. The run conditions show the real build version instead of `adOmnia dev`.
+- **Diagram Studio**: opening it picks the last diagram of the active Code Studio project (or one drawn by hand), never a diagram of another repository; without one it generates the architecture, and handler relations are lifted to their service so edges go service → topic / table / route. Manual diagrams no longer show the previous workspace's entity badge, Rounded shapes show their real corner radius, and new blank diagrams open at 100%.
+- **MCP server (`adomnia mcp`)**: a UTF-8 BOM at the start of a message is ignored (Windows shells add it), only `initialize` and `ping` are accepted before a successful `initialize` (`-32002` otherwise, `-32602` for malformed params), and stdin read errors exit with code 1 (EOF exits 0).
+- **Code Studio search**: `Ctrl+F` in the editor finds in the current file again; `Ctrl+Shift+F` is Search project, whose matches are sorted by line inside each file.
+- **Code Studio keymap**: `Ctrl+Shift+O` follows the selected keymap (GoLand default: Go to Symbol in Editor; VS Code preset: File Structure) instead of always running Optimize Imports, which keeps `Ctrl+Alt+O`. In a mixed project the *Go tools* menu is hidden while the active file is Python, Java or another language.
+- **Code Studio semantic highlighting**: tokens from a response computed on older text are clamped to the current line lengths, so typing no longer logs `end character > model.getLineLength`.
+- **Code Studio Docs panel**: Javadoc above annotations (`@Component`, `@Order(1)`) or Python decorators is found, and inline tags `{@code}`, `{@literal}` and `{@link}` render as code or labels instead of raw text.
+- **Code Studio UI**: notices such as *Organize imports: no changes needed* are floating toasts that close by themselves instead of a full-width bar pushing the editor down; Run console log levels are coloured and wrapped lines aligned; the bottom pane toggle reopens Run and an empty API split closes; the run selector shows the configuration name instead of an opaque hash.
+- **Database Studio**: while a connection is disconnected the Schema Explorer marks the tree as a cached schema (*Cached schema · offline*) with a Connect button, instead of showing stale counts as if live.
+- **Command palette and Settings**: `Ctrl+K` keeps the first result selected and the *Debug this request* hint fits the active file's language; Settings → About has the new positioning and the https://www.adomnia-dev.com link; the ripgrep version label no longer repeats its name.
+
 ## [1.0.37] — 2026-12-20
 
 - Quality: golangci-lint `modernize` fixes in Database Studio.
