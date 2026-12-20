@@ -24,7 +24,7 @@ export const THIRD_PARTY_LICENSES: ReadonlyArray<{ license: string; packages: re
     license: 'BSD-3-Clause',
     packages: [
       'filippo.io/age', 'github.com/digitorus/pdf', 'github.com/microsoft/go-mssqldb', 'github.com/ulikunitz/xz', 'github.com/fsnotify/fsnotify', 'github.com/miekg/dns', 'github.com/romshark/jscan', 'github.com/shirou/gopsutil/v4',
-      'golang.org/x/crypto', 'golang.org/x/exp', 'golang.org/x/mod', 'golang.org/x/net', 'golang.org/x/sync', 'golang.org/x/sys', 'golang.org/x/tools', 'google.golang.org/protobuf', 'modernc.org/sqlite', 'software.sslmate.com/src/go-pkcs12',
+      'golang.org/x/crypto', 'golang.org/x/exp', 'golang.org/x/mod', 'golang.org/x/net', 'golang.org/x/sync', 'golang.org/x/sys', 'golang.org/x/text', 'golang.org/x/tools', 'google.golang.org/protobuf', 'modernc.org/sqlite', 'software.sslmate.com/src/go-pkcs12',
     ],
   },
   { license: 'BSD-2-Clause', packages: ['github.com/digitorus/pdfsign', 'github.com/gorilla/websocket', 'github.com/rabbitmq/amqp091-go', 'github.com/redis/go-redis/v9'] },
