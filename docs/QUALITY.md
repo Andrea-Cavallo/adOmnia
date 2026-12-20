@@ -85,9 +85,11 @@ go test ./internal/... ./cmd/... -coverprofile=coverage.out -covermode=atomic
 scripts/coverage-summary.sh coverage.out
 ```
 
-The root Wails package is excluded (it embeds `frontend/dist` and needs GTK). The script only reports: it does not
+The root Wails package is excluded from the job summary (it embeds `frontend/dist` and needs GTK). The script only reports: it does not
 fail the build, because the 80% line is an awesome-go guideline for non-data packages "where applicable", not a gate
-for a desktop app. Publishing the number to Codecov or Coveralls is a separate step (`mds/todos-adomnia.md`, AW-5).
+for a desktop app. Codecov uses `codecov.yml`: it ignores thin Wails entrypoints (`*_bindings.go`, `app.go`, `main.go`,
+and the other OS/window glue files listed there) and now measures `internal/` window managers, `cmd/`, and
+`code_studio_agentcontrol.go`. Status checks stay informational.
 
 ### Coverage on new code (Sonar gate)
 
