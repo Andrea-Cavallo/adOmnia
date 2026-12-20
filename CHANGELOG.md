@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.37] — 2026-12-20
+
 - Documentation: add a `docs/README.md` hub, a Performance Lab how-to, refreshed user guides, and link/metadata fixes so install, versions, and localized READMEs match the current product.
 - **Database Studio: edit table data in the grid** (PostgreSQL, MySQL, SQLite, SQL Server, Oracle). Results of a single-table `SELECT` that include the primary key can be edited in place: change cells, add and delete rows, review the pending change set with **Preview SQL**, then **Save** it in one transaction with bound parameters. A row changed or deleted by someone else since it was loaded cancels the save instead of overwriting it. Read-only connections refuse it and Safe Mode asks first. The bar above the grid also offers server-side filters (AND/OR, typed comparisons, contains, between, in, NULL, multi-column sort, server paging), a **Structure** dialog that writes the ALTER/CREATE INDEX/constraint statement into a console tab, and **Search data in tables** in Open Anything (bounded by table count, rows per table and the query timeout, cancellable).
 
@@ -24,9 +26,12 @@ Fixes and improvements from the v1.0.37 QA pass (adomnia-logistics workspace, Go
 - **Code Studio Docs panel**: Javadoc above annotations (`@Component`, `@Order(1)`) or Python decorators is found, and inline tags `{@code}`, `{@literal}` and `{@link}` render as code or labels instead of raw text.
 - **Code Studio UI**: notices such as *Organize imports: no changes needed* are floating toasts that close by themselves instead of a full-width bar pushing the editor down; Run console log levels are coloured and wrapped lines aligned; the bottom pane toggle reopens Run and an empty API split closes; the run selector shows the configuration name instead of an opaque hash.
 - **Database Studio**: while a connection is disconnected the Schema Explorer marks the tree as a cached schema (*Cached schema · offline*) with a Connect button, instead of showing stale counts as if live.
+- **Help**: a *Help* button in the sidebar and `Shift+?` open a How-To guide for the section in view (Hub, Code Studio, Performance Lab, Diagram Studio, API Workspace, Database Studio, Broker Studio, Docker Lab): purpose, step-by-step flow, main shortcuts and tips, translated in Italian, Chinese, Japanese and Russian.
+- **Navigation**: one click on a studio in the sidebar opens it; the running-services pills in the Code Studio workspace bar are clickable, with logs, routes and restart for each service.
+- **Performance Lab layout**: the target URL is editable in the Lab (read-only badge when the request comes from API Core), Warmup/Think/Timeout move into *Advanced options*, and the results bar stays visible with *Use as baseline* and an *Export* menu (JSON, HTML, Markdown, JUnit XML, CSV). Hub and WebSocket composer no longer clip.
+- **Code Studio polish**: Runtime snapshots, breadcrumb, editor tabs, hover, project tree and console spacing and alignment.
+- **Diagram Studio canvas**: shapes dropped from the palette land centred under the cursor (and on the grid when snapping is on), double-click no longer zooms, dot or line grid follows the setting, fit view leaves more margin.
 - **Command palette and Settings**: `Ctrl+K` keeps the first result selected and the *Debug this request* hint fits the active file's language; Settings → About has the new positioning and the https://www.adomnia-dev.com link; the ripgrep version label no longer repeats its name.
-
-## [1.0.37] — 2026-12-20
 
 - Quality: golangci-lint `modernize` fixes in Database Studio.
 - Reliability: sidecar, collaboration, plugin host calls, built-in themes and load-test presets return errors or safe fallbacks instead of panicking.
