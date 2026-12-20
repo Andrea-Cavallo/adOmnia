@@ -132,7 +132,6 @@ export const RU_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "Классический",
   "Pixel art": "Пиксель-арт",
   "Application resources": "Ресурсы приложения",
-  "Servers": "Серверы",
   "Memory target": "Целевой объём памяти",
   "Memory pressure": "Нагрузка на память",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "Ориентировочное значение для приложения и дочерних процессов. Активная работа остаётся защищённой; общие страницы могут учитываться несколько раз.",

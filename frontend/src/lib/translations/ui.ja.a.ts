@@ -132,7 +132,6 @@ export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "クラシック",
   "Pixel art": "ピクセルアート",
   "Application resources": "アプリケーションのリソース",
-  "Servers": "サーバー",
   "Memory target": "メモリ目標値",
   "Memory pressure": "メモリプレッシャー",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "アプリケーションと子プロセスのソフト目標値です。実行中の作業は保護され、共有ページは複数回カウントされる場合があります。",

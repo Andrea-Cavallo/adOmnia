@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -557,5 +558,39 @@ func TestLengthEncoded(t *testing.T) {
 		if value, size := lengthEncoded(c.in); value != c.value || size != c.size {
 			t.Errorf("lengthEncoded(%v) = %d,%d", c.in, value, size)
 		}
+	}
+}
+
+func TestRunInModuleFolderNamesTheService(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "adomnia-logistics")
+	manager := NewManager(Hooks{Project: func(string) (string, string) { return "adomnia-logistics", root }}, func(Event) {})
+	manager.RunStartedIn("go", "r1", "run", "uvicorn main:app", filepath.Join(root, "ops-analytics"), 0)
+	manager.RunStartedIn("go", "r2", "run", "go run .", root, 0)
+	names := map[string]string{}
+	for _, session := range manager.Snapshot().Sessions {
+		names[session.ResourceID] = session.Service
+	}
+	if names["r1"] != "ops-analytics" || names["r2"] != "adomnia-logistics" {
+		t.Fatalf("services = %v", names)
+	}
+}
+
+func TestServiceRunDetection(t *testing.T) {
+	cases := map[[2]string]bool{
+		{"maven", "mvn spring-boot:run"}: true,
+		{"maven", "mvnw clean package"}:  false,
+		{"main", "java -cp x demo.Main"}: true,
+		{"test", "go test ./..."}:        false,
+	}
+	for input, want := range cases {
+		if got := isServiceRun(input[0], input[1]); got != want {
+			t.Errorf("isServiceRun%v = %v", input, got)
+		}
+	}
+	if got := packageName("uv run uvicorn main:app"); got != "" {
+		t.Errorf("packageName(uv run) = %q", got)
+	}
+	if got := packageName(`C:\Go\bin\go.exe run ./cmd/billing`); got != "billing" {
+		t.Errorf("packageName(go.exe run) = %q", got)
 	}
 }

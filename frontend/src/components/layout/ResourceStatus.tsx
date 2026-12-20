@@ -90,7 +90,7 @@ export function ResourceDetails({ sample, failed, history, className = '', recor
       </div>
       <p className="mt-1 text-text-4">{tr('Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.')}</p>
     </div>}
-    {sample && <p className="mb-1 font-mono tabular-nums text-text-3">RAM {mib(sample.ram)} · CPU {sample.processes.some(p => p.cpu != null) ? `${sample.cpu.toFixed(1)}%` : '…'}{sample.instances > 0 ? ` · ${tr('Servers')} ${sample.instances}` : ''}</p>}
+    {sample && <p className="mb-1 font-mono tabular-nums text-text-3">RAM {mib(sample.ram)} · CPU {sample.processes.some(p => p.cpu != null) ? `${sample.cpu.toFixed(1)}%` : '…'}{sample.instances > 0 ? ` · LSP ${sample.instances}` : ''}</p>}
     <p className="my-2 text-text-4">{tr('Parent PID is the observed OS parent. WebView uses separate browser, renderer, GPU and utility processes.')}</p>
     <div className="max-h-72 overflow-auto">
       {sample?.processes.map(p => <div key={p.pid} className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-border-1 py-1.5 font-mono tabular-nums">
@@ -112,7 +112,7 @@ export function ResourceStatus() {
   return <details className="relative" onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary className={`flex cursor-pointer list-none items-center gap-2 rounded px-1 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent ${pressure ? 'text-warning' : 'text-text-3'}`} aria-label={tr('Application resources')}>
       <Activity size={12} className={pressure ? 'text-warning' : 'text-accent'} aria-hidden="true" />
-      <span className="font-mono tabular-nums">{failed ? tr('Resources unavailable') : sample ? `RAM ${mib(sample.ram)} · CPU ${cpuReady ? `${sample.cpu.toFixed(1)}%` : '…'}${servers > 0 ? ` · ${tr('Servers')} ${servers}` : ''}` : tr('Measuring resources…')}</span>
+      <span className="font-mono tabular-nums">{failed ? tr('Resources unavailable') : sample ? `RAM ${mib(sample.ram)} · CPU ${cpuReady ? `${sample.cpu.toFixed(1)}%` : '…'}${servers > 0 ? ` · LSP ${servers}` : ''}` : tr('Measuring resources…')}</span>
     </summary>
     {expanded && <ResourceDetails {...monitor} className="absolute bottom-full left-0 z-50 mb-2 w-[min(720px,95vw)]" />}
   </details>

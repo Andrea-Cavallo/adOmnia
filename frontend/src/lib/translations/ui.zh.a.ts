@@ -132,7 +132,6 @@ export const ZH_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "经典",
   "Pixel art": "像素风",
   "Application resources": "应用资源",
-  "Servers": "服务器",
   "Memory target": "内存目标",
   "Memory pressure": "内存压力",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "应用及子进程的软性目标。活动任务仍受保护；共享页面可能被重复计数。",

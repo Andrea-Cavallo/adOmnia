@@ -10,6 +10,8 @@ import { APP_VERSION } from '@/lib/buildInfo'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { openEnvironmentManager } from '@/components/environment/EnvironmentManagerHost'
 import { hubServices } from '@/lib/code-studio/hubServices'
+import { workspaceServices } from '@/lib/devsession/workspaceFlow'
+import { useDevSessionStore } from '@/stores/devSession'
 import { parseLogLine, remoteLabel, type HubCommit } from './hubCommit'
 
 /** Services of the open project started from Code Studio (Run/Debug), out of the project's units. */
@@ -17,7 +19,11 @@ export function Services({ italian }: { italian: boolean }) {
   const sessionId = useCodeStudioStore(s => s.activeSessionId)
   const units = useCodeStudioStore(s => s.sessions.find(item => item.id === s.activeSessionId)?.project.units)
   const executions = useCodeStudioStore(s => s.executions)
-  const { running, total } = useMemo(() => hubServices(units ?? [], executions, sessionId), [units, executions, sessionId])
+  const liveSessions = useDevSessionStore(s => s.sessions)
+  const { running, total } = useMemo(() => {
+    const live = sessionId ? workspaceServices(liveSessions, sessionId).map(session => session.service) : []
+    return hubServices(units ?? [], executions, sessionId, live)
+  }, [units, executions, sessionId, liveSessions])
   if (!sessionId) return <><strong>—</strong><small>{italian ? 'Apri un progetto in Code Studio' : 'Open a project in Code Studio'}</small></>
   return <>
     <strong>{running.length} / {total}</strong>

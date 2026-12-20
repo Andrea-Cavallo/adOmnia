@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -154,10 +155,13 @@ func (m *Manager) pruneLocked() {
 }
 
 // startSession registers a session for a gO run or debug resource.
-func (m *Manager) startSession(goSessionID, kind, resourceID, title string, pid int, state string) {
+func (m *Manager) startSession(goSessionID, kind, resourceID, title, dir string, pid int, state string) {
 	service, root := "", ""
 	if m.hooks.Project != nil {
 		service, root = m.hooks.Project(goSessionID)
+	}
+	if module := moduleName(root, dir); module != "" {
+		service = module
 	}
 	if pkg := packageName(title); pkg != "" {
 		service = pkg
@@ -245,19 +249,42 @@ func (m *Manager) GoSessionClosed(goSessionID string) []string {
 
 // serviceRunKinds sono i kind di Run che avviano un programma di lunga durata: Go (run, binary),
 // Rust (cargo run di un bin o di un example) e Python (script e module, es. `python -m uvicorn`).
-// Build, check, test e simili non sono servizi.
+// Java: main class e server applicativi (Tomcat, WildFly); Maven solo con un goal che
+// avvia l'app (spring-boot:run, quarkus:dev, jetty:run…). Build, check, test e simili non sono servizi.
 var serviceRunKinds = map[string]bool{
 	"run": true, "binary": true,
 	"bin": true, "example": true,
 	"script": true, "module": true,
+	"main": true, "tomcat": true, "wildfly": true,
+}
+
+func isServiceRun(kind, command string) bool {
+	if serviceRunKinds[kind] {
+		return true
+	}
+	if kind != "maven" {
+		return false
+	}
+	for field := range strings.FieldsSeq(command) {
+		if strings.HasSuffix(field, ":run") || strings.HasSuffix(field, ":dev") || strings.HasSuffix(field, ":start") {
+			return true
+		}
+	}
+	return false
 }
 
 // RunStarted registers a long-running gO execution (go run, compiled binary).
 func (m *Manager) RunStarted(goSessionID, runID, kind, command string, pid int) {
-	if !serviceRunKinds[kind] {
+	m.RunStartedIn(goSessionID, runID, kind, command, "", pid)
+}
+
+// RunStartedIn is RunStarted for a run launched in dir: a module folder inside the
+// project names the service (shipment-legacy, not the workspace root).
+func (m *Manager) RunStartedIn(goSessionID, runID, kind, command, dir string, pid int) {
+	if !isServiceRun(kind, command) {
 		return
 	}
-	m.startSession(goSessionID, "run", runID, command, pid, StateRunning)
+	m.startSession(goSessionID, "run", runID, command, dir, pid, StateRunning)
 }
 
 // RunFinished ends the session of a gO execution.
@@ -280,7 +307,7 @@ func (m *Manager) DebugState(goSessionID, debugID, state, title, reason string, 
 		_, exists := m.sessions[id]
 		m.mu.Unlock()
 		if !exists {
-			m.startSession(goSessionID, "debug", debugID, title, 0, stateFor(state))
+			m.startSession(goSessionID, "debug", debugID, title, "", 0, stateFor(state))
 			if state == "starting" {
 				return
 			}
@@ -291,7 +318,7 @@ func (m *Manager) DebugState(goSessionID, debugID, state, title, reason string, 
 		_, exists := m.sessions[id]
 		m.mu.Unlock()
 		if !exists {
-			m.startSession(goSessionID, "debug", debugID, title, 0, StateRunning)
+			m.startSession(goSessionID, "debug", debugID, title, "", 0, StateRunning)
 		}
 		// The stack comes from a DAP call: never on the event goroutine, which
 		// is the one that must read the DAP response.
@@ -492,10 +519,27 @@ func (m *Manager) sortedLive() []Session {
 
 // packageName names a service started from a sub-package of the project ("go run ./cmd/billing"
 // is "billing"), so two services of one project are told apart. "" for the project root.
+// moduleName is the folder of dir when it is a module strictly inside root, else "".
+func moduleName(root, dir string) string {
+	if root == "" || dir == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return ""
+	}
+	return filepath.Base(dir)
+}
+
+func isGoTool(field string) bool {
+	name := strings.TrimSuffix(path.Base(strings.ReplaceAll(strings.Trim(field, `"`), `\`, "/")), ".exe")
+	return name == "go"
+}
+
 func packageName(command string) string {
 	fields := strings.Fields(command)
 	for i, field := range fields {
-		if field != "run" || i+1 >= len(fields) {
+		if field != "run" || i == 0 || i+1 >= len(fields) || !isGoTool(fields[i-1]) {
 			continue
 		}
 		for _, arg := range fields[i+1:] {
