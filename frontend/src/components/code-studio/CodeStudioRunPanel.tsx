@@ -218,12 +218,18 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   const allExecutions = useCodeStudioStore((state) => state.executions)
   const executions = useMemo(() => allExecutions.filter((execution) => execution.sessionId === sessionId), [allExecutions, sessionId])
   const activeRunId = useCodeStudioStore((state) => state.activeRunBySession[sessionId] ?? null)
+  const runConfigs = useCodeStudioStore((state) => state.runConfigsBySession[sessionId])
+  const configByRun = useCodeStudioStore((state) => state.configByRun)
   const stopRun = useCodeStudioStore((state) => state.stopRun)
   const restartRun = useCodeStudioStore((state) => state.restartRun)
   const closeRun = useCodeStudioStore((state) => state.closeRun)
   const sendRunInput = useCodeStudioStore((state) => state.sendRunInput)
   const openLocation = useCodeStudioStore((state) => state.openLocation)
   const active = executions.find((execution) => execution.id === activeRunId) ?? executions[executions.length - 1] ?? null
+  const executionTitle = (execution: GoIDEExecution) => {
+    const configId = configByRun[execution.id]
+    return runConfigs?.find((config) => config.id === configId)?.name ?? executionLabel(execution)
+  }
   useEffect(() => setInputOpen(false), [active?.id, active?.status])
   const closeInput = () => { setInputOpen(false); inputToggleRef.current?.focus() }
   // Solo i chunk dell'esecuzione attiva: l'output di un'altra run (o di un altro progetto) non deve
@@ -288,7 +294,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
         {view === 'debug' && debugState !== 'none' && <span className={`flex items-center gap-1.5 text-[11px] ${debugState === 'stopped' ? 'text-warning' : 'text-success'}`}><span className={`h-1.5 w-1.5 rounded-full ${debugState === 'stopped' ? 'bg-warning' : 'bg-success'}`} />{debugState === 'stopped' ? 'Paused' : 'Debugging'}</span>}
         {view === 'run' && active && <>
           <CodeStudioToolbarSelect label="Active run" value={active.id} className="w-48 max-w-60"
-            options={executions.map((execution) => ({ value: execution.id, label: `${execution.kind} · ${execution.id.slice(-6)}`, description: `${execution.status} · ${execution.command}`, icon: SquareTerminal }))}
+            options={executions.map((execution) => ({ value: execution.id, label: executionTitle(execution), description: `${execution.kind} · ${execution.status} · ${execution.command}`, icon: SquareTerminal }))}
             onChange={(id) => void selectToolRun(sessionId, tool, id)} />
           <span className={`ml-2 flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px] ${statusClass(active.status)}`} title={`${active.command}\n${active.workingDirectory}`}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[active.status] ?? 'bg-text-4'}`} aria-hidden="true" />
