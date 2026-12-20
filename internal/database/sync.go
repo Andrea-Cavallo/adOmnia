@@ -228,7 +228,7 @@ func planTable(ctx context.Context, s *syncSides, table string, progress func(in
 
 func countRows(ctx context.Context, db *sql.DB, driver, schema, table string) (int64, error) {
 	var n int64
-	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+qualifiedTable(driver, schema, table)).Scan(&n) // NOSONAR -- identifier quoted from the catalog
+	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+qualifiedTable(driver, schema, table)).Scan(&n) // NOSONAR nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query -- identifier quoted from the catalog
 	return n, err
 }
 

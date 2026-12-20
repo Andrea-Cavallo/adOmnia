@@ -546,7 +546,7 @@ func restoreSQLite(ctx context.Context, req restoreRequest, cfg dbConnectionRequ
 	}
 	if _, err := os.Stat(target); err == nil {
 		if err := os.Rename(target, target+".before-restore-"+time.Now().Format("20060102-150405")); err != nil {
-			return fmt.Errorf("the database file is in use: close other programs using it (%v)", err)
+			return fmt.Errorf("the database file is in use: close other programs using it: %w", err)
 		}
 	}
 	return os.Rename(tmp, target)

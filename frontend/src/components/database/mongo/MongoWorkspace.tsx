@@ -669,7 +669,7 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
                 const cellKey = `${start + i}|${col}`
                 const editable = !!raw && '_id' in raw && col !== '_id'
                 return (
-                <td key={col} role="gridcell" tabIndex={editable ? -1 : undefined} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}
+                <td key={col} role="gridcell" tabIndex={-1} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}
                   onDoubleClick={editable ? () => setEditingCell(cellKey) : undefined}
                   onKeyDown={editable ? (event) => {
                     if (editingCell === cellKey || (event.key !== 'Enter' && event.key !== 'F2')) return

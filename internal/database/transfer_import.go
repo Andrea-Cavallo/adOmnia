@@ -141,12 +141,11 @@ func csvRecords(f io.Reader, opt textOptions) (*recordReader, error) {
 	if err != nil {
 		return nil, err
 	}
-	var in io.Reader = f
+	var decoder transform.Transformer = transform.Nop
 	if enc != nil {
-		in = transform.NewReader(f, unicode.BOMOverride(enc.NewDecoder()))
-	} else {
-		in = transform.NewReader(f, unicode.BOMOverride(transform.Nop))
+		decoder = enc.NewDecoder()
 	}
+	in := transform.NewReader(f, unicode.BOMOverride(decoder))
 	cr := csv.NewReader(bufio.NewReaderSize(in, 256<<10))
 	cr.Comma, cr.FieldsPerRecord, cr.LazyQuotes = delim, -1, true
 	first, err := cr.Read()
@@ -219,7 +218,7 @@ func jsonRecords(f io.Reader) (*recordReader, error) {
 			if errors.Is(err, io.EOF) {
 				return nil, io.EOF
 			}
-			return nil, fmt.Errorf("record %d: every record must be a JSON object (%v)", r.line, err)
+			return nil, fmt.Errorf("record %d: every record must be a JSON object: %w", r.line, err)
 		}
 		row := make(map[string]any, len(obj))
 		for k, v := range obj {
@@ -444,7 +443,7 @@ func samplePreview(ctx context.Context, reader *recordReader) (importPreview, er
 func mappingWarnings(info tableInfo, mapping map[string]string, onConflict string) []string {
 	out := []string{}
 	for _, c := range info.Columns {
-		if _, ok := mapping[c.Name]; !ok && !c.Nullable && c.Default == nil && !(c.PrimaryKey && len(info.PrimaryKey) == 1) {
+		if _, ok := mapping[c.Name]; !ok && !c.Nullable && c.Default == nil && (!c.PrimaryKey || len(info.PrimaryKey) != 1) {
 			out = append(out, "Column "+c.Name+" is NOT NULL without a default: map a field to it or every row will fail.")
 		}
 	}

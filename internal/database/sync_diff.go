@@ -42,7 +42,7 @@ func selectRows(ctx context.Context, db *sql.DB, driver, schema, table string, c
 	for i, c := range cols {
 		quoted[i] = quoteSQLIdent(driver, c)
 	}
-	rows, err := db.QueryContext(ctx, "SELECT "+strings.Join(quoted, ", ")+" FROM "+qualifiedTable(driver, schema, table)) // NOSONAR -- identifiers from the catalog, quoted
+	rows, err := db.QueryContext(ctx, "SELECT "+strings.Join(quoted, ", ")+" FROM "+qualifiedTable(driver, schema, table)) // NOSONAR nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query -- identifiers quoted from the catalog
 	if err != nil {
 		return err
 	}
