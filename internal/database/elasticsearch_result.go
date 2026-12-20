@@ -4,6 +4,7 @@ import (
 	"bytes"
 	jsonv1 "encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 )
@@ -161,17 +162,13 @@ func esAggregationRows(aggs map[string]any) []map[string]any {
 		buckets, isBucket := agg["buckets"].([]any)
 		if !isBucket {
 			row := map[string]any{"aggregation": name}
-			for k, v := range agg {
-				row[k] = v
-			}
+			maps.Copy(row, agg)
 			rows = append(rows, row)
 			continue
 		}
 		for _, b := range buckets {
 			row := map[string]any{"aggregation": name}
-			for k, v := range esObject(b) {
-				row[k] = v
-			}
+			maps.Copy(row, esObject(b))
 			rows = append(rows, row)
 		}
 	}
