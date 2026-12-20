@@ -415,6 +415,8 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/export", databaseExportHandler)
 	mux.HandleFunc("/database/import/preview", databaseImportPreviewHandler)
 	mux.HandleFunc("/database/import", databaseImportHandler)
+	mux.HandleFunc("/database/sync/plan", databaseSyncPlanHandler)
+	mux.HandleFunc("/database/sync/run", databaseSyncRunHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
 	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
 	mux.HandleFunc("/database/audit", databaseAuditHandler)
