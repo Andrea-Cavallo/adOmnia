@@ -6,6 +6,9 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- Quality: golangci-lint `modernize` fixes in Database Studio and gosec annotations for the explicit Elasticsearch/Cassandra `require` TLS mode.
+- Reliability: sidecar, collaboration, plugin host calls, built-in themes and load-test presets return errors or safe fallbacks instead of panicking.
+- Packaging: MCP registry and Homebrew descriptions now present adOmnia as a local-first Go/Wails Multi-IDE with a built-in MCP server.
 - Database Studio: one engine registry (`internal/database/engine.go`) with per-engine capabilities at `/database/engines`, so NoSQL engines are never offered SQL features (EXPLAIN, transactions, schemas). Connection tests and queries share one code path and confirmation errors have their own type.
 - Database Studio: per-connection pool size (1-32) and connect timeout (1-60 s) for SQL, MongoDB, Redis and Elasticsearch; a **Stop** button cancels the running query through its context; timeouts and cancellations have their own messages.
 - Database Studio: results keep their values. Integers past 2^53 and NaN/Infinity arrive as strings, timestamps keep nanoseconds, binary columns are `\x…` hex (BLOB/BYTEA used to be shown as text), duplicate column names get `_2`, `_3`…, and each SQL result carries its column types (native type, nullability, precision, scale). Table names with quotes are escaped instead of truncated.
