@@ -28,7 +28,7 @@
   --gap: clamp(28px, 4.5vh, 56px);
   min-width: 0;
   overflow-y: auto;
-  padding: 0 clamp(24px, 3.4vw, 64px) var(--gap);
+  padding: 0 clamp(24px, 3.4vw, 64px) calc(var(--gap) + 72px);
 }
 /* Not everything has to fill the screen: the content keeps a readable measure, centered on wide windows. */
 .hub-main > * { max-width: 1600px; margin-inline: auto; }
