@@ -1,0 +1,39 @@
+name: Detect changes
+
+# Shared by Build, Quality and CodeQL: tells whether a run touches code or only
+# documentation, so a Markdown-only change skips builds, tests and scanners. Skipped jobs
+# count as passed for the required checks of the main ruleset.
+on:
+  workflow_call:
+    outputs:
+      code:
+        description: "'true' when the run must build and test the code, 'false' for documentation-only changes"
+        value: ${{ jobs.detect.outputs.code }}
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect changes
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci-code-changed.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Code or documentation only
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/ci-code-changed.sh

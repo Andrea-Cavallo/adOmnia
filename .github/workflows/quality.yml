@@ -17,8 +17,15 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  # Code scanners skip documentation-only changes; gitleaks and the docs/workflow lints
+  # always run (Markdown can leak a secret or break a link).
   go-quality:
     name: Go lint and vulnerabilities
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +80,8 @@ jobs:
 
   frontend-deps:
     name: npm audit and lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,6 +106,8 @@ jobs:
 
   semgrep:
     name: Semgrep (SAST)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Report-only finché la triage dei finding non è completa (docs/QUALITY.md): il risultato
     # resta visibile in ogni run senza bloccare le altre pipeline.
     runs-on: ubuntu-22.04
@@ -116,6 +127,8 @@ jobs:
 
   trivy:
     name: Trivy (vuln, secrets, misconfig)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     continue-on-error: true
     steps:
@@ -177,6 +190,8 @@ jobs:
 
   gosec:
     name: gosec (Go security rules)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
