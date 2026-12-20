@@ -13,6 +13,7 @@ import {
   saveScenarioFile, saveSettings, scenarioFolder, type LoadTestComparison, type LoadTestProgress, type LoadTestReportFormat, type LoadTestResult,
   type LoadTestRun, type LoadTestScenarioFile, type LoadTestScenarioFileEntry, readScenarioFile, followLoadTestRun,
 } from '@/lib/loadtest-api'
+import { APP_VERSION } from '@/lib/buildInfo'
 import { appRunInput } from '@/lib/flowStress'
 import { LOADTEST_AGENT_RUN, takeAgentLoadTestRun } from '@/lib/agentAppSync'
 import { pickFolder } from '@/lib/fileDialogs'
@@ -24,6 +25,13 @@ import { LOAD_PRESETS, workloadSummary, type LoadPreset } from './loadTestPreset
 import { ComparisonView, LoadTestHistory } from './LoadTestHistory'
 import { LoadRequestScripts } from './LoadRequestScripts'
 import './loadTestDrawer.css'
+
+/** Build version shown in Run conditions; local/dev runs fall back to the compiled app version. */
+function runVersion(manifestVersion?: string): string {
+  const raw = manifestVersion?.trim()
+  const version = raw && raw.toLowerCase() !== 'dev' ? raw : APP_VERSION
+  return /^v/i.test(version) ? version : `v${version}`
+}
 
 const MODE_HINT: Record<LoadMode, string> = {
   burst: 'Fires N copies of this request at the same instant, to see what happens when they race.',
@@ -496,7 +504,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
 
             {result.manifest && (
               <p className="ltd-hint" title={result.manifest.scenarioHash}>
-                Run conditions: seed {result.manifest.seed} · scenario {result.manifest.scenarioHash.slice(0, 12)} · adOmnia {result.manifest.appVersion} · {result.manifest.os}/{result.manifest.arch}, {result.manifest.cpus} CPU
+                Run conditions: seed {result.manifest.seed} · scenario {result.manifest.scenarioHash.slice(0, 12)} · adOmnia {runVersion(result.manifest.appVersion)} · {result.manifest.os}/{result.manifest.arch}, {result.manifest.cpus} CPU
               </p>
             )}
 
