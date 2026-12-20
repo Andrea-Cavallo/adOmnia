@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { GoIDEProfileReport } from '@/lib/code-studio-api'
 import type { LiveSession } from '@/lib/devsession-api'
-import { cpuSummary, sameDestination, targetSession } from './LoadProfile'
+import { cpuSummary, probePprof, sameDestination, targetSession } from './LoadProfile'
 
 const session = { id: 'a', goSessionId: 'project', state: 'running', port: 8080 } as LiveSession
 const url = 'http://localhost:8080/orders'
@@ -27,4 +27,13 @@ it('ranks project lines by self CPU and keeps library samples in the denominator
   expect(summary.percent(summary.lines[0].value)).toBe('30.0%')
   expect(summary.hint).toContain('JSON')
   expect(cpuSummary({ ...report, totals: [0, 0] })).toBeUndefined()
+})
+
+it('offers the CPU profile only when the service answers /debug/pprof/', async () => {
+  const seen: string[] = []
+  expect(await probePprof(9101, async (u: string) => { seen.push(u); return 404 })).toBe(false)
+  expect(await probePprof(9101, async () => 200)).toBe(true) // a "no" is not cached
+  expect(await probePprof(9101, async () => 404)).toBe(true) // a "yes" is
+  expect(await probePprof(9102, async () => { throw new Error('refused') })).toBe(false)
+  expect(seen).toEqual(['http://127.0.0.1:9101/debug/pprof/'])
 })

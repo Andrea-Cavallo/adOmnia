@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ExecuteHTTP } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/app'
 import { useDevSessionStore } from '@/stores/devSession'
 import { liveSessions, loopbackPort } from '@/stores/devSessionModel'
 import { captureGoIDELiveProfile, loadGoIDEProfile, type GoIDEProfileReport } from '@/lib/code-studio-api'
@@ -20,8 +21,40 @@ export function sameDestination(session: LiveSession, target: LiveSession | unde
     !hosts.some(h => h.enabled && h.host.toLowerCase() === new URL(finalUrl).hostname)
 }
 
+/** Esito della sonda per porta: un servizio senza net/http/pprof non offre il profilo, invece di un 404 a ogni run. */
+const pprofProbes = new Map<number, Promise<boolean>>()
+
+export function probePprof(port: number, get: (url: string) => Promise<number> = getStatus): Promise<boolean> {
+  let probe = pprofProbes.get(port)
+  if (!probe) {
+    probe = get(`http://127.0.0.1:${port}/debug/pprof/`).then(status => status === 200, () => false)
+    pprofProbes.set(port, probe)
+    // Solo i sì restano in cache: un servizio riavviato con pprof viene riconosciuto alla prossima apertura del Lab.
+    void probe.then(ok => { if (!ok) pprofProbes.delete(port) })
+  }
+  return probe
+}
+
+async function getStatus(url: string): Promise<number> {
+  const raw = await ExecuteHTTP(JSON.stringify({ method: 'GET', url, headers: {}, body: '', timeoutMs: 2000, followRedirects: false, skipTlsVerify: false }))
+  return (JSON.parse(raw) as { status?: number }).status ?? 0
+}
+
+/** La porta del servizio quando espone /debug/pprof/; la sonda è silenziosa. */
+function usePprofPort(port: number | undefined): number | undefined {
+  const [ready, setReady] = useState<number>()
+  useEffect(() => {
+    if (!port) return
+    let live = true
+    void probePprof(port).then(ok => { if (live) setReady(ok ? port : undefined) })
+    return () => { live = false }
+  }, [port])
+  return port !== undefined && ready === port ? port : undefined
+}
+
 export function useLoadProfile(url: string) {
-  const session = useDevSessionStore(state => targetSession(url, liveSessions(state)))
+  const candidate = useDevSessionStore(state => targetSession(url, liveSessions(state)))
+  const session = usePprofPort(candidate?.port) === undefined ? undefined : candidate
   const [selected, select] = useState<string>()
   const enabled = !!session && selected === session.id
   const [evidence, set] = useState<Evidence>()
