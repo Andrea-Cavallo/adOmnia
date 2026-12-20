@@ -66,6 +66,7 @@ Use these files as the fastest way to understand adOmnia before changing behavio
 
 | File | Purpose |
 |------|---------|
+| `docs/README.md` | Documentation hub: user guides, architecture, troubleshooting, and the published `mds/` notes. |
 | `docs/SOUL.md` | Product soul, UX philosophy, visual/product expectations, and long-term direction. Read this for any UX, theme, workflow, or product-quality decision. |
 | `docs/adomnia-feature-catalog.en.md` | Complete feature inventory. Read this when you need to quickly understand all project capabilities or avoid duplicating an existing tool. |
 | `docs/ISSUES.md` | Current open issues, bugs, active work queue, and completion status across product areas. |
@@ -572,6 +573,7 @@ Four files live at the root — everything else is under `docs/`:
 
 | File | Purpose |
 |------|---------|
+| `docs/README.md` | Documentation hub for users and contributors |
 | `docs/architecture/ide-package-rules.md` | IDE Platform + language adapters: package layout, placement rules, moving code, a new language |
 | `docs/architecture/go-coding-rules.md` | Go code rules: KISS/YAGNI, DRY, fail fast, naming, errors, concurrency, tests |
 | `docs/SOUL.md` | Product philosophy, UX principles, long-term vision |
