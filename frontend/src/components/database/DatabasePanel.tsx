@@ -38,6 +38,7 @@ import { ValueSearchDialog } from './edit/ValueSearchDialog'
 import { ExportDialog, type ExportSource } from './transfer/ExportDialog'
 import { ImportDialog } from './transfer/ImportDialog'
 import { SyncDialog } from './transfer/SyncDialog'
+import { BackupDialog } from './transfer/BackupDialog'
 import { sqlAliases, sqlFunctions } from './sqlComplete'
 import { countRewrite, interpret, splitStatements, type DbKind, type QueryInterpretation } from './queryInterpreter'
 import { useDbSchema } from './useDbSchema'
@@ -157,7 +158,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   /** The SQL behind the result on screen, so the grid can tell which table it edits. */
   const [resultQuery, setResultQuery] = useState('')
   const [valueSearch, setValueSearch] = useState(false)
-  const [transfer, setTransfer] = useState<{ mode: 'export'; source: ExportSource } | { mode: 'import'; table?: string } | { mode: 'sync' } | null>(null)
+  const [transfer, setTransfer] = useState<{ mode: 'export'; source: ExportSource } | { mode: 'import'; table?: string } | { mode: 'sync' } | { mode: 'backup' } | null>(null)
   useEffect(() => { if (!result) setResultSetIndex(0) }, [result])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -1168,8 +1169,13 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         ...(EDITABLE_DRIVERS.has(active.driver) && schemaItems.length ? [{ label: 'Search data in tables…', group: 'Command', run: () => setValueSearch(true) },
           { label: 'Import data (CSV, JSON, SQL)…', group: 'Command', run: () => setTransfer({ mode: 'import', table: editing.table?.table }) },
           { label: 'Sync to another database…', group: 'Command', run: () => setTransfer({ mode: 'sync' }) }] : []),
+        { label: 'Backup & restore…', group: 'Command', run: () => setTransfer({ mode: 'backup' }) },
         ...commands,
       ]} />}
+      {transfer?.mode === 'backup' && (
+        <BackupDialog connection={{ id: active.id, name: active.name, environment }} driver={active.driver} sqlEngine={canTransfer}
+          call={(path, body) => api(path, { variables: vars, ...body })} onClose={() => setTransfer(null)} />
+      )}
       {transfer?.mode === 'sync' && (
         <SyncDialog
           source={{ id: active.id, name: active.name, environment }}
@@ -1288,6 +1294,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         onCreateObject={() => { setCreateObjectName(''); setCreateObjectError(''); setCreateObjectOpen(true) }}
         onImport={canTransfer ? () => setTransfer({ mode: 'import' }) : undefined}
         onSync={canTransfer ? () => setTransfer({ mode: 'sync' }) : undefined}
+        onBackup={() => setTransfer({ mode: 'backup' })}
       />
       <ResizeHandle label="Drag to resize favorites, history and schema" onMouseDown={rightPane.startResize} />
       </>}

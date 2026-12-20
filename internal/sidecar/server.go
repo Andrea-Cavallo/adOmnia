@@ -99,6 +99,7 @@ func Start() int {
 
 	// Database Studio
 	database.RegisterHandlers(mux)
+	database.StartBackupScheduler()
 	vault.SetCredentialRefGuard(database.IsCredentialRef)
 
 	// Vault

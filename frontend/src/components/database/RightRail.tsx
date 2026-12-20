@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Clock, Database, GitCompareArrows, Plus, RefreshCw, Search, Star, Table2, Upload } from 'lucide-react'
+import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Clock, Database, Archive, GitCompareArrows, Plus, RefreshCw, Search, Star, Table2, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { withContentKeys } from '@/lib/contentKeys'
 import { relativeTime, type HistoryItem, type SchemaColumn, type SchemaItem } from './dbShared'
@@ -35,6 +35,7 @@ interface RightRailProps {
   /** SQL engines: import a file into the schema / sync it to another connection. */
   onImport?: () => void
   onSync?: () => void
+  onBackup?: () => void
   /** Not connected: the tree is the last catalog read, shown as a cache with a Connect action. */
   offline?: boolean
   onConnect?: () => void
@@ -156,6 +157,7 @@ export function RightRail(props: RightRailProps) {
         title={props.isRedis ? "Key Explorer" : "Schema Explorer"}
         action={<span className="flex items-center">
           {props.onImport && <button onClick={props.onImport} className="grid h-6 w-6 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1" title="Import data (CSV, JSON, SQL script)" aria-label="Import data"><Upload size={12} /></button>}
+          {props.onBackup && <button onClick={props.onBackup} className="grid h-6 w-6 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1" title="Backup & restore" aria-label="Backup and restore"><Archive size={12} /></button>}
           {props.onSync && <button onClick={props.onSync} className="grid h-6 w-6 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1" title="Sync to another database" aria-label="Sync to another database"><GitCompareArrows size={12} /></button>}
           <button onClick={onRefreshSchema} className="grid h-6 w-6 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1" title="Refresh">
             <RefreshCw size={12} className={schemaLoading ? 'animate-spin' : ''} />
