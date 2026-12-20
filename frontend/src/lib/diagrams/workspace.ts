@@ -127,7 +127,7 @@ export function generateWorkspaceDiagram(analysis: WorkspaceAnalysis, options: G
   const visibleIds = new Set(byId.keys())
   const direct = dedupeLinks(links.filter((link) => visibleIds.has(link.from) && visibleIds.has(link.to) && link.from !== link.to))
   const structural = options.view === 'architecture' || options.view === 'osgi'
-    ? [...ownershipLinks(analysis, visibleIds), ...aggregateServiceLinks(analysis, visibleIds, direct)]
+    ? structuralLinks(analysis, visibleIds, direct)
     : []
   const blueprint: DiagramBlueprint = {
     nodes: entities.map((entity) => blueprintNodeOf(entity, options, analysis.fingerprint)),
@@ -250,23 +250,34 @@ function ownershipLinks(analysis: WorkspaceAnalysis, visible: ReadonlySet<string
   return links
 }
 
+function structuralLinks(analysis: WorkspaceAnalysis, visible: ReadonlySet<string>, direct: WorkspaceLink[]): WorkspaceLink[] {
+  const ownership = ownershipLinks(analysis, visible)
+  return [...ownership, ...aggregateServiceLinks(analysis, visible, [...direct, ...ownership])]
+}
+
 /**
- * Architecture view: relations between entities that are not shown become one relation between
- * their services. The confidence is the weakest of the underlying relations, so an aggregated
- * arrow is never stronger than what proved it.
+ * Architecture view: a relation whose end is not shown (a handler, a repository method) is lifted to
+ * that entity's service, so the arrow joins what is on screen: service → service, but also the
+ * service that really produces a topic, queries a table or calls a route owned elsewhere. The
+ * confidence is the weakest of the underlying relations, so a lifted arrow is never stronger than
+ * what proved it.
  */
-function aggregateServiceLinks(analysis: WorkspaceAnalysis, visible: ReadonlySet<string>, direct: WorkspaceLink[]): WorkspaceLink[] {
+function aggregateServiceLinks(analysis: WorkspaceAnalysis, visible: ReadonlySet<string>, shown: WorkspaceLink[]): WorkspaceLink[] {
   const byId = new Map(analysis.entities.map((entity) => [entity.id, entity]))
-  const directPairs = new Set(direct.map((link) => `${link.from}\u0000${link.to}`))
+  const directPairs = new Set(shown.map((link) => `${link.from}\u0000${link.to}`))
+  const anchor = (id: string) => {
+    if (visible.has(id)) return id
+    const entity = byId.get(id)
+    return entity?.kind === 'service' ? entity.id : entity?.service
+  }
   const rank: Record<string, number> = { inferred: 1, derived: 2, declared: 3, observed: 4 }
   const weakest: Record<number, string> = { 1: 'inferred', 2: 'derived', 3: 'declared', 4: 'observed' }
   const groups = new Map<string, { from: string; to: string; count: number; kinds: Set<string>; confidence: number }>()
   for (const link of analysis.links) {
-    const from = byId.get(link.from)
-    const to = byId.get(link.to)
-    // A service's own handler/table relations describe the service, not a link to itself.
-    const source = from?.kind === 'service' ? from.id : from?.service
-    const target = to?.kind === 'service' ? to.id : to?.service
+    // Two shown ends are already a direct arrow; a service's own internal calls are not a link to itself.
+    if (visible.has(link.from) && visible.has(link.to)) continue
+    const source = anchor(link.from)
+    const target = anchor(link.to)
     if (!source || !target || source === target) continue
     if (!visible.has(source) || !visible.has(target)) continue
     if (directPairs.has(`${source}\u0000${target}`)) continue
@@ -281,10 +292,12 @@ function aggregateServiceLinks(analysis: WorkspaceAnalysis, visible: ReadonlySet
       groups.set(key, { from: source, to: target, count: 1, kinds: new Set([link.kind]), confidence })
     }
   }
+  const isService = (id: string) => byId.get(id)?.kind === 'service'
   return [...groups.values()].map((group) => ({
     from: group.from,
     to: group.to,
-    kind: 'depends',
+    // Towards a topic, a table or a route the relation keeps its meaning (produces, queries…).
+    kind: !isService(group.to) && group.kinds.size === 1 ? [...group.kinds][0] : 'depends',
     detail: `depends · ${[...group.kinds].sort().join(', ')}`,
     confidence: weakest[group.confidence] ?? 'derived',
   }))

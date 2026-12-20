@@ -63,6 +63,23 @@ describe('workspace → diagram', () => {
     expect(arrow?.label).toContain('depends')
   })
 
+  it('links a service to the topic and table its hidden handlers really use', () => {
+    const tracking = entity({ id: 'mod:tracking', kind: 'service', label: 'tracking', language: 'java' })
+    const consumer = entity({ id: 'fn:tracking.onEvent', kind: 'method', label: 'onEvent', service: 'mod:tracking', language: 'java' })
+    const table = entity({ id: 'table:shipments', kind: 'table', label: 'shipments' })
+    const used: Link[] = [
+      ...links,
+      { from: 'fn:tracking.onEvent', to: 'topic:payments.created', kind: 'consumes', confidence: 'derived' },
+      { from: 'fn:tracking.onEvent', to: 'table:shipments', kind: 'queries', confidence: 'declared' },
+    ]
+    const generated = generateWorkspaceDiagram(analysis([payment, handler, reserve, endpoint, topic, tracking, consumer, table], used), { sessionId: 's1', view: 'architecture' })
+    const between = (from: string, to: string) => generated.blueprint.links.filter((link) => link.from === from && link.to === to)
+    expect(between('mod:tracking', 'topic:payments.created')).toHaveLength(1)
+    expect(between('mod:tracking', 'table:shipments')).toHaveLength(1)
+    // The owner keeps one arrow to its topic: the lifted produce relation does not duplicate it.
+    expect(between('mod:payments', 'topic:payments.created')).toHaveLength(1)
+  })
+
   it('distinguishes inferred relations visually and keeps the evidence', () => {    const generated = generateWorkspaceDiagram(analysis([payment, handler, reserve, endpoint, topic], links), { sessionId: 's1', view: 'functions', focusId: 'fn:payments.CreatePayment' })
     const inferred = generated.blueprint.links.find((link) => link.to === 'topic:payments.created')
     expect(inferred?.dashed).toBe(true)
