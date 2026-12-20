@@ -17,10 +17,11 @@ This file contains only work that is still open. Completed items are archived in
 
 The active stabilization queue is `mds/FIX.md`, with [post-1.0.2 release targets](ROADMAP-FIXES.md). DB-2 implementation is included in 1.0.2; the complete remote-driver desktop matrix and independent review remain open. The historical audit below does not supersede this queue.
 
-> `mds/*` files are local planning documents kept outside this repository: the
-> paths are named here for the maintainers, and links in this page never point at
-> them. Public status lives in this file, [ROADMAP-FIXES.md](ROADMAP-FIXES.md) and
-> [RELEASE.md](RELEASE.md).
+> Most `mds/*` paths named on this page are local planning documents kept outside
+> this repository. A few engineering notes **are** published under `mds/` (see
+> [mds/README.md](../mds/README.md)); this page still does not link to unpublished
+> planning files. Public status lives in this file, [ROADMAP-FIXES.md](ROADMAP-FIXES.md)
+> and [RELEASE.md](RELEASE.md). The documentation hub is [README.md](README.md).
 
 ## Manual desktop checks recorded
 

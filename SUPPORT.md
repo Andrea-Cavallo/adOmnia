@@ -32,6 +32,8 @@ Do not report vulnerabilities in public issues. Follow [.github/SECURITY.md](.gi
 
 Read:
 
+- [docs/README.md](docs/README.md)
 - [docs/INSTALL.md](docs/INSTALL.md)
 - [docs/BUILD.md](docs/BUILD.md)
 - [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- [docs/FAQ.md](docs/FAQ.md)

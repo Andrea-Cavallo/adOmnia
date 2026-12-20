@@ -7,13 +7,15 @@
 </p>
 
 <p align="center">
-  <strong>AI エージェントが書いたコードを実行・テスト・デバッグする、ローカルファーストのデスクトップ IDE。</strong><br>
-  ルート、API クライアント、Delve デバッガ、データベース、ブローカーを 1 つのウィンドウに。アカウント不要、クラウド不要、テレメトリなし。
+  <strong>エージェントがコードを書く。adOmnia はそれをテストし、検証し、理解する場所です。</strong><br>
+  API、負荷試験、Kafka、データベース、図、Live Preview、Code Studio を 1 つのローカルファーストなデスクトップ Multi-IDE に。アカウント不要、クラウド不要、テレメトリなし。
 </p>
 
 <p align="center">
+  <a href="https://www.adomnia-dev.com/">ウェブサイト</a> ·
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest">ダウンロード</a> ·
   <a href="https://www.youtube.com/watch?v=tefwLUadRr8">デモを見る</a> ·
+  <a href="docs/README.md">ドキュメント</a> ·
   <a href="docs/GETTING-STARTED.md">はじめに</a> ·
   <a href="docs/QUICKSTART.it.md">イタリア語ガイド</a>
 </p>
@@ -180,7 +182,7 @@ adOmnia は **[GitHub Releases](https://github.com/Andrea-Cavallo/adOmnia/releas
 
 更新の確認は **Settings** から行えます。更新パッケージは発行元の署名とチェックサムを検証し、インストール時には確認を求めます。OS のコード署名は、アップデータのパッケージ署名とは別のものです。
 
-[インストールと更新](docs/INSTALL.md) · [リリースノートとサポートの制限](docs/releases/v1.0.0.md)
+[インストールと更新](docs/INSTALL.md) · [リリースノートとサポートの制限](docs/releases/v1.0.37.md)
 
 ## 実験的な機能
 
@@ -188,10 +190,14 @@ LAN コラボレーションは **ベータ版で、オプトイン** です。�
 
 ## ドキュメント
 
+詳細なドキュメントは英語です。入口は [docs/README.md](docs/README.md) です。
+
 | まずはこちら | できること |
 | --- | --- |
-| [はじめに](docs/GETTING-STARTED.md) · [イタリア語ガイド](docs/QUICKSTART.it.md) | リクエストの送信、Go プロジェクトの接続、ハンドラのデバッグ |
+| [ドキュメント一覧](docs/README.md) | すべてのガイドを探す |
+| [はじめに](docs/GETTING-STARTED.md) · [イタリア語ガイド](docs/QUICKSTART.it.md) | リクエストの送信、プロジェクトの接続、ハンドラのデバッグ |
 | [インストール](docs/INSTALL.md) | インストール、更新、プラットフォーム要件の確認 |
+| [Performance Lab](docs/PERFORMANCE-LAB.md) | プリセット、仮想ユーザー、SLO による負荷試験 |
 | [Code Studio](docs/CODE-STUDIO.md) | プロジェクト、ツール、テスト、デバッガ、エディタの設定 |
 | [Code Studio 技術リファレンス](docs/CODE-STUDIO-REFERENCE.md) | IDE プラットフォーム（アーキテクチャ、モジュール、言語アダプタ、UI、バインディング）の理解 |
 | [ライブセッション](docs/LIVE-SESSION.md) | リクエストとコード、ログ、SQL、メッセージの接続 |
@@ -203,4 +209,4 @@ LAN コラボレーションは **ベータ版で、オプトイン** です。�
 
 バージョン、オペレーティングシステム、再現手順を添えて[問題を報告](https://github.com/Andrea-Cavallo/adOmnia/issues)してください。スクリーンショットやエクスポートからは、認証情報と個人データを取り除いてください。プルリクエストを開く前に、リポジトリのコントリビューションガイドラインに従ってください。
 
-[MIT ライセンス](LICENSE) · [サードパーティ通知](NOTICE.md)
+[MIT ライセンス](LICENSE) · Copyright © 2026 Andrea Cavallo · [サードパーティ通知](NOTICE.md)

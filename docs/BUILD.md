@@ -2,6 +2,8 @@
 
 adOmnia is a Wails 3 desktop application with a Go backend and a React/TypeScript frontend.
 
+[Documentation hub](README.md) · [Contributing](../CONTRIBUTING.md) · [Install a release build](INSTALL.md)
+
 ## Requirements
 
 - Go `1.27.5` (the version declared in `go.mod`; includes the standard-library fixes for GO-2026-6859 and GO-2026-7037…7052)

@@ -2,6 +2,8 @@
 
 adOmnia ships its own MCP server inside the same executable: `adomnia mcp`. There is nothing extra to install or download, and nothing leaves your machine. The agent starts the executable as a local stdio process.
 
+[Documentation hub](README.md) · [Agent IDE control](AGENT-IDE-CONTROL.md) · [Performance Lab](PERFORMANCE-LAB.md)
+
 With the adOmnia app open, much of what the agent does shows up in the app as it happens: a Kafka connection prepared in Broker Studio, a load test running in the Performance Lab, a file opened in Code Studio, a review of the agent's changes.
 
 ## Connect an agent

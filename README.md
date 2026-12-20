@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Agents write the code. adOmnia is where you test, verify, and understand it.</strong><br>
-  Everything a developer needs to move fast — APIs, debugger, databases, Kafka, Docker, mocks, diagrams, and a built-in MCP server — unified in one fast, coherent desktop workspace.<br>
+  One fast, coherent, local-first desktop Multi-IDE for the whole verification loop — APIs, load testing, Kafka and brokers, databases, diagrams, Live Preview, Code Studio, and a built-in MCP server — without juggling six to eight disconnected tools.<br>
   <strong>No account · No cloud · No telemetry · MIT License</strong>
 </p>
 
@@ -28,6 +28,7 @@
 <p align="center">
   <a href="https://www.adomnia-dev.com/">Website</a> ·
   <a href="https://www.youtube.com/watch?v=tefwLUadRr8">Watch the demo</a> ·
+  <a href="docs/README.md">Documentation</a> ·
   <a href="docs/GETTING-STARTED.md">Getting started</a> ·
   <a href="docs/QUICKSTART.it.md">Guida in italiano</a>
 </p>
@@ -55,7 +56,7 @@ In the era of AI-generated code, writing code is no longer the bottleneck — **
 
 Every time you want to check a change, you end up juggling six slow, disconnected tools: a heavy IDE, an API client, a database GUI, a Kafka viewer, Docker tabs, and a terminal debugger. None of them share context, each has its own UI and setup, and you waste minutes just piecing together what one request actually did.
 
-**adOmnia exists to put the entire verification loop in one fast, coherent, unified workspace.** From APIs to Kafka to databases, containers, mocks, and breakpoints, everything a developer needs to test, inspect, and understand a real system lives side by side in one native app — sharing the same project context, the same shortcuts, and the same speed. Open a repository and adOmnia automatically maps your services, routes, datasources, and contracts, so you can fire a request, hit a breakpoint, inspect SQL queries, read Kafka events, and understand the full architecture without ever leaving the window.
+**adOmnia exists to put the entire verification loop in one fast, coherent, uniform Multi-IDE.** From APIs and load testing to Kafka, databases, diagrams, Live Preview, containers, mocks, and breakpoints, everything a developer needs to test, inspect, and understand a real system lives side by side in one native app — sharing the same project context, the same shortcuts, and the same speed. Open a repository and adOmnia automatically maps your services, routes, datasources, and contracts, so you can fire a request, hit a breakpoint, inspect SQL queries, read Kafka events, and understand the full architecture without ever leaving the window.
 
 <p align="center">
   <img src="assets/images/loop.svg" alt="Code Studio starts the service under Delve, API Workspace sends the request, and Debug Request stops at the handler breakpoint, with variables, logs, SQL and messages captured for the same request." width="100%">
@@ -252,19 +253,23 @@ More in the app — see the [feature reference](docs/adomnia-feature-catalog.en.
 
 ## Documentation
 
+The full index is **[docs/README.md](docs/README.md)**. Start with these:
+
 | Start here | What it helps you do |
 | --- | --- |
-| [Getting started](docs/GETTING-STARTED.md) · [Guida in italiano](docs/QUICKSTART.it.md) | Send your first request, open a Go project and debug a handler |
+| [Documentation hub](docs/README.md) | Find every user guide, architecture note, and troubleshooting page |
+| [Getting started](docs/GETTING-STARTED.md) · [Guida in italiano](docs/QUICKSTART.it.md) | Send your first request, open a project and debug a handler |
 | [Installation and updates](docs/INSTALL.md) | Platform requirements, updates, first launch |
 | [MCP server](docs/MCP.md) · [Agent IDE control](docs/AGENT-IDE-CONTROL.md) | Connect Claude and other agents, every tool, review AI edits |
-| [Code Studio](docs/CODE-STUDIO.md) | Projects, trust, tools, tests, debugger, Python, run configurations |
-| [Code Studio technical reference](docs/CODE-STUDIO-REFERENCE.md) | How the IDE is built: core, language adapters, language servers, bindings |
+| [Code Studio](docs/CODE-STUDIO.md) | Projects, trust, tools, tests, debugger, run configurations |
+| [Performance Lab](docs/PERFORMANCE-LAB.md) | Load-test an API with presets, SLOs, baselines, and Go pprof |
+| [Database connections](docs/DATABASE-CONNECTIONS.md) | Engines, credentials, SSH tunnels, TLS, Safe Mode |
 | [Live Preview](docs/LIVE-PREVIEW.md) · [Design Mode](docs/DESIGN-MODE.md) | Run a dev server next to the code and edit it visually |
 | [Live sessions](docs/LIVE-SESSION.md) | Connect requests with code, logs, SQL and messages |
 | [Diagram Studio](docs/DIAGRAM-STUDIO.md) | Shapes, connectors, layout, export and file format |
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
-| [Performance](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, load test and MCP measurements |
+| [App performance measurements](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, and MCP measurements of adOmnia itself |
 | [Release notes](docs/releases/v1.0.37.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |

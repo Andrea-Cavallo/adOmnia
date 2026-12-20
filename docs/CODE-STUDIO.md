@@ -1,5 +1,21 @@
 # Code Studio
 
+Code Studio is the IDE inside adOmnia. Open a real project, trust it, then edit, run, test, and debug with the project's own toolchain. Nothing in a project runs until you trust the folder. Everything stays on your machine.
+
+| Start here | Then |
+| --- | --- |
+| [Using Code Studio](#using-code-studio) | Open, trust, pick an SDK, run, test, debug |
+| [Optional external tools](#optional-external-tools) | gopls, Delve, language servers, explicit installs |
+| [Keyboard shortcuts](#keyboard-shortcuts) | GoLand and VS Code keymaps |
+| [Java and Spring](#java-and-spring-in-the-same-product) | Maven/Gradle, JDT LS, Spring routes |
+| [Python](#python) | Interpreters, pytest, debugpy, basedpyright |
+| [Web projects and Live Preview](#web-projects-and-live-preview) | Dev server next to the code |
+| [Language capability matrix](LANGUAGE-CAPABILITY-MATRIX.md) | What each language can run, test, and debug |
+| [Technical reference](CODE-STUDIO-REFERENCE.md) | Architecture, adapters, bindings |
+| [Documentation hub](README.md) | Every other adOmnia guide |
+
+The sections after this overview include dated delivery notes. They stay as the detailed record; the table above is the path for daily use.
+
 ## Live templates and workspace Undo (2026-11-26)
 
 **Code → Insert Live Template…** (`Ctrl/Cmd+J`) opens a searchable palette for the
@@ -250,7 +266,7 @@ Managed tools are installed into `<data>/goide/tools/bin`. A tool on `PATH`, or 
 
 Language-server shutdown bounds protocol writes and the final wait for process exit. On Windows, tree termination has a five-second timeout (plus at most one second to drain output); if it fails, Code Studio logs the error and attempts to kill the direct child. An unconfirmed exit is reported as an error and stays in the managed-child registry until the process watcher confirms exit. Automated regressions cover failed tree termination, missing exit confirmation and an unread protocol pipe; native Wails shutdown acceptance remains a separate manual check.
 
-**Supported versions.** The Go SDK runs the project, so any release the project's `go.mod` accepts works. gopls, the linters and Delve are built with the project SDK and follow their upstream support policy, which usually covers the two most recent Go releases. If the SDK is too old for the installed Delve, Code Studio says so and suggests selecting a newer SDK or a compatible `dlv`. The opposite also happens: tools built with an older Go cannot read packages of a newer one. After moving to Go 1.27, reinstall golangci-lint, staticcheck, gopls and Delve with `go install <tool>@latest`: golangci-lint 2.5.0 built with Go 1.25, for example, fails with `export data version 5 is greater than maximum supported version 2`. Development and verification use Go 1.26.5, gopls v0.23.0 and Delve 1.27.2.
+**Supported versions.** The Go SDK runs the project, so any release the project's `go.mod` accepts works. gopls, the linters and Delve are built with the project SDK and follow their upstream support policy, which usually covers the two most recent Go releases. If the SDK is too old for the installed Delve, Code Studio says so and suggests selecting a newer SDK or a compatible `dlv`. The opposite also happens: tools built with an older Go cannot read packages of a newer one. After moving to Go 1.27, reinstall golangci-lint, staticcheck, gopls and Delve with `go install <tool>@latest`: golangci-lint 2.5.0 built with Go 1.25, for example, fails with `export data version 5 is greater than maximum supported version 2`. Building adOmnia itself uses the Go version in `go.mod` (currently 1.27.5). A project you open in Code Studio still uses the SDK that project's `go.mod` accepts.
 
 `<data>` is `%APPDATA%\adomnia` on Windows and `~/.config/adomnia` on macOS and Linux.
 

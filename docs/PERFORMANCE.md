@@ -1,5 +1,9 @@
 # Startup performance
 
+This page measures **adOmnia itself**: how the desktop app loads, how much memory
+gopls uses, and how to record native scenarios. To load-test **your API**, use the
+[Performance Lab how-to](PERFORMANCE-LAB.md).
+
 adOmnia renders its shell and restores the workspace before starting optional
 tools. This is a loading optimization, not a change to the workspace format or
 the set of supported API, database and broker features.

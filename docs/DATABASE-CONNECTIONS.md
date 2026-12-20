@@ -1,25 +1,74 @@
-# Database Studio: connessioni e credenziali
+# Database Studio: connections and credentials
 
-Modello completo di chiavi, auto-lock e limiti: [VAULT.md](VAULT.md).
+Database Studio talks to the server from this machine. Passwords, raw DSNs, SSH secrets, and TLS key passphrases are sealed before they are stored. Queries resolve those secrets only in Go; the UI works with a connection id.
 
-Da 1.0.2 password e Raw DSN vengono cifrati automaticamente prima di salvare le connessioni nel bucket bbolt `database/connections` e nel mirror `adomnia.database.connections`. La serializzazione rifiuta testo in chiaro anziché scartarlo. Una password vuota nell'editor non elimina un riferimento salvato: usare **Remove password** o **Remove DSN**. Le modifiche vengono salvate dopo una breve pausa nella digitazione o quando si lascia il campo.
+The full key, auto-lock, and Vault model is in [VAULT.md](VAULT.md). Engine internals and the 1.0.37 delivery notes are in [mds/DATABASE-STUDIO-ENGINES.md](../mds/DATABASE-STUDIO-ENGINES.md). Redis-specific steps are in [DATABASE-REDIS.md](DATABASE-REDIS.md).
 
-La cifratura usa AES-256-GCM con nonce casuale e riferimenti `vault:local:v1:…`. La chiave master per utente è nel keychain di sistema tramite go-keyring: Credential Manager su Windows, Keychain su macOS, Secret Service su Linux. Se il keychain non è disponibile alla prima configurazione, il fallback è un file locale con permessi utente; su Windows il file contiene una chiave protetta da DPAPI. Il form segnala il fallback. Un keychain già inizializzato ma successivamente bloccato causa un errore: la chiave non viene sostituita silenziosamente.
+## Engines
 
-I riferimenti locali possono essere esportati ma non sono decifrabili su un'altra installazione priva della chiave. Non esportare o condividere la chiave master. La passphrase aggiuntiva **Protect** è facoltativa: usa il Vault precedente e richiede lo sblocco dopo riavvio/auto-lock. La cifratura automatica non richiede questa passphrase e resta operativa quando il Vault si blocca.
+| Engine | Default port | Notes |
+| --- | ---: | --- |
+| PostgreSQL | 5432 | EXPLAIN and ANALYZE |
+| MySQL / MariaDB | 3306 | EXPLAIN and ANALYZE |
+| SQL Server | 1433 | T-SQL batches on `GO`, Windows integrated auth when the user is empty |
+| Oracle | 1521 | Service name, or `sid=…` in Options; pure Go driver, no Instant Client |
+| SQLite | — | Local file; can open read-only |
+| MongoDB | 27017 | Document explorer, filter builder, aggregations |
+| Redis | 6379 | Key explorer and JSON commands |
+| Apache Cassandra | 9042 | Contact points, keyspace, consistency in Options |
+| Elasticsearch | 9200 | REST console; 7.x–9.x |
 
-## Connessione
+Pick the driver from the searchable picker. Capability flags come from the backend (`/database/engines`): MongoDB, Redis, Cassandra, and Elasticsearch are not offered SQL-only actions such as EXPLAIN or schemas.
 
-Una connessione può anche arrivare da Code Studio: *Tools → Project Services* legge i `spring.datasource.*` del progetto e apre Database Studio con host, porta, database, utente e SSL mode noti. La password dichiarata nella configurazione del progetto **non** viene importata (Code Studio ne registra solo la presenza): il campo resta vuoto e viene sigillato con lo stesso meccanismo delle altre connessioni quando l'utente la inserisce. I valori non risolti (`${DB_HOST}`) sono elencati come mancanti, non inventati.
+IBM Db2 is not included: it needs IBM CLI/ODBC libraries.
 
-**Connect** conserva un client SQL/MongoDB/Redis in Go. **Disconnect** chiude il client; una query successiva può connettersi nuovamente. Lo stato e la latenza vengono aggiornati nella lista e nel form. **Test Connection** apre, verifica e chiude un client distinto, senza modificare la sessione persistente.
+## Connect
 
-Il backend controlla la connessione circa ogni 30 secondi, ritenta gli errori con backoff da 1 a 30 secondi e jitter, e chiude i client inattivi dopo 15 minuti per default. Il campo **Idle (min)** consente 1–120 minuti. **Auto-connect on selection** abilita la connessione quando si seleziona la voce; senza questa preferenza la prima query connette su richiesta.
+1. Open **Database Studio** and create a connection.
+2. Fill host, port, database, user, and password — or paste a raw DSN.
+3. Optionally set an environment tag (Local, Development, Test, Staging, Production), pool size, connect timeout, and idle timeout.
+4. **Test Connection** opens a separate client, checks it, and closes it.
+5. **Connect** keeps a live client. **Disconnect** closes it. A later query can connect again.
 
-Password e DSN salvati si risolvono solo in Go. Query e test usano l'ID della connessione; le risposte non restituiscono le credenziali. Gli errori dei driver vengono sostituiti da messaggi che non riportano URI/password.
+**Auto-connect on selection** connects when you select the row. Otherwise the first query connects on demand. The backend health-checks about every 30 seconds, retries with backoff from 1 to 30 seconds, and closes idle clients after 15 minutes by default (**Idle (min)** accepts 1–120).
 
-## Compatibilità
+A connection can also come from Code Studio: **Tools → Project Services** reads `spring.datasource.*` (and other detected manifests) and opens Database Studio with host, port, database, user, and SSL mode filled in. A password declared in project config is **not** imported. Unresolved values such as `${DB_HOST}` are listed as missing, not invented.
 
-Gli ID e gli altri campi delle connessioni restano compatibili; si aggiungono preferenze opzionali. Le credenziali in chiaro ancora disponibili vengono cifrate prima della riscrittura. I riferimenti Vault esistenti sono mantenuti quando il Vault è bloccato e possono migrare alla cifratura automatica quando vengono aperti, salvo protezione aggiuntiva scelta esplicitamente. Le password già scartate dalle versioni precedenti non sono recuperabili: reinserirle una volta.
+## Credentials
 
-La matrice manuale completa dei driver remoti resta tracciata in `mds/FIX.md`, separata dai test automatici di cifratura, riuso del client, backoff e timeout.
+From 1.0.2, passwords and raw DSNs are encrypted before they are written to the bbolt bucket `database/connections` and the `adomnia.database.connections` mirror. Serialization refuses plaintext instead of dropping it. An empty password field does **not** delete a stored secret: use **Remove password** or **Remove DSN**. Edits save after a short pause or when the field loses focus.
+
+Encryption is AES-256-GCM with a random nonce and `vault:local:v1:` references. The per-user master key lives in the OS keychain (Credential Manager on Windows, Keychain on macOS, Secret Service on Linux). If the keychain is unavailable at first setup, the fallback is a local file with user-only permissions; on Windows that file holds a DPAPI-protected key. The form reports the fallback. A keychain that was initialized and later locked is an error: the key is not replaced silently.
+
+Local references can be exported, but another install cannot decrypt them without the same key. Do not export or share the master key. The optional **Protect** passphrase uses the age Vault and requires unlock after restart or auto-lock. Automatic sealing does not need that passphrase and keeps working while the Vault is locked.
+
+Saved passwords and DSNs resolve only in Go. Query and test calls send the connection id. Driver errors are replaced with messages that do not echo the URI or password.
+
+## SSH tunnels and TLS
+
+Every server engine can go through an **SSH tunnel**: password, private key with passphrase, or a `~/.ssh/config` alias. The server key must already be in `known_hosts` or match a pinned SHA-256 fingerprint. SSH password and passphrase are sealed with the same local key as the database password.
+
+**TLS certificate files** (CA, client certificate, client key) are supported for PostgreSQL, MySQL, MongoDB, Redis, Elasticsearch, and Cassandra; SQL Server accepts a CA file. When certificate files are set, `require` also verifies the server certificate.
+
+## Read-only, Safe Mode, and the operation log
+
+- **Read-only** is enforced by the backend for the console, scripts, AI suggestions, and Mongo document edits. PostgreSQL, MySQL, and Oracle also run in server-side read-only transactions.
+- **Safe Mode** asks before every write and is on by default for Production. Confirmations say when an operation cannot be undone.
+- The local **operation log** (`database-audit.jsonl`, **Log** in the console toolbar) records source, the statement without string literals, write and irreversible flags, confirmation, outcome, rows, and duration. Secrets are never written.
+
+## Query editor
+
+A batch or stored procedure that returns several result sets (SQL Server, Oracle) shows each one in **Result 1 / 2 / …** tabs, up to 21. Formatting leaves T-SQL `[bracket]` identifiers and Postgres dollar-quoted bodies untouched. Completion suggests schemas after `FROM`, `JOIN`, and `USE`, tables after `schema.`, and each engine's built-in functions.
+
+**Stop** cancels the running query. Pool size (1–32, default 4) and connect timeout (1–60 s, default 5) are per connection.
+
+## Compatibility
+
+Connection ids and existing fields stay compatible; new preferences are optional. Leftover plaintext credentials are sealed on rewrite. Existing Vault references stay in place while the Vault is locked and can move to automatic sealing when they are opened, unless extra Protect was chosen. Passwords discarded by older versions cannot be recovered: enter them once.
+
+## Related
+
+- [Vault and local credentials](VAULT.md)
+- [Redis](DATABASE-REDIS.md)
+- [Troubleshooting](TROUBLESHOOTING.md)
+- [Documentation hub](README.md)
