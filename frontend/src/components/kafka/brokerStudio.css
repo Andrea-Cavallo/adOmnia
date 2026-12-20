@@ -46,7 +46,7 @@
 }
 .broker-record span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .broker-record span:nth-child(3) { color: var(--color-text-1); }
-.broker-record span:nth-child(2) { color: var(--color-api-json-key, #91c6f5); }
+.broker-record span:nth-child(2) { color: var(--color-api-json-key, light-dark(#195c94,#91c6f5)); }
 .broker-columns { position: sticky; top: 0; padding-right: 46px; background: var(--color-surface-2); font: 600 12px var(--font-ui, sans-serif); }
 .broker-record-line:hover { background: var(--color-surface-2); }
 .broker-record-line:has([aria-pressed=true]) { background: color-mix(in srgb,var(--color-info) 14%,transparent); box-shadow: inset 2px 0 var(--color-accent); }
@@ -57,7 +57,7 @@
   .broker-reader.has-detail { grid-template-columns: minmax(0,1fr); }
   .broker-reader.has-detail .broker-records { max-height: 150px; }
 }
-@container (max-width: 490px) {
+@container (max-width: 510px) {
   .broker-record { grid-template-columns: 70px minmax(0,1fr) 52px; }
   .broker-record span:is(:nth-child(2),:nth-child(4),:nth-child(6)) { display: none; }
 }
@@ -98,3 +98,16 @@
 .kafka-code-line [data-token=string] { color: var(--color-api-json-string, light-dark(#855511,#eac58c)); }
 .kafka-code-line [data-token=number] { color: var(--color-api-json-number, light-dark(#862d85,#dc9de0)); }
 .kafka-code-line [data-token=bool] { color: var(--color-api-json-bool, light-dark(#a93426,#ff9281)); }
+
+.broker-inspector > div:first-child {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--color-surface-1);
+}
+.broker-inspector summary { font-size: 12px; }
+.broker-inspector summary:hover { color: var(--color-text-1); }
+.broker-record-line .broker-copy { flex-shrink: 0; }
+.broker-studio .broker-record-line button[aria-pressed=true] { color: var(--color-text-1); }
+@media (max-width: 1050px) {
+  .kafka-nav button { padding-inline: 7px; gap: 5px; }
+  .kafka-nav .kafka-settings { max-width: 135px; }
+}

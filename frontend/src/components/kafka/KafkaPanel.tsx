@@ -830,7 +830,7 @@ export function KafkaPanel({
                     <button type="button" title="Read only. Consumer group offsets stay unchanged." onClick={() => setReadMode('inspect')} className={cn('rounded px-2 py-1', readMode === 'inspect' ? 'bg-accent text-white' : 'text-text-3')}>Inspect</button>
                     <button type="button" title="Join the named consumer group" onClick={() => setReadMode('consume')} className={cn('rounded px-2 py-1', readMode === 'consume' ? 'bg-warning/80 text-surface-0' : 'text-text-3')}>Consume with group</button>
                   </div>
-                  {readMode === 'inspect' && <button onClick={browseMessages} disabled={!!loading || !cfg.topic || brokers.length === 0} className="kafka-read inline-flex items-center gap-2 rounded bg-accent px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Search size={14} /> {busy('browse') ? 'Reading…' : 'Read messages'}</button>}
+                  {readMode === 'inspect' && <button onClick={browseMessages} disabled={!!loading || !cfg.topic || brokers.length === 0} className="kafka-read inline-flex items-center gap-2 rounded px-3 py-2 text-xs font-semibold disabled:opacity-50"><Search size={14} /> {busy('browse') ? 'Reading…' : 'Read messages'}</button>}
                 </div>
                 {readMode === 'inspect' ? <div className="kafka-filters">
                   <details ><summary className="cursor-pointer text-xs text-text-2">Read options · {browsePartition || 'All partitions'} · {maxMsgs} messages · {maxWait}s</summary>
