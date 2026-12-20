@@ -65,7 +65,8 @@ func TestSecretsAnalyzerIgnoresLabelsDevDefaultsAndPEMMentions(t *testing.T) {
 }
 
 func TestSecretsAnalyzerFindsUnquotedConfigCredentials(t *testing.T) {
-	findings := SecretsAnalyzer{}.Analyze(".env", []byte("API_TOKEN=9f8e7d6c5b4a39281706f5e4\nPASSWORD=changeme\n"))
+	token := "9f8e7d6c" + "5b4a39281706f5e4"
+	findings := SecretsAnalyzer{}.Analyze(".env", []byte("API_TOKEN="+token+"\nPASSWORD=changeme\n"))
 	if len(findings) != 1 || findings[0].Line != 1 {
 		t.Fatalf("unquoted .env secret: %+v", findings)
 	}
