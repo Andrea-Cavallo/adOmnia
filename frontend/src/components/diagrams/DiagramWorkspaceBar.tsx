@@ -25,14 +25,16 @@ const KIND_LABEL: Record<string, string> = {
   function: 'function', method: 'method', flow: 'flow', subflow: 'subflow', type: 'type', bundle: 'bundle', entry: 'entry',
 }
 
-function Status() {
+function Status({ attached }: { attached: boolean }) {
   const status = useDiagramCodeGraph((state) => state.status)
   const error = useDiagramCodeGraph((state) => state.error)
   const analysis = useDiagramCodeGraph((state) => state.analysis)
   const notes = useDiagramCodeGraph((state) => state.notes)
   if (status === 'analyzing') return <span className="diagram-code-status"><Loader2 size={11} className="animate-spin" /> Analysing…</span>
   if (status === 'error') return <span className="diagram-code-status diagram-code-status--error" title={error}>{error || 'Analysis failed'}</span>
-  if (status !== 'ready' || !analysis) return null
+  // The analysis lives for the whole Code Studio session: a manual or empty diagram must not
+  // inherit the previous workspace's entity count.
+  if (!attached || status !== 'ready' || !analysis) return null
   const sources = analysis.sources.map((source) => `${source.language} ${source.nodes}`).join(' · ')
   const languages = analysis.languages.length ? analysis.languages.join(', ') : 'no source'
   return (
@@ -125,7 +127,7 @@ export function DiagramWorkspaceBar() {
         </>
       )}
       <div className="diagram-bar-spacer" />
-      <Status />
+      <Status attached={generated} />
     </div>
   )
 }
