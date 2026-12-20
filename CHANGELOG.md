@@ -6,7 +6,9 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-- Quality: golangci-lint `modernize` fixes in Database Studio and a gosec annotation for the explicit database `require` TLS mode.
+## [1.0.37] — 2026-12-20
+
+- Quality: golangci-lint `modernize` fixes in Database Studio.
 - Reliability: sidecar, collaboration, plugin host calls, built-in themes and load-test presets return errors or safe fallbacks instead of panicking.
 - Packaging: MCP registry and Homebrew descriptions now present adOmnia as a local-first Go/Wails Multi-IDE with a built-in MCP server.
 - Database Studio: one engine registry (`internal/database/engine.go`) with per-engine capabilities at `/database/engines`, so NoSQL engines are never offered SQL features (EXPLAIN, transactions, schemas). Connection tests and queries share one code path and confirmation errors have their own type.
@@ -25,6 +27,11 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - Database Studio permissions are enforced by the backend for the console, scripts, AI suggestions and Mongo document edits: **Read-only** now applies to every engine (PostgreSQL, MySQL and Oracle also run in server-side read-only transactions) and **Safe Mode** asks before every write, on by default for Production. The environment is saved with the connection so the backend knows it. Confirmations say when an operation cannot be undone.
 - Local **operation log** (`database-audit.jsonl`, *Log* in the console toolbar): source, statement without string literals or comments (JSON engines keep only operation, command or path), write/irreversible flags, confirmation, outcome, rows and duration, for console, agent (MCP) queries and SQLite backups.
 - API Workspace: the layout buttons (stack, side by side, detach) are gone from the response header, so status, JSON check, time and size sit at the right edge. Header presets are a list aligned with the header table (name and value columns, click to add) instead of a cloud of chips.
+- Database Studio query editor: batches and procedures that return several result sets (SQL Server, Oracle) show every set, up to 21, in *Result 1 / 2 / …* tabs instead of only the first. SQL layout formatting leaves T-SQL `[bracket]` identifiers and Postgres dollar-quoted bodies (`$$ … $$`, `$fn$ … $fn$`) untouched. Completion suggests schemas and keyspaces (after `FROM`, `JOIN`, `USE`), the tables of a schema after `schema.`, and the built-in functions of each engine.
+- Database Studio TLS: with certificate files set, the `require` mode now verifies the server certificate too; use a CA file for self-signed servers.
+- Code Studio security scan fails when `.adomnia/security.json` is unreadable, writes that file atomically, masks secrets on rune boundaries, and flags unquoted credentials in config files.
+- Detached request windows and the Swagger editor report a missing desktop runtime instead of panicking.
+- Internal: large Go and frontend files (Code Studio service and bindings, Kafka, Docker Lab, LSP and debug managers, plugins, browser, Kafka/Flows/Power Tools panels, MainArea) are split by domain without behavior changes; wider test coverage for MCP, workspace, request and Swagger windows.
 
 ## [1.0.36] — 2026-12-19
 

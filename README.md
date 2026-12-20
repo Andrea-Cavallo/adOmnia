@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>A local-first desktop IDE to run, test, and debug the code your AI agent writes.</strong><br>
-  Code Studio, API client, debugger, databases, Kafka, Docker, and a built-in MCP server in one portable app.<br>
+  <strong>Agents write the code. adOmnia is where you test, verify, and understand it.</strong><br>
+  Everything a developer needs to move fast — APIs, debugger, databases, Kafka, Docker, mocks, diagrams, and a built-in MCP server — unified in one fast, coherent desktop workspace.<br>
   <strong>No account · No cloud · No telemetry · MIT License</strong>
 </p>
 
@@ -51,9 +51,11 @@
 
 ## Why adOmnia
 
-AI agents now write a large share of backend code. Verifying it is still the slow part: start the service, find the port, open an API client, attach a debugger, inspect the database, check Kafka. Each step lives in a different tool, and none of them knows about the others.
+In the era of AI-generated code, writing code is no longer the bottleneck — **testing, verifying, and understanding what was written is**.
 
-adOmnia puts that entire loop in one window. It discovers your routes, datasources, and services directly from your code, so the API client, debugger, database studio, and broker tools already know which service and handler a request belongs to.
+Every time you want to check a change, you end up juggling six slow, disconnected tools: a heavy IDE, an API client, a database GUI, a Kafka viewer, Docker tabs, and a terminal debugger. None of them share context, each has its own UI and setup, and you waste minutes just piecing together what one request actually did.
+
+**adOmnia exists to put the entire verification loop in one fast, coherent, unified workspace.** From APIs to Kafka to databases, containers, mocks, and breakpoints, everything a developer needs to test, inspect, and understand a real system lives side by side in one native app — sharing the same project context, the same shortcuts, and the same speed. Open a repository and adOmnia automatically maps your services, routes, datasources, and contracts, so you can fire a request, hit a breakpoint, inspect SQL queries, read Kafka events, and understand the full architecture without ever leaving the window.
 
 <p align="center">
   <img src="assets/images/loop.svg" alt="Code Studio starts the service under Delve, API Workspace sends the request, and Debug Request stops at the handler breakpoint, with variables, logs, SQL and messages captured for the same request." width="100%">
@@ -133,21 +135,23 @@ Full reference: **[MCP server guide](docs/MCP.md)** · [Agent control of the IDE
 
 ## What you get
 
-- **45 languages with LSP.** Run, test, and debug Go, Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, and Swift; run and debug Dart, Zig, and Objective-C; run Ruby, Elixir, Lua, Perl, R, Julia, and PowerShell — plus Kotlin, Scala, Haskell, Clojure, OCaml, Erlang, Shell, SQL, YAML, TOML, Dockerfile, Terraform, Vue, Svelte, GraphQL, Protobuf, Markdown, LaTeX, Nix, and CMake.
-- **Routes discovered from code.** Opening a project maps modules, services, datasources, `.env` variables, OpenAPI/proto/WSDL contracts, and HTTP routes (`net/http`, `gin`, `echo`, `chi`, `gorilla`; Spring MVC; FastAPI, Flask, Django). Press `Ctrl+K` to send a route, jump to its handler, mock it, or query a table.
-- **Request-level debugging.** *Debug Request* starts your service under Delve, waits for the port, sends the request, and stops at your breakpoint while capturing SQL queries, Kafka events, and logs for that call.
-- **Data, messaging, and containers in one place.** Database Studio (PostgreSQL, MySQL/MariaDB, MongoDB, Redis), Broker Studio (Kafka), Docker Lab, Mock Server, Proxy, Browser Debugging, load testing, and WebSocket/SSE/gRPC/SOAP clients.
-- **Diagrams next to the code.** Diagram Studio builds architectures, flows, and UML on an infinite canvas from your workspace or Markdown, and exports PNG, SVG, draw.io, or JSON.
-- **Enterprise protocols & dependency security.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
-- **Local-first and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
+One fast, uniform workspace for everything you need to **run, test, verify, and understand** a real stack — without switching apps or losing context:
 
-## What's new in v1.0.36
+- **One code workspace across 45 languages with LSP.** Run, test, and debug Go, Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, and Swift; run and debug Dart, Zig, and Objective-C; run Ruby, Elixir, Lua, Perl, R, Julia, and PowerShell — plus Kotlin, Scala, Haskell, Clojure, OCaml, Erlang, Shell, SQL, YAML, TOML, Dockerfile, Terraform, Vue, Svelte, GraphQL, Protobuf, Markdown, LaTeX, Nix, and CMake.
+- **Instant project understanding — routes and wiring discovered from code.** Open any repo and adOmnia maps modules, services, datasources, `.env` variables, OpenAPI/proto/WSDL contracts, and HTTP routes (`net/http`, `gin`, `echo`, `chi`, `gorilla`; Spring MVC; FastAPI, Flask, Django). Press `Ctrl+K` to call a route, jump to its handler, mock it, or query a table in one keystroke.
+- **End-to-end request verification & debugging.** *Debug Request* starts your service under Delve, waits for the port, sends the request, and stops at your breakpoint while capturing the exact SQL queries, Kafka events, and logs triggered by that call.
+- **APIs, databases, Kafka, and Docker unified in one UI.** Database Studio (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, Redis, Cassandra, Elasticsearch), Broker Studio (Kafka), Docker Lab, Mock Server, Proxy, Browser Debugging, load testing, and WebSocket/SSE/gRPC/SOAP clients — all sharing the same look, shortcuts, and workspace context.
+- **Visual understanding next to the code.** Diagram Studio turns your workspace or Markdown into architecture diagrams, flows, and UML on an infinite canvas, with export to PNG, SVG, draw.io, or JSON.
+- **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
+- **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-- **MIT License & signed releases.** adOmnia is under the MIT License, and every release includes a Sigstore signature of its checksums.
-- **Clearer load tests.** Performance Lab and the [Kafka](#broker-studio-with-kafka) producer load test show the plan before the run and results first, with optional Go CPU sampling.
-- **Database Studio & Workspace Hub.** [Database Studio](#database-studio) adds a driver picker and a details pane for SQL rows and MongoDB documents; the [Hub](#workspace-hub) lists every running service in multi-language projects.
+## What's new in v1.0.37
 
-[Read the full v1.0.36 release notes](docs/releases/v1.0.36.md).
+- **Four new database engines.** [Database Studio](#database-studio) adds SQL Server, Oracle, Apache Cassandra and Elasticsearch next to PostgreSQL, MySQL/MariaDB, MongoDB, Redis and SQLite.
+- **Safer connections.** SSH tunnels, TLS certificate files, read-only and Safe Mode enforced by the backend, and a local log of every operation.
+- **A better query editor.** Every result set of a batch, formatting that respects T-SQL and Postgres, and completion for schemas and functions.
+
+[Read the full v1.0.37 release notes](docs/releases/v1.0.37.md).
 
 ## Install
 
@@ -261,7 +265,7 @@ More in the app — see the [feature reference](docs/adomnia-feature-catalog.en.
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
 | [Performance](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, load test and MCP measurements |
-| [Release notes](docs/releases/v1.0.36.md) | What changed, support scope and known limits per release |
+| [Release notes](docs/releases/v1.0.37.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
 

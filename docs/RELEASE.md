@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.37 — Four new database engines, SSH tunnels and Safe Mode, every result set
+
+[Release notes](releases/v1.0.37.md). Database Studio adds SQL Server, Oracle, Cassandra and Elasticsearch and a fuller SQLite; SSH tunnels and TLS certificate files; read-only and Safe Mode enforced by the backend with a local operation log; every result set of a batch, dialect-safe formatting and schema/function completion; API Workspace response header and header presets; fewer panics; large files split by domain; README positioning. Covered by Go and frontend tests; the new engines against real servers, SSH tunnels to a remote host and macOS/Linux acceptance remain manual.
+
 ## v1.0.36 — MIT and Sigstore, free AI providers, clearer load tests, Database Studio details
 
 [Release notes](releases/v1.0.36.md). MIT license again and Sigstore-signed checksums; Performance Lab and Kafka producer load tests with plan summaries and results first; opt-in Go CPU sampling; Database Studio driver picker and details pane; per-unit services in the Hub; Java routes with constants; `app_import_workspace`; dependency updates and a shorter README. Covered by automated tests and wider Go integration coverage; Go CPU sampling on a real service, Kafka sizes on a secured cluster, free providers end to end and macOS/Linux acceptance remain manual.
