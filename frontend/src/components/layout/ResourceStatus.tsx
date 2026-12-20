@@ -7,10 +7,22 @@ import { saveTextFile } from '@/lib/fileUtils'
 import { resourcesToMarkdown } from '@/lib/resourcesMarkdown'
 import { reportQuality, resourceReport, resourcesToCSV, resourcesToHTML, resourceStats } from '@/lib/resourceReport'
 import { ResourceChart } from './ResourceChart'
+import { splitResources } from '@/lib/resourceSplit'
 const ResourceLowResourceControls = lazy(() => import('./ResourceLowResourceControls').then(m => ({ default: m.ResourceLowResourceControls })))
 const ResourceMemoryControls = lazy(() => import('./ResourceMemoryControls').then(m=>({default:m.ResourceMemoryControls})))
 
 const mib = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MiB`
+
+/** `App 690 MiB · Stack 2077 MiB`, with the stack's processes in the tooltip. */
+function ramLabel(sample: Snapshot): { text: string; title: string } {
+  const split = splitResources(sample.processes)
+  if (split.stack === 0) return { text: `RAM ${mib(sample.ram)}`, title: `adOmnia ${mib(split.app)}` }
+  const lines = split.stackBreakdown.slice(0, 8).map(item => `  ${item.name} ${mib(item.ram)}`)
+  return {
+    text: `RAM App ${mib(split.app)} · Stack ${mib(split.stack)}`,
+    title: [`App (adOmnia + WebView2) ${mib(split.app)}`, `Stack (your services, language servers, tools) ${mib(split.stack)}`, ...lines].join('\n'),
+  }
+}
 
 export function useResourceSample() {
   const state = useResourceRecording()
@@ -90,7 +102,7 @@ export function ResourceDetails({ sample, failed, history, className = '', recor
       </div>
       <p className="mt-1 text-text-4">{tr('Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.')}</p>
     </div>}
-    {sample && <p className="mb-1 font-mono tabular-nums text-text-3">RAM {mib(sample.ram)} · CPU {sample.processes.some(p => p.cpu != null) ? `${sample.cpu.toFixed(1)}%` : '…'}{sample.instances > 0 ? ` · LSP ${sample.instances}` : ''}</p>}
+    {sample && <p className="mb-1 font-mono tabular-nums text-text-3" title={ramLabel(sample).title}>{ramLabel(sample).text} · CPU {sample.processes.some(p => p.cpu != null) ? `${sample.cpu.toFixed(1)}%` : '…'}{sample.instances > 0 ? ` · LSP ${sample.instances}` : ''}</p>}
     <p className="my-2 text-text-4">{tr('Parent PID is the observed OS parent. WebView uses separate browser, renderer, GPU and utility processes.')}</p>
     <div className="max-h-72 overflow-auto">
       {sample?.processes.map(p => <div key={p.pid} className="grid grid-cols-[1fr_auto_auto] gap-x-3 border-b border-border-1 py-1.5 font-mono tabular-nums">
@@ -112,7 +124,7 @@ export function ResourceStatus() {
   return <details className="relative" onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary className={`flex cursor-pointer list-none items-center gap-2 rounded px-1 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent ${pressure ? 'text-warning' : 'text-text-3'}`} aria-label={tr('Application resources')}>
       <Activity size={12} className={pressure ? 'text-warning' : 'text-accent'} aria-hidden="true" />
-      <span className="font-mono tabular-nums">{failed ? tr('Resources unavailable') : sample ? `RAM ${mib(sample.ram)} · CPU ${cpuReady ? `${sample.cpu.toFixed(1)}%` : '…'}${servers > 0 ? ` · LSP ${servers}` : ''}` : tr('Measuring resources…')}</span>
+      <span className="font-mono tabular-nums" title={sample && !failed ? ramLabel(sample).title : undefined}>{failed ? tr('Resources unavailable') : sample ? `${ramLabel(sample).text} · CPU ${cpuReady ? `${sample.cpu.toFixed(1)}%` : '…'}${servers > 0 ? ` · LSP ${servers}` : ''}` : tr('Measuring resources…')}</span>
     </summary>
     {expanded && <ResourceDetails {...monitor} className="absolute bottom-full left-0 z-50 mb-2 w-[min(720px,95vw)]" />}
   </details>
