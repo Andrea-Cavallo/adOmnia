@@ -49,6 +49,7 @@ type TreeMoveHandler = (source: string, targetFolder: string) => void
 type TreeMarks = Map<string, CodeStudioTreeMark>
 
 const EMPTY_MARKS: TreeMarks = new Map()
+const COMPILED_BINARY_RE = /\.(exe|dll|so|dylib|bin|class|o|a|obj|pdb|wasm|jar|war)$/i
 
 /** Colori: modificato blu, aggiunto verde, non tracciato ambra, conflitto rosso. */
 const ROW_INDENT_PX = 10
@@ -151,15 +152,32 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
     })
   }, [reveal, sessionId, entry.directory, entry.relativePath])
 
-  const entries = useCodeStudioStore((state) => state.directoryEntries[sessionId]?.[entry.relativePath])
-  const loading = useCodeStudioStore((state) => state.directoryLoading[`${sessionId}:${entry.relativePath}`] ?? false)
+  const allDirectories = useCodeStudioStore((state) => state.directoryEntries[sessionId])
+  // Compact single-child intermediate folders (e.g. src/main/java/demo/logistics/tracking) by default.
+  const compactChain = useMemo(() => {
+    const chain: GoIDEFileEntry[] = [entry]
+    if (!entry.directory || !allDirectories) return chain
+    let current = entry
+    for (let guard = 0; guard < 12; guard++) {
+      const kids = allDirectories[current.relativePath]
+      if (!kids || kids.length !== 1 || !kids[0].directory) break
+      current = kids[0]
+      chain.push(current)
+    }
+    return chain
+  }, [entry, allDirectories])
+  const targetEntry = compactChain[compactChain.length - 1]
+  const displayName = compactChain.length > 1 ? compactChain.map((item) => item.name).join('/') : entry.name
+  const isCompiledBinary = !targetEntry.directory && COMPILED_BINARY_RE.test(targetEntry.name)
+  const entries = allDirectories?.[targetEntry.relativePath]
+  const loading = useCodeStudioStore((state) => state.directoryLoading[`${sessionId}:${targetEntry.relativePath}`] ?? false)
   const loadDirectory = useCodeStudioStore((state) => state.loadDirectory)
   const openDocument = useCodeStudioStore((state) => state.openDocument)
   const isCut = useCodeStudioTreeClipboard((state) => state.clipboard?.mode === 'cut' && state.clipboard.sessionId === sessionId && state.clipboard.relativePath === entry.relativePath)
 
   // Ricarica i figli anche quando la cache viene svuotata (es. toggle delle cartelle ignorate).
   useEffect(() => {
-    if (open && entry.directory && !entries && !loading) void loadDirectory(entry.relativePath)
+    if (open && targetEntry.directory && !entries && !loading) void loadDirectory(targetEntry.relativePath)
   }, [entries, entry.directory, entry.relativePath, loadDirectory, loading, open])
 
   return (
@@ -167,7 +185,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
       <button
         type="button"
         draggable
-        data-tree-path={entry.relativePath}
+        data-tree-path={targetEntry.relativePath}
         data-tree-directory={entry.directory}
         onDragStart={(event) => {
           event.stopPropagation()
@@ -182,11 +200,11 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
           event.preventDefault(); event.stopPropagation()
           const source = event.dataTransfer.getData('application/x-adomnia-code-studio-path')
           setDropTarget(null)
-          if (source) onMove(source, entry.relativePath)
+          if (source) onMove(source, targetEntry.relativePath)
         } : undefined}
         onClick={entry.directory ? () => setOpen((value) => !value) : () => void openDocument(entry.relativePath, { preview: useCodeStudioLspStore.getState().preferences.previewTab })}
         onDoubleClick={entry.directory ? undefined : () => void openDocument(entry.relativePath)}
-        onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); onContext(entry, event.clientX, event.clientY) }}
+        onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); onContext(targetEntry, event.clientX, event.clientY) }}
         role="treeitem"
         aria-level={depth}
         aria-expanded={entry.directory ? open : undefined}
@@ -211,7 +229,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
         {entry.directory
           ? <CodeStudioFolderIcon open={open} size={TREE_ICON_PX} />
           : <CodeStudioFileIcon name={entry.name} relativePath={entry.relativePath} size={TREE_ICON_PX} />}
-        <span className={`min-w-0 flex-1 truncate ${mark?.vcs && !selected ? VCS_CLASS[mark.vcs] : ''} ${mark?.problem ? `underline decoration-wavy underline-offset-[3px] ${mark.problem === 'error' ? 'decoration-danger' : 'decoration-warning'}` : ''}`}>{entry.name}</span>
+        <span className={`min-w-0 flex-1 truncate ${isCompiledBinary && !selected ? 'opacity-55 text-text-4' : ''} ${mark?.vcs && !selected ? VCS_CLASS[mark.vcs] : ''} ${mark?.problem ? `underline decoration-wavy underline-offset-[3px] ${mark.problem === 'error' ? 'decoration-danger' : 'decoration-warning'}` : ''}`}>{displayName}</span>
         {/* La cartella che è una unità di build dichiara il suo linguaggio: in un monorepo misto le
             righe non si somigliano tutte (6.5). */}
         {unitLanguage && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3" title={`Build unit: ${unitLanguage}`}>{unitLanguage}</span>}
@@ -462,10 +480,8 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
           <button type="button" onClick={revealActiveDirectory} title={`Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
             className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors hover:bg-surface-2 hover:text-text-1">
             <Pin size={11} className="shrink-0 text-accent" aria-hidden="true" />
-            <span className="shrink-0 font-medium text-text-3">{session.project.name}</span>
-            <span className="shrink-0 text-text-4">/</span>
-            <span className="min-w-0 truncate font-mono text-[10px] text-text-2">{activeDirectory || 'root'}</span>
-            <span className="ml-auto max-w-[45%] shrink-0 truncate pl-2 font-mono text-[10px] text-text-4">{activePath?.split('/').pop()}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2" title={`${session.project.name}/${activeDirectory || 'root'}`}>{activeDirectory || session.project.name}</span>
+            {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
           </button>
         </div>
       )}

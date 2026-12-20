@@ -383,7 +383,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
         <div data-a11y-click-exempt role="presentation" onClick={(event) => {
           if ((event.target as HTMLElement).closest('button, a') || window.getSelection()?.toString()) return
           inputRef.current?.focus({ preventScroll: true })
-        }} className="min-h-0 flex-1 overflow-auto px-4 pb-4 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
+        }} className="min-h-0 flex-1 overflow-auto px-4 pb-6 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
           {active && !onlyLogs && <CodeStudioExecutionDetails key={active.id} execution={active} search={search} />}
           {!active && <p className="font-sans text-text-4">Build or run the project, or press ▶ next to func main or a test, to open a real console.</p>}
           {active && visibleLines.length === 0 && <p className="text-text-3">{search ? 'No output matches your search.' : active.status === 'running' ? 'Waiting for output…' : 'Process produced no output.'}</p>}

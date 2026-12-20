@@ -43,6 +43,17 @@ export function CodeStudioSnapshots({ sessionId }: { sessionId: string }) {
   const [comparison, setComparison] = useState<ReturnType<typeof compareSnapshots> | null>(null)
   const refresh = async () => setFiles((await GoIDE.ListRuntimeSnapshots(sessionId)) ?? [])
   useEffect(() => { if (open) void refresh() }, [open, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, setOpen])
   useEffect(() => { if (!services.some((item) => item.id === service)) setService(services[0]?.id ?? '') }, [services, service])
   useEffect(() => {
     if (files.length >= 2 && !pair[0]) setPair([files[1].name, files[0].name])
@@ -68,11 +79,11 @@ export function CodeStudioSnapshots({ sessionId }: { sessionId: string }) {
     } catch (problem) { setMessage(problem instanceof Error ? problem.message : String(problem)) }
   }
   return (
-    <aside aria-label="Runtime snapshots" className="fixed bottom-12 right-3 top-12 z-[300] flex w-[min(640px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border border-border-2 bg-surface-1 text-[11.5px] shadow-2xl shadow-black/50">
+    <aside aria-label="Runtime snapshots" className="fixed bottom-12 right-3 top-12 z-30 flex w-[min(640px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border border-border-2 bg-surface-1 text-[11.5px] shadow-2xl shadow-black/50">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border-1 px-3">
         <Camera size={14} className="text-accent" />
         <span className="font-semibold text-text-1">Runtime snapshots</span>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="ml-auto grid h-6 w-6 place-items-center rounded text-text-3 hover:bg-surface-3 hover:text-text-1"><X size={13} /></button>
+        <button type="button" onClick={() => setOpen(false)} aria-label="Close" title="Close (Esc)" className="ml-auto grid h-8 w-8 place-items-center rounded-md text-text-3 hover:bg-surface-3 hover:text-text-1"><X size={15} /></button>
       </header>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-1 px-3 py-2">
         {services.length === 0 ? <span className="text-text-4">Start the service (Run or Start Workspace) to take a snapshot.</span> : (
@@ -97,7 +108,28 @@ export function CodeStudioSnapshots({ sessionId }: { sessionId: string }) {
           ))}
           <button type="button" onClick={() => void compare()} disabled={!pair[0] || !pair[1] || pair[0] === pair[1]} className="h-7 rounded px-2 text-accent hover:bg-accent/10 disabled:opacity-40">Compare</button>
         </div>
-        {files.length === 0 && <p className="mt-2 text-text-4">No snapshot yet. They are saved in .adomnia/snapshots and can be committed.</p>}
+        {files.length === 0 && (
+          <div className="mt-6 flex flex-col items-center justify-center rounded-lg border border-dashed border-border-2 bg-surface-2/40 px-6 py-10 text-center">
+            <div className="mb-3 grid h-10 w-10 place-items-center rounded-full bg-surface-3/80 text-text-3">
+              <Camera size={18} aria-hidden="true" />
+            </div>
+            <p className="text-[12.5px] font-medium text-text-1">No runtime snapshots yet</p>
+            <p className="mt-1.5 max-w-sm text-[11px] leading-relaxed text-text-3">
+              Capture goroutines, heap allocation, HTTP requests, SQL queries, broker messages and logs before and after a change to diff regressions. Snapshots are stored in <span className="font-mono text-text-2">.adomnia/snapshots</span>.
+            </p>
+            {services.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void take()}
+                disabled={busy}
+                className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[11.5px] font-semibold text-on-accent hover:opacity-90 disabled:opacity-50"
+              >
+                {busy ? <Loader2 size={12} className="animate-spin" /> : <Camera size={12} />}
+                Take first snapshot
+              </button>
+            )}
+          </div>
+        )}
         {comparison && (
           <div aria-label="Snapshot comparison" className="mt-3">
             <DeltaRows title="Summary" rows={comparison.summary.filter((row) => row.before !== row.after)} />

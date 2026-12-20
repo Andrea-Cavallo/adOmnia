@@ -424,7 +424,9 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
         // Go, assembly e Makefile vogliono tab veri: una ricetta indentata a spazi rompe make.
         // Per gli altri file vale .editorconfig, e `.adomnia/settings.json` è il livello più esplicito.
         ...indentationFor(document.document.language, editorConfigWithProject(editorConfig, projectEditor)),
-        padding: { top: 36, bottom: 8 },
+        padding: { top: 8, bottom: 8 },
+        fixedOverflowWidgets: true,
+        hover: { enabled: 'on', above: false, sticky: true },
         scrollBeyondLastColumn: 4,
       }}
     />
