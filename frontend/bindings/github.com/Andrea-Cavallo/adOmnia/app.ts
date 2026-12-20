@@ -538,6 +538,14 @@ export function SelectPSD2Certificate(): $CancellablePromise<string> {
 }
 
 /**
+ * SelectSaveFile opens a native save dialog and returns the chosen path only:
+ * the caller (e.g. a Database Studio export) writes the file itself.
+ */
+export function SelectSaveFile(title: string, defaultName: string): $CancellablePromise<string> {
+    return $Call.ByID(893202942, title, defaultName);
+}
+
+/**
  * SetDevMode enables or disables developer mode.
  */
 export function SetDevMode(enabled: boolean): $CancellablePromise<void> {

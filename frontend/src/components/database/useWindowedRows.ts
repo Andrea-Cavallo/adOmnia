@@ -16,6 +16,7 @@ export interface WindowedRows<T> {
   paddingBottom: number
   /** Da mettere sul contenitore con lo scroll verticale. */
   scrollRef: (node: HTMLElement | null) => void
+  scrollToIndex: (index: number) => void
 }
 
 export interface WindowedRange {
@@ -70,8 +71,18 @@ export function useWindowedRows<T>(allRows: readonly T[], rowHeight: number, opt
     }
   }, [enabled])
 
+  const scrollToIndex = (index: number) => {
+    const node = nodeRef.current
+    if (!node) return
+    const top = index * rowHeight
+    if (top < node.scrollTop || top + rowHeight + 38 > node.scrollTop + node.clientHeight) {
+      node.scrollTop = Math.max(0, top - rowHeight)
+      setScrollTop(node.scrollTop)
+    }
+  }
+
   if (!enabled) {
-    return { rows: allRows.slice(), start: 0, paddingTop: 0, paddingBottom: 0, scrollRef }
+    return { rows: allRows.slice(), start: 0, paddingTop: 0, paddingBottom: 0, scrollRef, scrollToIndex }
   }
   const range = windowedRange(allRows.length, rowHeight, scrollTop, viewport, overscan)
   return {
@@ -80,5 +91,6 @@ export function useWindowedRows<T>(allRows: readonly T[], rowHeight: number, opt
     paddingTop: range.paddingTop,
     paddingBottom: range.paddingBottom,
     scrollRef,
+    scrollToIndex,
   }
 }

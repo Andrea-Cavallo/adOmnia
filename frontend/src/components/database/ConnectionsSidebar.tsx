@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
+import { EnvironmentBadge, environmentStyle } from '../environment/EnvironmentBadge'
+import { environments, environmentOf, safeModeOf, type DbPreference } from './dbNavigation'
+import { ConnectionSecurity } from './ConnectionSecurity'
+import { Star, ChevronDown, ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, FolderOpen, Archive, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { pickFile } from '@/lib/fileDialogs'
 import './connectionsSidebar.css'
 import {
   DRIVER_META, DbDriverIcon, SELECTABLE_DRIVERS,
@@ -10,6 +14,8 @@ import { databaseCredentialState } from './dbSecrets'
 import { isVaultRef } from '@/lib/vaultRefs'
 
 interface ConnectionsSidebarProps {
+  preferences: Record<string, DbPreference>
+  onPreference: (id: string, patch: DbPreference) => void
   width: number
   collapsed: boolean
   onToggleCollapsed: () => void
@@ -27,6 +33,7 @@ interface ConnectionsSidebarProps {
   statuses: Record<string, { state: string; latencyMs: number; error?: string }>
   onVault: (passphrase: string) => Promise<void>
   onCreateLocalSQLite: () => void
+  onBackupSQLite?: () => void
 }
 
 // ── labeled field (label on the left, input on the right) ───────────────────
@@ -40,6 +47,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const inputCls = 'dbc-input'
+
+const DATABASE_LABEL: Partial<Record<DbDriver, string>> = { redis: 'DB index', oracle: 'Service name', cassandra: 'Keyspace' }
 
 export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
   const { width, collapsed, onToggleCollapsed, connections, active, running, onSelect, onDelete, onUpdate, onSetDriver, onTest, onVault, onCreateLocalSQLite, onConnect, onDisconnect, statuses } = props
@@ -65,6 +74,8 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
   }
   const status = statuses[active.id]
   const [search, setSearch] = useState('')
+  // Settings stay folded: the sidebar shows connections and engines first, details on demand.
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [vaultPassphrase, setVaultPassphrase] = useState('')
   const [menuId, setMenuId] = useState('')
@@ -78,7 +89,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
     !search.trim() ||
     c.name.toLowerCase().includes(search.toLowerCase()) ||
     DRIVER_META[c.driver]?.label.toLowerCase().includes(search.toLowerCase())
-  )
+  ).sort((a, b) => Number(!!props.preferences[b.id]?.favorite) - Number(!!props.preferences[a.id]?.favorite))
 
   const collapseButton = (
     <button type="button" className="dbc-icon-btn" onClick={onToggleCollapsed} aria-label={collapsed ? 'Show connections' : 'Hide connections'} title={collapsed ? 'Show connections' : 'Hide connections'}>
@@ -91,8 +102,11 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
       <aside className="dbc" data-collapsed="true" aria-label="Connections (collapsed)">
         <div className="pt-3">{collapseButton}</div>
         <div className="dbc-rail">
-          <span className="dbc-dot" data-state={status?.state ?? 'disconnected'} title={status?.state ?? 'disconnected'} />
-          <span className="dbc-rail-name" title={active.name}>{active.name}</span>
+          {[...connections].sort((a, b) => Number(!!props.preferences[b.id]?.favorite) - Number(!!props.preferences[a.id]?.favorite)).map(c => <button key={c.id} type="button" className="db-rail-engine environment-context" style={environmentStyle(environmentOf(c, props.preferences[c.id]))} disabled={running}
+            title={c.name + ' · ' + environmentOf(c, props.preferences[c.id])} aria-label={c.name} aria-pressed={active.id === c.id} onClick={() => onSelect(c.id)}>
+            <DbDriverIcon driver={c.driver} size={17} />
+            <span className="dbc-dot" data-state={statuses[c.id]?.state ?? 'disconnected'} />
+          </button>)}
         </div>
       </aside>
     )
@@ -123,7 +137,8 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
               {renameId === conn.id ? <input className="dbc-input m-2" aria-label={`Rename connection ${conn.name}`} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onBlur={finishRename} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishRename() } if (event.key === 'Escape') { event.stopPropagation(); setRenameId('') } }} /> : <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} onDoubleClick={() => beginRename(conn.id, conn.name)} className="dbc-item-main">
                 <DbDriverIcon driver={conn.driver} size={16} />
                 <span className="min-w-0 flex-1">
-                  <span className="dbc-item-name">{conn.name}</span>
+                  <span className="dbc-item-name">{props.preferences[conn.id]?.favorite && <Star className="mr-1 inline text-warning" size={11} fill="currentColor" />}{conn.name}</span>
+                  <span className="dbc-item-sub"><EnvironmentBadge name={environmentOf(conn, props.preferences[conn.id])} /></span>
                   <span className="dbc-item-sub">{sub}{state === 'connected' ? ` · ${statuses[conn.id].latencyMs} ms` : ''}</span>
                 </span>
                 <span className="dbc-dot" data-state={state} title={state} />
@@ -140,6 +155,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
                 <>
                   <div className="fixed inset-0 z-20" role="presentation" onClick={(event) => { event.stopPropagation(); setMenuId('') }} />
                   <div className="dbc-menu" role="presentation" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" onClick={() => { props.onPreference(conn.id, { favorite: !props.preferences[conn.id]?.favorite }); setMenuId('') }}><Star size={12} />{props.preferences[conn.id]?.favorite ? 'Unpin' : 'Pin favorite'}</button>
                     <button type="button" onClick={() => beginRename(conn.id, conn.name)}><Pencil size={12} /> Rename <span className="ml-auto text-text-4">F2</span></button>
                     <button onClick={() => { onDelete(conn.id); setMenuId('') }} disabled={connections.length <= 1}>
                       <Trash2 size={12} /> Delete
@@ -153,17 +169,34 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
       </div>
 
       <div className="dbc-form">
-        <div className="dbc-label">Database type</div>
-        <div className="dbc-drivers">
+        <div className="dbc-label">Database type <span className="dbc-label-value">{DRIVER_META[active.driver].label}</span></div>
+        <div className="dbc-drivers" role="group" aria-label="Database type">
           {SELECTABLE_DRIVERS.map((driver: SelectableDbDriver) => (
-            <button key={driver} type="button" aria-pressed={active.driver === driver} onClick={() => onSetDriver(driver)} className="dbc-driver">
-              <DbDriverIcon driver={driver} size={16} mono={active.driver === driver} />
-              {DRIVER_META[driver].short}
+            <button key={driver} type="button" aria-pressed={active.driver === driver} aria-label={DRIVER_META[driver].label} title={DRIVER_META[driver].label}
+              onClick={() => { onSetDriver(driver); setSettingsOpen(true) }} className="dbc-driver">
+              <DbDriverIcon driver={driver} size={22} />
             </button>
           ))}
         </div>
 
-        <div className="dbc-label">Connection</div>
+        <div className="dbc-actions">
+          <button type="button" data-primary="true" disabled={running} onClick={status?.state === 'connected' ? onDisconnect : onConnect} className="dbc-btn">{running ? 'Working…' : status?.state === 'connected' ? 'Disconnect' : 'Connect'}</button>
+          <button type="button" onClick={onTest} disabled={running} className="dbc-btn"><Wand2 size={13} /> Test</button>
+          <p className="dbc-state" data-state={status?.state ?? 'disconnected'} title={status?.error}>{status?.state ?? 'disconnected'}{status?.state === 'connected' ? ` · ${status.latencyMs} ms` : ''}</p>
+        </div>
+
+        <button type="button" className="dbc-section" aria-expanded={settingsOpen} aria-controls="dbc-settings" onClick={() => setSettingsOpen((open) => !open)}>
+          <ChevronDown size={14} className="dbc-section-chevron" />
+          <span className="dbc-section-title">Connection settings</span>
+          <span className="dbc-section-summary">{active.driver === 'sqlite' ? (active.sqlitePath || 'no file') : `${active.host || '—'}${active.port ? ':' + active.port : ''}${active.database ? ' / ' + active.database : ''}`}</span>
+        </button>
+        {settingsOpen && <div id="dbc-settings" className="dbc-settings">
+        <Field label="Environment">
+          <EnvironmentBadge name={environmentOf(active, props.preferences[active.id])} />
+          <select className={inputCls} value={active.environment || props.preferences[active.id]?.environment || 'Automatic'} onChange={event => onUpdate({ environment: event.target.value === 'Automatic' ? '' : event.target.value })}>
+            {environments.map(env => <option value={env} key={env}>{env === 'Automatic' ? 'Automatic · ' + environmentOf({ ...active, environment: '' }) : env}</option>)}
+          </select>
+        </Field>
         <Field label="Name">
           <input value={active.name} onChange={(e) => onUpdate({ name: e.target.value })} className={inputCls} placeholder="Connection name" />
         </Field>
@@ -172,21 +205,47 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
             <Field label="File path">
               <input value={active.sqlitePath} onChange={(e) => onUpdate({ sqlitePath: e.target.value })} className={cn(inputCls, 'font-mono text-[11px]')} placeholder="C:\data\app.db" />
             </Field>
-            <button type="button" onClick={onCreateLocalSQLite} disabled={running} className="dbc-btn dbc-indent">
-              <Database size={13} /> Create local database
-            </button>
+            <div className="dbc-indent mb-2 flex flex-wrap gap-1.5">
+              <button type="button" disabled={running} className="dbc-btn" onClick={() => void pickFile('Open SQLite database', 'SQLite database', '*.db;*.sqlite;*.sqlite3').then((path) => { if (path) onUpdate({ sqlitePath: path }) }).catch(() => undefined)}>
+                <FolderOpen size={13} /> Browse
+              </button>
+              <button type="button" onClick={onCreateLocalSQLite} disabled={running} className="dbc-btn" title="Creates the typed .db/.sqlite/.sqlite3 path, or a new file in adOmnia's folder when the path is empty">
+                <Database size={13} /> Create
+              </button>
+              {props.onBackupSQLite && (
+                <button type="button" onClick={props.onBackupSQLite} disabled={running || !active.sqlitePath.trim()} className="dbc-btn" title="Consistent copy next to the file (VACUUM INTO), safe while the database is in use">
+                  <Archive size={13} /> Backup
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <>
             <Field label="Host">
-              <input value={active.host} onChange={(e) => onUpdate({ host: e.target.value })} className={inputCls} placeholder="127.0.0.1" />
+              <input value={active.host} onChange={(e) => onUpdate({ host: e.target.value })} className={inputCls} placeholder={active.driver === 'cassandra' ? 'node1,node2,node3' : '127.0.0.1'} title={active.driver === 'cassandra' ? 'Contact points, comma-separated: the driver discovers the other nodes' : undefined} />
             </Field>
             <Field label="Port">
               <input type="number" value={active.port} onChange={(e) => onUpdate({ port: Number(e.target.value) })} className={inputCls} />
             </Field>
-            <Field label={active.driver === 'redis' ? 'DB index' : 'Database'}>
-              <input value={active.database} onChange={(e) => onUpdate({ database: e.target.value })} className={inputCls} placeholder={active.driver === 'redis' ? '0' : 'adomnia'} />
+            <Field label={DATABASE_LABEL[active.driver] ?? 'Database'}>
+              <input value={active.database} onChange={(e) => onUpdate({ database: e.target.value })} className={inputCls} placeholder={active.driver === 'redis' ? '0' : active.driver === 'oracle' ? 'FREEPDB1' : 'adomnia'} />
             </Field>
+            {(active.driver === 'oracle' || active.driver === 'cassandra' || active.driver === 'sqlserver') && (
+              <Field label="TLS">
+                <select aria-label="TLS mode" value={active.sslMode || 'disable'} onChange={(e) => onUpdate({ sslMode: e.target.value })} className={inputCls}>
+                  <option value="disable">Off</option>
+                  <option value="require">On, trust any certificate (dev)</option>
+                  <option value="verify-full">On, verify certificate</option>
+                </select>
+              </Field>
+            )}
+            {(active.driver === 'oracle' || active.driver === 'cassandra') && (
+              <Field label="Options">
+                <input value={active.options ?? ''} onChange={(e) => onUpdate({ options: e.target.value })} className={cn(inputCls, 'font-mono text-[11px]')}
+                  placeholder={active.driver === 'oracle' ? 'sid=ORCL' : 'datacenter=dc1&consistency=LOCAL_QUORUM'}
+                  title={active.driver === 'oracle' ? 'sid=… connects to a SID instead of the service name; other go-ora options (TIMEOUT, WALLET…) pass through' : 'datacenter keeps requests in the local datacenter; consistency is the default level (CONSISTENCY in the console overrides it)'} />
+              </Field>
+            )}
             {active.driver === 'redis' && (
               <label className="dbc-check dbc-indent mb-2">
                 <input type="checkbox" checked={active.sslMode !== 'disable' && !!active.sslMode} onChange={(e) => onUpdate({ sslMode: e.target.checked ? 'require' : 'disable' })} />
@@ -216,7 +275,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
                   type={showPassword ? 'text' : 'password'}
                   aria-label="Database password"
                   value={passwordDraft}
-                  placeholder={isVaultRef(active.password) ? '•••••••• saved' : 'Password'}
+                  placeholder={isVaultRef(active.password) ? '•••••••• saved' : active.driver === 'elasticsearch' ? 'Password, or API key with no user' : active.driver === 'sqlserver' ? 'Empty user = Windows authentication' : 'Password'}
                   onChange={(e) => { setPasswordDraft(e.target.value); setEditingPassword(true); if (e.target.value) scheduleSecretSave({ password: e.target.value }) }}
                   onBlur={() => { cancelSecretSave(); if (editingPassword && passwordDraft) { onUpdate({ password: passwordDraft }); setPasswordDraft(''); setEditingPassword(false) } }}
                   className={cn(inputCls, 'pr-8')}
@@ -241,19 +300,18 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         </Field>
         {isVaultRef(active.dsn) && <button type="button" onClick={() => onUpdate({ dsn: '' })} className="dbc-link dbc-indent mb-2" data-tone="danger">Remove DSN</button>}
         <Field label="Idle (min)"><input aria-label="Idle timeout minutes" type="number" min={1} max={120} value={active.idleTimeoutMinutes ?? 15} onChange={(e) => onUpdate({ idleTimeoutMinutes: Math.max(1, Math.min(120, Number(e.target.value))) })} className={inputCls} /></Field>
+        <Field label="Pool size"><input aria-label="Connection pool size" type="number" min={1} max={32} value={active.maxOpenConns ?? 4} onChange={(e) => onUpdate({ maxOpenConns: Math.max(1, Math.min(32, Number(e.target.value) || 4)) })} className={inputCls} /></Field>
+        <Field label="Connect (s)"><input aria-label="Connect timeout seconds" type="number" min={1} max={60} value={Math.round((active.connectTimeoutMs ?? 5000) / 1000)} onChange={(e) => onUpdate({ connectTimeoutMs: Math.max(1, Math.min(60, Number(e.target.value) || 5)) * 1000 })} className={inputCls} /></Field>
         <label className="dbc-check"><input type="checkbox" checked={!!active.autoConnect} onChange={(e) => onUpdate({ autoConnect: e.target.checked })} />Auto-connect on selection</label>
-
-        <div className="dbc-actions">
-          <button type="button" data-primary="true" disabled={running} onClick={status?.state === 'connected' ? onDisconnect : onConnect} className="dbc-btn dbc-wide">{running ? 'Working…' : status?.state === 'connected' ? 'Disconnect' : 'Connect'}</button>
-          <p className="dbc-state">{status?.state ?? 'disconnected'}{status?.state === 'connected' ? ` · ${status.latencyMs} ms` : ''}</p>
-          <button type="button" onClick={onTest} disabled={running} className="dbc-btn"><Wand2 size={13} /> Test</button>
-          <button type="button" onClick={() => void onVault(vaultPassphrase).then(() => setVaultPassphrase('')).catch(() => undefined)} disabled={credentialState === 'none' || !vaultPassphrase} className="dbc-btn"><Shield size={13} /> Protect</button>
-        </div>
+        <ConnectionSecurity active={active} safeMode={safeModeOf(active, props.preferences[active.id])} production={environmentOf(active, props.preferences[active.id]) === 'Production'} onUpdate={onUpdate} />
 
         {credentialState !== 'none' && (
           <div className="dbc-note" data-tone="warn">
             <p className="mb-2">Credentials save automatically with local encryption. Optional extra passphrase protection requires unlocking the Vault after restart.</p>
-            <input type="password" value={vaultPassphrase} onChange={(event) => setVaultPassphrase(event.target.value)} placeholder="Vault passphrase" className={inputCls} />
+            <div className="flex gap-2">
+              <input type="password" value={vaultPassphrase} onChange={(event) => setVaultPassphrase(event.target.value)} placeholder="Vault passphrase" className={inputCls} />
+              <button type="button" onClick={() => void onVault(vaultPassphrase).then(() => setVaultPassphrase('')).catch(() => undefined)} disabled={!vaultPassphrase} className="dbc-btn"><Shield size={13} /> Protect</button>
+            </div>
           </div>
         )}
 
@@ -268,7 +326,14 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         {credentialState === 'vault' && <div className="dbc-note" data-tone="ok">Credentials are encrypted at rest and resolved only while this connection is used.</div>}
         {active.credentialWarning && <div className="dbc-note" data-tone="warn">{active.credentialWarning}</div>}
         {active.user && !active.password && !active.dsn && <div className="dbc-note" data-tone="warn">If this connection previously had a password, enter it once again. Older session-only credentials cannot be recovered.</div>}
+        {active.driver === 'oracle' && (
+          <div className="dbc-note">Pure-Go driver, no Instant Client needed. Scripts run in one transaction: end PL/SQL blocks with a <code>/</code> line; <code>:name</code> binds take console variables.</div>
+        )}
+        {active.driver === 'cassandra' && (
+          <div className="dbc-note">CQL console: <code>CONSISTENCY QUORUM;</code> sets the level for the next statements, <code>:name</code> markers take console variables, results are paged up to the row limit.</div>
+        )}
         {active.driver === 'db2' && <div className="dbc-note" data-tone="warn">This Db2 preset is retained for compatibility, but Db2 is unavailable in this portable build. Select a supported driver.</div>}
+        </div>}
       </div>
     </aside>
   )

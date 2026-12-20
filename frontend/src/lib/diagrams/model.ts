@@ -159,7 +159,7 @@ export interface DiagramDocument extends DiagramGraph {
 
 export interface DiagramSettings {
   /** A clean canvas by default; lines on request. (The dotted grid was removed: files that saved it open clean.) */
-  grid: 'lines' | 'none'
+  grid: 'dots' | 'lines' | 'none'
   snapToGrid: boolean
   gridSize: number
   defaultRouting: EdgeRouting
@@ -170,9 +170,12 @@ export interface DiagramSummary {
   name: string
   nodeCount: number
   updatedAt: number
+  /** Project a generated diagram describes (folder and name); absent on drawn diagrams and older entries. */
+  root?: string
+  project?: string
 }
 
-export const DEFAULT_SETTINGS: DiagramSettings = { grid: 'none', snapToGrid: true, gridSize: 16, defaultRouting: 'orthogonal' }
+export const DEFAULT_SETTINGS: DiagramSettings = { grid: 'dots', snapToGrid: true, gridSize: 16, defaultRouting: 'orthogonal' }
 export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
 
 export const DEFAULT_EDGE_DATA: DiagramEdgeData = {
@@ -213,4 +216,23 @@ export function withActivePage(doc: DiagramDocument, pageId: string): DiagramDoc
   return { ...doc, pages, activePageId: page.id, nodes: page.nodes, edges: page.edges, viewport: page.viewport }
 }
 
-export const summaryOf = (doc: DiagramDocument): DiagramSummary => ({ id: doc.id, name: doc.name, nodeCount: syncedPages(doc).reduce((sum, page) => sum + page.nodes.length, 0), updatedAt: doc.updatedAt })
+export const summaryOf = (doc: DiagramDocument): DiagramSummary => ({
+  id: doc.id, name: doc.name, nodeCount: syncedPages(doc).reduce((sum, page) => sum + page.nodes.length, 0), updatedAt: doc.updatedAt,
+  ...(doc.origin?.root ? { root: doc.origin.root } : {}),
+  ...(doc.origin?.projectName ? { project: doc.origin.projectName } : {}),
+})
+
+/** The project a diagram is about, as Code Studio knows it. */
+export interface DiagramProjectScope { name: string; roots: string[] }
+
+const samePath = (a: string, b: string) => a.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase() === b.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
+/**
+ * Whether a diagram belongs on screen for this project: drawn diagrams belong everywhere, a generated
+ * one only to the project it was generated from. `undefined` when an older entry does not say.
+ */
+export function diagramFitsProject(origin: Pick<DiagramSummary, 'root' | 'project'>, scope: DiagramProjectScope): boolean | undefined {
+  if (origin.root) return scope.roots.some((root) => root && samePath(root, origin.root!))
+  if (origin.project) return origin.project === scope.name
+  return undefined
+}

@@ -1,8 +1,8 @@
 import { useRowSelection, RowDetails, type Selection } from './DatabaseTools'
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Columns3, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Check, ChevronLeft, ChevronRight, Columns3, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { detectCellType, inferColumnKind, type DbResult } from './dbShared'
+import { detectCellType, inferColumnKind, highlightedJson, type DbResult } from './dbShared'
 import { flattenRow, normalizeCell } from './dbValue'
 import { parsePlan } from './explainPlan'
 import { PlanView } from './PlanView'
@@ -12,6 +12,11 @@ import { useResultsFullscreen } from './useResultsFullscreen'
 import { useWindowedRows } from './useWindowedRows'
 import { useColumnWidths } from './useColumnWidths'
 import { JsonTree } from '@/components/loginspector/JsonTree'
+import { EditBar } from './edit/EditBar'
+import { CellInput, InsertRow, PendingValue } from './edit/EditableCell'
+import { StructureDialog } from './edit/StructureDialog'
+import type { TableEditing } from './edit/useTableEditing'
+import { cellText, validateCell, type CellValue } from './edit/tableEdit'
 
 type ResultTab = 'plan' | 'results' | 'stats' | 'logs'
 type ResultsMode = 'table' | 'tree' | 'json'
@@ -28,11 +33,18 @@ interface ResultsViewProps {
   onExportJson: () => void
   onExportCsv: () => void
   onRerun: () => void
+  /** Table editing, filters and structure for results that map onto one table. */
+  editing?: TableEditing
+  /** Opens generated SQL (structure changes) in a console tab. */
+  onOpenSql?: (sql: string) => void
+  /** Streams every row of the table/query to a file (CSV, JSON, SQL, Excel) in the backend. */
+  onExportFile?: () => void
+  onImportFile?: () => void
 }
 
 const PAGE_SIZES = [25, 50, 100, 200]
 
-export function ResultsView({ result, isMongo, error, logs, limit, onExportJson, onExportCsv, onRerun }: ResultsViewProps) {
+export function ResultsView({ result, isMongo, error, logs, limit, onExportJson, onExportCsv, onRerun, editing, onOpenSql, onExportFile, onImportFile }: ResultsViewProps) {
   const [tab, setTab] = useState<ResultTab>('results')
   const [mode, setMode] = useState<ResultsMode>('table')
   const [page, setPage] = useState(1)
@@ -43,6 +55,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([])
   const [inspector, setInspector] = useState<CellInspectorRequest | null>(null)
   const [expandNested, setExpandNested] = useState(false)
+  const [structureOpen, setStructureOpen] = useState(false)
   const { expanded, toggle, containerRef, focusProps } = useResultsFullscreen<HTMLDivElement>()
 
   const plan = useMemo(() => (result ? parsePlan(result) : null), [result])
@@ -205,9 +218,13 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
             {exportMenu && (
               <>
                 <div className="fixed inset-0 z-20" role="presentation" onClick={() => setExportMenu(false)} />
-                <div className="absolute right-0 top-full z-30 mt-1 w-28 overflow-hidden rounded-md border border-border-2 bg-surface-3 py-1 shadow-xl">
+                <div className="absolute right-0 top-full z-30 mt-1 w-48 overflow-hidden rounded-md border border-border-2 bg-surface-3 py-1 shadow-xl">
                   <button onClick={() => { onExportJson(); setExportMenu(false) }} className="block w-full px-3 py-1.5 text-left text-[11.5px] text-text-2 hover:bg-surface-4 hover:text-text-1">Export JSON</button>
                   <button onClick={() => { onExportCsv(); setExportMenu(false) }} className="block w-full px-3 py-1.5 text-left text-[11.5px] text-text-2 hover:bg-surface-4 hover:text-text-1">Export CSV</button>
+                  {onExportFile && <>
+                    <div className="my-1 border-t border-border-2" />
+                    <button onClick={() => { onExportFile(); setExportMenu(false) }} className="block w-full px-3 py-1.5 text-left text-[11.5px] text-text-2 hover:bg-surface-4 hover:text-text-1" title="Every row, not only the loaded page: CSV, JSON, SQL or Excel">All rows to file…</button>
+                  </>}
                 </div>
               </>
             )}
@@ -217,6 +234,10 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
           </button>
         </div>
       </div>
+
+      {editing?.table && tab === 'results' && result?.columns?.length ? (
+        <EditBar editing={editing} pageSize={limit ?? 200} onStructure={() => setStructureOpen(true)} onImport={onImportFile} onExport={onExportFile} />
+      ) : null}
 
       {/* body */}
       <div className="db-result-split">
@@ -234,14 +255,17 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
               {logs.length === 0 ? <span className="text-text-4">No log output.</span> : logs.map((l, i) => <div key={i}>{l}</div>)}
             </div>
           ) : result.columns?.length && mode === 'json' ? (
-            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-text-2">{JSON.stringify(rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : '')), null, 2)}</pre>
+            <pre className="p-4 font-mono text-[11.5px] leading-relaxed text-text-2">{highlightedJson(JSON.stringify(shownRows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : '')), null, 2))}</pre>
           ) : result.columns?.length && mode === 'tree' ? (
-            <JsonTree value={rows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : ''))} className="min-h-0 flex-1" startExpanded={1} />
+            <JsonTree value={shownRows.map((row) => normalizeCell(row, isMongo ? 'mongodb' : ''))} className="min-h-0 flex-1" startExpanded={1} />
           ) : result.columns?.length ? (
             <DataTable
               {...selection}
               columns={visibleColumns}
               rows={windowed.rows}
+              pageRows={shownRows}
+              pageStart={startIndex}
+              scrollToIndex={windowed.scrollToIndex}
               allRows={rows}
               startIndex={startIndex + windowed.start}
               paddingTop={windowed.paddingTop}
@@ -250,6 +274,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
               gripProps={columnWidths.gripProps}
               isMongo={isMongo && !expandNested}
               onInspect={setInspector}
+              edit={editing?.active && !expandNested ? editing : undefined}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-[12px] text-text-4">
@@ -280,11 +305,17 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
       ) : null}
 
       {inspector && <ValueInspector request={inspector} onClose={() => setInspector(null)} />}
+      {structureOpen && editing?.table && onOpenSql && (
+        <StructureDialog driver={result?.driver ?? ''} info={editing.table} onClose={() => setStructureOpen(false)} onOpenSql={onOpenSql} />
+      )}
     </div>
   )
 }
 
 interface DataTableProps extends Selection {
+  pageRows: Record<string, unknown>[]
+  pageStart: number
+  scrollToIndex: (index: number) => void
   columns: string[]
   rows: Record<string, unknown>[]
   allRows: Record<string, unknown>[]
@@ -300,11 +331,31 @@ interface DataTableProps extends Selection {
   }
   isMongo: boolean
   onInspect: (request: CellInspectorRequest) => void
+  edit?: TableEditing
 }
 
-function DataTable({ selected, select, columns, rows, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect }: DataTableProps) {
+function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrollToIndex, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect, edit }: DataTableProps) {
+  const [editingCell, setEditingCell] = useState<{ row: Record<string, unknown>; column: string } | null>(null)
+  const tableColumns = edit?.table?.columns ?? []
+  const tableRef = useRef<HTMLTableElement>(null)
+  const pendingFocus = useRef<{ row: number; column: number } | null>(null)
+  const [cell, setCell] = useState<{ row: number; column: number } | null>(null)
+  useEffect(() => {
+    const target = pendingFocus.current
+    if (!target) return
+    const element = tableRef.current?.querySelector<HTMLElement>(`[data-grid-row="${target.row}"][data-grid-column="${target.column}"]`)
+    if (element) { element.focus(); pendingFocus.current = null }
+  }, [rows])
+  const focusCell = (row: number, column: number) => {
+    const target = { row: Math.max(pageStart, Math.min(pageStart + pageRows.length - 1, row)), column: Math.max(0, Math.min(columns.length - 1, column)) }
+    setCell(target)
+    pendingFocus.current = target
+    scrollToIndex(target.row - pageStart)
+    const element = tableRef.current?.querySelector<HTMLElement>(`[data-grid-row="${target.row}"][data-grid-column="${target.column}"]`)
+    if (element) { element.focus(); pendingFocus.current = null }
+  }
   return (
-    <table className="min-w-full border-separate border-spacing-0 text-left">
+    <table ref={tableRef} aria-label="Query results" className="min-w-full border-separate border-spacing-0 text-left">
       <colgroup>
         <col style={{ width: 40 }} />
         {columns.map((col) => (
@@ -326,12 +377,24 @@ function DataTable({ selected, select, columns, rows, allRows, startIndex, paddi
         </tr>
       </thead>
       <tbody>
+        {edit?.edits.inserts.map((values, i) => (
+          <InsertRow key={`new-${i}`} index={i} columns={columns} tableColumns={tableColumns} values={values} rowHeight={ROW_HEIGHT}
+            onChange={(column, value) => edit.setInsertCell(i, column, value)} onRemove={() => edit.removeInsert(i)} />
+        ))}
         {paddingTop > 0 && <tr style={{ height: paddingTop }}><td colSpan={columns.length + 1} /></tr>}
         {rows.map((row, idx) => (
-          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className="group db-record" role="row" aria-selected={selected === row}
+          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className={cn('group db-record', edit?.edits.deletes.has(row) && 'bg-error/8 line-through opacity-60')} role="row" aria-selected={selected === row}
               onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
               onKeyDown={event => {
-                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'F2' && edit) {
+                  const first = columns.find((col) => tableColumns.some((column) => column.name === col))
+                  if (!first) return
+                  event.preventDefault()
+                  setEditingCell({ row, column: first })
+                  return
+                }
+                if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 select(row)
               }}
@@ -352,16 +415,56 @@ function DataTable({ selected, select, columns, rows, allRows, startIndex, paddi
               >
                 {startIndex + idx + 1}
               </button>
+              {edit && (
+                <button type="button" onClick={() => edit.toggleDelete(row)} aria-label={edit.edits.deletes.has(row) ? 'Keep row' : 'Delete row'}
+                  title={edit.edits.deletes.has(row) ? 'Keep row' : 'Delete row'}
+                  className={cn('ml-0.5 rounded p-0.5 hover:bg-surface-3', edit.edits.deletes.has(row) ? 'text-error' : 'text-text-4 opacity-0 group-hover:opacity-100 hover:text-error')}>
+                  <Trash2 size={10} />
+                </button>
+              )}
             </td>
-            {columns.map((col) => {
+            {columns.map((col, columnIndex) => {
               const isRight = detectCellType(row[col]) === 'num'
+              const column = tableColumns.find((c) => c.name === col)
+              const pending = edit?.edits.updates.get(row)
+              const changed = !!pending && col in pending
+              const invalid = changed && column ? validateCell(column, pending[col]) : ''
+              const canEdit = edit && column && !edit.busy && !edit.edits.deletes.has(row)
+              const isEditing = editingCell?.row === row && editingCell.column === col
               return (
                 <td
                   key={col}
-                  className={cn('max-w-[360px] truncate border-b border-r border-border-1 px-3.5 font-mono text-[11.5px] group-hover:bg-surface-1', isRight && 'text-right')}
+                  role="gridcell"
+                  tabIndex={cell ? (cell.row === startIndex + idx && cell.column === columnIndex ? 0 : -1) : (idx === 0 && columnIndex === 0 ? 0 : -1)}
+                  data-grid-row={startIndex + idx}
+                  data-grid-column={columnIndex}
+                  onFocus={() => setCell({ row: startIndex + idx, column: columnIndex })}
+                  onClick={event => { if (event.target === event.currentTarget || !(event.target as Element).closest('button,input')) event.currentTarget.focus() }}
+                  onCopy={event => {
+                    if (isEditing) return
+                    event.preventDefault()
+                    const value = changed ? pending[col] : row[col]
+                    event.clipboardData.setData('text/plain', value == null ? 'NULL' : cellText(value))
+                  }}
+                  onKeyDown={event => {
+                    if (event.target !== event.currentTarget) return
+                    const r = startIndex + idx
+                    const targets: Record<string, [number, number]> = { ArrowUp: [r - 1, columnIndex], ArrowDown: [r + 1, columnIndex], ArrowLeft: [r, columnIndex - 1], ArrowRight: [r, columnIndex + 1], Home: [event.ctrlKey || event.metaKey ? pageStart : r, 0], End: [event.ctrlKey || event.metaKey ? pageStart + pageRows.length - 1 : r, columns.length - 1] }
+                    if (targets[event.key]) { event.preventDefault(); focusCell(...targets[event.key]); return }
+                    if ((event.key === 'Enter' || event.key === 'F2') && canEdit) { event.preventDefault(); setEditingCell({ row, column: col }) }
+                  }}
+                  onDoubleClick={canEdit ? () => setEditingCell({ row, column: col }) : undefined}
+                  title={invalid || (canEdit ? 'Double-click or F2 to edit; Ctrl+C to copy' : 'Ctrl+C to copy')}
+                  aria-invalid={!!invalid}
+                  className={cn('max-w-[360px] truncate border-b border-r border-border-1 px-3.5 font-mono text-[11.5px] group-hover:bg-surface-1 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-accent', invalid && 'bg-error/10 text-error', isRight && 'text-right')}
                   style={{ height: ROW_HEIGHT, maxWidth: widthOf?.(col) }}
                 >
-                  <ValueCell
+                  {isEditing && edit ? (
+                    <CellInput initial={changed ? pending[col] : (row[col] as CellValue | undefined) ?? null} column={column}
+                      onCommit={(value) => { edit.setCell(row, col, value); setEditingCell(null) }} onCancel={() => setEditingCell(null)} />
+                  ) : changed && edit ? (
+                    <PendingValue value={pending[col]} onRevert={() => edit.revertCell(row, col)} />
+                  ) : <ValueCell
                     variant={isMongo ? 'mongo' : 'sql'}
                     column={col}
                     value={row[col]}
@@ -372,7 +475,7 @@ function DataTable({ selected, select, columns, rows, allRows, startIndex, paddi
                       driver: isMongo ? 'mongodb' : '',
                       copyText: JSON.stringify(value, null, 2),
                     })}
-                  />
+                  />}
                 </td>
               )
             })}

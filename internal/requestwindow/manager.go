@@ -2,6 +2,7 @@
 package requestwindow
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -52,6 +53,9 @@ func New(app *application.App) *Manager {
 }
 
 func (m *Manager) SetMainWindow(window *application.WebviewWindow) {
+	if m == nil {
+		return
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.mainWindow = window
@@ -61,6 +65,9 @@ func (m *Manager) Detach(tabID, snapshot, title string) error {
 	tabID = strings.TrimSpace(tabID)
 	if tabID == "" || strings.TrimSpace(snapshot) == "" {
 		return fmt.Errorf("tab id and request snapshot are required")
+	}
+	if m == nil || m.app == nil {
+		return errors.New("desktop runtime not initialised")
 	}
 
 	m.mu.Lock()
@@ -106,6 +113,9 @@ func (m *Manager) DetachRequestAndResponse(tabID, snapshot, title string) error 
 	tabID = strings.TrimSpace(tabID)
 	if tabID == "" || strings.TrimSpace(snapshot) == "" {
 		return fmt.Errorf("tab id and request snapshot are required")
+	}
+	if m == nil || m.app == nil {
+		return errors.New("desktop runtime not initialised")
 	}
 
 	m.mu.Lock()
@@ -158,6 +168,9 @@ func (m *Manager) DetachRequestAndResponse(tabID, snapshot, title string) error 
 }
 
 func (m *Manager) Snapshot(tabID string) (string, error) {
+	if m == nil {
+		return "", errors.New("desktop runtime not initialised")
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	session, ok := m.sessions[tabID]
@@ -168,6 +181,9 @@ func (m *Manager) Snapshot(tabID string) (string, error) {
 }
 
 func (m *Manager) Update(tabID, snapshot string) error {
+	if m == nil {
+		return errors.New("desktop runtime not initialised")
+	}
 	if strings.TrimSpace(snapshot) == "" {
 		return fmt.Errorf("request snapshot is required")
 	}
@@ -190,11 +206,17 @@ func (m *Manager) Update(tabID, snapshot string) error {
 }
 
 func (m *Manager) Attach(tabID string) error {
+	if m == nil {
+		return errors.New("desktop runtime not initialised")
+	}
 	m.attach(tabID, true)
 	return nil
 }
 
 func (m *Manager) attach(tabID string, closeWindow bool) {
+	if m == nil {
+		return
+	}
 	m.mu.Lock()
 	session, ok := m.sessions[tabID]
 	if !ok {

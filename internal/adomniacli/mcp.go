@@ -33,6 +33,8 @@ const (
 	rpcInvalidRequest = -32600
 	rpcMethodNotFound = -32601
 	rpcInvalidParams  = -32602
+	// rpcServerNotInitialized: a request other than initialize/ping before the handshake succeeded.
+	rpcServerNotInitialized = -32002
 )
 
 type mcpRPC struct {
@@ -90,7 +92,8 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	scanner := bufio.NewScanner(stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
+		// Windows shells (PowerShell's UTF-8 encoding) can prefix the stream with a BOM.
+		line := strings.TrimSpace(strings.TrimPrefix(scanner.Text(), "\ufeff"))
 		if line == "" {
 			continue
 		}
@@ -106,6 +109,11 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if _, err := io.WriteString(stdout, "\n"); err != nil {
 			return 1
 		}
+	}
+	// EOF ends the session cleanly; anything else (a line over 16 MiB, a broken pipe) is reported.
+	if err := scanner.Err(); err != nil {
+		fmt.Fprintf(stderr, "adomnia mcp: reading stdin: %v\n", err)
+		return 1
 	}
 	return 0
 }
@@ -123,7 +131,14 @@ func (s *mcpServer) respond(line []byte, stderr io.Writer) (map[string]any, bool
 	if request.Method == "" {
 		return mcpErrorReply(request.ID, rpcInvalidRequest, "invalid request: method is required"), true
 	}
+	// MCP lifecycle: before a successful initialize only initialize and ping are served.
+	if !s.initialized && request.Method != "initialize" && request.Method != "ping" {
+		return mcpErrorReply(request.ID, rpcServerNotInitialized, "server not initialized: send initialize first"), true
+	}
 	result, err := s.handle(request)
+	if err == nil && request.Method == "initialize" {
+		s.initialized = true
+	}
 	if err != nil {
 		return mcpErrorReply(request.ID, err.Code, err.Message), true
 	}
@@ -135,6 +150,7 @@ func mcpErrorReply(id jsonv1.RawMessage, code int, message string) map[string]an
 }
 
 type mcpServer struct {
+	initialized   bool
 	defaultFolder string
 	workspace     string
 	allowWrite    bool
@@ -151,7 +167,7 @@ type mcpServer struct {
 func (s *mcpServer) handle(request mcpRPC) (any, *mcpError) {
 	switch request.Method {
 	case "initialize":
-		return s.initialize(request.Params), nil
+		return s.initialize(request.Params)
 	case "ping", "logging/setLevel":
 		return map[string]any{}, nil
 	case "tools/list":
@@ -172,11 +188,15 @@ func (s *mcpServer) handle(request mcpRPC) (any, *mcpError) {
 	return nil, &mcpError{rpcMethodNotFound, "method not found: " + request.Method}
 }
 
-func (s *mcpServer) initialize(raw jsonv1.RawMessage) map[string]any {
+func (s *mcpServer) initialize(raw jsonv1.RawMessage) (map[string]any, *mcpError) {
 	var params struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
-	_ = json.Unmarshal(raw, &params)
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &params); err != nil {
+			return nil, &mcpError{rpcInvalidParams, "invalid initialize params: " + err.Error()}
+		}
+	}
 	version := mcpProtocolVersions[0]
 	for _, supported := range mcpProtocolVersions {
 		if supported == params.ProtocolVersion {
@@ -193,7 +213,7 @@ func (s *mcpServer) initialize(raw jsonv1.RawMessage) map[string]any {
 		},
 		"serverInfo":   map[string]any{"name": "adomnia", "title": "adOmnia", "version": "1"},
 		"instructions": mcpServerInstructions,
-	}
+	}, nil
 }
 
 func (s *mcpServer) toolsCall(raw jsonv1.RawMessage) (any, *mcpError) {

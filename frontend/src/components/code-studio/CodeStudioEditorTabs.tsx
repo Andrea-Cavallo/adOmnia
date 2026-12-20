@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowRightToLine, Columns2, Globe, Lock, Pin, RotateCcw, Rows2, SquareDashed, Trash2, X } from 'lucide-react'
+import { ArrowRightToLine, ChevronLeft, ChevronRight, Columns2, Globe, Lock, Pin, RotateCcw, Rows2, SquareDashed, Trash2, X } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -81,6 +81,30 @@ export function CodeStudioEditorTabs({ documents, activeId, onRequestClose, acti
   const [menu, setMenu] = useState<{ x: number; y: number; document: GoIDEEditorDocument } | null>(null)
   const ordered = useMemo(() => orderTabs(documents, pinned), [documents, pinned])
   const listRef = useRef<HTMLDivElement>(null)
+  const [scrollState, setScrollState] = useState<{ left: boolean; right: boolean }>({ left: false, right: false })
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || multiline) {
+      setScrollState({ left: false, right: false })
+      return
+    }
+    const update = () => {
+      const left = list.scrollLeft > 4
+      const right = list.scrollLeft + list.clientWidth < list.scrollWidth - 4
+      setScrollState((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+    }
+    update()
+    list.addEventListener('scroll', update, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    ro?.observe(list)
+    return () => {
+      list.removeEventListener('scroll', update)
+      ro?.disconnect()
+    }
+  }, [ordered.length, multiline, previewTab?.active])
+  const scrollTabs = (delta: number) => {
+    listRef.current?.scrollBy?.({ left: delta, behavior: 'smooth' })
+  }
   // Keep keyboard navigation and resized editor groups centered on the selected file.
   useEffect(() => {
     const reveal = () => listRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
@@ -147,7 +171,12 @@ export function CodeStudioEditorTabs({ documents, activeId, onRequestClose, acti
 
   return (
     <div className={`code-studio-editor-tabbar flex min-w-0 shrink-0 items-stretch border-b border-border-1 ${multiline ? 'code-studio-editor-tabbar--multiline' : 'h-[32px]'}`}>
-    <div ref={listRef} role="tablist" tabIndex={0} aria-label="Open files" onKeyDown={moveFocus} className="code-studio-editor-tablist flex min-w-0 flex-1 items-stretch overflow-x-auto px-1">
+    {!multiline && scrollState.left && (
+      <button type="button" onClick={() => scrollTabs(-180)} aria-label="Scroll tabs left" title="Scroll tabs left" className="grid w-6 shrink-0 place-items-center border-r border-border-1/70 text-text-3 hover:bg-surface-2 hover:text-text-1">
+        <ChevronLeft size={13} />
+      </button>
+    )}
+    <div ref={listRef} role="tablist" tabIndex={0} aria-label="Open files" onKeyDown={moveFocus} data-fade-left={scrollState.left || undefined} data-fade-right={scrollState.right || undefined} className="code-studio-editor-tablist flex min-w-0 flex-1 items-stretch overflow-x-auto px-1">
       {ordered.map((item) => {
         const active = item.document.id === activeId && !previewTab?.active
         const isPinned = !!pinned[item.document.id]
@@ -191,6 +220,11 @@ export function CodeStudioEditorTabs({ documents, activeId, onRequestClose, acti
       )}
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={items(menu.document)} onSelect={(id) => run(id as TabAction, menu.document)} onClose={() => setMenu(null)} />}
     </div>
+    {!multiline && scrollState.right && (
+      <button type="button" onClick={() => scrollTabs(180)} aria-label="Scroll tabs right" title="Scroll tabs right" className="grid w-6 shrink-0 place-items-center border-l border-border-1/70 text-text-3 hover:bg-surface-2 hover:text-text-1">
+        <ChevronRight size={13} />
+      </button>
+    )}
     <CodeStudioOpenFilesSwitcher documents={ordered} activeId={previewTab?.active ? '' : activeId} onSelect={(id) => { selectDocument(id); onSelectDocument?.() }} />
     {actions}
     </div>

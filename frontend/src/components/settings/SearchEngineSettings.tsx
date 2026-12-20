@@ -9,6 +9,13 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** `rg --version` already starts with "ripgrep"; avoid printing the word twice. */
+export function ripgrepVersionLabel(version?: string): string {
+  const value = (version ?? '').trim()
+  if (!value) return 'ripgrep'
+  return /^ripgrep\b/i.test(value) ? value : `ripgrep ${value}`
+}
+
 /**
  * Global, session-free entry point for the Find in Files engine. ripgrep is bundled in release
  * packages but a portable/dev build can start without it; this card is where the user can see
@@ -57,7 +64,7 @@ export function SearchEngineSettings() {
           <p className="text-[11.5px] text-text-3">ripgrep is the fast search engine; without it adOmnia uses the slower built-in Go search.</p>
           <p className="mt-1 truncate font-mono text-[11px] text-text-4" title={info?.path}>
             {info?.available
-              ? `ripgrep ${info.version ?? ''} · ${info.path ?? ''}`
+              ? `${ripgrepVersionLabel(info.version)} · ${info.path ?? ''}`
               : info ? 'Not installed · using the built-in Go engine' : 'Checking…'}
           </p>
         </div>

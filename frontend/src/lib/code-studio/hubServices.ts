@@ -1,4 +1,8 @@
-/** The project's services the Hub shows as running: Code Studio Run/Debug executions mapped to their unit. */
+/**
+ * The project's services the Hub shows as running: the live services the backend tracks (the same
+ * list as the Code Studio workspace bar, already named after their module), plus Docker runs mapped
+ * to their unit.
+ */
 
 export interface HubServiceUnit { root: string; name?: string }
 export interface HubServiceExecution { sessionId: string; kind: string; status: string; workingDirectory: string; command: string }
@@ -10,8 +14,11 @@ export interface HubServices {
   total: number
 }
 
-/** Long-running kinds: a build, a test run or `make` is not a service. */
-const SERVICE_KINDS = new Set(['run', 'debug', 'docker-run', 'docker-compose'])
+/**
+ * Docker runs are not live sessions; every other long-running kind (go run, spring-boot:run,
+ * uvicorn…) arrives already decided by the backend in `liveServices`.
+ */
+const DOCKER_KINDS = new Set(['docker-run', 'docker-compose'])
 
 // Windows paths: separators and case do not distinguish folders.
 const normalized = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
@@ -30,10 +37,10 @@ function unitOf(units: HubServiceUnit[], directory: string): HubServiceUnit | un
     .sort((a, b) => normalized(b.root).length - normalized(a.root).length)[0]
 }
 
-export function hubServices(units: HubServiceUnit[], executions: HubServiceExecution[], sessionId: string | null): HubServices {
-  const running = new Set<string>()
+export function hubServices(units: HubServiceUnit[], executions: HubServiceExecution[], sessionId: string | null, liveServices: readonly string[] = []): HubServices {
+  const running = new Set<string>(liveServices)
   for (const execution of executions) {
-    if (execution.sessionId !== sessionId || execution.status !== 'running' || !SERVICE_KINDS.has(execution.kind)) continue
+    if (execution.sessionId !== sessionId || execution.status !== 'running' || !DOCKER_KINDS.has(execution.kind)) continue
     const unit = unitOf(units, execution.workingDirectory)
     running.add(unit ? unit.name || lastSegment(unit.root) : execution.command.split(' ')[0] || execution.kind)
   }

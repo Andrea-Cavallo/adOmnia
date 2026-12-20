@@ -126,8 +126,7 @@ func (a *App) OpenSwaggerEditorWindow() error {
 	if a.swaggerWindow == nil {
 		return fmt.Errorf("desktop runtime is not initialized")
 	}
-	a.swaggerWindow.Open()
-	return nil
+	return a.swaggerWindow.Open()
 }
 
 // ServiceStartup is Wails v3's lifecycle hook. The existing OnStartup method
@@ -188,8 +187,12 @@ func (a *App) OnStartup(ctx context.Context) {
 	}
 	startupStages["pluginsMs"] = float64(time.Since(stageStarted).Microseconds()) / 1000
 	stageStarted = time.Now()
-	sidecar.InitToken()
-	devlog.Log("OnStartup", "sidecar token generato", nil)
+	if err := sidecar.InitToken(); err != nil {
+		log.Printf("[app] ERROR: sidecar token: %v", err)
+		devlog.Err("OnStartup", "generazione token sidecar fallita", err, nil)
+	} else {
+		devlog.Log("OnStartup", "sidecar token generato", nil)
+	}
 	proxy.Configure(dataDir(), func(data []byte) error {
 		return storage.Put("proxy", "rules", data)
 	})
@@ -290,6 +293,22 @@ func (a *App) SelectFile(title, filterLabel, pattern string) (string, error) {
 		dialog = dialog.AddFilter(strings.TrimSpace(filterLabel), pattern)
 	}
 	path, err := dialog.PromptForSingleSelection()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(path), nil
+}
+
+// SelectSaveFile opens a native save dialog and returns the chosen path only:
+// the caller (e.g. a Database Studio export) writes the file itself.
+func (a *App) SelectSaveFile(title, defaultName string) (string, error) {
+	if a.desktop == nil {
+		return "", fmt.Errorf("desktop runtime not initialized")
+	}
+	path, err := a.desktop.Dialog.SaveFile().
+		SetMessage(strings.TrimSpace(title)).
+		SetFilename(filepath.Base(strings.TrimSpace(defaultName))).
+		PromptForSingleSelection()
 	if err != nil {
 		return "", err
 	}

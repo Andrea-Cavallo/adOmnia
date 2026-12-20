@@ -357,11 +357,12 @@ func TestMCPStdioExposesWorkspaceTools(t *testing.T) {
 	root := mcpOsgiWorkspace(t)
 	var out bytes.Buffer
 	line := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"osgi_workspace","arguments":{}}}`
-	if code := MCP([]string{"mcp", root}, strings.NewReader(line+"\n"), &out, &bytes.Buffer{}); code != 0 {
+	if code := MCP([]string{"mcp", root}, strings.NewReader(mcpHandshakeLine+"\n"+line+"\n"), &out, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
+	replies := strings.Split(strings.TrimSpace(out.String()), "\n")
 	var reply map[string]any
-	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+	if err := json.Unmarshal([]byte(replies[len(replies)-1]), &reply); err != nil {
 		t.Fatal(err)
 	}
 	result, ok := reply["result"].(map[string]any)

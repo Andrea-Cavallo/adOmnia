@@ -286,3 +286,37 @@
 .monaco-editor .code-studio-rainbow-tag-3 { color: var(--rainbow-3) !important; }
 .monaco-editor .code-studio-rainbow-tag-4 { color: var(--rainbow-4) !important; }
 .monaco-editor .code-studio-rainbow-tag-5 { color: var(--rainbow-5) !important; }
+
+/* monaco-hover-scrollable-fix: keep long LSP/Javadoc hovers and gopls autocomplete docs readable & scrollable */
+.monaco-editor .monaco-hover {
+  max-height: min(380px, 55vh) !important;
+  overflow-y: auto !important;
+  z-index: 60 !important;
+}
+.monaco-editor .monaco-hover .monaco-hover-content {
+  max-height: min(360px, 52vh) !important;
+  overflow-y: auto !important;
+}
+.monaco-editor .suggest-details-container {
+  min-height: 140px !important;
+  max-height: min(360px, 50vh) !important;
+  max-width: 480px !important;
+}
+.monaco-editor .suggest-details {
+  min-height: 140px !important;
+  max-height: min(360px, 50vh) !important;
+  overflow-y: auto !important;
+}
+.monaco-editor .suggest-details .body {
+  max-height: min(340px, 48vh) !important;
+  overflow-y: auto !important;
+}
+.code-studio-editor-tablist[data-fade-left][data-fade-right] {
+  mask-image: linear-gradient(to right, transparent, black 18px, black calc(100% - 18px), transparent);
+}
+.code-studio-editor-tablist[data-fade-left]:not([data-fade-right]) {
+  mask-image: linear-gradient(to right, transparent, black 18px, black 100%);
+}
+.code-studio-editor-tablist[data-fade-right]:not([data-fade-left]) {
+  mask-image: linear-gradient(to right, black 0, black calc(100% - 18px), transparent);
+}

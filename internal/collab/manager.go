@@ -129,6 +129,16 @@ func (m *Manager) Host(ip string, port int, name string) (Status, error) {
 		m.mu.Unlock()
 		return Status{}, errBusy
 	}
+	sessionID, err := randomToken(8)
+	if err != nil {
+		m.mu.Unlock()
+		return Status{}, err
+	}
+	selfID, err := randomToken(8)
+	if err != nil {
+		m.mu.Unlock()
+		return Status{}, err
+	}
 	ln, err := tls.Listen("tcp", net.JoinHostPort(parsed.String(), strconv.Itoa(port)), &tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{cert},
@@ -137,9 +147,9 @@ func (m *Manager) Host(ip string, port int, name string) (Status, error) {
 		m.mu.Unlock()
 		return Status{}, fmt.Errorf("impossibile aprire la porta di collaborazione: %w", err)
 	}
-	m.mode, m.sessionID, m.fp, m.address = ModeHost, randomToken(8), fp, ln.Addr().String()
+	m.mode, m.sessionID, m.fp, m.address = ModeHost, sessionID, fp, ln.Addr().String()
 	m.certPEM, m.keyPEM = certPEM, keyPEM
-	m.self = Participant{ID: randomToken(8), Name: cleanName(name), Role: RoleController, Host: true, JoinedAt: time.Now()}
+	m.self = Participant{ID: selfID, Name: cleanName(name), Role: RoleController, Host: true, JoinedAt: time.Now()}
 	m.invites, m.peers, m.seq = map[string]pendingInvite{}, map[string]*peer{}, 0
 	m.resumes = map[string]resumeTicket{}
 	m.recoveryPending, m.recoveryError = false, ""
@@ -173,7 +183,10 @@ func (m *Manager) CreateInvite(role Role, ttl time.Duration) (Invite, error) {
 	if m.mode != ModeHost {
 		return Invite{}, errNotHost
 	}
-	token := randomToken(32)
+	token, err := randomToken(32)
+	if err != nil {
+		return Invite{}, err
+	}
 	expires := time.Now().Add(ttl)
 	m.invites[token] = pendingInvite{role: role, expires: expires}
 	audit("invite.created", m.sessionID, m.self.ID, role, "")
@@ -233,8 +246,8 @@ func (m *Manager) admit(h hello, ip string, p *peer) (Participant, string) {
 		m.mu.Unlock()
 		return Participant{}, "invito non valido o già usato"
 	}
-	delete(m.invites, match)
 	if time.Now().After(inv.expires) {
+		delete(m.invites, match)
 		m.mu.Unlock()
 		return Participant{}, "invito scaduto"
 	}
@@ -242,8 +255,18 @@ func (m *Manager) admit(h hello, ip string, p *peer) (Participant, string) {
 		m.mu.Unlock()
 		return Participant{}, "sessione piena"
 	}
-	participant := Participant{ID: randomToken(8), Name: cleanName(h.Name), Role: inv.role, Address: ip, JoinedAt: time.Now()}
-	resume := randomToken(32)
+	participantID, err := randomToken(8)
+	if err != nil {
+		m.mu.Unlock()
+		return Participant{}, "impossibile generare identificativi di sessione"
+	}
+	resume, err := randomToken(32)
+	if err != nil {
+		m.mu.Unlock()
+		return Participant{}, "impossibile generare identificativi di sessione"
+	}
+	delete(m.invites, match)
+	participant := Participant{ID: participantID, Name: cleanName(h.Name), Role: inv.role, Address: ip, JoinedAt: time.Now()}
 	m.pruneResumesLocked()
 	if len(m.resumes) >= maxParticipants-1 {
 		m.mu.Unlock()
@@ -367,7 +390,11 @@ func sanitizeShare(s Share) (Share, error) {
 		return Share{}, fmt.Errorf("contenuto non valido: %w", err)
 	}
 	if s.ID == "" {
-		s.ID = randomToken(8)
+		id, err := randomToken(8)
+		if err != nil {
+			return Share{}, err
+		}
+		s.ID = id
 	}
 	s.Title = cleanName(s.Title)
 	data, redacted = restoreSelectedVariables(data, selected, redacted)
@@ -854,10 +881,20 @@ func cleanName(name string) string {
 	return name
 }
 
-func mustJSON(v any) jsonv1.RawMessage {
+func marshalJSON(v any) (jsonv1.RawMessage, error) {
 	b, err := jsonutil.Marshal(v)
 	if err != nil {
-		panic("collab: payload non serializzabile: " + err.Error())
+		return nil, fmt.Errorf("collab: payload non serializzabile: %w", err)
+	}
+	return b, nil
+}
+
+func mustJSON(v any) jsonv1.RawMessage {
+	b, err := marshalJSON(v)
+	if err != nil {
+		// Known collab payloads are plain structs and strings. If marshal still
+		// fails, keep the session alive with a JSON string the peer can reject.
+		return jsonv1.RawMessage(`"payload non serializzabile"`)
 	}
 	return b
 }

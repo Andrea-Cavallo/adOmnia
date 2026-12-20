@@ -262,7 +262,7 @@ const BASE = {
       },
       about: {
         title: 'About',
-        subtitle: 'adOmnia — A local-first API development toolbox.',
+        subtitle: 'adOmnia — The Multi-IDE for the AI era: test, verify and understand code.',
         version: 'Version',
         buildDate: 'Build date',
         commitHash: 'Commit hash',
@@ -552,7 +552,7 @@ const BASE = {
       },
       about: {
         title: 'Informazioni',
-        subtitle: 'adOmnia — Un toolbox di sviluppo API local-first.',
+        subtitle: "adOmnia — Il Multi-IDE per l'era AI: testa, verifica e capisce il codice.",
         version: 'Versione',
         buildDate: 'Data build',
         commitHash: 'Hash commit',

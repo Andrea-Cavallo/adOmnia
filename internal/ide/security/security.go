@@ -143,7 +143,10 @@ func Scan(root string, analyzers ...Analyzer) (Report, error) {
 		report.Findings = report.Findings[:maxFindings]
 		report.Truncated = true
 	}
-	settings, _ := LoadSettings(root)
+	settings, err := LoadSettings(root)
+	if err != nil {
+		return report, err
+	}
 	ApplySettings(report.Findings, settings)
 	sortFindings(report.Findings)
 	return report, nil

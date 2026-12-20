@@ -126,3 +126,14 @@ describe('diagram export helpers', () => {
     expect(new TextDecoder().decode(Uint8Array.from(atob(base64OfText('ciao → è')), (c) => c.charCodeAt(0)))).toBe('ciao → è')
   })
 })
+
+describe('diagram ↔ project scope', () => {
+  const scope = { name: 'adomnia-logistics', roots: ['C:\\work\\adomnia-logistics', 'C:/work/adomnia-logistics'] }
+  it('keeps drawn diagrams everywhere and generated ones with their project', async () => {
+    const { diagramFitsProject } = await import('./model')
+    expect(diagramFitsProject({}, scope)).toBeUndefined()
+    expect(diagramFitsProject({ root: 'c:/work/adomnia-logistics/' }, scope)).toBe(true)
+    expect(diagramFitsProject({ root: 'C:\\work\\adOmnia-workspace' }, scope)).toBe(false)
+    expect(diagramFitsProject({ project: 'adOmnia-workspace' }, scope)).toBe(false)
+  })
+})

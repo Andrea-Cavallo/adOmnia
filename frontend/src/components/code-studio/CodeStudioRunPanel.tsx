@@ -6,7 +6,7 @@ import { CodeStudioConsoleRow } from './CodeStudioConsoleRow'
 import { CodeStudioExecutionDetails } from './CodeStudioExecutionDetails'
 import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
 import { consoleOutputLines } from './codeStudioConsolePresentation'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo, type ReactNode } from 'react'
 import type { CodeStudioCommandId } from './codeStudioCommands'
 import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Square, X } from 'lucide-react'
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
@@ -21,7 +21,7 @@ import { useAppStore } from '@/stores/app'
 import { resolveConsolePath } from './codeStudioConsolePaths'
 import { consoleServerURL, dockerRedrawKey, parseConsoleLines, type ConsoleParsedLine } from './codeStudioConsoleLines'
 import { CONSOLE_WINDOW, CONSOLE_WINDOW_STEP, MAX_RENDERED_LINES, consoleVisibleStart } from './codeStudioConsoleWindow'
-import { consoleLogLevel, consoleSegments, type ConsoleLogLevel } from './codeStudioLogLevels'
+import { consoleHeaderWidth, consoleLogLevel, consoleSegments, type ConsoleLogLevel, type ConsoleSegmentKind } from './codeStudioLogLevels'
 import { CodeStudioProblems, type CodeStudioBuildProblem } from './CodeStudioProblems'
 import { CodeStudioReferences } from './CodeStudioReferences'
 import { CodeStudioFindInFiles } from './CodeStudioFindInFiles'
@@ -93,7 +93,7 @@ function renderAnsi(raw: string) {
 const LEVEL_TEXT: Record<ConsoleLogLevel, string> = {
   error: 'text-danger',
   warn: 'text-warning',
-  info: 'text-text-1',
+  info: 'text-text-2',
   debug: 'text-text-4',
   success: 'text-success',
 }
@@ -117,17 +117,45 @@ function consoleLineClass(line: ParsedLine, level: ConsoleLogLevel | null): stri
   return line.stream === 'stderr' && line.path ? 'text-danger' : 'text-text-1'
 }
 
-function renderConsoleLine(line: ParsedLine, level: ConsoleLogLevel | null) {
-  if (line.raw !== line.text || !level) return renderAnsi(line.raw)
-  return consoleSegments(line.text).map((segment, index) => (
-    <span key={index} className={segment.kind === 'timestamp' ? 'text-text-4' : segment.kind === 'level' ? LEVEL_TOKEN[level] : undefined}>{segment.text}</span>
-  ))
+const SEGMENT_CLASS: Partial<Record<ConsoleSegmentKind, string>> = {
+  timestamp: 'text-text-4',
+  thread: 'text-text-4',
+  logger: 'text-info',
+  'json-key': 'text-info',
+  'json-string': 'text-success',
+  'json-number': 'text-warning',
+  'json-literal': 'text-method-patch',
+}
+
+// Un colore stabile per servizio docker compose, come fa `docker compose logs`.
+const SOURCE_CLASS = ['text-info', 'text-success', 'text-warning', 'text-method-patch', 'text-danger']
+function sourceClass(name: string): string {
+  let hash = 0
+  for (const char of name) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 1_000_003
+  return `${SOURCE_CLASS[hash % SOURCE_CLASS.length]} font-semibold`
+}
+
+// ponytail: oltre 48 colonne l'intestazione è troppo larga, le righe a capo ripartono da sinistra.
+const MAX_HANGING_INDENT = 48
+
+function renderConsoleLine(line: ParsedLine, level: ConsoleLogLevel | null): { content: ReactNode; indent: number } {
+  if (line.raw !== line.text) return { content: renderAnsi(line.raw), indent: 0 }
+  const segments = consoleSegments(line.text)
+  const header = consoleHeaderWidth(segments)
+  const content = segments.map((segment, index) => {
+    const className = segment.kind === 'level' && level ? LEVEL_TOKEN[level]
+      : segment.kind === 'source' ? sourceClass(segment.text.split('|')[0].trim())
+      : SEGMENT_CLASS[segment.kind]
+    return <span key={index} className={className}>{segment.text}</span>
+  })
+  return { content, indent: header <= MAX_HANGING_INDENT ? header : 0 }
 }
 
 /** Memoizzata: un aggiornamento disegna solo le righe nuove, non le mille già a schermo. */
 const ConsoleLine = memo(function ConsoleLine({ line, wrap, workingDirectory, openLocation }: Readonly<{ line: ParsedLine; wrap: boolean; workingDirectory: string; openLocation: (path: string, line: number, column?: number) => unknown }>) {
   const level = line.stream === 'system' ? null : consoleLogLevel(line.text)
-  return <CodeStudioConsoleRow line={line} wrap={wrap} className={consoleLineClass(line, level)} onNavigate={line.path && line.line ? () => void openLocation(resolveConsolePath(line.path!, workingDirectory), line.line!, line.column) : undefined}>{renderConsoleLine(line, level)}</CodeStudioConsoleRow>
+  const { content, indent } = line.stream === 'system' ? { content: renderAnsi(line.raw), indent: 0 } : renderConsoleLine(line, level)
+  return <CodeStudioConsoleRow line={line} wrap={wrap} indent={indent} className={consoleLineClass(line, level)} onNavigate={line.path && line.line ? () => void openLocation(resolveConsolePath(line.path!, workingDirectory), line.line!, line.column) : undefined}>{content}</CodeStudioConsoleRow>
 })
 
 function formatDuration(milliseconds: number): string {
@@ -218,12 +246,18 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   const allExecutions = useCodeStudioStore((state) => state.executions)
   const executions = useMemo(() => allExecutions.filter((execution) => execution.sessionId === sessionId), [allExecutions, sessionId])
   const activeRunId = useCodeStudioStore((state) => state.activeRunBySession[sessionId] ?? null)
+  const runConfigs = useCodeStudioStore((state) => state.runConfigsBySession[sessionId])
+  const configByRun = useCodeStudioStore((state) => state.configByRun)
   const stopRun = useCodeStudioStore((state) => state.stopRun)
   const restartRun = useCodeStudioStore((state) => state.restartRun)
   const closeRun = useCodeStudioStore((state) => state.closeRun)
   const sendRunInput = useCodeStudioStore((state) => state.sendRunInput)
   const openLocation = useCodeStudioStore((state) => state.openLocation)
   const active = executions.find((execution) => execution.id === activeRunId) ?? executions[executions.length - 1] ?? null
+  const executionTitle = (execution: GoIDEExecution) => {
+    const configId = configByRun[execution.id]
+    return runConfigs?.find((config) => config.id === configId)?.name ?? executionLabel(execution)
+  }
   useEffect(() => setInputOpen(false), [active?.id, active?.status])
   const closeInput = () => { setInputOpen(false); inputToggleRef.current?.focus() }
   // Solo i chunk dell'esecuzione attiva: l'output di un'altra run (o di un altro progetto) non deve
@@ -288,7 +322,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
         {view === 'debug' && debugState !== 'none' && <span className={`flex items-center gap-1.5 text-[11px] ${debugState === 'stopped' ? 'text-warning' : 'text-success'}`}><span className={`h-1.5 w-1.5 rounded-full ${debugState === 'stopped' ? 'bg-warning' : 'bg-success'}`} />{debugState === 'stopped' ? 'Paused' : 'Debugging'}</span>}
         {view === 'run' && active && <>
           <CodeStudioToolbarSelect label="Active run" value={active.id} className="w-48 max-w-60"
-            options={executions.map((execution) => ({ value: execution.id, label: `${execution.kind} · ${execution.id.slice(-6)}`, description: `${execution.status} · ${execution.command}`, icon: SquareTerminal }))}
+            options={executions.map((execution) => ({ value: execution.id, label: executionTitle(execution), description: `${execution.kind} · ${execution.status} · ${execution.command}`, icon: SquareTerminal }))}
             onChange={(id) => void selectToolRun(sessionId, tool, id)} />
           <span className={`ml-2 flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px] ${statusClass(active.status)}`} title={`${active.command}\n${active.workingDirectory}`}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[active.status] ?? 'bg-text-4'}`} aria-hidden="true" />
@@ -349,7 +383,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
         <div data-a11y-click-exempt role="presentation" onClick={(event) => {
           if ((event.target as HTMLElement).closest('button, a') || window.getSelection()?.toString()) return
           inputRef.current?.focus({ preventScroll: true })
-        }} className="min-h-0 flex-1 overflow-auto px-4 pb-4 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
+        }} className="min-h-0 flex-1 overflow-auto px-4 pb-6 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
           {active && !onlyLogs && <CodeStudioExecutionDetails key={active.id} execution={active} search={search} />}
           {!active && <p className="font-sans text-text-4">Build or run the project, or press ▶ next to func main or a test, to open a real console.</p>}
           {active && visibleLines.length === 0 && <p className="text-text-3">{search ? 'No output matches your search.' : active.status === 'running' ? 'Waiting for output…' : 'Process produced no output.'}</p>}

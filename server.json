@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Andrea-Cavallo/adomnia",
   "title": "adOmnia",
-  "description": "Local-first API toolbox: collections, Kafka, load tests and Code Studio over MCP.",
+  "description": "Local-first Go/Wails Multi-IDE with a built-in MCP server.",
   "repository": { "url": "https://github.com/Andrea-Cavallo/adOmnia", "source": "github" },
   "version": "0.0.0",
   "packages": [

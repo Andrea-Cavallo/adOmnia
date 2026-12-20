@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { sqlCompletions } from './sqlComplete'
+import { sqlFunctions, type SqlCompletionContext } from './sqlComplete'
 
 const schema = { users: ['id', 'email', 'created_at'], orders: ['id', 'user_id', 'total'] }
 const labels = (q: string, caret = q.length, explicit = false) => sqlCompletions(q, caret, schema, explicit)?.items.map((i) => i.label) ?? []
@@ -57,5 +58,31 @@ describe('contextual completion', () => {
     const types = { users: { email: 'text' } }
     const items = sqlCompletions('SELECT * FROM users WHERE em', 28, schema, false, types)?.items
     expect(items?.[0]).toMatchObject({ label: 'email', detail: 'users · text' })
+  })
+})
+
+describe('sqlCompletions: schemas and functions', () => {
+  const schema = { users: ['id', 'email'], orders: ['id'] }
+  const ctx: SqlCompletionContext = { namespaces: ['public', 'billing'], namespace: 'public', functions: sqlFunctions('postgres') }
+  const labels = (q: string, c = ctx, s: Record<string, string[]> = schema) => sqlCompletions(q, q.length, s, true, undefined, c)?.items.map((i) => `${i.kind}:${i.label}`) ?? []
+
+  it('suggests schemas next to tables after FROM, and only schemas after USE', () => {
+    expect(labels('SELECT * FROM bi')).toEqual(['schema:billing'])
+    expect(labels('SELECT * FROM ')).toEqual(expect.arrayContaining(['table:users', 'schema:public']))
+    expect(labels('USE ')).toEqual(['schema:public', 'schema:billing'])
+  })
+
+  it('suggests engine functions', () => {
+    expect(labels('SELECT date_tr')).toContain('function:DATE_TRUNC')
+    expect(labels('SELECT GETD', { functions: sqlFunctions('sqlserver') })).toContain('function:GETDATE')
+    expect(sqlFunctions('postgres')).not.toContain('GETDATE')
+  })
+
+  it('suggests the tables of a schema after `schema.`', () => {
+    expect(labels('SELECT * FROM public.')).toEqual(expect.arrayContaining(['table:users', 'table:orders']))
+    expect(labels('SELECT * FROM billing.')).toEqual([])
+    const mssql = { 'dbo.users': ['id'], 'sales.orders': ['id'] }
+    expect(labels('SELECT * FROM sales.', {}, mssql)).toEqual(['table:orders'])
+    expect(labels('SELECT * FROM sa', {}, mssql)).toContain('schema:sales')
   })
 })

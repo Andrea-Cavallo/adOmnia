@@ -264,7 +264,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               <button
                 key={command.id}
                 type="button"
-                onMouseEnter={() => setSelectedIndex(index)}
+                onMouseMove={() => { if (selectedIndex !== index) setSelectedIndex(index) }}
                 onClick={() => execute(command)}
                 className={cn(
                   'group flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left',

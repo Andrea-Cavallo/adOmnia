@@ -2,6 +2,8 @@
 import type { UiMessage } from '@/lib/uiI18n'
 
 export const RU_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
+  "How-To Guide (Shift+?)": "Руководство (Shift+?)",
+  "Help": "Справка",
   "Good morning.": "Доброе утро.",
   "An early start.": "Ранний старт.",
   "What are we building today?": "Что создадим сегодня?",
@@ -132,7 +134,10 @@ export const RU_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "Классический",
   "Pixel art": "Пиксель-арт",
   "Application resources": "Ресурсы приложения",
-  "Servers": "Серверы",
+  "Language servers": "Языковые серверы",
+  "No language server running.": "Нет запущенных языковых серверов.",
+  "Stopping…": "Остановка…",
+  "Stop this language server: it starts again when you edit a file of its language.": "Остановить этот языковой сервер: он запустится снова при редактировании файла этого языка.",
   "Memory target": "Целевой объём памяти",
   "Memory pressure": "Нагрузка на память",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "Ориентировочное значение для приложения и дочерних процессов. Активная работа остаётся защищённой; общие страницы могут учитываться несколько раз.",

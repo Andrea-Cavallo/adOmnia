@@ -54,7 +54,7 @@ export function WebSocketComposer({ tabId, request, vars, onChange, onSend }: We
 
   return (
     <div data-ws-composer className="flex min-h-0 flex-1 flex-col border-b border-border-1">
-      <div className="api-section-strip flex items-stretch border-b border-border-1">
+      <div className="api-section-strip flex min-w-0 items-stretch border-b border-border-1">
         <div role="tablist" aria-label={'Connection sections'} className="flex min-w-0 flex-1 flex-nowrap items-stretch gap-0.5 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {sections.filter((item) => PRIMARY_SECTIONS.includes(item.id)).map((item) => {
             const active = section === item.id
@@ -79,7 +79,7 @@ export function WebSocketComposer({ tabId, request, vars, onChange, onSend }: We
         </div>
         <select
           aria-label={tr('More')}
-          className="api-section-more"
+          className="api-section-more shrink-0"
           value={PRIMARY_SECTIONS.includes(section) ? '' : section}
           onChange={(event) => { if (event.target.value) setSection(event.target.value as WsSection) }}
         >

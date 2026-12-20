@@ -69,6 +69,9 @@ func TestCreateLocalSQLiteRejectsUnsafeName(t *testing.T) {
 
 func TestSQLiteQueryHandlerEndToEnd(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "studio.db")
+	if _, err := createSQLiteFile(path); err != nil {
+		t.Fatal(err)
+	}
 	connection := dbConnectionRequest{Driver: "sqlite", SQLitePath: path}
 
 	run := func(query string, limit int) dbQueryResponse {

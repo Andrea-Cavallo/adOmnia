@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { X, Plus, Trash2, Upload, FileJson, Check, Eye, EyeOff, ShieldCheck, LockKeyhole, Download, Grid3x3, Layers } from 'lucide-react'
+import { EnvironmentBadge, environmentStyle } from './EnvironmentBadge'
 import type { Environment, EnvVariable } from '@/lib/types'
 import { uid, blankEnvVar } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -301,7 +302,7 @@ export function EnvModal({
                         }}
                         className="min-w-0 flex-1 truncate text-left outline-none"
                       >
-                        {env.name}
+                        <EnvironmentBadge name={env.name} />
                       </button>
                     )}
                     <button
@@ -330,7 +331,8 @@ export function EnvModal({
             {/* Right: Variable Table & Import */}
             <div className="flex-1 flex flex-col min-w-0">
               {selectedEnv ? (
-                <div className="flex-1 flex flex-col p-3 gap-3 overflow-auto">
+                <div className="environment-context flex-1 flex flex-col p-3 gap-3 overflow-auto" style={environmentStyle(selectedEnv.name)}>
+                  <div><EnvironmentBadge name={selectedEnv.name} /></div>
                   <label className="flex items-center gap-2 px-2 py-2 border border-border-2 rounded bg-surface-2/50 cursor-pointer">
                     <input
                       type="checkbox"

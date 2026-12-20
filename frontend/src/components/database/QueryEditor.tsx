@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlignLeft, ChevronDown, FilePlus2, Play, Save, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
+import { ScrollText, AlignLeft, ChevronDown, History, Star, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   caretPosition, highlightedJson, highlightedSql, jsonValidity,
   type QueryTab,
 } from './dbShared'
-import { sqlCompletions, type SqlColumnTypes, type SqlCompletion, type SqlCompletionItem, type SqlSchema } from './sqlComplete'
+import { sqlCompletions, type SqlColumnTypes, type SqlCompletion, type SqlCompletionContext, type SqlCompletionItem, type SqlSchema } from './sqlComplete'
 import { jsonCompletions, type JsonCompleteContext } from './jsonComplete'
 import { activeStop, parseSnippet, renderSnippetText, type ParsedSnippet } from './snippet'
 import { splitStatements, statementAt, type DbKind, type QueryInterpretation } from './queryInterpreter'
+import { indentQuery, newlineQuery } from './queryEditing'
 import { applyChip, suggestChips } from './queryChips'
 
 /** A template to expand in the editor; `token` changes on every request so the same body can be inserted twice. */
@@ -28,16 +29,27 @@ interface SnippetSession {
 }
 
 interface QueryEditorProps {
+  /** Connection the query runs against; picked from `connectionNames`. */
+  connectionId: string
+  onSelectConnection: (id: string) => void
+  /** Open query library panel, null when closed. */
+  library: 'Favorites' | 'History' | 'Log' | null
+  onLibrary: (library: 'Favorites' | 'History' | 'Log' | null) => void
+  connectionNames?: Record<string, string>
+  onMoveTab?: (from: string, to: string) => void
   tabs: QueryTab[]
   activeTabId: string
   query: string
   isMongo: boolean
   isRedis?: boolean
+  isElastic?: boolean
   dangerous: boolean
   varsCount: number
   limit: number
   timeoutMs: number
   running: boolean
+  /** Aborts the running request: the backend cancels the statement through its context. */
+  onStop?: () => void
   focusToken: number
   /** table → columns, drives SQL completion (empty until the schema is loaded). */
   schema: SqlSchema
@@ -60,6 +72,8 @@ interface QueryEditorProps {
   jsonContext: JsonCompleteContext | null
   /** table → column → type for SQL completion details. */
   columnTypes: SqlColumnTypes
+  /** Schemas/keyspaces and built-in functions for SQL completion. */
+  completionContext?: SqlCompletionContext
   snippetRequest: SnippetRequest | null
   /** Called once the request has been expanded, so the owner can drop it. */
   onSnippetApplied: () => void
@@ -84,6 +98,8 @@ const KIND_STYLE: Record<SqlCompletionItem['kind'], string> = {
   table: 'text-accent',
   column: 'text-success',
   keyword: 'text-text-3',
+  schema: 'text-warning',
+  function: 'text-info',
 }
 
 function charWidth(el: HTMLElement): number {
@@ -116,8 +132,8 @@ export function QueryEditor(props: QueryEditorProps) {
     tabs, activeTabId, query, isMongo, dangerous, varsCount, limit, timeoutMs, running, focusToken, schema,
     onSelectTab, onAddTab, onCloseTab, onChangeQuery, onSetLimit, onSetTimeout, onRun, onFormat, onSave, canAnalyze,
   } = props
-  const isJson = isMongo || !!props.isRedis
-  const { driver, interpretation, jsonContext, columnTypes, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
+  const isJson = isMongo || !!props.isRedis || !!props.isElastic
+  const { driver, interpretation, jsonContext, columnTypes, completionContext, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
 
   const taRef = useRef<HTMLTextAreaElement>(null)
   const session = useRef<SnippetSession | null>(null)
@@ -195,7 +211,7 @@ export function QueryEditor(props: QueryEditorProps) {
   const suggest = (value: string, caretAt: number, explicit = false) => {
     const next = isJson
       ? (jsonContext ? jsonCompletions(value, caretAt, jsonContext, explicit) : null)
-      : sqlCompletions(value, caretAt, schema, explicit, columnTypes)
+      : sqlCompletions(value, caretAt, schema, explicit, columnTypes, completionContext)
     setCompletion(next && { ...next, caret: caretAt })
     setSelected(0)
   }
@@ -243,6 +259,13 @@ export function QueryEditor(props: QueryEditorProps) {
             return (
               <div
                 key={tab.id}
+                draggable={!!props.onMoveTab}
+                onDragStart={e => e.dataTransfer.setData('application/x-adomnia-query', tab.id)}
+                onDragOver={e => { if (e.dataTransfer.types.includes('application/x-adomnia-query')) e.preventDefault() }}
+                onDrop={e => {
+                  const from = e.dataTransfer.getData('application/x-adomnia-query')
+                  if (from) { e.preventDefault(); e.stopPropagation(); props.onMoveTab?.(from, tab.id) }
+                }}
                 className={cn(
                   'group flex h-8 items-center gap-2 rounded-md border px-3 text-[12px] transition-colors focus-within:ring-2 focus-within:ring-accent',
                   isActive
@@ -250,9 +273,15 @@ export function QueryEditor(props: QueryEditorProps) {
                     : 'border-transparent text-text-3 hover:bg-surface-2 hover:text-text-2'
                 )}
               >
-                <button type="button" role="tab" aria-selected={isActive} onClick={() => onSelectTab(tab.id)} className="flex min-w-0 items-center gap-2 outline-none">
+                <button type="button" role="tab" aria-selected={isActive}
+                  onKeyDown={e => {
+                    if (!e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+                    const target = tabs[tabs.indexOf(tab) + (e.key === 'ArrowLeft' ? -1 : 1)]
+                    if (target) { e.preventDefault(); props.onMoveTab?.(tab.id, target.id) }
+                  }}
+                  title={[tab.connectionId && props.connectionNames?.[tab.connectionId], tab.name, 'Alt + ← / → to reorder'].filter(Boolean).join(' · ')} onClick={() => onSelectTab(tab.id)} className="flex min-w-0 items-center gap-2 outline-none">
                   <Terminal size={12} className={isActive ? 'text-accent' : 'text-text-4'} />
-                  <span className="max-w-[140px] truncate">{tab.name}</span>
+                  <span className="max-w-[170px] truncate">{tab.connectionId && props.connectionNames?.[tab.connectionId] && <span className="text-text-3">{props.connectionNames[tab.connectionId]} / </span>}{tab.name}</span>
                   {isActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
                 </button>
                 {tabs.length > 1 && (
@@ -273,9 +302,32 @@ export function QueryEditor(props: QueryEditorProps) {
         </div>
 
         <div className="flex flex-none items-center gap-1">
+          {props.connectionNames && Object.keys(props.connectionNames).length > 1 && (
+            <select
+              aria-label="Connection"
+              value={props.connectionId}
+              disabled={running}
+              onChange={(e) => props.onSelectConnection(e.target.value)}
+              className="h-7 max-w-[160px] truncate rounded-md border border-border-2 bg-surface-1 px-2 text-[11.5px] text-text-2"
+            >
+              {Object.entries(props.connectionNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          )}
+          <ToolButton icon={<History size={13} />} label="History" active={props.library === 'History'} onClick={() => props.onLibrary(props.library === 'History' ? null : 'History')} />
+          <ToolButton icon={<ScrollText size={13} />} label="Log" active={props.library === 'Log'} onClick={() => props.onLibrary(props.library === 'Log' ? null : 'Log')} />
+          <ToolButton icon={<Star size={13} />} label="Favorites" active={props.library === 'Favorites'} onClick={() => props.onLibrary(props.library === 'Favorites' ? null : 'Favorites')} />
           <ToolButton icon={<FilePlus2 size={13} />} label="New Query" onClick={onAddTab} />
           <ToolButton icon={<Save size={13} />} label="Save" onClick={onSave} />
           <ToolButton icon={<AlignLeft size={13} />} label="Format" onClick={onFormat} />
+          {running && props.onStop && (
+            <button
+              onClick={props.onStop}
+              title="Cancel the running query"
+              className="flex h-7 items-center gap-1.5 rounded-md border border-border-2 px-2.5 text-[11.5px] font-semibold text-error transition-colors hover:bg-surface-2"
+            >
+              <Square size={11} fill="currentColor" /> Stop
+            </button>
+          )}
           <div className="relative flex">
             <button
               onClick={() => onRun(false)}
@@ -374,7 +426,7 @@ export function QueryEditor(props: QueryEditorProps) {
             onScroll={() => setCompletion((c) => c && { ...c })}
             spellCheck={false}
             aria-label="Database query editor"
-            placeholder={props.isRedis ? 'Enter a Redis JSON command...' : isMongo ? 'Enter a MongoDB JSON operation...' : 'Enter a SQL query...'}
+            placeholder={props.isElastic ? 'Enter an Elasticsearch request: {"method":"POST","path":"/index/_search","body":{…}}' : props.isRedis ? 'Enter a Redis JSON command...' : isMongo ? 'Enter a MongoDB JSON operation...' : 'Enter a SQL query...'}
             className="absolute inset-0 h-full w-full resize-none bg-transparent px-3 py-3 font-mono text-[12.5px] text-transparent caret-accent outline-none placeholder:text-text-4"
             style={{ tabSize: 2, lineHeight: '21px' }}
             aria-autocomplete="list"
@@ -407,13 +459,15 @@ export function QueryEditor(props: QueryEditorProps) {
                 goToStop(session.current.current + (e.shiftKey ? -1 : 1))
                 return
               }
-              if (e.key === 'Tab') {
+              if (e.key === 'Tab' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
                 e.preventDefault()
-                const t = e.currentTarget
-                const start = t.selectionStart
-                const end = t.selectionEnd
-                onChangeQuery(query.slice(0, start) + '  ' + query.slice(end))
-                requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = start + 2 })
+                const target = e.currentTarget
+                const next = e.key === 'Tab'
+                  ? indentQuery(query, target.selectionStart, target.selectionEnd, e.shiftKey)
+                  : newlineQuery(query, target.selectionStart, target.selectionEnd)
+                onChangeQuery(next.text)
+                requestAnimationFrame(() => { target.setSelectionRange(next.start, next.end); setCaret(caretPosition(next.text, next.start)) })
+                return
               }
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault()

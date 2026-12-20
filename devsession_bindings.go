@@ -56,7 +56,7 @@ func (d *DevSession) handleGoIDEEvent(event codestudio.EventEnvelope) {
 	switch event.Type {
 	case "run.started":
 		if execution, ok := event.Payload.(codestudio.Execution); ok {
-			d.manager.RunStarted(goSession, string(execution.ID), execution.Kind, execution.Command, execution.PID)
+			d.manager.RunStartedIn(goSession, string(execution.ID), execution.Kind, execution.Command, execution.WorkingDirectory, execution.PID)
 		}
 	case "run.output":
 		if output, ok := event.Payload.(codestudio.ProcessOutput); ok {

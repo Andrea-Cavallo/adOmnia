@@ -13,28 +13,28 @@ const run = (patch: Partial<HubServiceExecution>): HubServiceExecution => ({
 })
 
 describe('hubServices', () => {
-  it('counts running Run/Debug executions once per unit, against the project units', () => {
-    const result = hubServices(units, [
-      run({}),
-      run({ kind: 'debug' }), // same unit debugged: still one service
-      run({ workingDirectory: 'c:/work/shop/tracking-service/target', command: 'java -jar app.jar' }),
-      run({ workingDirectory: 'C:\\work\\shop\\ops-analytics', kind: 'debug', command: 'python main.py' }),
-    ], 's1')
+  it('counts the live services once each, against the project units', () => {
+    const result = hubServices(units, [], 's1', ['shipment-legacy', 'tracking-service', 'ops-analytics', 'ops-analytics'])
     expect(result).toEqual({ running: ['shipment-legacy', 'tracking-service', 'ops-analytics'], total: 4 })
   })
 
-  it('ignores builds, tests, finished runs and other sessions', () => {
+  it('adds Docker runs mapped to their unit', () => {
+    const result = hubServices(units, [run({ kind: 'docker-compose', workingDirectory: 'C:\\work\\shop\\tracking-service' })], 's1', ['shipment-legacy'])
+    expect(result).toEqual({ running: ['shipment-legacy', 'tracking-service'], total: 4 })
+  })
+
+  it('ignores non-Docker executions, finished runs and other sessions', () => {
     const result = hubServices(units, [
       run({ kind: 'build' }),
-      run({ kind: 'test' }),
-      run({ status: 'exited' }),
-      run({ sessionId: 's2' }),
+      run({ kind: 'run' }), // a live session decides this one
+      run({ kind: 'docker-run', status: 'exited' }),
+      run({ kind: 'docker-run', sessionId: 's2' }),
     ], 's1')
     expect(result).toEqual({ running: [], total: 4 })
   })
 
   it('names a service outside every unit by its command', () => {
-    const result = hubServices([], [run({ workingDirectory: 'D:\\elsewhere', command: 'uvicorn main:app' })], 's1')
+    const result = hubServices([], [run({ kind: 'docker-run', workingDirectory: 'D:\\elsewhere', command: 'uvicorn main:app' })], 's1')
     expect(result).toEqual({ running: ['uvicorn'], total: 1 })
   })
 })

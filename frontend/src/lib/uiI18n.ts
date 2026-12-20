@@ -10,6 +10,8 @@ import type { Lang } from '@/lib/i18n'
  */
 export const ITALIAN_UI_MESSAGES = {
   "Good morning.": "Buongiorno.",
+  "How-To Guide (Shift+?)": "Guida How-To (Shift+?)",
+  "Help": "Guida",
   "An early start.": "Si comincia presto.",
   "What are we building today?": "Cosa costruiamo oggi?",
   "Good afternoon.": "Buon pomeriggio.",
@@ -144,7 +146,10 @@ export const ITALIAN_UI_MESSAGES = {
   'Classic': 'Classico',
   'Pixel art': 'Pixel art',
   'Application resources': 'Consumi applicazione',
-  'Servers': 'Server',
+  'Language servers': 'Language server',
+  'No language server running.': 'Nessun language server attivo.',
+  'Stopping…': 'Arresto…',
+  'Stop this language server: it starts again when you edit a file of its language.': 'Arresta questo language server: ripartirà quando modifichi un file del suo linguaggio.',
   'Memory target': 'Obiettivo memoria',
   'Memory pressure': 'Pressione sulla memoria',
   'Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.': 'Obiettivo indicativo per applicazione e processi figli. Il lavoro attivo resta protetto; le pagine condivise possono essere conteggiate più volte.',

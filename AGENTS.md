@@ -12,6 +12,7 @@ This file used to duplicate that content and drifted out of sync. It is now a po
 | Read | When |
 |------|------|
 | [`CLAUDE.md`](CLAUDE.md) | Always. Product philosophy, architecture, directory structure, coding conventions, change recipes, four-pillar framework. |
+| [`docs/README.md`](docs/README.md) | You need the documentation hub: user guides, architecture, troubleshooting, published `mds/` notes. |
 | [`docs/SOUL.md`](docs/SOUL.md) | The change touches UX, product positioning, visual design, or perceived behavior. |
 | [`docs/adomnia-feature-catalog.en.md`](docs/adomnia-feature-catalog.en.md) | You need to know what already exists, so you don't rebuild an existing module. |
 | [`docs/ISSUES.md`](docs/ISSUES.md) | You want the active work queue and current completion status. |

@@ -47,6 +47,7 @@ describe('QueryEditor interpretation strip', () => {
     const tab = blankTab('Query 1', query)
     return renderToStaticMarkup(
       <QueryEditor
+        connectionId="c1" onSelectConnection={noop} library={null} onLibrary={noop}
         tabs={[tab]} activeTabId={tab.id} query={query} isMongo={false} dangerous={false} varsCount={0} limit={200} timeoutMs={30000}
         running={false} focusToken={0} schema={{}} onSelectTab={noop} onAddTab={noop} onCloseTab={noop} onChangeQuery={noop}
         onSetLimit={noop} onSetTimeout={noop} onRun={noop} canAnalyze={false} onFormat={noop} onSave={noop}

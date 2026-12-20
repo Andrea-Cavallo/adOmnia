@@ -79,13 +79,13 @@ func (c *Client) Send(ctx context.Context) Outcome {
 		httpReq.Header.Set(k, v)
 	}
 
-	start := time.Now()
+	start := startStopwatch()
 	resp, err := c.client.Do(httpReq)
 	if err != nil {
-		return failedOutcome(ctx, err, time.Since(start))
+		return failedOutcome(ctx, err, start.elapsed())
 	}
 	n, err := io.Copy(io.Discard, resp.Body)
-	latency := time.Since(start)
+	latency := start.elapsed()
 	_ = resp.Body.Close() // fully drained above, so the connection goes back to the pool
 	if err != nil {
 		out := failedOutcome(ctx, err, latency)

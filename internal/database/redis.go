@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -44,11 +43,17 @@ func openRedisDatabase(c dbConnectionRequest) (*redis.Client, error) {
 			return nil, fmt.Errorf("invalid Redis port")
 		}
 		opts = &redis.Options{Addr: net.JoinHostPort(host, strconv.Itoa(port)), DB: index, Username: c.User, Password: c.Password}
-		if c.SSLMode != "" && c.SSLMode != "disable" {
-			opts.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+		if c.SSLMode != "" && c.SSLMode != "disable" || c.hasTLSFiles() {
+			if c.SSLMode == "require" {
+				c.SSLMode = "verify-full" // the Redis TLS switch always verifies the server
+			}
+			if opts.TLSConfig, err = c.clientTLS(host); err != nil {
+				return nil, err
+			}
 		}
 	}
-	opts.DialTimeout = 5 * time.Second
+	opts.DialTimeout = c.connectTimeout()
+	opts.PoolSize = c.poolSize()
 	opts.ContextTimeoutEnabled = true
 	opts.MaxRetries = -1
 	return redis.NewClient(opts), nil
@@ -113,13 +118,9 @@ func runRedisQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse,
 		return dbQueryResponse{}, fmt.Errorf("unsupported Redis command")
 	}
 	if write && !req.Confirm {
-		return dbQueryResponse{}, fmt.Errorf("Redis write requires confirmation")
+		return dbQueryResponse{}, errConfirmRedis
 	}
-	timeout := time.Duration(req.TimeoutMS) * time.Millisecond
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(parent, timeout)
+	ctx, cancel := context.WithTimeout(parent, queryTimeout(req.TimeoutMS))
 	defer cancel()
 	client, cleanup, err := redisOpenClient(req)
 	if err != nil {

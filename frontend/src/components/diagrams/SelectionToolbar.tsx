@@ -38,7 +38,7 @@ export function SelectionToolbar() {
   }
   return (
     // Visible for several nodes too: React Flow shows a toolbar only for a single selected node by default.
-    <NodeToolbar nodeId={selected} isVisible position={Position.Top} offset={14} className="diagram-toolbar diagram-no-export">
+    <NodeToolbar nodeId={selected} isVisible position={Position.Bottom} offset={14} className="diagram-toolbar diagram-no-export">
       {actions.filter((action) => action.id !== 'delete').map((action) => button(action))}
       {arrange.length > 0 && (
         <span className="diagram-toolbar-arrange">

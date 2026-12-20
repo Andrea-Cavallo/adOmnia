@@ -1,3 +1,4 @@
+import { formatLatency } from './latencyFormat'
 import { useEffect } from 'react'
 
 import type { LoadTestBucket, LoadTestTimelinePoint } from '@/lib/loadtest-api'
@@ -74,7 +75,7 @@ export function PercentileRow({ label, value, max }: { label: string; value: num
     <div className="ltd-pct">
       <span className="ltd-pct-label">{label}</span>
       <div className="ltd-pct-track"><div className="ltd-pct-fill" style={{ width: `${Math.max(2, (value / max) * 100)}%` }} /></div>
-      <span>{value.toFixed(1)}ms</span>
+      <span>{formatLatency(value)}</span>
     </div>
   )
 }
@@ -94,7 +95,7 @@ export function Waterfall({ timeline }: { timeline: TimelinePoint[] }) {
             <div className="ltd-wf-track">
               <div className="ltd-wf-bar" data-ok={row.ok} style={{ left: `${(start / end) * 100}%`, width: `${Math.max(0.5, (row.latencyMs / end) * 100)}%` }} />
             </div>
-            <span className="ltd-wf-ms">{row.latencyMs.toFixed(1)}ms</span>
+            <span className="ltd-wf-ms">{formatLatency(row.latencyMs)}</span>
             <span className="ltd-wf-code" data-ok={row.ok}>{row.status || 'ERR'}</span>
             {row.error && <span className="ltd-wf-err">{row.error}</span>}
           </div>

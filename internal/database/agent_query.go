@@ -37,12 +37,24 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 	if err != nil {
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
+	config, tunnel, err := openTunnel(parent, config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	defer tunnel.close()
+	start := time.Now()
+	var auditErr error
+	var auditRows int
+	defer func() {
+		recordOperation("agent", dbQueryRequest{Connection: config, Query: query}, dbQueryResponse{Rows: make([]map[string]any, auditRows)}, auditErr, time.Since(start))
+	}()
 	db, driver, err := openDatabase(config)
 	if err != nil {
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
 	defer db.Close()
 	if err := validateAgentReadQuery(driver, query); err != nil {
+		auditErr = policyError(err.Error())
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
@@ -52,12 +64,15 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
 	defer conn.Close()
+	if driver == "oracle" {
+		query = strings.TrimRight(strings.TrimSpace(query), "; \n\t") // a trailing ';' is ORA-00933
+	}
 	if driver == "sqlite" || driver == "sqlite3" {
 		if _, err = conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
 			return nil, err
 		}
 	}
-	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := beginReadOnly(ctx, conn, driver)
 	if err != nil {
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
@@ -67,40 +82,16 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
 	defer rows.Close()
-	columns, err := rows.Columns()
-	if err != nil {
-		return nil, err
-	}
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
-	result := []map[string]any{}
-	for rows.Next() {
-		if len(result) == limit {
-			return map[string]any{"columns": columns, "rows": result, "limited": true}, nil
-		}
-		values := make([]any, len(columns))
-		dest := make([]any, len(columns))
-		for i := range dest {
-			dest[i] = &values[i]
-		}
-		if err = rows.Scan(dest...); err != nil {
-			return nil, err
-		}
-		row := map[string]any{}
-		for i, key := range columns {
-			if value, ok := values[i].([]byte); ok {
-				row[key] = string(value)
-			} else {
-				row[key] = values[i]
-			}
-		}
-		result = append(result, row)
-	}
-	if err = rows.Err(); err != nil {
+	columns, _, result, limited, err := scanRows(rows, limit)
+	if err != nil {
+		auditErr = err
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
-	return map[string]any{"columns": columns, "rows": result, "limited": false}, nil
+	auditRows = len(result)
+	return map[string]any{"columns": columns, "rows": result, "limited": limited}, nil
 }
 
 // AgentConnections returns identifiers and driver names, never connection strings or credentials.
@@ -115,10 +106,26 @@ func AgentConnections() (any, error) {
 	}
 	result := []map[string]string{}
 	for _, config := range configs {
-		switch strings.ToLower(config.Driver) {
-		case "sqlite", "sqlite3", "postgres", "postgresql", "pgx", "mysql":
+		if eng, err := engineFor(config.Driver); err == nil && eng.Available && eng.Capabilities.ReadOnlyTransactions {
 			result = append(result, map[string]string{"id": config.ID, "driver": config.Driver})
 		}
 	}
 	return result, nil
+}
+
+// beginReadOnly starts a transaction the server keeps read-only. go-ora has no
+// ReadOnly option, so Oracle gets SET TRANSACTION READ ONLY as its first statement.
+func beginReadOnly(ctx context.Context, conn *sql.Conn, driver string) (*sql.Tx, error) {
+	if driver != "oracle" {
+		return conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, "SET TRANSACTION READ ONLY"); err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	return tx, nil
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/fileio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 )
 
@@ -196,23 +197,8 @@ func saveSettings(root string, settings Settings) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf(".adomnia folder is not writable: %w", err)
 	}
-	temporary, err := os.CreateTemp(filepath.Dir(path), ".security-*.json")
-	if err != nil {
-		return err
-	}
-	name := temporary.Name()
-	_, writeErr := temporary.Write(append(data, '\n'))
-	closeErr := temporary.Close()
-	if writeErr != nil || closeErr != nil {
-		_ = os.Remove(name)
-		return errors.Join(writeErr, closeErr)
-	}
-	if err := os.Chmod(name, 0o644); err != nil { // NOSONAR -- the settings file holds project trust preferences, not secrets: 0644 matches every other config file in the app
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Rename(name, path); err != nil {
-		_ = os.Remove(name)
+	// 0644: the settings file holds project trust preferences, not secrets.
+	if err := fileio.AtomicWriteFile(path, append(data, '\n'), 0o644); err != nil { // NOSONAR -- 0644 matches every other config file in the app
 		return err
 	}
 	return nil

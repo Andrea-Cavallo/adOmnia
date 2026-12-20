@@ -1,7 +1,7 @@
 import { panelLoaders } from './panelIntent'
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
-import { AppWindow, ArrowLeft, X } from 'lucide-react'
+import { AppWindow, ArrowLeft, X, HelpCircle } from 'lucide-react'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { DRAG, TitlebarWindowControls, WindowControls, useWindowTitlebar } from '@/components/layout/Titlebar'
 import { useAppStore, type RailItem } from '@/stores/app'
@@ -70,6 +70,16 @@ function PanelHeader({ titleKey }: { titleKey?: string }) {
         <ArrowLeft size={13} />
       </button>
       <span className="flex-1 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-2">{label}</span>
+      <button
+        type="button"
+        data-testid="panel-header-help-button"
+        onClick={() => document.dispatchEvent(new CustomEvent('adomnia:open-help'))}
+        title={tr('How-To Guide (Shift+?)')}
+        aria-label={tr('How-To Guide (Shift+?)')}
+        className="h-6 w-6 flex items-center justify-center rounded text-text-3 hover:text-accent hover:bg-surface-3 transition-colors"
+      >
+        <HelpCircle size={13} />
+      </button>
       {/* API Workspace: niente stacca/chiudi, è la vista principale (il rail porta altrove). */}
       {activeRail !== 'collections' && canDetachPanel(activeRail) && !detached && (
         <button
@@ -379,7 +389,7 @@ function FloatingWindowControls() {
   if (!titlebar.active) return null
   return (
     <div {...titlebar.props} className="app-titlebar absolute inset-x-0 top-0 z-30 flex h-8 justify-end" style={DRAG}>
-      <div className="flex rounded-bl-md border-b border-l border-border-1 bg-surface-1/90 backdrop-blur">
+      <div className="flex">
         <WindowControls height="h-8" />
       </div>
     </div>

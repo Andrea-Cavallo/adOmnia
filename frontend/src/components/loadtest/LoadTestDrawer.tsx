@@ -1,3 +1,4 @@
+import { formatLatency } from './latencyFormat'
 import { useLoadProfile, ProfileEvidence } from './LoadProfile'
 import { liveVars } from '@/lib/devsession/liveRequest'
 import { useState, useEffect, useRef } from 'react'
@@ -13,6 +14,7 @@ import {
   saveScenarioFile, saveSettings, scenarioFolder, type LoadTestComparison, type LoadTestProgress, type LoadTestReportFormat, type LoadTestResult,
   type LoadTestRun, type LoadTestScenarioFile, type LoadTestScenarioFileEntry, readScenarioFile, followLoadTestRun,
 } from '@/lib/loadtest-api'
+import { APP_VERSION } from '@/lib/buildInfo'
 import { appRunInput } from '@/lib/flowStress'
 import { LOADTEST_AGENT_RUN, takeAgentLoadTestRun } from '@/lib/agentAppSync'
 import { pickFolder } from '@/lib/fileDialogs'
@@ -23,7 +25,15 @@ import { restoreLoadScenario } from './loadTestScenario'
 import { LOAD_PRESETS, workloadSummary, type LoadPreset } from './loadTestPresets'
 import { ComparisonView, LoadTestHistory } from './LoadTestHistory'
 import { LoadRequestScripts } from './LoadRequestScripts'
+import { useLabScripts } from './useLabScripts'
 import './loadTestDrawer.css'
+
+/** Build version shown in Run conditions; local/dev runs fall back to the compiled app version. */
+function runVersion(manifestVersion?: string): string {
+  const raw = manifestVersion?.trim()
+  const version = raw && raw.toLowerCase() !== 'dev' ? raw : APP_VERSION
+  return /^v/i.test(version) ? version : `v${version}`
+}
 
 const MODE_HINT: Record<LoadMode, string> = {
   burst: 'Fires N copies of this request at the same instant, to see what happens when they race.',
@@ -37,9 +47,11 @@ interface LoadTestDrawerProps {
   onClose: () => void
   /** Set in the Performance Lab tab: the Header Manager edits the tab's own copy of the request. */
   onRequestChange?: (request: RequestItem) => void
+  /** Collection of the saved request, so scripts edited in the lab can be written back. */
+  collectionId?: string
 }
 
-export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDrawerProps) {
+export function LoadTestDrawer({ request, onClose, onRequestChange, collectionId }: LoadTestDrawerProps) {
   const getResolvedVars = useEnvironmentsStore((s) => s.getResolvedVars)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -84,6 +96,8 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const [runSetup, setRunSetup] = useState(true)
   const [setupResult, setSetupResult] = useState<ScriptRunResult | null>(null)
   const resultsPane = useRef<HTMLDivElement>(null)
+  const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const scenarioInputRef = useRef<HTMLInputElement>(null)
   const cancelled = useRef(false)
   const [planFirst, setPlanFirst] = useState(true)
   const [showScripts, setShowScripts] = useState(false)
@@ -91,6 +105,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const vars = liveVars(getResolvedVars())
   const resolvedUrl = substVars(request.url, vars)
   const cpu = useLoadProfile(resolvedUrl)
+  const scriptEditing = useLabScripts(request, vars, collectionId, onRequestChange)
   const showResults = () => {
     cpu.reset()
     cancelled.current = false
@@ -308,7 +323,23 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
         <Activity size={24} className="ltd-brand-icon" />
         <div className="ltd-heading"><span className="ltd-title">Performance lab</span><span className="ltd-subtitle">{loading ? 'Running' : result ? result.aborted ? 'Stopped' : 'Run complete' : 'HTTP load test'}</span></div>
         <span className="ltd-method">{request.method}</span>
-        <span className="ltd-url" title={resolvedUrl}>{resolvedUrl || request.url || '—'}</span>
+        {onRequestChange ? (
+          <input
+            type="text"
+            className="ltd-url-input"
+            aria-label="Target URL"
+            value={request.url}
+            disabled={loading}
+            placeholder="https://…"
+            title={resolvedUrl || request.url}
+            onChange={(event) => onRequestChange({ ...request, url: event.target.value })}
+          />
+        ) : (
+          <span className="ltd-url-readonly" title={resolvedUrl}>
+            <span className="ltd-url">{resolvedUrl || request.url || '—'}</span>
+            <span className="ltd-readonly-badge">API Core · read-only</span>
+          </span>
+        )}
         {loading
           ? <button type="button" className="ltd-run" data-running onClick={() => {
             cancelled.current = true
@@ -350,8 +381,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
             <input type="number" className="ltd-input" min={1} disabled={loading} value={useDuration ? durationS : totalReqs} onChange={(e) => manual(useDuration ? setDurationS : setTotalReqs)(Number(e.target.value))} />
           </div>
           {useDuration && numberField('Ramp-up (s)', rampUpS, setRampUpS, 0)}
-          {!(useDuration && rampUpS > 0) && numberField('Warmup', warmupReqs, setWarmupReqs, 0)}
-          {numberField('Think (ms)', thinkTimeMs, setThinkTimeMs, 0)}
+          
         </>}
         {mode === 'rate' && <>
           {numberField('Requests/s', rps, setRps, 0.1, MAX_RPS)}
@@ -360,7 +390,14 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           {numberField('Max VUs', maxVUs, setMaxVUs, 1, MAX_VUS)}
         </>}
         </>}
-        {numberField('Timeout (ms)', timeoutMs, setTimeoutMs, 100)}
+        <details className="ltd-advanced">
+          <summary className="ltd-advanced-summary">Advanced options (Warmup, Think, Timeout)</summary>
+          <div className="ltd-advanced-grid">
+            {!preset && mode === 'load' && !(useDuration && rampUpS > 0) && numberField('Warmup', warmupReqs, setWarmupReqs, 0)}
+            {!preset && mode === 'load' && numberField('Think (ms)', thinkTimeMs, setThinkTimeMs, 0)}
+            {numberField('Timeout (ms)', timeoutMs, setTimeoutMs, 100)}
+          </div>
+        </details>
         <label className="ltd-check ltd-gate-toggle"><input type="checkbox" disabled={loading} checked={gatesEnabled} onChange={(event) => setGatesEnabled(event.target.checked)} /> Evaluate SLO thresholds</label>
         {gatesEnabled && <>
           {numberField('p95 ≤ ms (0 off)', maxP95Ms, setMaxP95Ms, 0)}
@@ -377,10 +414,28 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
       </aside>
 
       <div ref={resultsPane} className="ltd-body">
-        <div className="ltd-viewbar">
+        <div className="ltd-viewbar ltd-viewbar-sticky">
           <button type="button" aria-pressed={!showScripts} onClick={() => setShowScripts(false)}>{loading ? 'Live results' : result ? 'Results' : 'Overview'}</button>
           <button type="button" aria-pressed={showScripts} onClick={() => setShowScripts(true)}>Scripts · {scriptCount}</button>
-          {setupScript && <span>{setupResult ? setupResult.passed ? 'Setup passed' : 'Setup failed' : runSetup ? 'Setup enabled' : 'Setup off'}</span>}
+          {setupScript && <span className="ltd-viewbar-status">{setupResult ? setupResult.passed ? 'Setup passed' : 'Setup failed' : runSetup ? 'Setup enabled' : 'Setup off'}</span>}
+          {result && !showScripts && (
+            <div className="ltd-viewbar-actions">
+              <button type="button" className="ltd-btn" onClick={() => { setBaseline(result); setComparison(null) }} title="Save this run as baseline to compare future runs">Use as baseline</button>
+              <div className="ltd-export-menu">
+                <button type="button" className="ltd-btn" aria-haspopup="menu" aria-expanded={exportMenuOpen} onClick={() => setExportMenuOpen((open) => !open)}><Download size={12} /> Export</button>
+                {exportMenuOpen && (
+                  <div role="menu" className="ltd-export-popover">
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('json') }}><FileJson size={12} /> JSON</button>
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('html') }}><Download size={12} /> HTML report</button>
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('md') }}><Download size={12} /> Markdown</button>
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('junit') }}><Download size={12} /> JUnit XML</button>
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('csv') }}><Download size={12} /> CSV steps</button>
+                    <button type="button" role="menuitem" onClick={() => { setExportMenuOpen(false); void exportReport('samples') }}><Download size={12} /> CSV requests</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         {unresolved && !loading && !result && !error && <div className="ltd-note" data-tone="warn">Missing <b>{unresolved}</b>. {setupScript && runSetup ? 'The pre-request script must set this variable before the test starts.' : 'Set the variable in the active environment.'}</div>}
         {error && <div className="ltd-note" data-tone="error" role="alert">{error}</div>}
@@ -397,7 +452,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           </div>
         )}
         {(showScripts || (!result && !loading && scriptCount > 0)) && <LoadRequestScripts
-          key={request.id} scripts={request.scripts} enabled={runSetup} disabled={loading} onToggle={setRunSetup} setup={setupResult} />}
+          key={request.id} scripts={request.scripts} enabled={runSetup} disabled={loading} onToggle={setRunSetup} setup={setupResult} editing={scriptEditing} />}
         {!showScripts && <>
         {loading && <LiveProgress progress={progress} timeline={liveTimeline} />}
 
@@ -413,15 +468,42 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
             {result.manifest?.saturated && <div className="ltd-note" data-tone="warn">This machine was saturated during the run: treat these latencies as unreliable.</div>}
             {result.failed > 0 && result.successful === 0 && firstError && <div className="ltd-note" data-tone="error">Every request failed: {firstError}</div>}
             {!!result.warmupSkipped && <p className="ltd-hint">{result.warmupSkipped} warm-up requests excluded from measurements.</p>}
-            <div className="ltd-stats ltd-completed">
+            {(() => {
+              const measured = result.successful + result.failed
+              const errorPct = measured > 0 ? (result.failed / measured) * 100 : 0
+              const rpsVal = result.totalTimeMs > 0 ? (measured / (result.totalTimeMs / 1000)) : 0
+              const sloFailed = Boolean(result.gateFailures?.length)
+              const sloLabel = !resultGated && !sloFailed ? 'Off' : sloFailed ? 'Failed' : measured > 0 ? 'Passed' : 'No data'
+              return (
+                <div className="ltd-kpi-primary" aria-label="Key performance indicators">
+                  <div className="ltd-kpi-card">
+                    <span className="ltd-kpi-label">Throughput</span>
+                    <strong className="ltd-kpi-value">{rpsVal.toFixed(rpsVal >= 100 ? 0 : 1)} <small>req/s</small></strong>
+                  </div>
+                  <div className="ltd-kpi-card">
+                    <span className="ltd-kpi-label">p95 latency</span>
+                    <strong className="ltd-kpi-value">{formatLatency(result.p95Ms)}</strong>
+                  </div>
+                  <div className="ltd-kpi-card" data-tone={errorPct > 0 ? 'bad' : 'good'}>
+                    <span className="ltd-kpi-label">Error rate</span>
+                    <strong className="ltd-kpi-value">{errorPct.toFixed(errorPct > 0 && errorPct < 0.1 ? 2 : 1)}%</strong>
+                  </div>
+                  <div className="ltd-kpi-card" data-tone={sloLabel === 'Failed' ? 'bad' : sloLabel === 'Passed' ? 'good' : undefined}>
+                    <span className="ltd-kpi-label">SLO status</span>
+                    <strong className="ltd-kpi-value">{sloLabel}</strong>
+                  </div>
+                </div>
+              )
+            })()}
+            <div className="ltd-stats ltd-completed ltd-stats-secondary">
               {[
                 { label: 'Measured', value: String(result.successful + result.failed), bad: false },
                 { label: 'Success', value: String(result.successful), bad: false },
                 { label: 'Failed', value: String(result.failed), bad: result.failed > 0 },
-                { label: 'p95 latency', value: `${result.p95Ms.toFixed(1)}ms`, bad: false },
-                { label: 'Avg', value: `${result.avgMs.toFixed(1)}ms`, bad: false },
-                { label: 'Min', value: `${result.minMs.toFixed(1)}ms`, bad: false },
-                { label: 'Max', value: `${result.maxMs.toFixed(1)}ms`, bad: false },
+                { label: 'p95 latency', value: `${formatLatency(result.p95Ms)}`, bad: false },
+                { label: 'Avg', value: `${formatLatency(result.avgMs)}`, bad: false },
+                { label: 'Min', value: `${formatLatency(result.minMs)}`, bad: false },
+                { label: 'Max', value: `${formatLatency(result.maxMs)}`, bad: false },
                 ...(probe ? [] : [
                   { label: 'Peak VUs', value: String(result.maxVUs ?? 0), bad: false },
                   ...(executor === 'arrival-rate' ? [{ label: 'Dropped', value: String(result.droppedIterations ?? 0), bad: (result.droppedIterations ?? 0) > 0 }] : []),
@@ -496,7 +578,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
 
             {result.manifest && (
               <p className="ltd-hint" title={result.manifest.scenarioHash}>
-                Run conditions: seed {result.manifest.seed} · scenario {result.manifest.scenarioHash.slice(0, 12)} · adOmnia {result.manifest.appVersion} · {result.manifest.os}/{result.manifest.arch}, {result.manifest.cpus} CPU
+                Run conditions: seed {result.manifest.seed} · scenario {result.manifest.scenarioHash.slice(0, 12)} · adOmnia {runVersion(result.manifest.appVersion)} · {result.manifest.os}/{result.manifest.arch}, {result.manifest.cpus} CPU
               </p>
             )}
 
@@ -504,7 +586,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
               <div className="ltd-section">
                 <div className="ltd-section-head">Baseline</div>
                 <div className="ltd-row">
-                  <span style={{ fontSize: 12 }}>{baseline.totalRequests} requests · p95 {baseline.p95Ms.toFixed(1)}ms · {baseline.startedAt ? new Date(baseline.startedAt).toLocaleString() : ''}</span>
+                  <span style={{ fontSize: 12 }}>{baseline.totalRequests} requests · p95 {formatLatency(baseline.p95Ms)} · {baseline.startedAt ? new Date(baseline.startedAt).toLocaleString() : ''}</span>
                   <button type="button" className="ltd-btn" disabled={baseline === result} onClick={() => void compareWithBaseline()}>Compare current</button>
                 </div>
                 {comparison && <ComparisonView comparison={comparison} />}
@@ -517,8 +599,14 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
 
         <details className="ltd-section ltd-details">
           <summary className="ltd-section-head">Scenarios ({scenarios.length + files.length})</summary>
+          {scenarios.length === 0 && files.length === 0 && (
+            <div className="ltd-scenarios-empty">
+              <span>No saved scenarios yet. Save this test plan to reuse it or commit it for CI.</span>
+              <button type="button" className="ltd-btn" onClick={() => { if (!scenarioName.trim()) setScenarioName((request.name || 'load-test').toLowerCase().replace(/[^a-z0-9-]+/g, '-')); scenarioInputRef.current?.focus() }}>+ New scenario</button>
+            </div>
+          )}
           <div className="ltd-row">
-            <input className="ltd-text" aria-label="Scenario name" value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} placeholder="Name this test plan" />
+            <input ref={scenarioInputRef} className="ltd-text" aria-label="Scenario name" value={scenarioName} onChange={(e) => setScenarioName(e.target.value)} placeholder="Name this test plan" />
             <button type="button" className="ltd-btn" onClick={() => void saveScenario()} disabled={!scenarioName.trim()} title="Saved on this machine, listed below">Save preset</button>
             <button type="button" className="ltd-btn" onClick={() => void saveToWorkspace()} title="A .loadtest.json file to commit and run in CI">Save to workspace</button>
           </div>
@@ -557,8 +645,8 @@ function HeaderManager({ request, disabled, onChange }: { request: RequestItem; 
       {rows.map((row, index) => (
         <div key={row.id} className="ltd-header-row">
           <input type="checkbox" aria-label="Send this header" disabled={disabled} checked={row.enabled} onChange={(event) => update(index, { enabled: event.target.checked })} />
-          <input className="ltd-text" aria-label="Header name" placeholder="Name" disabled={disabled} value={row.key} onChange={(event) => update(index, { key: event.target.value })} />
-          <input className="ltd-text" aria-label="Header value" placeholder="Value" disabled={disabled} value={row.value} onChange={(event) => update(index, { value: event.target.value })} />
+          <input className="ltd-text" aria-label="Header name" placeholder="Name" title={row.key} disabled={disabled} value={row.key} onChange={(event) => update(index, { key: event.target.value })} />
+          <input className="ltd-text" aria-label="Header value" placeholder="Value" title={row.value} disabled={disabled} value={row.value} onChange={(event) => update(index, { value: event.target.value })} />
           <button type="button" className="ltd-icon" aria-label="Remove header" disabled={disabled} onClick={() => onChange({ ...request, headers: rows.filter((_, i) => i !== index) })}><Trash2 size={12} /></button>
         </div>
       ))}
@@ -575,7 +663,7 @@ function LiveProgress({ progress, timeline }: { progress: LoadTestProgress | nul
     ['VUs', String(progress.vus)],
     ['Sent', String(progress.sent)],
     ['req/s', progress.rps.toFixed(0)],
-    ['p95 (1s)', `${progress.p95Ms.toFixed(1)}ms`],
+    ['p95 (1s)', `${formatLatency(progress.p95Ms)}`],
     ['Errors', `${progress.errorRate.toFixed(1)}%`],
     ...(progress.dropped ? [['Dropped', String(progress.dropped)] as const] : []),
   ]

@@ -2,6 +2,8 @@
 
 adOmnia is distributed as pre-built desktop artifacts from GitHub Actions and GitHub Releases.
 
+Product site: [https://www.adomnia-dev.com/](https://www.adomnia-dev.com/) · [Documentation hub](README.md) · [Getting started](GETTING-STARTED.md)
+
 ## Recommended Download
 
 For normal users, download the latest stable build from:
@@ -136,9 +138,10 @@ Binaries are not notarized yet, so Gatekeeper may block the first launch. Right-
 Download the `.tar.gz` package or standalone executable.
 
 ```bash
-tar -xzf adOmnia-<version>-linux-amd64.tar.gz
-chmod +x adOmnia
-./adOmnia
+tar -xzf adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz
+cd adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1
+chmod +x adomnia
+./adomnia
 ```
 
 To install the tarball's executable, launcher and icons for your user:

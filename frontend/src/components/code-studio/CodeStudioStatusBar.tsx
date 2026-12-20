@@ -7,10 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { recordLintSample } from './codeStudioQualityHistory'
 import { Activity, AlertCircle, AlertTriangle, BatteryLow, EyeOff, Flame, Gauge, GitBranch, Loader2, LockKeyhole, Moon, MoreHorizontal, ScanSearch, ShieldAlert, ShieldCheck, Sun } from 'lucide-react'
 import { getGoIDEWatcherStatus, type GoIDEExecution, type GoIDESession, type GoIDEToolchainInfo, type GoIDEWatcherStatus } from '@/lib/code-studio-api'
-import { useShallow } from 'zustand/react/shallow'
-import { useCodeStudioCursorStore } from './codeStudioCursor'
 import { CodeStudioToolchainSwitcher } from './CodeStudioToolchainSwitcher'
-import { CodeStudioBreadcrumb } from './CodeStudioBreadcrumb'
 import { CodeStudioDocumentStatus } from './CodeStudioDocumentStatus'
 import { CodeStudioChromeDisclosure } from './CodeStudioChromeDisclosure'
 import { IDE_LANGUAGES, IDE_LANGUAGE_NAMES, ideLanguage, ideLanguageForEditor } from '@/components/ide/languages'
@@ -80,7 +77,6 @@ export function localAnalysisLabel(language: string | undefined, state: string, 
 }
 
 export function CodeStudioStatusBar({ session, toolchain, documentInfo, execution, onLanguageServer, onLinter, onSetAuthorization, onManageToolchains }: CodeStudioStatusBarProps) {
-  const cursor = useCodeStudioCursorStore(useShallow((state) => ({ line: state.line, column: state.column })))
   const status = useCodeStudioLspStore((state) => state.status[session.id])
   const progress = useCodeStudioLspStore((state) => state.progress[session.id] ?? null)
   const reports = useCodeStudioLspStore((state) => state.diagnostics[session.id])
@@ -138,7 +134,6 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
     <div className="code-studio-statusbar flex h-7 min-w-0 shrink-0 items-center gap-1 overflow-hidden px-2 text-[11.5px] text-text-3">
       {/* Sinistra: dove sei nel codice. Si accorcia per primo, così i widget a destra non escono mai dal bordo. */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-        {documentInfo && <CodeStudioBreadcrumb documentId={documentInfo.id} relativePath={documentInfo.relativePath} readOnly={documentInfo.readOnly} cursor={cursor} />}
         {execution && (
           <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 ${running ? 'text-success' : ''}`} title={execution.command}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'animate-pulse bg-success' : execution.status === 'failed' ? 'bg-danger' : 'bg-text-4'}`} aria-hidden="true" />

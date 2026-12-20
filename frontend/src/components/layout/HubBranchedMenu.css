@@ -24,7 +24,7 @@
   width: 2px;
   height: 18px;
   border-radius: 1px;
-  background: var(--hub-signal);
+  background: var(--hub-accent, var(--color-accent));
   opacity: 0;
   transition: transform 240ms var(--tree-ease), opacity 150ms ease;
 }
@@ -44,9 +44,13 @@
   transition: color 200ms ease, background-color 200ms ease;
 }
 .hub-tree-head svg { flex-shrink: 0; width: 1.25em; height: 1.25em; }
-.hub-tree-head:hover, .hub-tree-section[data-open] .hub-tree-head, .hub-tree-head[aria-current] { color: var(--hub-ink); }
-.hub-tree-head:hover { background: color-mix(in srgb, var(--hub-ink) 5%, transparent); }
-.hub-tree-head[aria-current], .hub-tree-section[data-open] .hub-tree-head { background: color-mix(in srgb, var(--hub-ink) 14%, transparent); }
+.hub-tree-head[aria-current], .hub-tree-section[data-open] .hub-tree-head { color: var(--hub-ink); }
+.hub-tree-head[aria-current] { background: color-mix(in srgb, var(--hub-ink) 12%, transparent); }
+.hub-tree-section[data-open] .hub-tree-head:not([aria-current]) { background: transparent; }
+@media (hover: hover) and (pointer: fine) {
+  .hub-tree-head:hover { color: var(--hub-ink); }
+  .hub-tree-head:hover:not([aria-current]) { background: color-mix(in srgb, var(--hub-ink) 5%, transparent); }
+}
 .hub-tree-head[aria-current]::after {
   content: '';
   margin-left: auto;

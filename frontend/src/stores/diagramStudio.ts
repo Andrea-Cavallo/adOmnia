@@ -23,8 +23,8 @@ import { sequenceFromText } from '@/lib/diagrams/sequence'
 import { straightenEdge } from '@/lib/diagrams/straighten'
 import { shapeOf } from '@/lib/diagrams/shapes'
 import {
-  emptyDiagram, newDiagramId, newPage, summaryOf, syncedPages, withActivePage,
-  type DiagramCodeRef, type DiagramDocument, type DiagramEdge, type DiagramEdgeData, type DiagramGraph, type DiagramNode, type DiagramNodeData, type DiagramSettings, type DiagramSummary,
+  diagramFitsProject, emptyDiagram, newDiagramId, newPage, summaryOf, syncedPages, withActivePage,
+  type DiagramCodeRef, type DiagramDocument, type DiagramEdge, type DiagramEdgeData, type DiagramGraph, type DiagramNode, type DiagramNodeData, type DiagramSettings, type DiagramSummary, type DiagramProjectScope,
 } from '@/lib/diagrams/model'
 import { parseDiagram } from '@/lib/diagrams/serialization'
 import { diagramRepository, type DiagramRepository } from '@/lib/diagrams/storage'
@@ -204,9 +204,14 @@ export function createDiagramStudioStore(repository: DiagramRepository = diagram
         try {
           const summaries = await repository.list()
           set({ summaries })
-          const latest = summaries[0] ? await repository.load(summaries[0].id) : null
+          const scope = await activeProjectScope()
+          const latest = await latestDiagramFor(repository, summaries, scope)
           if (latest) await openDoc(latest)
-          else await get().create()
+          else if (scope) {
+            // The open project has no diagram yet: show its architecture instead of another repo's.
+            await openDoc(emptyDiagram(`${scope.name} · architecture`))
+            void import('./diagramCodeGraph').then(({ useDiagramCodeGraph }) => useDiagramCodeGraph.getState().generate({ view: 'architecture', mode: 'new' }))
+          } else await get().create()
         } catch (error) {
           set({ notice: `Could not read the saved diagrams: ${message(error)}`, doc: get().doc ?? emptyDiagram() })
         } finally {
@@ -635,6 +640,27 @@ function imageSize(src: string): Promise<{ width: number; height: number }> {
 function upsertSummary(summaries: DiagramSummary[], doc: DiagramDocument): DiagramSummary[] {
   const summary = summaryOf(doc)
   return [summary, ...summaries.filter((item) => item.id !== doc.id)]
+}
+
+/** The Code Studio project on screen, read only when Code Studio is already loaded (never started from here). */
+async function activeProjectScope(): Promise<DiagramProjectScope | null> {
+  const { useCodeStudioStore } = await import('@/stores/codeStudio')
+  const state = useCodeStudioStore.getState()
+  const project = state.initialized ? state.sessions.find((session) => session.id === state.activeSessionId)?.project : undefined
+  return project ? { name: project.name, roots: [project.rootPath, project.realPath] } : null
+}
+
+/** The most recent diagram that belongs with this project: drawn ones, or generated from this project. */
+async function latestDiagramFor(repository: DiagramRepository, summaries: DiagramSummary[], scope: DiagramProjectScope | null): Promise<DiagramDocument | null> {
+  for (const summary of summaries) {
+    if (!scope) return repository.load(summary.id)
+    const fits = diagramFitsProject(summary, scope)
+    if (fits === false) continue
+    const doc = await repository.load(summary.id)
+    // Older index entries do not say which project they describe: the document does.
+    if (doc && (fits || !doc.origin || diagramFitsProject({ root: doc.origin.root, project: doc.origin.projectName }, scope) !== false)) return doc
+  }
+  return null
 }
 
 export const useDiagramStudio = createDiagramStudioStore()

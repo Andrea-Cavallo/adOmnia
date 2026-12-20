@@ -36,6 +36,9 @@ var secretPatterns = []secretPattern{
 // sensitiveAssignment trova stringhe assegnate a nomi sensibili: password := "x", APIKey: "x".
 var sensitiveAssignment = regexp.MustCompile(`(?i)\b([A-Za-z_]*(?:password|passwd|secret|token|apikey|api_key|accesskey|access_key|privatekey|private_key|client_secret)[A-Za-z_0-9]*)["']?\s*(?::=|=|:)\s*["'` + "`" + `]([^"'` + "`" + `\n]{8,})["'` + "`" + `]`)
 
+// unquotedSensitiveAssignment trova valori senza virgolette nei file di configurazione: PASSWORD=x, api_key: x.
+var unquotedSensitiveAssignment = regexp.MustCompile(`(?i)\b([A-Za-z_]*(?:password|passwd|secret|token|apikey|api_key|accesskey|access_key|privatekey|private_key|client_secret)[A-Za-z_0-9]*)\s*(?::=|=|:)\s*([^\s"'` + "`" + `#,;]{8,})`)
+
 // labelSuffixes dopo la parola sensibile indicano un'etichetta, non un segreto: tokenKey, tokenUrl, passwordField.
 var labelSuffixes = regexp.MustCompile(`(?i)(?:key|keys|url|uri|endpoint|header|name|field|path|env|var|label|type|id|prefix|param|file|kind|mode|placeholder|hint|length|len|regex|pattern|format|expiry|ttl)$`)
 
@@ -144,15 +147,18 @@ func (SecretsAnalyzer) Analyze(relativePath string, content []byte) []Finding {
 		if reported {
 			continue
 		}
-		match := sensitiveAssignment.FindStringSubmatchIndex(line)
-		if match == nil {
+		name, value, column, quoted, ok := credentialAssignment(relativePath, line)
+		if !ok {
 			continue
 		}
-		name, value := line[match[2]:match[3]], line[match[4]:match[5]]
 		if placeholderValue.MatchString(value) || labelName(name) || !looksRandom(value) || strings.Contains(value, " ") {
 			continue
 		}
-		findings = append(findings, secretFinding(RuleHardcodedSecret, "A string literal is assigned to a credential-like name.", number, match[0], line, value))
+		message := "A string literal is assigned to a credential-like name."
+		if !quoted {
+			message = "A credential-like name is assigned an unquoted value."
+		}
+		findings = append(findings, secretFinding(RuleHardcodedSecret, message, number, column, line, value))
 	}
 	return findings
 }
@@ -167,10 +173,44 @@ func secretFinding(rule, message string, line, column int, text, secret string) 
 
 // MaskSecret lascia leggibili i primi 4 caratteri del segreto e nasconde il resto.
 func MaskSecret(text, secret string) string {
-	if len(secret) <= 4 {
+	if secret == "" {
+		return text
+	}
+	runes := []rune(secret)
+	if len(runes) <= 4 {
 		return strings.ReplaceAll(text, secret, "****")
 	}
-	return strings.ReplaceAll(text, secret, secret[:4]+strings.Repeat("•", 8))
+	return strings.ReplaceAll(text, secret, string(runes[:4])+strings.Repeat("•", 8))
+}
+
+func credentialAssignment(relativePath, line string) (name, value string, column int, quoted, ok bool) {
+	if match := sensitiveAssignment.FindStringSubmatchIndex(line); match != nil {
+		return line[match[2]:match[3]], line[match[4]:match[5]], match[0], true, true
+	}
+	if !allowsUnquotedSecrets(relativePath) {
+		return "", "", 0, false, false
+	}
+	match := unquotedSensitiveAssignment.FindStringSubmatchIndex(line)
+	if match == nil {
+		return "", "", 0, false, false
+	}
+	value = line[match[4]:match[5]]
+	if strings.ContainsAny(value, "(){}[]") {
+		return "", "", 0, false, false
+	}
+	return line[match[2]:match[3]], value, match[0], false, true
+}
+
+func allowsUnquotedSecrets(relativePath string) bool {
+	name := strings.ToLower(path.Base(relativePath))
+	if strings.HasPrefix(name, ".env") {
+		return true
+	}
+	switch path.Ext(name) {
+	case ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".env":
+		return true
+	}
+	return false
 }
 
 func nextLine(lines []string, index int) string {

@@ -7,13 +7,15 @@
 </p>
 
 <p align="center">
-  <strong>本地优先的桌面 IDE，用于运行、测试和调试 AI 智能体编写的代码。</strong><br>
-  路由、API 客户端、Delve 调试器、数据库和消息代理集于一个窗口。无需账号，无需云端，无遥测。
+  <strong>智能体负责写代码。adOmnia 用来测试、验证并理解这些代码。</strong><br>
+  本地优先的桌面 Multi-IDE：API、负载测试、Kafka、数据库、图表、Live Preview 和 Code Studio 集于一个窗口。无需账号，无需云端，无遥测。
 </p>
 
 <p align="center">
+  <a href="https://www.adomnia-dev.com/">网站</a> ·
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest">下载</a> ·
   <a href="https://www.youtube.com/watch?v=tefwLUadRr8">观看演示</a> ·
+  <a href="docs/README.md">文档</a> ·
   <a href="docs/GETTING-STARTED.md">快速入门</a> ·
   <a href="docs/QUICKSTART.it.md">意大利语指南</a>
 </p>
@@ -142,7 +144,7 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 
 ## Code Studio：嵌入工作流中的 IDE
 
-![浅色外观的 Code Studio，在断点处暂停，显示 goroutine 和变量](assets/screenshots/go-debugger.png)
+![浅色外观的 Code Studio，在断点处暂停，显示 goroutine 和变量](assets/screenshots/ado-debug-1.png)
 
 *Code Studio 在断点处暂停，显示源代码、goroutine、变量和控制台输出。各版本中的控件可能有所不同。*
 
@@ -180,7 +182,7 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 
 可以在 **Settings** 中检查更新。更新包会校验发布者签名和校验和；安装时会请求确认。操作系统的代码签名与更新程序的包签名是两回事。
 
-[安装与更新](docs/INSTALL.md) · [发行说明与支持范围](docs/releases/v1.0.0.md)
+[安装与更新](docs/INSTALL.md) · [发行说明与支持范围](docs/releases/v1.0.37.md)
 
 ## 实验性功能
 
@@ -188,10 +190,14 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 
 ## 文档
 
+详细文档为英文。入口是 [docs/README.md](docs/README.md)。
+
 | 从这里开始 | 它能帮你做什么 |
 | --- | --- |
-| [快速入门](docs/GETTING-STARTED.md) · [意大利语指南](docs/QUICKSTART.it.md) | 发送请求、连接 Go 项目并调试处理函数 |
+| [文档索引](docs/README.md) | 查找全部指南 |
+| [快速入门](docs/GETTING-STARTED.md) · [意大利语指南](docs/QUICKSTART.it.md) | 发送请求、连接项目并调试处理函数 |
 | [安装](docs/INSTALL.md) | 安装、更新并检查平台要求 |
+| [Performance Lab](docs/PERFORMANCE-LAB.md) | 用预设、虚拟用户和 SLO 做负载测试 |
 | [Code Studio](docs/CODE-STUDIO.md) | 配置项目、工具、测试、调试器和编辑器 |
 | [Code Studio 技术参考](docs/CODE-STUDIO-REFERENCE.md) | 了解 IDE 平台：架构、模块、语言适配器、界面和绑定 |
 | [实时会话](docs/LIVE-SESSION.md) | 把请求与代码、日志、SQL 和消息关联起来 |
@@ -203,4 +209,4 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 
 请[提交问题](https://github.com/Andrea-Cavallo/adOmnia/issues)，并附上你的版本、操作系统和复现步骤。请从截图和导出文件中去除凭据和私人数据。提交拉取请求之前，请先遵循仓库的贡献指南。
 
-[MIT 许可证](LICENSE) · [第三方声明](NOTICE.md)
+[MIT 许可证](LICENSE) · Copyright © 2026 Andrea Cavallo · [第三方声明](NOTICE.md)

@@ -26,9 +26,9 @@ Seleziona SDK e configurazione Run del package principale. Avvia il servizio, le
 
 Metti un breakpoint nel handler. Avvia Debug oppure scegli Debug Request dalle azioni della richiesta API. Quando la richiesta raggiunge il breakpoint, controlla variabili, stack e goroutine; usa Step o Continue per arrivare alla risposta.
 
-Se adOmnia riconosce la route, la barra HANDLER offre OPEN IN GO IDE. Route dinamiche o framework non supportati possono richiedere la configurazione manuale del debug.
+Se adOmnia riconosce la route, la barra HANDLER offre **Open in Code Studio**. Route dinamiche o framework non supportati possono richiedere la configurazione manuale del debug.
 
-![Code Studio fermo su un breakpoint](../assets/screenshots/go-debugger.png)
+![Code Studio fermo su un breakpoint](../assets/screenshots/ado-debug-1.png)
 
 ## 5. Collega log, database e messaggi
 
@@ -56,4 +56,4 @@ Tieni il progetto aperto in adOmnia, autorizza i suoi strumenti e configura il c
 | SQL o messaggi assenti | Capture/watch configurati e trasporto supportato |
 | Tool non disponibili | Fiducia del progetto, SDK, gopls e Delve |
 
-[Guarda la demo](https://www.youtube.com/watch?v=tefwLUadRr8) · [Guida completa Code Studio](CODE-STUDIO.md) · [Installazione](INSTALL.md)
+[Guarda la demo](https://www.youtube.com/watch?v=tefwLUadRr8) · [Indice della documentazione](README.md) · [Guida completa Code Studio](CODE-STUDIO.md) · [Installazione](INSTALL.md)

@@ -2,6 +2,8 @@ import { showEntityNotice } from '@/lib/entities/notice'
 import { showModule } from '@/lib/moduleRouting'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
+import type { Tab } from '@/lib/types'
+import { railOfRequest } from '@/lib/protocolModules'
 import { useDevContextStore } from '@/stores/devcontext'
 import type { DevSnapshot } from '@/lib/devcontext-api'
 import { linkFromCandidate, linkFromRoute, findRouteInSnapshot, endpointCandidatesForHandler, endpointCandidatesForRequest } from './resolve'
@@ -232,6 +234,19 @@ export async function showLinkedRoute(sessionId: string, route: EndpointCandidat
 }
 
 /**
+ * Closing the last request tab of the API pane ends the API ↔ code split: Code Studio takes the
+ * whole window again instead of sitting next to an empty pane.
+ */
+function closeEmptyApiSplit(tabs: readonly Tab[], previousTabs: readonly Tab[]): void {
+  const app = useAppStore.getState()
+  if (!app.splitView || app.splitPair !== 'api') return
+  const apiTabs = (list: readonly Tab[]) => list.filter((tab) => railOfRequest(tab.request) === 'collections').length
+  if (apiTabs(tabs) > 0 || apiTabs(previousTabs) === 0) return
+  if (app.activeRail !== 'codestudio') app.setActiveRail('codestudio')
+  app.setSplitView(false)
+}
+
+/**
  * Keeps the selected relationship honest: a route removed by a rescan marks the
  * link stale (nothing is silently redirected), and a closed tab is unlinked.
  */
@@ -250,7 +265,8 @@ export function startApiCodeLinkSync(): () => void {
     lastSnapshot = marker
     useApiCodeLinkStore.getState().markStale(!findRouteInSnapshot(snapshot, link.routeId))
   })
-  const offTabs = useTabsStore.subscribe((state) => {
+  const offTabs = useTabsStore.subscribe((state, previous) => {
+    closeEmptyApiSplit(state.tabs, previous.tabs)
     const link = useApiCodeLinkStore.getState().link
     if (!link?.requestTabId) return
     if (state.tabs.some((tab) => tab.id === link.requestTabId)) return

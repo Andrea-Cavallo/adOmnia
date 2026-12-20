@@ -15,6 +15,9 @@ func TestAgentQueryIsBoundedAndReadOnly(t *testing.T) {
 	}
 	defer storage.Close()
 	config := dbConnectionRequest{ID: "agent-test", Driver: "sqlite", SQLitePath: filepath.Join(t.TempDir(), "test.db")}
+	if _, err := createSQLiteFile(config.SQLitePath); err != nil {
+		t.Fatal(err)
+	}
 	db, _, err := openDatabase(config)
 	if err != nil {
 		t.Fatal(err)

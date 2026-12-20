@@ -12,6 +12,8 @@ import (
 )
 
 // rpc sends one request line to a fresh server and decodes the single reply.
+const mcpHandshakeLine = `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{}}`
+
 func rpc(t *testing.T, folder, line string) map[string]any {
 	t.Helper()
 	var out bytes.Buffer
@@ -19,11 +21,13 @@ func rpc(t *testing.T, folder, line string) map[string]any {
 	if folder != "" {
 		args = append(args, folder)
 	}
-	if code := MCP(args, strings.NewReader(line+"\n"), &out, &bytes.Buffer{}); code != 0 {
+	// Every session starts with the MCP handshake; the reply under test is the last line.
+	if code := MCP(args, strings.NewReader(mcpHandshakeLine+"\n"+line+"\n"), &out, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	var reply map[string]any
-	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &reply); err != nil {
 		t.Fatalf("reply %q: %v", out.String(), err)
 	}
 	return reply
@@ -304,6 +308,7 @@ func TestMCPMockLifecycleInOneSession(t *testing.T) {
 		return `{"jsonrpc":"2.0","id":` + string(rune('0'+id)) + `,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `}}`
 	}
 	lines := strings.Join([]string{
+		mcpHandshakeLine,
 		call(1, "mock_start", `{"config":{"port":19871,"endpoints":[]}}`),
 		call(2, "mock_status", `{}`),
 		call(3, "mock_hits", `{}`),
@@ -314,7 +319,7 @@ func TestMCPMockLifecycleInOneSession(t *testing.T) {
 	if code := MCP([]string{"mcp"}, strings.NewReader(lines), &out, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
-	replies := strings.Split(strings.TrimSpace(out.String()), "\n")
+	replies := strings.Split(strings.TrimSpace(out.String()), "\n")[1:] // after the handshake reply
 	if len(replies) != 5 {
 		t.Fatalf("replies = %d: %s", len(replies), out.String())
 	}
@@ -335,5 +340,46 @@ func TestFolderOfKeepsNamesOnly(t *testing.T) {
 	}
 	if folderOf(nil) != "" {
 		t.Fatal("empty path")
+	}
+}
+
+func TestMCPStdioLifecycleOnWindowsShells(t *testing.T) {
+	var out, errOut bytes.Buffer
+	input := "\ufeff" + `{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\r\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}` + "\r\n" +
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\r\n" +
+		`{"jsonrpc":"2.0","id":3,"method":"tools/list"}` + "\r\n"
+	if code := MCP([]string{"mcp"}, strings.NewReader(input), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("replies = %q", out.String())
+	}
+	var first, last map[string]any
+	_ = json.Unmarshal([]byte(lines[0]), &first)
+	_ = json.Unmarshal([]byte(lines[2]), &last)
+	if code, _ := rpcError(first); code != rpcServerNotInitialized {
+		t.Fatalf("tools/list before initialize (BOM-prefixed) = %v", first)
+	}
+	if _, ok := last["result"]; !ok {
+		t.Fatalf("tools/list after initialize = %v", last)
+	}
+	if strings.Contains(errOut.String(), "bad message") {
+		t.Fatalf("the BOM was not stripped: %s", errOut.String())
+	}
+}
+
+func TestMCPRejectsMalformedInitialize(t *testing.T) {
+	var out bytes.Buffer
+	input := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":42}}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n"
+	MCP([]string{"mcp"}, strings.NewReader(input), &out, &bytes.Buffer{})
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	for index, want := range []int{rpcInvalidParams, rpcServerNotInitialized} {
+		var reply map[string]any
+		_ = json.Unmarshal([]byte(lines[index]), &reply)
+		if code, _ := rpcError(reply); code != want {
+			t.Fatalf("reply %d = %v, want code %d", index, reply, want)
+		}
 	}
 }

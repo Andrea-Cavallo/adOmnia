@@ -7,15 +7,15 @@
 </p>
 
 <p align="center">
-  <strong>Un IDE de escritorio local-first para ejecutar, probar y depurar el código que escribe tu agente de IA.</strong><br>
-  Rutas, cliente API, depurador Delve, base de datos y brokers en una sola ventana. Sin cuenta, sin nube, sin telemetría.
+  <strong>Los agentes escriben el código. adOmnia es donde lo pruebas, lo verificas y lo entiendes.</strong><br>
+  Un Multi-IDE de escritorio local-first: APIs, pruebas de carga, Kafka, bases de datos, diagramas, Live Preview y Code Studio en una sola ventana. Sin cuenta, sin nube, sin telemetría.
 </p>
 
 <p align="center">
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia?color=8A2BE2"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/build.yml?branch=main&label=build"></a>
   <a href="LICENSE"><img alt="Licencia: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
-  <a href="https://www.adomnia-dev.com"><img alt="Sitio web" src="https://img.shields.io/badge/website-adomnia--dev.com-8A2BE2"></a>
+  <a href="https://www.adomnia-dev.com/"><img alt="Sitio web" src="https://img.shields.io/badge/website-adomnia--dev.com-8A2BE2"></a>
 </p>
 
 <p align="center">
@@ -194,12 +194,12 @@ Las solicitudes, aserciones o umbrales fallidos devuelven un código de salida d
 
 ## Compilar desde el código fuente
 
-Requisitos: Go 1.27.2, Node.js 22.13.0 o posterior, la CLI de Wails 3 y los paquetes de desarrollo WebView de la plataforma.
+Requisitos: Go 1.27.5, Node.js 22.13.0 o posterior, la CLI de Wails 3 `v3.1.0` y los paquetes de desarrollo WebView de la plataforma.
 
 ```bash
 git clone https://github.com/Andrea-Cavallo/adOmnia.git
 cd adOmnia
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 npm --prefix frontend ci
 wails3 task dev
 ```
@@ -229,10 +229,13 @@ La documentación detallada está en inglés.
 
 | Documento | Contenido |
 | --- | --- |
+| [Índice de documentación](docs/README.md) | Todas las guías, en un solo sitio |
+| [Primeros pasos](docs/GETTING-STARTED.md) | Enviar una solicitud, abrir un proyecto y depurar un handler |
 | [Instalación](docs/INSTALL.md) | Descargas y configuración por plataforma |
+| [Performance Lab](docs/PERFORMANCE-LAB.md) | Pruebas de carga: presets, usuarios virtuales, SLO |
 | [Compilación](docs/BUILD.md) | Toolchain, dependencias nativas, empaquetado |
 | [Catálogo de funciones](docs/adomnia-feature-catalog.en.md) | Referencia módulo por módulo |
-| [Code Studio](docs/CODE-STUDIO.md) | Uso del IDE de Go, modelo de confianza, herramientas, atajos |
+| [Code Studio](docs/CODE-STUDIO.md) | Uso del IDE, modelo de confianza, herramientas, atajos |
 | [Live Development Session](docs/LIVE-SESSION.md) | Código ↔ servicio en ejecución ↔ solicitud API |
 | [Arquitectura](docs/ARCHITECTURE.md) | Estructura de la aplicación |
 | [FAQ](docs/FAQ.md) · [Solución de problemas](docs/TROUBLESHOOTING.md) | Preguntas frecuentes y recuperación |

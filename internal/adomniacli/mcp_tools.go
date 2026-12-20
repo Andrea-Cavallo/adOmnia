@@ -54,6 +54,7 @@ func mcpTools() []mcpTool {
 		{"collection_list_requests", "List requests", "List the requests of an adOmnia collection (id, name, method, url, folder).", object(map[string]any{"collection": collection}), readOnly},
 		{"collection_get_request", "Get a request", "Return one request of the collection in full (headers, params, bodies, auth, assertions, scripts) by id. Secrets are masked.", object(map[string]any{"collection": collection, "id": str("Request id from collection_list_requests.")}, "id"), readOnly},
 		{"collection_upsert_request", "Create or update a request", "Create or replace a complete request in the collection. The request object uses adOmnia's request format; folder is an optional slash-separated destination.", object(map[string]any{"collection": collection, "folder": str("Optional slash-separated folder path."), "request": map[string]any{"type": "object", "description": "Complete adOmnia request, including id, method and url."}}, "request"), write},
+		{"collection_set_request_scripts", "Set request scripts", "Set the JavaScript scripts of one request: pre (pre-request, also the Performance Lab setup), post (post-response) and tests. Only the phases supplied change; an empty string removes that script. Read them back with collection_get_request.", object(map[string]any{"collection": collection, "id": str("Request id from collection_list_requests."), "pre": str("Pre-request script (pm.* API)."), "post": str("Post-response script."), "tests": str("Tests script.")}, "id"), write},
 		{"collection_delete_request", "Delete a request", "Delete one request from the collection by id.", object(map[string]any{"collection": collection, "id": str("Request id from collection_list_requests.")}, "id"), destructive},
 		{"collection_list_environments", "List environments", "List the environments of the collection with their variable names. Secret values and secret-looking variable names are masked.", object(map[string]any{"collection": collection}), readOnly},
 		{"collection_upsert_environment", "Create or update an environment", "Create or replace an environment and its variables. Set merge=true to update only the supplied variables and preserve all others, including secrets. Values remain local and are masked in responses.", object(map[string]any{"collection": collection, "environment": environment, "merge": map[string]any{"type": "boolean", "description": "Merge supplied variables by key instead of replacing the whole environment."}}, "environment"), write},
@@ -140,6 +141,9 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		Request     jsonv1.RawMessage `json:"request"`
 		Environment jsonv1.RawMessage `json:"environment"`
 		Merge       bool              `json:"merge"`
+		Pre         *string           `json:"pre"`
+		Post        *string           `json:"post"`
+		Tests       *string           `json:"tests"`
 	}
 	if len(raw) > 0 && string(raw) != "null" {
 		if err := json.Unmarshal(raw, &args); err != nil {
@@ -180,6 +184,8 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		return s.collectionUpsertRequest(args.Collection, args.Folder, args.Request)
 	case "collection_delete_request":
 		return s.collectionDeleteRequest(args.Collection, args.ID)
+	case "collection_set_request_scripts":
+		return s.collectionSetRequestScripts(args.Collection, args.ID, scriptPatch{Pre: args.Pre, Post: args.Post, Tests: args.Tests})
 	case "collection_list_environments":
 		return s.listEnvironments(args.Collection)
 	case "collection_upsert_environment":

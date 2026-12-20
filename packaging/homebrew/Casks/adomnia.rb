@@ -4,7 +4,7 @@ cask "adomnia" do
 
   url "https://github.com/Andrea-Cavallo/adOmnia/releases/download/v#{version}/adomnia-#{version}-macos-universal.dmg"
   name "adOmnia"
-  desc "Local-first API developer toolbox"
+  desc "Local-first Go/Wails Multi-IDE with built-in MCP server"
   homepage "https://github.com/Andrea-Cavallo/adOmnia"
 
   app "adomnia.app"

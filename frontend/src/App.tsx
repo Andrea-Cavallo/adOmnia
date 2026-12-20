@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { MainAreaRouter } from '@/components/layout/MainAreaRouter'
@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { DropOverlay } from '@/components/layout/DropOverlay'
 import { DropToast } from '@/components/layout/DropToast'
 import { PluginNotificationToast } from '@/components/plugins/PluginNotificationToast'
+import { isInSplit } from '@/lib/workspaceLayout'
 import { WorkspaceSidebarColumn, loadSidebarModule } from '@/components/layout/WorkspaceSidebarColumn'
 import { useAppStore } from '@/stores/app'
 import { useAppInit } from '@/hooks/useAppInit'
@@ -31,6 +32,7 @@ import { initialRailFromMemento } from '@/lib/uiSessionMemento'
 if (initialRailFromMemento() === 'collections') void loadSidebarModule().catch(() => undefined)
 import { EntityNotice } from '@/components/layout/EntityNotice'
 const CommandPalette = React.lazy(() => import('@/components/layout/CommandPalette').then((module) => ({ default: module.CommandPalette })))
+const ContextualHelpModal = React.lazy(() => import('@/components/layout/ContextualHelpModal').then((module) => ({ default: module.ContextualHelpModal })))
 // Code Studio (store, API, LSP) resta fuori dal bundle iniziale: la guardia di chiusura serve
 // solo con buffer modificati o processi attivi, impossibili prima del primo frame stabile.
 const CodeStudioCloseGuard = React.lazy(() => import('@/components/code-studio/CodeStudioCloseGuard').then((module) => ({ default: module.CodeStudioCloseGuard })))
@@ -44,13 +46,17 @@ const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/Dro
 
 function App() {
   const { commandPaletteOpen, setCommandPaletteOpen, firstStableFrame } = useAppInit()
+  const [helpOpen, setHelpOpen] = useState(false)
   const { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument, handlers } = useFileDrop()
   const devLogVisible  = useAppStore((s) => s.devToolsVisible)
   const toggleDevTools = useAppStore((s) => s.toggleDevTools)
   const activeRail     = useAppStore((s) => s.activeRail)
   const sidebarCollapsed = useSettingsStore((s) => s.settings.appearance.sidebarCollapsed)
-  const showSidebar    = isWorkspaceRail(activeRail) && !sidebarCollapsed
   const splitView = useAppStore((s) => s.splitView)
+  const splitAuxiliary = useAppStore((s) => s.splitAuxiliary)
+  const splitPair = useAppStore((s) => s.splitPair)
+  // Request beside the code: the collections tree would only steal width from the code, so it stays folded.
+  const showSidebar    = isWorkspaceRail(activeRail) && !sidebarCollapsed && !isInSplit(activeRail, splitView, splitAuxiliary, splitPair)
   const codeStudioMaximized = useAppStore((s) => s.codeStudioMaximized || s.codeStudioZen) && activeRail === 'codestudio' && !splitView
   // Code Studio keeps the adOmnia navigation like every other module; only Zen hides it.
   const codeStudioZen = useAppStore((s) => s.codeStudioZen) && activeRail === 'codestudio' && !splitView
@@ -59,7 +65,7 @@ function App() {
   const workspaceShellPhase = useWorkspaceHydrationShell(workspaceHydrated)
   const addDevLog = useDevLogsStore((s) => s.addEntry)
   useAppearance()
-  useKeyboardShortcuts({ setCommandPaletteOpen })
+  useKeyboardShortcuts({ setCommandPaletteOpen, setHelpOpen })
 
   const appRootRef = useRef<HTMLDivElement>(null)
 
@@ -158,6 +164,7 @@ function App() {
         </div>
         <EnvironmentManagerHost />
         {commandPaletteOpen && <Suspense fallback={null}><CommandPalette open onClose={() => setCommandPaletteOpen(false)} /></Suspense>}
+        {helpOpen && <Suspense fallback={null}><ContextualHelpModal open onClose={() => setHelpOpen(false)} /></Suspense>}
         <EntityNotice />
         <ConfirmDialogHost />
         {firstStableFrame && <Suspense fallback={null}><CodeStudioCloseGuard /></Suspense>}

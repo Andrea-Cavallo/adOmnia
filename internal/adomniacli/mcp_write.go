@@ -146,6 +146,73 @@ func (s *mcpServer) collectionUpsertRequest(requested, folderPath string, raw js
 	return jsonText(map[string]any{"collection": folder, "id": request.ID, "created": created})
 }
 
+// scriptPatch carries only the script phases a caller wants to change.
+type scriptPatch struct{ Pre, Post, Tests *string }
+
+func (p scriptPatch) empty() bool { return p.Pre == nil && p.Post == nil && p.Tests == nil }
+
+func (p scriptPatch) apply(scripts requestcontract.Scripts) requestcontract.Scripts {
+	if p.Pre != nil {
+		scripts.Pre = *p.Pre
+	}
+	if p.Post != nil {
+		scripts.Post = *p.Post
+	}
+	if p.Tests != nil {
+		scripts.Tests = *p.Tests
+	}
+	return scripts
+}
+
+// collectionSetRequestScripts edits the request as stored (not as resolved), so values
+// inherited from folders are never baked into it.
+func (s *mcpServer) collectionSetRequestScripts(requested, id string, patch scriptPatch) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", fmt.Errorf("id is required")
+	}
+	if patch.empty() {
+		return "", fmt.Errorf("give at least one of pre, post or tests")
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	collection, folder, err := s.loadCollection(requested)
+	if err != nil {
+		return "", err
+	}
+	node, found := findMCPNode(collection.Children, id)
+	if !found {
+		return "", fmt.Errorf("no request with id %q in the collection", id)
+	}
+	var request requestcontract.Request
+	if err := json.Unmarshal(node.Raw, &request); err != nil {
+		return "", fmt.Errorf("request %q is not readable: %w", id, err)
+	}
+	request.Scripts = patch.apply(request.Scripts)
+	raw, err := jsonutil.Marshal(request)
+	if err != nil {
+		return "", err
+	}
+	node.Raw = raw
+	collection.Children, _ = replaceMCPRequest(collection.Children, node)
+	if err := saveMCPCollection(folder, collection); err != nil {
+		return "", err
+	}
+	return jsonText(map[string]any{"collection": folder, "id": id, "scripts": request.Scripts})
+}
+
+func findMCPNode(nodes []collectionfs.Node, id string) (collectionfs.Node, bool) {
+	for _, node := range nodes {
+		if node.Type == "request" && node.ID == id {
+			return node, true
+		}
+		if found, ok := findMCPNode(node.Children, id); ok {
+			return found, true
+		}
+	}
+	return collectionfs.Node{}, false
+}
+
 func (s *mcpServer) collectionDeleteRequest(requested, id string) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {

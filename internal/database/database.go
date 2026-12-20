@@ -20,6 +20,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "github.com/microsoft/go-mssqldb"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -28,19 +29,37 @@ import (
 )
 
 type dbConnectionRequest struct {
-	IdleTimeoutMinutes int    `json:"idleTimeoutMinutes,omitzero"`
-	ID                 string `json:"id"`
-	Variables          string `json:"variables,omitempty"`
-	Driver             string `json:"driver"`
-	DSN                string `json:"dsn"`
-	Host               string `json:"host"`
-	Port               int    `json:"port"`
-	Database           string `json:"database"`
-	Collection         string `json:"collection"`
-	User               string `json:"user"`
-	Password           string `json:"password"`
-	SSLMode            string `json:"sslMode"`
-	SQLitePath         string `json:"sqlitePath"`
+	IdleTimeoutMinutes int `json:"idleTimeoutMinutes,omitzero"`
+	// Pool size (1-32, default 4) and connect/ping timeout (1-60 s, default 5 s).
+	MaxOpenConns     int    `json:"maxOpenConns,omitzero"`
+	ConnectTimeoutMS int    `json:"connectTimeoutMs,omitzero"`
+	ID               string `json:"id"`
+	Variables        string `json:"variables,omitempty"`
+	Driver           string `json:"driver"`
+	DSN              string `json:"dsn"`
+	Host             string `json:"host"`
+	Port             int    `json:"port"`
+	Database         string `json:"database"`
+	Collection       string `json:"collection"`
+	User             string `json:"user"`
+	Password         string `json:"password"`
+	SSLMode          string `json:"sslMode"`
+	SQLitePath       string `json:"sqlitePath"`
+	// ReadOnly refuses every write in the backend (all engines); SQLite also opens
+	// with mode=ro + query_only and PostgreSQL/MySQL/Oracle run in read-only transactions.
+	ReadOnly bool   `json:"readOnly,omitempty"`
+	Name     string `json:"name,omitempty"`
+	// Environment is Local, Development, Test, Staging or Production; empty = automatic.
+	Environment string `json:"environment,omitempty"`
+	// SafeMode asks before every write; nil = on for Production connections.
+	SafeMode *bool `json:"safeMode,omitempty"`
+	// TLS files (PEM): CA bundle to verify the server, client certificate and key.
+	TLSCAFile   string          `json:"tlsCaFile,omitempty"`
+	TLSCertFile string          `json:"tlsCertFile,omitempty"`
+	TLSKeyFile  string          `json:"tlsKeyFile,omitempty"`
+	SSH         sshTunnelConfig `json:"ssh,omitzero"`
+	// tlsServerName is the real database host when an SSH tunnel rewrites Host to 127.0.0.1.
+	tlsServerName string
 	// MongoDB only: SRV lookup (mongodb+srv://) and extra URI options such as
 	// "authSource=admin&tls=true&replicaSet=rs0".
 	SRV     bool   `json:"srv"`
@@ -48,6 +67,7 @@ type dbConnectionRequest struct {
 }
 
 type dbQueryRequest struct {
+	emit         rowBatch
 	ConnectionID string            `json:"connectionId"`
 	Variables    map[string]string `json:"variables"`
 	handle       *connectionHandle
@@ -75,13 +95,31 @@ type dbQueryResponse struct {
 	// Documents holds ordered canonical Extended JSON when a Mongo command sets
 	// canonical: true, so the document view keeps field order and BSON types.
 	Documents []jsonv1.RawMessage `json:"documents,omitempty"`
+	// ColumnTypes carries each SQL column's native type, nullability and
+	// precision, so the grid can tell binary from text and exact numbers from floats.
+	ColumnTypes []columnMeta `json:"columnTypes,omitempty"`
+	// ResultSets holds the sets after the first one, when a batch or procedure returns several.
+	ResultSets []resultSet `json:"resultSets,omitempty"`
 }
+
+// resultSet is one extra set of rows from a multi-result batch.
+type resultSet struct {
+	Columns     []string         `json:"columns"`
+	Rows        []map[string]any `json:"rows"`
+	Limited     bool             `json:"limited"`
+	ColumnTypes []columnMeta     `json:"columnTypes,omitempty"`
+}
+
+// maxResultSets caps the extra sets read from one batch.
+const maxResultSets = 20
 
 var limitRe = regexp.MustCompile(`(?i)\blimit\s+\d+|\bfetch\s+first\s+\d+\s+rows\s+only`)
 var localDatabaseNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type createLocalSQLiteRequest struct {
 	Name string `json:"name"`
+	// Path, when set, is an absolute .db/.sqlite/.sqlite3 file to create instead of one in the app folder.
+	Path string `json:"path"`
 }
 
 func databaseTestHandler(w http.ResponseWriter, r *http.Request) {
@@ -108,54 +146,18 @@ func databaseTestHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, credentialErr.Error(), 400)
 		return
 	}
-	if isMongoDriver(req.Driver) {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		start := time.Now()
-		client, _, err := openMongoDatabase(ctx, req)
-		if err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
-		}
-		defer client.Disconnect(context.Background())
-		if err := client.Ping(ctx, readpref.Primary()); err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
-		}
-		dbWriteJSON(w, map[string]any{"ok": true, "driver": "mongodb", "durationMs": time.Since(start).Milliseconds()})
-		return
-	}
-	if strings.EqualFold(req.Driver, "redis") {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		defer cancel()
-		start := time.Now()
-		client, err := openRedisDatabase(req)
-		if err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
-		}
-		defer client.Close()
-		if err := client.Ping(ctx).Err(); err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
-		}
-		dbWriteJSON(w, map[string]any{"ok": true, "driver": "redis", "durationMs": time.Since(start).Milliseconds()})
-		return
-	}
-	db, driver, err := openDatabase(req)
+	ctx, cancel := context.WithTimeout(r.Context(), req.connectTimeout())
+	defer cancel()
+	start := time.Now()
+	h := &connectionHandle{cfg: req}
+	err := h.open(ctx)
+	defer h.close()
 	if err != nil {
 		http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
 		return
 	}
-	defer db.Close()
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	start := time.Now()
-	if err := db.PingContext(ctx); err != nil {
-		http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-		return
-	}
-	dbWriteJSON(w, map[string]any{"ok": true, "driver": driver, "durationMs": time.Since(start).Milliseconds()})
+	eng, _ := engineFor(h.driver)
+	dbWriteJSON(w, map[string]any{"ok": true, "driver": h.driver, "durationMs": time.Since(start).Milliseconds(), "capabilities": eng.Capabilities})
 }
 
 func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
@@ -179,88 +181,143 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 	if req.Limit > 5000 {
 		req.Limit = 5000
 	}
+	cleanup, status, err := prepareConnection(r.Context(), &req)
+	if err != nil {
+		http.Error(w, err.Error(), status)
+		return
+	}
+	defer cleanup()
+	eng, _ := engineFor(req.Connection.Driver)
+	req.Query = query
+	// Permissions are enforced here, not only in the UI: read-only connections
+	// refuse writes and Safe Mode asks before each one.
+	start := time.Now()
+	if err := enforcePolicy(req); err != nil {
+		recordOperation("console", req, dbQueryResponse{}, err, 0)
+		status := http.StatusForbidden
+		if errors.As(err, new(confirmationError)) {
+			status = http.StatusConflict
+		}
+		http.Error(w, err.Error(), status)
+		return
+	}
+	// Opt in per request. Keep normal JSON and HTTP error statuses until the first batch.
+	streamed := false
+	writeFrame := func(value any) error {
+		data, err := jsonutil.Marshal(value)
+		if err != nil {
+			return err
+		}
+		if !streamed {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			streamed = true
+		}
+		if _, err := w.Write(append(data, '\n')); err != nil {
+			return err
+		}
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		return nil
+	}
+	if r.Header.Get("Accept") == "application/x-ndjson" && !req.Explain {
+		req.emit = func(columns []string, meta []columnMeta, rows []map[string]any) error {
+			return writeFrame(dbQueryResponse{Columns: columns, ColumnTypes: meta, Rows: rows, Driver: req.Connection.Driver})
+		}
+	}
+	// r.Context() ends when the console aborts the request (Stop), which cancels the statement.
+	resp, err := eng.run(r.Context(), req)
+	recordOperation("console", req, resp, err, time.Since(start))
+	if streamed {
+		if err != nil {
+			_ = writeFrame(map[string]string{"error": safeDatabaseError(err)})
+		} else {
+			_ = writeFrame(map[string]any{"done": resp})
+		}
+		return
+	}
+	if err != nil {
+		status := http.StatusBadRequest
+		if _, ok := errors.AsType[confirmationError](err); ok {
+			status = http.StatusConflict
+		}
+		http.Error(w, safeDatabaseError(err), status)
+		return
+	}
+	dbWriteJSON(w, resp)
+}
+
+// prepareConnection resolves a saved connection, its variables and engine, then
+// borrows the pooled handle (saved connections) or resolves credentials and opens
+// the SSH tunnel (ad-hoc ones). The cleanup releases what it took.
+func prepareConnection(ctx context.Context, req *dbQueryRequest) (func(), int, error) {
+	noop := func() {}
 	if req.ConnectionID != "" {
 		var err error
 		req.Connection, err = savedConfig(req.ConnectionID)
 		if err != nil {
-			http.Error(w, "saved connection not found", 400)
-			return
+			return noop, http.StatusBadRequest, errors.New("saved connection not found")
 		}
 	}
 	if len(req.Variables) > 0 {
 		data, _ := jsonutil.Marshal(req.Variables)
 		req.Connection.Variables = string(data)
 	}
+	if _, err := engineFor(req.Connection.Driver); err != nil {
+		return noop, http.StatusBadRequest, err
+	}
 	if req.Connection.ID != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-		h, release, err := connections.acquire(ctx, req.Connection)
-		cancel()
+		acquireCtx, cancel := context.WithTimeout(ctx, req.Connection.connectTimeout())
+		defer cancel()
+		h, release, err := connections.acquire(acquireCtx, req.Connection)
 		if err != nil {
-			http.Error(w, safeDatabaseError(err), 400)
-			return
+			return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
 		}
-		defer release()
 		req.handle = h
-	} else {
-		var err error
-		req.Connection, err = resolveCredentials(req.Connection)
-		if err != nil {
-			http.Error(w, safeDatabaseError(err), 400)
-			return
-		}
+		return release, 0, nil
 	}
-	if strings.EqualFold(req.Connection.Driver, "redis") {
-		resp, err := runRedisQuery(r.Context(), req)
-		if err != nil {
-			status := http.StatusBadRequest
-			if strings.Contains(err.Error(), "requires confirmation") {
-				status = http.StatusConflict
-			}
-			http.Error(w, safeDatabaseError(err), status)
-			return
-		}
-		dbWriteJSON(w, resp)
-		return
+	var err error
+	req.Connection, err = resolveCredentials(req.Connection)
+	if err != nil {
+		return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
 	}
-	if isMongoDriver(req.Connection.Driver) {
-		resp, err := runMongoQuery(r.Context(), req)
-		if err != nil {
-			status := http.StatusBadRequest
-			if strings.Contains(err.Error(), "requires confirmation") {
-				status = http.StatusConflict
-			}
-			http.Error(w, safeDatabaseError(err), status)
-			return
-		}
-		dbWriteJSON(w, resp)
-		return
+	var tunnel *sshTunnel
+	if req.Connection, tunnel, err = openTunnel(ctx, req.Connection); err != nil {
+		return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
 	}
+	return tunnel.close, 0, nil
+}
+
+// sqlRunner is a pool or a read-only transaction.
+type sqlRunner interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// runSQLQuery is the engine runner shared by every database/sql driver.
+func runSQLQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse, error) {
+	query := req.Query
 	destructive, strict := destructiveQuery(req.Connection.Driver, query)
 	if strict && !req.Confirm {
-		http.Error(w, "dangerous query requires confirmation", http.StatusConflict)
-		return
+		return dbQueryResponse{}, errConfirmSQL
 	}
 	var db *sql.DB
 	var driver string
-	var err error
 	if req.handle != nil {
 		db, driver = req.handle.sql, req.handle.driver
 	} else {
+		var err error
 		db, driver, err = openDatabase(req.Connection)
-	}
-	if err != nil {
-		http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-		return
-	}
-	if req.handle == nil {
+		if err != nil {
+			return dbQueryResponse{}, err
+		}
 		defer db.Close()
 	}
 	explainMode := ""
 	if req.Explain || req.Analyze {
 		explained, err := explainQuery(driver, query, req.Analyze)
 		if err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
+			return dbQueryResponse{}, err
 		}
 		query = explained
 		explainMode = "plan"
@@ -270,32 +327,44 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	stmtType := statementType(query)
 	limitedQuery, limited := applyLimit(driver, query, req.Limit)
-	timeout := time.Duration(req.TimeoutMS) * time.Millisecond
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	ctx, cancel := context.WithTimeout(parent, queryTimeout(req.TimeoutMS))
 	defer cancel()
+	var exec sqlRunner = db
+	if req.Connection.ReadOnly && driver != "sqlite" {
+		// The server enforces read-only too, so a function or trigger cannot write.
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			return dbQueryResponse{}, err
+		}
+		defer conn.Close()
+		tx, err := beginReadOnly(ctx, conn, driver)
+		if err != nil {
+			return dbQueryResponse{}, err
+		}
+		defer func() { _ = tx.Rollback() }()
+		exec = tx
+	}
 	start := time.Now()
 	resp := dbQueryResponse{Driver: driver, Limited: limited, Destructive: destructive, StatementType: stmtType, Explain: explainMode}
 	if isResultQuery(limitedQuery) {
-		cols, rows, err := runRows(ctx, db, limitedQuery) // NOSONAR -- this is the SQL console: the statement the user typed is meant to run verbatim on their own connection; the sidecar is loopback-only and applyLimit only appends a numeric LIMIT
+		rows, err := exec.QueryContext(ctx, limitedQuery) // NOSONAR -- this is the SQL console: the statement the user typed is meant to run verbatim on their own connection; the sidecar is loopback-only and applyLimit only appends a numeric LIMIT
 		if err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
+			return dbQueryResponse{}, err
 		}
-		resp.Columns = cols
-		resp.Rows = rows
-	} else {
-		res, err := db.ExecContext(ctx, limitedQuery) // NOSONAR -- same as above: user-authored SQL executed by design in the database console
+		defer rows.Close()
+		resp.Columns, resp.ColumnTypes, resp.Rows, _, err = scanRowBatches(rows, 0, req.emit)
 		if err != nil {
-			http.Error(w, safeDatabaseError(err), http.StatusBadRequest)
-			return
+			return dbQueryResponse{}, err
+		}
+	} else {
+		res, err := exec.ExecContext(ctx, limitedQuery) // NOSONAR -- same as above: user-authored SQL executed by design in the database console
+		if err != nil {
+			return dbQueryResponse{}, err
 		}
 		resp.RowsAffected, _ = res.RowsAffected()
 	}
 	resp.DurationMS = time.Since(start).Milliseconds()
-	dbWriteJSON(w, resp)
+	return resp, nil
 }
 
 func databaseCreateLocalSQLiteHandler(w http.ResponseWriter, r *http.Request) {
@@ -306,6 +375,15 @@ func databaseCreateLocalSQLiteHandler(w http.ResponseWriter, r *http.Request) {
 	var req createLocalSQLiteRequest
 	if err := json.UnmarshalRead(r.Body, &req); err != nil {
 		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(req.Path) != "" {
+		path, err := createSQLiteFile(req.Path)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest) // our own validation messages, local paths only
+			return
+		}
+		dbWriteJSON(w, map[string]any{"ok": true, "path": path})
 		return
 	}
 	configDir, err := os.UserConfigDir()
@@ -328,8 +406,25 @@ func RegisterHandlers(mux *http.ServeMux) {
 		mux.HandleFunc("/database/"+action, databaseConnectionHandler(action))
 	}
 	mux.HandleFunc("/database/test", databaseTestHandler)
+	mux.HandleFunc("/database/engines", func(w http.ResponseWriter, _ *http.Request) { dbWriteJSON(w, engines) })
 	mux.HandleFunc("/database/query", databaseQueryHandler)
+	mux.HandleFunc("/database/table-info", databaseTableInfoHandler)
+	mux.HandleFunc("/database/apply", databaseApplyHandler)
+	mux.HandleFunc("/database/browse", databaseBrowseHandler)
+	mux.HandleFunc("/database/search", databaseSearchHandler)
+	mux.HandleFunc("/database/export", databaseExportHandler)
+	mux.HandleFunc("/database/import/preview", databaseImportPreviewHandler)
+	mux.HandleFunc("/database/import", databaseImportHandler)
+	mux.HandleFunc("/database/sync/plan", databaseSyncPlanHandler)
+	mux.HandleFunc("/database/sync/run", databaseSyncRunHandler)
+	mux.HandleFunc("/database/backup/run", databaseBackupRunHandler)
+	mux.HandleFunc("/database/backup/schedules", databaseBackupSchedulesHandler)
+	mux.HandleFunc("/database/backup/history", databaseBackupHistoryHandler)
+	mux.HandleFunc("/database/restore/preview", databaseRestorePreviewHandler)
+	mux.HandleFunc("/database/restore", databaseRestoreHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
+	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
+	mux.HandleFunc("/database/audit", databaseAuditHandler)
 }
 
 func createLocalSQLite(baseDir, rawName string) (string, error) {
@@ -360,16 +455,14 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 	driver := strings.ToLower(strings.TrimSpace(c.Driver))
 	switch driver {
 	case "sqlite", "sqlite3":
-		path := strings.TrimSpace(c.SQLitePath)
-		if path == "" {
-			path = strings.TrimSpace(c.DSN)
-		}
-		safePath, err := SanitizeSQLitePath(path)
-		if err != nil {
-			return nil, "", err
-		}
-		db, err := sql.Open("sqlite", safePath)
+		db, err := openSQLite(c)
 		return db, "sqlite", err
+	case "sqlserver", "mssql":
+		db, err := sql.Open("sqlserver", sqlServerDSN(c))
+		return db, "sqlserver", err
+	case "oracle", "ora", "oracledb":
+		db, err := sql.Open("oracle", oracleDSN(c))
+		return db, "oracle", err
 	case "postgres", "postgresql", "pg":
 		dsn := strings.TrimSpace(c.DSN)
 		if dsn == "" {
@@ -387,6 +480,11 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 			}
 			q := u.Query()
 			q.Set("sslmode", ssl)
+			for key, value := range map[string]string{"sslrootcert": c.TLSCAFile, "sslcert": c.TLSCertFile, "sslkey": c.TLSKeyFile} {
+				if strings.TrimSpace(value) != "" {
+					q.Set(key, strings.TrimSpace(value))
+				}
+			}
 			u.RawQuery = q.Encode()
 			dsn = u.String()
 		}
@@ -400,11 +498,18 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 				port = 3306
 			}
 			dsn = fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true&multiStatements=false", c.User, c.Password, c.Host, port, c.Database)
+			if c.SSLMode != "" && c.SSLMode != "disable" || c.hasTLSFiles() {
+				name, err := registerMySQLTLS(c)
+				if err != nil {
+					return nil, "", err
+				}
+				dsn += "&tls=" + name
+			}
 		}
 		db, err := sql.Open("mysql", dsn)
 		return db, "mysql", err
 	case "db2", "ibmdb2":
-		return nil, "", fmt.Errorf("IBM Db2 selected: Db2 requires IBM CLI/ODBC client libraries and is not bundled in this portable build yet")
+		return nil, "", errors.New("IBM Db2 selected: Db2 requires IBM CLI/ODBC client libraries and is not bundled in this portable build yet")
 	case "mongodb", "mongo":
 		return nil, "", fmt.Errorf("MongoDB is handled by the document query runner")
 	default:
@@ -496,7 +601,19 @@ func openMongoDatabase(ctx context.Context, c dbConnectionRequest) (*mongo.Clien
 	}
 	opts := options.Client().
 		ApplyURI(uri).
-		SetServerSelectionTimeout(5 * time.Second)
+		SetServerSelectionTimeout(c.connectTimeout()).
+		SetConnectTimeout(c.connectTimeout()).
+		SetMaxPoolSize(uint64(c.poolSize()))
+	if c.hasTLSFiles() || c.SSLMode == "require" || c.SSLMode == "verify-full" || c.SSLMode == "verify-ca" {
+		cfg, err := c.clientTLS("")
+		if err != nil {
+			return nil, nil, err
+		}
+		if cfg.ServerName == "" {
+			cfg.ServerName = strings.TrimSpace(c.Host)
+		}
+		opts.SetTLSConfig(cfg)
+	}
 	client, err := connectMongo(ctx, opts)
 	if isScramSHA1Unavailable(err) && opts.Auth != nil && opts.Auth.AuthMechanism == "" {
 		// The driver falls back to SCRAM-SHA-1 when the server does not list the
@@ -564,7 +681,7 @@ func runMongoQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse,
 		destructive, strict = false, false
 	}
 	if strict && !req.Confirm {
-		return dbQueryResponse{}, fmt.Errorf("dangerous MongoDB operation requires confirmation")
+		return dbQueryResponse{}, errConfirmMongo
 	}
 	ctx, cancel := context.WithTimeout(parent, mongoTimeout(int64(req.TimeoutMS), cmd.MaxTimeMS))
 	defer cancel()
@@ -910,7 +1027,7 @@ func destructiveQuery(driver, query string) (bool, bool) {
 		// DROP/TRUNCATE distruggono; CALL/DO/COPY/MERGE/REPLACE/LOAD/GRANT/REVOKE possono
 		// cambiare dati, stato o privilegi senza che lo si veda dallo statement: sempre conferma
 		// (review di sicurezza DB-2). Anche `COPY … TO` è una lettura, ma scrive su file.
-		case "DROP", "TRUNCATE", "CALL", "DO", "COPY", "MERGE", "REPLACE", "LOAD", "GRANT", "REVOKE":
+		case "DROP", "TRUNCATE", "CALL", "EXEC", "EXECUTE", "DO", "COPY", "MERGE", "REPLACE", "LOAD", "GRANT", "REVOKE":
 			destructive, strict = true, true
 		case "ALTER":
 			destructive = true
@@ -922,40 +1039,4 @@ func destructiveQuery(driver, query string) (bool, bool) {
 		}
 	}
 	return destructive, strict
-}
-
-func runRows(ctx context.Context, db *sql.DB, query string) ([]string, []map[string]any, error) {
-	rows, err := db.QueryContext(ctx, query) // NOSONAR -- query is the SQL the user typed in the console (see databaseQueryHandler); running it verbatim is the feature
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return nil, nil, err
-	}
-	out := make([]map[string]any, 0)
-	for rows.Next() {
-		values := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range values {
-			ptrs[i] = &values[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return nil, nil, err
-		}
-		row := map[string]any{}
-		for i, col := range cols {
-			switch v := values[i].(type) {
-			case []byte:
-				row[col] = string(v)
-			case time.Time:
-				row[col] = v.Format(time.RFC3339)
-			default:
-				row[col] = v
-			}
-		}
-		out = append(out, row)
-	}
-	return cols, out, rows.Err()
 }

@@ -3,6 +3,8 @@ package sidecar
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,17 +33,38 @@ func isAllowedOrigin(origin string) bool {
 
 var (
 	sidecarToken     string
+	sidecarTokenErr  error
 	sidecarTokenOnce sync.Once
+	readRandom       = rand.Read
 )
 
-func InitToken() {
+func generateSidecarToken(read func([]byte) (int, error)) (string, error) {
+	b := make([]byte, 32)
+	if _, err := read(b); err != nil {
+		return "", fmt.Errorf("cannot generate sidecar token: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// InitToken creates the per-launch sidecar token. A crypto/rand failure is
+// returned to the caller: the sidecar then rejects every request instead of
+// crashing the process or accepting an empty token.
+func InitToken() error {
 	sidecarTokenOnce.Do(func() {
-		b := make([]byte, 32)
-		if _, err := rand.Read(b); err != nil {
-			panic("cannot generate sidecar token: " + err.Error())
+		token, err := generateSidecarToken(readRandom)
+		if err != nil {
+			sidecarTokenErr = err
+			return
 		}
-		sidecarToken = hex.EncodeToString(b)
+		sidecarToken = token
 	})
+	if sidecarTokenErr != nil {
+		return sidecarTokenErr
+	}
+	if sidecarToken == "" {
+		return errors.New("sidecar token is not available")
+	}
+	return nil
 }
 
 // withSecurity replaces the old open CORS wildcard with origin allowlist +
@@ -79,7 +102,7 @@ func WithSecurity(next http.Handler) http.Handler {
 			if token == "" {
 				token = r.URL.Query().Get("token")
 			}
-			if token != sidecarToken {
+			if sidecarToken == "" || token != sidecarToken {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}

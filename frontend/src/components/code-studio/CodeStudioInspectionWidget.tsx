@@ -11,6 +11,7 @@ import { runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
 
 interface CodeStudioInspectionWidgetProps {
   document: GoIDEEditorDocument
+  inline?: boolean
 }
 
 /** Report (gopls + linter) del solo file aperto: il widget parla di questo file, la status bar dell'intero progetto. */
@@ -46,7 +47,7 @@ function useCheckingOffReason(sessionId: string, editorLanguage: string): string
 }
 
 /** Widget ispezioni in alto a destra dell'editor: stato del file a colpo d'occhio e salto tra i problemi. */
-export function CodeStudioInspectionWidget({ document }: CodeStudioInspectionWidgetProps) {
+export function CodeStudioInspectionWidget({ document, inline }: CodeStudioInspectionWidgetProps) {
   const { sessionId, id, relativePath, language } = document.document
   const { errors, warnings } = useFileCounts(sessionId, id, relativePath)
   const showToolWindow = useCodeStudioLspStore((state) => state.showToolWindow)
@@ -56,7 +57,7 @@ export function CodeStudioInspectionWidget({ document }: CodeStudioInspectionWid
   const cleanLabel = checkingOff ?? 'No problems in this file'
 
   return (
-    <div className="code-studio-inspection" role="status" aria-label={clean ? cleanLabel : `${errors} errors, ${warnings} warnings in this file`}>
+    <div className={inline ? "flex shrink-0 items-center gap-0.5 text-[11px] tabular-nums text-text-3" : "code-studio-inspection"} role="status" aria-label={clean ? cleanLabel : `${errors} errors, ${warnings} warnings in this file`}>
       <button type="button" onClick={() => showToolWindow('problems')} title={checkingOff ?? 'Problems in this file · Alt+6'} className="flex h-6 items-center gap-2 rounded px-1.5 hover:bg-surface-3">
         {clean && !checkingOff && <Check size={13} className="text-success" aria-hidden="true" />}
         {clean && checkingOff && <span className="flex items-center gap-1 text-warning"><AlertTriangle size={13} aria-hidden="true" />Not checked</span>}

@@ -10,7 +10,7 @@ import {
   NodeChangeset, useReactFlow, type NodeChange, type PositionChange, type OnConnectEnd, type OnNodeDrag, type Viewport,
 } from '@xyflow/react'
 import { alignmentGuides } from '@/lib/diagrams/guides'
-import { absoluteRect, indexNodes, nodeSize } from '@/lib/diagrams/graphOps'
+import { absoluteRect, createNode, indexNodes, nodeSize } from '@/lib/diagrams/graphOps'
 import type { DiagramEdge, DiagramNode } from '@/lib/diagrams/model'
 import { useDiagramStudio } from '@/stores/diagramStudio'
 import { FIT_ALL, useDiagramUi, type ContextTarget } from '@/stores/diagramStudioUi'
@@ -108,7 +108,7 @@ export function DiagramCanvas() {
   const setGuides = useDiagramUi((state) => state.setGuides)
   const focusNodeId = useDiagramUi((state) => state.focusNodeId)
   const focusNode = useDiagramUi((state) => state.focusNode)
-  const { screenToFlowPosition, fitView } = useReactFlow()
+  const { screenToFlowPosition, getViewport, fitView } = useReactFlow()
   const colorMode = useSyncExternalStore(subscribeToTheme, appColorMode)
 
   // Cross-panel navigation: bring the node into view once the canvas has it, then clear the request.
@@ -117,7 +117,7 @@ export function DiagramCanvas() {
     const all = focusNodeId === FIT_ALL
     if (!all && !useDiagramStudio.getState().doc?.nodes.some((node) => node.id === focusNodeId)) { focusNode(null); return }
     const frame = requestAnimationFrame(() => {
-      void fitView(all ? { duration: 300, maxZoom: 1, padding: 0.15 } : { nodes: [{ id: focusNodeId }], duration: 300, maxZoom: 1.4, padding: 1.2 })
+      void fitView(all ? { duration: 300, maxZoom: 1, padding: 0.22 } : { nodes: [{ id: focusNodeId }], duration: 300, maxZoom: 1.4, padding: 1.2 })
       focusNode(null)
     })
     return () => cancelAnimationFrame(frame)
@@ -136,21 +136,38 @@ export function DiagramCanvas() {
 
   /** Shapes and icons from the library, and files from the desktop (images are placed, diagrams open). */
   const onDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
-    const at = screenToFlowPosition({ x: event.clientX, y: event.clientY })
     const shapeId = event.dataTransfer.getData(SHAPE_DRAG_TYPE)
     const icon = event.dataTransfer.getData(ICON_DRAG_TYPE)
     const files = [...event.dataTransfer.files]
     if (!shapeId && !icon && files.length === 0) return
     // preventDefault tells the app-wide file drop that the canvas owns this drop.
     event.preventDefault()
-    if (shapeId) { addShape(shapeId, at); return }
+    // Compute flow coordinates directly against the canvas host rect + current viewport so
+    // topbar/workspace-bar height is always subtracted accurately even right after a remount.
+    const rect = event.currentTarget.getBoundingClientRect()
+    const vp = getViewport()
+    const zoom = vp.zoom || 1
+    const at = {
+      x: (event.clientX - rect.left - vp.x) / zoom,
+      y: (event.clientY - rect.top - vp.y) / zoom,
+    }
+    const curSettings = useDiagramStudio.getState().doc?.settings
+    const snap = (value: number) => {
+      if (!curSettings?.snapToGrid || !curSettings.gridSize) return Math.round(value)
+      return Math.round(value / curSettings.gridSize) * curSettings.gridSize
+    }
+    if (shapeId) {
+      const size = nodeSize(createNode(shapeId, at))
+      addShape(shapeId, { x: snap(at.x - size.width / 2), y: snap(at.y - size.height / 2) })
+      return
+    }
     if (icon) {
       const { src, label } = JSON.parse(icon) as { src: string; label: string }
-      useDiagramStudio.getState().addImage(src, { x: at.x - ICON_SIZE / 2, y: at.y - ICON_SIZE / 2 }, label, { width: ICON_SIZE, height: ICON_SIZE })
+      useDiagramStudio.getState().addImage(src, { x: snap(at.x - ICON_SIZE / 2), y: snap(at.y - ICON_SIZE / 2) }, label, { width: ICON_SIZE, height: ICON_SIZE })
       return
     }
     files.forEach((file, index) => { void useDiagramStudio.getState().importFile(file, { x: at.x + index * 32, y: at.y + index * 32 }) })
-  }, [addShape, screenToFlowPosition])
+  }, [addShape, getViewport])
 
   const onDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
     const types = event.dataTransfer.types
@@ -228,17 +245,24 @@ export function DiagramCanvas() {
         selectionMode={SelectionMode.Partial}
         panOnDrag={[1]}
         panOnScroll
+        zoomOnDoubleClick={false}
         deleteKeyCode={null}
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         elevateNodesOnSelect={false}
         onInit={(instance) => {
+          // A blank diagram opens at 100%: an old saved zoom (e.g. 57% from a large diagram) must not
+          // carry over to a new empty canvas.
+          if (doc.nodes.length === 0) {
+            void instance.setViewport({ x: 0, y: 0, zoom: 1 })
+            return
+          }
           // A diagram never viewed before (a template, an import) is framed once; a saved view is kept.
           const fresh = doc.viewport.x === 0 && doc.viewport.y === 0 && doc.viewport.zoom === 1
-          if (fresh && doc.nodes.length > 0) void instance.fitView({ maxZoom: 1, padding: 0.15 })
+          if (fresh) void instance.fitView({ maxZoom: 1, padding: 0.22 })
         }}
       >
         {settings.grid !== 'none' && (
-          <Background variant={BackgroundVariant.Lines} gap={settings.gridSize} className="diagram-grid" />
+          <Background variant={settings.grid === 'lines' ? BackgroundVariant.Lines : BackgroundVariant.Dots} gap={settings.gridSize} size={settings.grid === 'lines' ? undefined : 1.25} className="diagram-grid" />
         )}
         <Controls position="bottom-right" showInteractive={false} orientation="horizontal" className="diagram-controls diagram-no-export">
           <ZoomLevel />

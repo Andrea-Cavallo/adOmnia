@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,6 +69,9 @@ func openSavedConnections(t *testing.T, configs ...dbConnectionRequest) {
 func newSQLiteFile(t *testing.T, setup string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "data.db")
+	if _, err := createSQLiteFile(path); err != nil {
+		t.Fatal(err)
+	}
 	db, _, err := openDatabase(dbConnectionRequest{Driver: "sqlite", SQLitePath: path})
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +95,7 @@ func TestDatabaseHandlersRejectBadRequests(t *testing.T) {
 	}{
 		{"test GET", http.MethodGet, "/database/test", nil, http.StatusMethodNotAllowed},
 		{"test bad JSON", http.MethodPost, "/database/test", "{", http.StatusBadRequest},
-		{"test unsupported driver", http.MethodPost, "/database/test", dbConnectionRequest{Driver: "oracle"}, http.StatusBadRequest},
+		{"test unsupported driver", http.MethodPost, "/database/test", dbConnectionRequest{Driver: "informix"}, http.StatusBadRequest},
 		{"test bad variables", http.MethodPost, "/database/test", dbConnectionRequest{Driver: "sqlite", SQLitePath: ":memory:", Variables: "{"}, http.StatusBadRequest},
 		{"test bad redis", http.MethodPost, "/database/test", dbConnectionRequest{Driver: "redis"}, http.StatusBadRequest},
 		{"test bad mongo options", http.MethodPost, "/database/test", dbConnectionRequest{Driver: "mongodb", Options: "%zz"}, http.StatusBadRequest},
@@ -166,7 +170,7 @@ func TestDatabaseQueryHandlerModes(t *testing.T) {
 	}
 
 	selected := decodeQueryResponse(t, serveDatabase(t, http.MethodPost, "/database/query", dbQueryRequest{Connection: conn, Query: "SELECT name, raw FROM items ORDER BY id", Limit: 99999}))
-	if len(selected.Rows) != 2 || selected.Rows[0]["raw"] != "hi" || !selected.Limited {
+	if len(selected.Rows) != 2 || selected.Rows[0]["raw"] != `\x6869` || !selected.Limited {
 		t.Fatalf("select = %+v", selected)
 	}
 
@@ -202,7 +206,7 @@ func TestDatabaseQueryHandlerUsesManagedConnection(t *testing.T) {
 	if missing.Code != http.StatusBadRequest {
 		t.Fatalf("missing saved connection = %d", missing.Code)
 	}
-	broken := serveDatabase(t, http.MethodPost, "/database/query", dbQueryRequest{Connection: dbConnectionRequest{ID: "broken-" + t.Name(), Driver: "oracle"}, Query: "SELECT 1"})
+	broken := serveDatabase(t, http.MethodPost, "/database/query", dbQueryRequest{Connection: dbConnectionRequest{ID: "broken-" + t.Name(), Driver: "informix"}, Query: "SELECT 1"})
 	if broken.Code != http.StatusBadRequest {
 		t.Fatalf("broken managed connection = %d", broken.Code)
 	}
@@ -250,7 +254,7 @@ func TestDatabaseConnectionHandlerLifecycle(t *testing.T) {
 	failing := "failing-" + t.Name()
 	t.Cleanup(func() { connections.disconnect(failing) })
 	if got := serveDatabase(t, http.MethodPost, "/database/connect", map[string]any{
-		"connectionId": failing, "connection": dbConnectionRequest{Driver: "oracle"},
+		"connectionId": failing, "connection": dbConnectionRequest{Driver: "informix"},
 	}); got.Code != http.StatusBadRequest {
 		t.Fatalf("failing connect = %d", got.Code)
 	}
@@ -351,7 +355,7 @@ func TestOpenDatabaseBuildsDriverDSNs(t *testing.T) {
 		{"sqlite nul", dbConnectionRequest{Driver: "sqlite", SQLitePath: "/a\x00b"}, "", "invalid character"},
 		{"db2", dbConnectionRequest{Driver: "ibmdb2"}, "", "IBM Db2"},
 		{"mongo", dbConnectionRequest{Driver: "mongo"}, "", "document query runner"},
-		{"unknown", dbConnectionRequest{Driver: "oracle"}, "", "unsupported"},
+		{"unknown", dbConnectionRequest{Driver: "informix"}, "", "unsupported"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -405,10 +409,13 @@ func TestApplyLimitAndStatementType(t *testing.T) {
 }
 
 func TestSafeDatabaseErrorKeepsOnlyOwnMessages(t *testing.T) {
-	for _, msg := range []string{"dangerous query requires confirmation", "dangerous MongoDB operation requires confirmation", "Redis write requires confirmation"} {
-		if got := safeDatabaseError(errors.New(msg)); got != msg {
-			t.Fatalf("safeDatabaseError(%q) = %q", msg, got)
+	for _, err := range []error{errConfirmSQL, errConfirmMongo, errConfirmRedis} {
+		if got := safeDatabaseError(fmt.Errorf("wrapped: %w", err)); got != err.Error() {
+			t.Fatalf("safeDatabaseError(%q) = %q", err, got)
 		}
+	}
+	if got := safeDatabaseError(errors.New("dangerous query requires confirmation")); strings.Contains(got, "confirmation") {
+		t.Fatalf("a driver message must not pass as a confirmation: %q", got)
 	}
 	if got := safeDatabaseError(errors.New("dial tcp user:pw@host")); strings.Contains(got, "pw") {
 		t.Fatalf("leak: %q", got)
@@ -465,7 +472,7 @@ func TestAgentConnectionsListsOnlySQLDriversWithoutSecrets(t *testing.T) {
 
 func TestAgentQueryRejectsMissingInputs(t *testing.T) {
 	openSavedConnections(t,
-		dbConnectionRequest{ID: "bad-driver", Driver: "oracle"},
+		dbConnectionRequest{ID: "bad-driver", Driver: "informix"},
 		dbConnectionRequest{ID: "locked", Driver: "sqlite", SQLitePath: "vault:locked"},
 	)
 	for _, tc := range []struct{ id, query, want string }{
@@ -490,7 +497,7 @@ func TestAgentQueryReturnsAllRowsUnderLimit(t *testing.T) {
 	}
 	result := got.(map[string]any)
 	rows := result["rows"].([]map[string]any)
-	if result["limited"] != false || len(rows) != 1 || rows[0]["b"] != "hi" {
+	if result["limited"] != false || len(rows) != 1 || rows[0]["b"] != `\x6869` {
 		t.Fatalf("result = %v", result)
 	}
 	if _, err := AgentQuery(context.Background(), "lite", "SELECT * FROM missing", 0); err == nil {
@@ -503,7 +510,7 @@ func TestStatementsNeedPostgres(t *testing.T) {
 	broken := "broken-" + t.Name()
 	openSavedConnections(t,
 		dbConnectionRequest{ID: id, Driver: "sqlite", SQLitePath: ":memory:"},
-		dbConnectionRequest{ID: broken, Driver: "oracle"},
+		dbConnectionRequest{ID: broken, Driver: "informix"},
 	)
 	t.Cleanup(func() { connections.disconnect(id); connections.disconnect(broken) })
 	ctx := context.Background()

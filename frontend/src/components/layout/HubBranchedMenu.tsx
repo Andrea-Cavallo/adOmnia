@@ -31,9 +31,10 @@ const routeLength = (k: number) => rowY(k) - RADIUS + (Math.PI * RADIUS) / 2 + (
 
 /** Hub navigation: sections fold open on a tree whose route to the hovered item lights up. */
 /** onExpand: a section with children was opened, so the collapsed rail should make room for it. */
-export function HubBranchedMenu({ sections, label, onExpand }: { sections: BranchSection[]; label: string; onExpand?: () => void }) {
+export function HubBranchedMenu({ sections, label, onExpand, collapsed }: { sections: BranchSection[]; label: string; onExpand?: () => void; collapsed?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
   const [hot, setHot] = useState<string | null>(null)
+  if (collapsed && open) setOpen(null)
   const navRef = useRef<HTMLElement>(null)
   const markerRef = useRef<HTMLSpanElement>(null)
   const heads = useRef(new Map<string, HTMLButtonElement>())

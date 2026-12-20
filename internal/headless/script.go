@@ -70,7 +70,10 @@ func RunScript(source string, vars map[string]string, response *httpexec.HTTPExe
 func expectation(runtime *goja.Runtime, actual goja.Value) goja.Value {
 	root := runtime.NewObject()
 	to := runtime.NewObject()
-	fail := func(message string) { panic(runtime.NewGoError(fmt.Errorf("expectation failed: %s", message))) }
+	fail := func(message string) {
+		// goja turns *Exception panics into JavaScript throws at the VM boundary.
+		panic(runtime.NewGoError(fmt.Errorf("expectation failed: %s", message)))
+	}
 	_ = to.Set("equal", func(expected any) {
 		if actual.Export() != expected {
 			fail(fmt.Sprintf("%v does not equal %v", actual.Export(), expected))

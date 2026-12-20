@@ -78,7 +78,7 @@ func (m *LSPManager) ResourceTargets(sessionID SessionID) []resources.Target {
 					limit = strings.SplitN(value, "=", 2)[1]
 				}
 			}
-			targets = append(targets, resources.Target{PID: state.status.PID, Name: state.options.DisplayName(), Workspace: state.root, SessionID: string(sessionID), Role: "language-server", Owner: "Code Studio / " + state.options.DisplayName(), MemoryLimit: limit})
+			targets = append(targets, resources.Target{PID: state.status.PID, Name: state.options.DisplayName(), Workspace: state.root, SessionID: string(sessionID), Language: state.language, Role: "language-server", Owner: "Code Studio / " + state.options.DisplayName(), MemoryLimit: limit})
 		}
 		state.mu.Unlock()
 	}

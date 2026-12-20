@@ -70,6 +70,8 @@ export interface SemanticRemapContext {
   isAnnotationAt?: (line: number, start: number) => boolean
   /** Ritipa le variabili del server (`variable`) con questo tipo del client. */
   variableType?: string
+  /** Lunghezza attuale della riga (0-based), -1 se non esiste: i token di una risposta già superata dalla digitazione vengono tagliati o scartati. */
+  lineLength?: (line: number) => number
 }
 
 export function remapSemanticTokens(data: ArrayLike<number>, serverTypes: readonly string[], serverModifiers: readonly string[], context: SemanticRemapContext = {}): Uint32Array {
@@ -85,6 +87,9 @@ export function remapSemanticTokens(data: ArrayLike<number>, serverTypes: readon
     imports.set(range.line, row)
   }
   for (const token of decode(data)) {
+    const lineLength = context.lineLength?.(token.line)
+    if (lineLength !== undefined && token.start >= lineLength) continue
+    const length = lineLength === undefined ? token.length : Math.min(token.length, lineLength - token.start)
     if (imports.get(token.line)?.some(range => token.start < range.start + range.length && token.start + token.length > range.start)) continue
     let type = typeMap[token.type] ?? -1
     if (context.isAnnotationAt?.(token.line, token.start)) type = clientTypes.get('annotation') ?? type
@@ -94,7 +99,7 @@ export function remapSemanticTokens(data: ArrayLike<number>, serverTypes: readon
     modifierMap.forEach((target, bit) => {
       if (target >= 0 && token.modifiers & (1 << bit)) modifiers |= 1 << target
     })
-    mapped.push({ ...token, type, modifiers })
+    mapped.push({ ...token, length, type, modifiers })
   }
   for (const range of context.importRanges ?? []) mapped.push({ ...range, type: clientTypes.get('string')!, modifiers: 0 })
   mapped.sort((a, b) => a.line - b.line || a.start - b.start)

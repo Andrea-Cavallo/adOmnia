@@ -2,6 +2,8 @@
 import type { UiMessage } from '@/lib/uiI18n'
 
 export const ZH_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
+  "How-To Guide (Shift+?)": "使用指南 (Shift+?)",
+  "Help": "帮助",
   "Good morning.": "早上好。",
   "An early start.": "早早开始。",
   "What are we building today?": "今天要做些什么？",
@@ -132,7 +134,10 @@ export const ZH_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "经典",
   "Pixel art": "像素风",
   "Application resources": "应用资源",
-  "Servers": "服务器",
+  "Language servers": "语言服务器",
+  "No language server running.": "没有正在运行的语言服务器。",
+  "Stopping…": "正在停止…",
+  "Stop this language server: it starts again when you edit a file of its language.": "停止此语言服务器：编辑该语言的文件时会重新启动。",
   "Memory target": "内存目标",
   "Memory pressure": "内存压力",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "应用及子进程的软性目标。活动任务仍受保护；共享页面可能被重复计数。",

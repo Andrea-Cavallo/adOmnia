@@ -114,8 +114,9 @@ Rules:
 - **not yet verified** means implemented with automated evidence only. Most desktop
   rows are here today, and that is a statement about evidence, not about quality.
 
-`mds/*` planning documents are local to the maintainer and are not published; the
-published status of manual checks is in [ISSUES.md](ISSUES.md).
+Most `mds/*` planning documents stay local to the maintainer and are not published.
+The notes that *are* in the repository are listed in [mds/README.md](../mds/README.md).
+The published status of manual checks is in [ISSUES.md](ISSUES.md).
 
 ## How to update
 

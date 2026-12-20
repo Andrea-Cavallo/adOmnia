@@ -2,6 +2,8 @@
 import type { UiMessage } from '@/lib/uiI18n'
 
 export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
+  "How-To Guide (Shift+?)": "ハウツーガイド (Shift+?)",
+  "Help": "ヘルプ",
   "Good morning.": "おはようございます。",
   "An early start.": "早めのスタート。",
   "What are we building today?": "今日は何を作りますか？",
@@ -132,7 +134,10 @@ export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Classic": "クラシック",
   "Pixel art": "ピクセルアート",
   "Application resources": "アプリケーションのリソース",
-  "Servers": "サーバー",
+  "Language servers": "言語サーバー",
+  "No language server running.": "実行中の言語サーバーはありません。",
+  "Stopping…": "停止中…",
+  "Stop this language server: it starts again when you edit a file of its language.": "この言語サーバーを停止します。その言語のファイルを編集すると再起動します。",
   "Memory target": "メモリ目標値",
   "Memory pressure": "メモリプレッシャー",
   "Soft target for the application and child processes. Active work stays protected; shared pages may be counted more than once.": "アプリケーションと子プロセスのソフト目標値です。実行中の作業は保護され、共有ページは複数回カウントされる場合があります。",

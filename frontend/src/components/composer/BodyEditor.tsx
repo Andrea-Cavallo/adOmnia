@@ -712,7 +712,7 @@ export function BodyEditor({ body, onChange, isWebSocket, requestUrl, variantCon
           ? 'fixed inset-3 z-50 overflow-hidden rounded-xl border border-border-2 shadow-2xl'
           : 'flex-1',
       )} ref={editorRootRef}>
-      <section className="api-body-toolbar flex min-h-10 flex-nowrap items-center gap-2 border-b border-border-2 bg-surface-1 px-3 py-1.5">
+      <section className="api-body-toolbar flex min-h-10 flex-nowrap items-center gap-2 overflow-x-auto border-b border-border-2 bg-surface-1 px-3 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {variantControls}
         <label className="relative flex shrink-0 items-center">
           <span className="sr-only">{tr('Body format')}</span>
@@ -737,7 +737,7 @@ export function BodyEditor({ body, onChange, isWebSocket, requestUrl, variantCon
               onClick={beautifyJson}
               className="shrink-0 rounded px-2 py-1 text-[10.5px] font-medium text-accent outline-none transition-colors hover:bg-accent/10 hover:text-accent-light focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Sparkles className="api-format-icon" size={13} /><span>{tr('Beautify')}</span>
+              <Sparkles className="api-format-icon shrink-0" size={13} /><span className="whitespace-nowrap">{tr('Beautify')}</span>
             </button>
             <button
               onClick={() => setShowGraph(true)}

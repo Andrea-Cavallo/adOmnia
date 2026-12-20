@@ -6,6 +6,7 @@ import { CodeStudioEditorTabActions } from './CodeStudioEditorTabActions'
 import { CodeStudioInspectionWidget } from './CodeStudioInspectionWidget'
 import { CodeStudioCodeEditor, beforeCodeStudioMount, useCodeStudioEditorTheme } from './CodeStudioCodeEditor'
 import { CodeStudioEditorTabs } from './CodeStudioEditorTabs'
+import { CodeStudioBreadcrumb } from './CodeStudioBreadcrumb'
 import { CodeStudioSplitPane } from './CodeStudioSplitPane'
 import type { CodeStudioRunTargetHandler } from './codeStudioRunTargets'
 import { useCodeStudioDocumentSymbols } from './codeStudioSymbols'
@@ -56,6 +57,8 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
     } catch { /* Per-session preference. */ }
   }
   const [compare, setCompare] = useState(false)
+  const [cursorPos, setCursorPos] = useState<{ line: number; column: number }>({ line: 1, column: 1 })
+  const handleCursor = (line: number, column: number) => { setCursorPos({ line, column }); onCursor(line, column) }
   const [htmlModes, setHtmlModes] = useState<Record<string, CodeStudioHtmlMode>>({})
   const theme = useCodeStudioEditorTheme()
   const saveDocument = useCodeStudioStore((state) => state.saveDocument)
@@ -113,6 +116,12 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
         onSelectDocument={previewInTab ? () => useLivePreviewStore.getState().setTabActive(active.document.sessionId, false) : undefined}
       />
       <CodeStudioServerNotice document={active} />
+      {!previewTabShown && (
+        <div className="code-studio-editor-breadcrumb-bar flex h-[26px] shrink-0 items-center justify-between gap-2 border-b border-border-1 bg-[var(--gs-island)] px-2.5 text-[11px] text-text-3">
+          <CodeStudioBreadcrumb documentId={active.document.id} relativePath={active.document.relativePath} readOnly={!!active.document.readOnly} cursor={cursorPos} />
+          <CodeStudioInspectionWidget document={active} inline />
+        </div>
+      )}
       {active.externalState && (
         <div className="flex shrink-0 items-center gap-2 border-b border-warning/30 bg-warning/10 px-2 py-1.5 text-[10px] text-warning">
           <AlertTriangle size={12} /> This file changed on disk. Your buffer was preserved.
@@ -159,22 +168,21 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
             document={active}
             mode={htmlModes[active.document.id] ?? (previewInSplit || previewInTab ? 'editor' : 'split')}
             onModeChange={(mode) => setHtmlModes((modes) => ({ ...modes, [active.document.id]: mode }))}
-            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={onCursor} onRunTarget={onRunTarget} />}
+            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={handleCursor} onRunTarget={onRunTarget} />}
           />
         ) : isCertificateDocument(active.document.relativePath, active.buffer) ? (
           <CodeStudioCertificateDocument
             document={active}
-            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={onCursor} onRunTarget={onRunTarget} />}
+            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={handleCursor} onRunTarget={onRunTarget} />}
           />
         ) : isMarkdownDocument(active) ? (
           <CodeStudioMarkdownDocument
             document={active}
-            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={onCursor} onRunTarget={onRunTarget} />}
+            editor={<CodeStudioCodeEditor document={active} handlesReveal onCursor={handleCursor} onRunTarget={onRunTarget} />}
           />
         ) : (
           <>
-            <CodeStudioCodeEditor document={active} handlesReveal onCursor={onCursor} onRunTarget={onRunTarget} />
-            <CodeStudioInspectionWidget document={active} />
+            <CodeStudioCodeEditor document={active} handlesReveal onCursor={handleCursor} onRunTarget={onRunTarget} />
           </>
         )}
       </div>
@@ -186,7 +194,7 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
     <div className={`flex min-h-0 min-w-0 flex-1 ${split.orientation === 'right' ? 'flex-row' : 'flex-col'}`}>
       {main}
       <div className={split.orientation === 'right' ? 'w-px shrink-0 bg-border-1' : 'h-px shrink-0 bg-border-1'} />
-      <CodeStudioSplitPane documents={documents} document={splitDocument} onRunTarget={onRunTarget} onCursor={onCursor} />
+      <CodeStudioSplitPane documents={documents} document={splitDocument} onRunTarget={onRunTarget} onCursor={handleCursor} />
     </div>
   )
   return <div ref={host} className="relative flex min-h-0 min-w-0 flex-1">
