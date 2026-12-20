@@ -401,6 +401,7 @@ func loadClientCert(path, passphrase string) (tls.Certificate, error) {
 	}
 
 	var certPEM, keyPEM []byte
+	decrypted := false
 	rest := pemData
 	for {
 		var block *pem.Block
@@ -416,11 +417,12 @@ func loadClientCert(path, passphrase string) (tls.Certificate, error) {
 				if passphrase == "" {
 					return tls.Certificate{}, fmt.Errorf("client certificate key is encrypted but no passphrase was provided")
 				}
-				decrypted, derr := x509.DecryptPEMBlock(block, []byte(passphrase)) //nolint:staticcheck
+				plain, derr := x509.DecryptPEMBlock(block, []byte(passphrase)) //nolint:staticcheck
 				if derr != nil {
 					return tls.Certificate{}, fmt.Errorf("decrypt client certificate key: %w", derr)
 				}
-				block = &pem.Block{Type: block.Type, Bytes: decrypted}
+				block = &pem.Block{Type: block.Type, Bytes: plain}
+				decrypted = true
 			}
 			keyPEM = append(keyPEM, pem.EncodeToMemory(block)...)
 		}
@@ -429,5 +431,11 @@ func loadClientCert(path, passphrase string) (tls.Certificate, error) {
 	if len(certPEM) == 0 || len(keyPEM) == 0 {
 		return tls.Certificate{}, fmt.Errorf("client certificate PEM must contain both a CERTIFICATE and a PRIVATE KEY block")
 	}
-	return tls.X509KeyPair(certPEM, keyPEM)
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil && decrypted {
+		// Legacy PEM encryption has no integrity check: a wrong passphrase can pass the padding
+		// check by chance (about 1 in 256) and only fail here, as an unreadable key.
+		return tls.Certificate{}, fmt.Errorf("decrypt client certificate key: wrong passphrase or damaged key: %w", err)
+	}
+	return cert, err
 }
