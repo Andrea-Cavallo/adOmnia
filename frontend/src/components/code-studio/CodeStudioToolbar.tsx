@@ -30,6 +30,8 @@ interface CodeStudioToolbarProps {
   recentProjects?: GoIDERecentProject[]
   onOpenRecent?: (path: string) => void
   activeSession: GoIDESession
+  /** Linguaggio del file attivo: in un progetto misto gli strumenti Go si nascondono su un file Python o Java. */
+  activeLanguage?: string
   /** Menu principale ☰ (vedi CodeStudioMenuBar). */
   mainMenu: React.ReactNode
   /** Controlli aggiuntivi mostrati accanto al progetto (es. branch Git). */
@@ -109,6 +111,8 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const profile = useMemo(() => projectProfile(activeSession.project, IDE_LANGUAGE_NAMES), [activeSession.project])
   // Il toolchain Go serve solo ai progetti con unità Go: un'app Node si avvia con Node, non con `go`.
   const activeConfig = runConfigurations.find((config) => config.id === activeConfigId) ?? null
+  const activeLanguage = props.activeLanguage
+  const showGoTools = profile.hasGo && (!activeLanguage || activeLanguage === 'go' || !(activeLanguage in IDE_LANGUAGE_NAMES))
   const requiresGoTools = activeConfig ? templateFor(activeConfig).language === 'go' : profile.hasGo
   const toolsReady = !!(authorized && (!requiresGoTools || toolchain?.available))
   const capabilities = useCodeStudioStore(state => state.capabilities)
@@ -180,7 +184,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       { id: 'build', label: 'Build', icon: Hammer, disabled: !toolsReady || loading, disabledReason: !authorized ? 'Trust the project first' : loading ? 'An operation is in progress' : 'Configure the toolchain first' },
       { id: 'test', label: 'Test project unit', icon: Check, disabled: !!testReason || loading, disabledReason: testReason || 'An operation is in progress' },
       { id: 'studios', label: 'Open studio in a window', icon: LayoutGrid, submenu: menuItems('studios'), separatorBefore: true },
-      ...(profile.hasGo ? [{ id: 'go-tools', label: 'Go tools', icon: Settings2, submenu: [
+      ...(showGoTools ? [{ id: 'go-tools', label: 'Go tools', icon: Settings2, submenu: [
         { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: !authorized, disabledReason: 'Trust the project first' },
         { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: !authorized, disabledReason: 'Trust the project first' },
         { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch },
