@@ -42,16 +42,30 @@ func BisectRun(repoPath, command string) OpResult {
 	}
 	args := append([]string{"bisect", "run"}, fields...)
 	stdout, stderr, cmd, err := runFull(repoPath, args...)
-	if err != nil {
-		// A non-zero exit from `git bisect run` can still mean it concluded; the
-		// stdout carries the "first bad commit" line, so report it as success
-		// when a culprit was identified.
-		if FirstBadCommit(stdout) != "" {
-			return ok(repoPath, cmd, stdout, stderr)
-		}
+	// A non-zero exit from `git bisect run` can still mean it concluded: report
+	// it as success when a culprit was identified.
+	if err != nil && FirstBadCommit(stdout+"\n"+stderr) == "" {
 		return fail(repoPath, cmd, stdout, stderr, CodeError, "")
 	}
-	return ok(repoPath, cmd, stdout, stderr)
+	return ok(repoPath, cmd, withCulpritLine(repoPath, stdout, stderr), stderr)
+}
+
+// withCulpritLine makes sure a concluded run names the culprit in stdout, where
+// the Bisect panel reads it. Some git versions print the verdict on stderr or
+// not at all from `bisect run`; refs/bisect/bad always holds it once the search ends.
+func withCulpritLine(repoPath, stdout, stderr string) string {
+	if FirstBadCommit(stdout) != "" {
+		return stdout
+	}
+	culprit := FirstBadCommit(stderr)
+	if culprit == "" {
+		resolved, err := runGit(repoPath, "rev-parse", "refs/bisect/bad")
+		if err != nil {
+			return stdout
+		}
+		culprit = resolved
+	}
+	return joinStreams(stdout, culprit+" is the first bad commit")
 }
 
 // BisectReset ends the bisect session and returns to the original HEAD.

@@ -4,8 +4,11 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*']
+  # PRs into develop only: a develop -> main PR is the same commit the develop push run
+  # already checks, and its required checks are read from that run. Other branches
+  # target develop (Dependabot included).
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
   workflow_dispatch:
 
 env:
@@ -88,7 +91,7 @@ jobs:
       - name: Frontend build
         if: needs.changes.outputs.code == 'true'
         working-directory: frontend
-        run: npm ci --ignore-scripts && npm test && npm run build && npm run check:startup
+        run: npm ci --ignore-scripts && npm test && npm run build
 
       - name: Startup bundle budget
         if: needs.changes.outputs.code == 'true'
@@ -130,7 +133,7 @@ jobs:
 
   windows:
     name: Windows exe
-    needs: [changes, checks]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
@@ -161,8 +164,11 @@ jobs:
         # Swap reale dell'exe (rename sopra il file appena chiuso), rollback e conferma d'avvio su NTFS.
         run: go test ./internal/update/ -count=1
 
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+      - name: Install wails3
+        uses: ./.github/actions/go-tool
+        with:
+          package: github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+          binary: wails3
 
       - name: Build Windows exe
         shell: pwsh
@@ -197,7 +203,7 @@ jobs:
 
   linux:
     name: Linux tarballs
-    needs: [changes, checks]
+    needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     steps:
@@ -231,9 +237,13 @@ jobs:
             libwebkit2gtk-4.1-dev \
             pkg-config
 
-      - name: Install Wails CLI
-        # Keep the CLI on the same GTK3/WebKitGTK 4.1 backend as the Linux build.
-        run: GOFLAGS=-tags=gtk3 go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+      # Keep the CLI on the same GTK3/WebKitGTK 4.1 backend as the Linux build.
+      - name: Install wails3
+        uses: ./.github/actions/go-tool
+        with:
+          package: github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+          binary: wails3
+          goflags: -tags=gtk3
 
       - name: Build Linux native tarballs
         run: |
@@ -259,11 +269,12 @@ jobs:
 
   macos:
     name: macOS dmg
-    needs: [changes, checks]
+    needs: changes
     # macOS runners are scarce and a dmg takes ~15 min: build it only where it ships or gates a
-    # release (tags, main, PRs to main, manual runs). Develop pushes and Dependabot PRs are
-    # covered by Checks, Windows and Linux; queuing a dmg for each of them starved the release.
-    if: ${{ needs.changes.outputs.code == 'true' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main')) }}
+    # release (tags, main, manual runs: run the workflow on develop to try a dmg before merging).
+    # Develop pushes and PRs are covered by Checks, Windows and Linux; queuing a dmg for each
+    # of them starved the release.
+    if: ${{ needs.changes.outputs.code == 'true' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
     # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
     # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
     runs-on: macos-15-intel
@@ -305,8 +316,12 @@ jobs:
       - name: Install packaging tools
         run: brew list create-dmg >/dev/null 2>&1 || brew install create-dmg # NOSONAR -- Homebrew has no version pinning: create-dmg only packages the artifacts this job already built, and the app zip is checksummed at release
 
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }} # NOSONAR -- WAILS_VERSION is the repository pin (v3.1.0), the same version go.mod builds against
+      # WAILS_VERSION is the repository pin, the same version go.mod builds against.
+      - name: Install wails3
+        uses: ./.github/actions/go-tool
+        with:
+          package: github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+          binary: wails3
 
       - name: Build universal app and DMG
         run: |
@@ -327,7 +342,9 @@ jobs:
 
   bundle:
     name: Bundle artifacts
-    needs: [windows, linux, macos]
+    # Platform builds run in parallel with Checks to save its ~8 minutes of wall time;
+    # nothing is bundled or published unless Checks passed too.
+    needs: [checks, windows, linux, macos]
     # This is the only job that needs contents: write (it signs and publishes the release),
     # so it must never run on a pull_request: a write token on a PR branch, including a
     # same-repo one, is exactly the escalation the least-privilege rule prevents. The

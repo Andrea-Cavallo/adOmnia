@@ -4,6 +4,7 @@
 #
 # Fail-safe: whatever cannot be proved to be documentation-only runs the full pipeline
 # (tags, manual and scheduled runs, new branches, API errors, very large diffs).
+# A diff with no file at all (a branch sync merge) has nothing to build.
 #
 # Inputs (environment): EVENT_NAME, REF_TYPE, REPOSITORY, BASE_SHA, HEAD_SHA, GH_TOKEN.
 set -euo pipefail
@@ -39,7 +40,12 @@ if ! files="$(gh api "repos/${REPOSITORY}/compare/${BASE_SHA}...${HEAD_SHA}" --j
   exit 0
 fi
 count="$(grep -c . <<< "${files}" || true)"
-if [[ "${count}" -eq 0 || "${count}" -ge "${COMPARE_FILE_LIMIT}" ]]; then
+if [[ "${count}" -eq 0 ]]; then
+  # A merge that only syncs branches (main back into develop) changes no file.
+  emit false "no changed files"
+  exit 0
+fi
+if [[ "${count}" -ge "${COMPARE_FILE_LIMIT}" ]]; then
   emit true "${count} changed files"
   exit 0
 fi

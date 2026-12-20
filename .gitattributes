@@ -8,3 +8,10 @@ assets/images/export-1791702740230.mp4 filter=lfs diff=lfs merge=lfs -text
 assets/images/export-1791702820789.gif filter=lfs diff=lfs merge=lfs -text
 # Parser fixtures are compared byte-for-byte with generated LF output.
 frontend/src/features/visual-editor/vendor/packages/parser/test/data/** text eol=lf
+
+# GitHub language bar (Linguist). adOmnia is a Go backend with a React shell:
+# generated code does not count, and plain .ts helpers are left out so the bar
+# reflects the Go core. The React UI (.tsx) still counts as TypeScript.
+frontend/bindings/** linguist-generated
+*.generated.ts linguist-generated
+*.ts linguist-detectable=false

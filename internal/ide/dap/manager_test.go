@@ -85,6 +85,26 @@ func TestDAPAdapterProcess(t *testing.T) {
 			body = map[string]any{"threads": []map[string]any{{"id": 1, "name": "fake thread"}}}
 		case "evaluate":
 			body = map[string]any{"result": "42"}
+		case "stackTrace":
+			body = map[string]any{"stackFrames": []map[string]any{{"id": 7, "name": "main.main", "line": 12, "column": 2, "source": map[string]any{"path": filepath.Join(os.Getenv("ADOMNIA_DAP_ROOT"), "cmd", "main.go")}, "instructionPointerReference": "0x10"}}}
+		case "scopes":
+			body = map[string]any{"scopes": []map[string]any{{"name": "Locals", "variablesReference": 3}}}
+		case "variables":
+			body = map[string]any{"variables": []map[string]any{{"name": "answer", "value": "42", "variablesReference": 0}}}
+		case "disassemble":
+			body = map[string]any{"instructions": []map[string]any{
+				{"address": "0x0c", "instruction": "MOVQ", "location": map[string]any{"path": filepath.Join(os.Getenv("ADOMNIA_DAP_ROOT"), "cmd", "main.go")}, "line": 11},
+				{"address": "0x10", "instruction": "CALL"},
+			}}
+		case "setBreakpoints", "setFunctionBreakpoints":
+			// Every requested entry is verified except line 99, which has no code.
+			requested, _ := request.Arguments["breakpoints"].([]any)
+			results := make([]map[string]any, 0, len(requested))
+			for _, entry := range requested {
+				line, _ := entry.(map[string]any)["line"].(float64)
+				results = append(results, map[string]any{"verified": line != 99, "line": line})
+			}
+			body = map[string]any{"breakpoints": results}
 		case "setExceptionBreakpoints":
 			// Rifiuta riecheggiando i filtri ricevuti: il messaggio prova cosa è arrivato davvero.
 			success = false
@@ -95,6 +115,10 @@ func TestDAPAdapterProcess(t *testing.T) {
 			response["message"] = message
 		}
 		send(response)
+		switch request.Command {
+		case "pause", "continue", "next", "stepIn", "stepOut":
+			send(map[string]any{"seq": 300, "type": "event", "event": "stopped", "body": map[string]any{"reason": request.Command, "threadId": 1}})
+		}
 		if request.Command == "launch" {
 			send(map[string]any{"seq": 200, "type": "event", "event": "initialized"})
 		}
