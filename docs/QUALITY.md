@@ -148,6 +148,10 @@ Other speedups in the same pipeline:
 - The Windows, Linux and macOS builds start together with *Checks* instead of after it
   (about 8 minutes less wall time). *Bundle artifacts*, signing and publishing still need
   *Checks* to pass.
+- No duplicate runs: Build, Quality and CodeQL run on pushes to `main`/`develop` and on PRs
+  into `develop`. A `develop` → `main` PR gets its required checks from the `develop` push run
+  of the same commit. Open other PRs against `develop`. The macOS dmg is built on `main`,
+  on tags and on manual runs (*Run workflow* on `develop` to try it before merging).
 - Go tools installed with `go install` (wails3, golangci-lint, govulncheck, gosec) go through
   `.github/actions/go-tool`, which caches the binary per OS, Go version and tool version.
 

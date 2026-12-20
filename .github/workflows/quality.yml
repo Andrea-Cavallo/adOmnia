@@ -7,8 +7,11 @@ name: Quality
 on:
   push:
     branches: [main, develop]
+  # PRs into develop only: a develop -> main PR is the same commit the develop push run
+  # already checks, and its required checks are read from that run. Other branches
+  # target develop (Dependabot included).
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
   workflow_dispatch:
 
 # Least-privilege default for GITHUB_TOKEN; the gitleaks job raises pull-requests: write to

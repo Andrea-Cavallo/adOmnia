@@ -4,8 +4,11 @@ on:
   push:
     branches: [main, develop]
     tags: ['v*']
+  # PRs into develop only: a develop -> main PR is the same commit the develop push run
+  # already checks, and its required checks are read from that run. Other branches
+  # target develop (Dependabot included).
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
   workflow_dispatch:
 
 env:
@@ -268,9 +271,10 @@ jobs:
     name: macOS dmg
     needs: changes
     # macOS runners are scarce and a dmg takes ~15 min: build it only where it ships or gates a
-    # release (tags, main, PRs to main, manual runs). Develop pushes and Dependabot PRs are
-    # covered by Checks, Windows and Linux; queuing a dmg for each of them starved the release.
-    if: ${{ needs.changes.outputs.code == 'true' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main')) }}
+    # release (tags, main, manual runs: run the workflow on develop to try a dmg before merging).
+    # Develop pushes and PRs are covered by Checks, Windows and Linux; queuing a dmg for each
+    # of them starved the release.
+    if: ${{ needs.changes.outputs.code == 'true' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
     # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
     # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
     runs-on: macos-15-intel
