@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { HelpCircle, Home, Hexagon, Info, Search, Settings, Wrench } from 'lucide-react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
@@ -12,6 +12,22 @@ import './AppSidebar.css'
 
 const PRIMARY = ['development', 'api', 'data', 'protocols']
 const SECTION_LABELS: Record<string, string> = { data: 'Database', protocols: 'Messaging', api: 'API Core' }
+const LAST_USED_KEY = 'adomnia.sidebar.last-used'
+
+function loadLastUsed(): Record<string, RailItem> {
+  try {
+    const raw = localStorage.getItem(LAST_USED_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, RailItem>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveLastUsed(map: Record<string, RailItem>) {
+  try { localStorage.setItem(LAST_USED_KEY, JSON.stringify(map)) } catch { /* ignore storage quota/private mode */ }
+}
 
 function openSettings(section?: 'about') {
   // La sezione richiesta sopravvive al montaggio lazy del pannello Settings.
@@ -32,8 +48,8 @@ function useRunningSections(): Record<string, boolean> {
 
 /**
  * The one navigation of the app, on every screen (Hub, API Core, Code Studio…): a 64 px rail
- * on the left. The logo opens it and the page slides aside; the logo again, or choosing a
- * destination, closes it back to the rail.
+ * on the left. Clicking any main section opens its primary or last-used studio in 1 click;
+ * its submenu chevron or the brand mark opens the full list of sub-tools.
  */
 export function AppSidebar() {
   const tr = useUiTranslation()
@@ -45,6 +61,7 @@ export function AppSidebar() {
   const signal = useSettingsStore((state) => state.settings.appearance.signalColor)
   const running = useRunningSections()
   const [expanded, setExpanded] = useState(false)
+  const [lastUsed, setLastUsed] = useState<Record<string, RailItem>>(() => loadLastUsed())
 
   const categories = useMemo(() => {
     const visible = visibleRailCategories(flags)
@@ -54,6 +71,17 @@ export function AppSidebar() {
       ...(tools.length ? [{ key: 'tools', label: 'Tools', directItem: undefined, groups: tools.flatMap(cat => cat.groups) }] : []),
     ]
   }, [flags])
+
+  useEffect(() => {
+    const match = categories.find((cat) => cat.groups.some((group) => group.items.some((item) => item.id === activeRail)))
+    if (!match) return
+    setLastUsed((prev) => {
+      if (prev[match.key] === activeRail) return prev
+      const next = { ...prev, [match.key]: activeRail }
+      saveLastUsed(next)
+      return next
+    })
+  }, [activeRail, categories])
 
   // Choosing a destination puts the rail back to the side.
   const go = (id: RailItem) => { setActiveRail(id); setExpanded(false) }
@@ -67,8 +95,11 @@ export function AppSidebar() {
       const direct = cat.directItem ?? (items.length === 1 ? items[0].id : undefined)
       const base = { key: cat.key, label, icon, current, running: running[cat.key] }
       if (direct) return { ...base, onSelect: () => go(direct) }
+      const remembered = lastUsed[cat.key]
+      const primaryId = (remembered && items.some((item) => item.id === remembered) ? remembered : items[0]?.id)
       return {
         ...base,
+        onSelect: primaryId ? () => go(primaryId) : undefined,
         children: items.map((item) => ({ id: item.id, label: nav(item.label ?? getFeatureLabel(item.id)), icon: FEATURE_ICONS[item.id] ?? Wrench, current: item.id === activeRail, onSelect: () => go(item.id) })),
       }
     }),

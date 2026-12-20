@@ -30,6 +30,23 @@
 }
 .hub-tree-marker[data-on] { opacity: 1; }
 .hub-tree-section { display: flex; flex-direction: column; }
+.hub-tree-head-row { position: relative; display: flex; align-items: center; }
+.hub-tree-head[data-has-children] { padding-right: 34px; }
+.hub-tree-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--hub-muted);
+  transition: color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+}
+.hub-tree-toggle:hover { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 10%, transparent); }
 .hub-tree-head {
   display: flex;
   align-items: center;

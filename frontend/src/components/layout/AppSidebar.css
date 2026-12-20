@@ -55,7 +55,18 @@
 .hub-side[data-expanded] { width: var(--hub-rail-open); }
 /* Collapsed: sections stay folded, labels are clipped by the rail. */
 .hub-side:not([data-expanded]) .hub-tree-body { grid-template-rows: 0fr; }
-.hub-side:not([data-expanded]) :is(.hub-tree-chevron, .hub-tree-head[aria-current]::after) { opacity: 0; }
+.hub-side:not([data-expanded]) .hub-tree-head[aria-current]::after { opacity: 0; }
+.hub-side:not([data-expanded]) .hub-tree-toggle {
+  right: 1px;
+  width: 16px;
+  height: 20px;
+  opacity: 0;
+  pointer-events: auto;
+}
+.hub-side:not([data-expanded]) .hub-tree-head-row:is(:hover, :focus-within) .hub-tree-toggle {
+  opacity: 0.85;
+  background: color-mix(in srgb, var(--hub-bg) 82%, var(--hub-ink) 18%);
+}
 .hub-tree-head, .hub-nav button { white-space: nowrap; }
 /* Every rail icon (logo, sections, Settings, About) sits on the same 32px axis. */
 .hub-side .hub-tree { padding-left: 0; }

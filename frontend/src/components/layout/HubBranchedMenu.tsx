@@ -29,8 +29,7 @@ const branchPath = (k: number) => `M ${TRUNK} ${rowY(k) - RADIUS} A ${RADIUS} ${
 const routePath = (k: number) => `M ${TRUNK} 0 V ${rowY(k) - RADIUS} A ${RADIUS} ${RADIUS} 0 0 0 ${TRUNK + RADIUS} ${rowY(k)} H ${END}`
 const routeLength = (k: number) => rowY(k) - RADIUS + (Math.PI * RADIUS) / 2 + (END - TRUNK - RADIUS)
 
-/** Hub navigation: sections fold open on a tree whose route to the hovered item lights up. */
-/** onExpand: a section with children was opened, so the collapsed rail should make room for it. */
+/** Hub navigation: sections open their primary studio in 1 click, while their chevron folds open the sub-tool tree. */
 export function HubBranchedMenu({ sections, label, onExpand }: { sections: BranchSection[]; label: string; onExpand?: () => void }) {
   const [open, setOpen] = useState<string | null>(null)
   const [hot, setHot] = useState<string | null>(null)
@@ -56,6 +55,11 @@ export function HubBranchedMenu({ sections, label, onExpand }: { sections: Branc
     return () => observer.disconnect()
   }, [markerKey, open])
 
+  const toggleSection = (sectionKey: string, isOpen: boolean) => {
+    setOpen(isOpen ? null : sectionKey)
+    if (!isOpen) onExpand?.()
+  }
+
   return (
     <nav ref={navRef} className="hub-tree" aria-label={label} onMouseLeave={() => setHot(null)}>
       <span ref={markerRef} className="hub-tree-marker" aria-hidden="true" />
@@ -66,25 +70,44 @@ export function HubBranchedMenu({ sections, label, onExpand }: { sections: Branc
         const height = kids ? PAD * 2 + kids.length * ROW : 0
         return (
           <div key={section.key} className="hub-tree-section" data-open={isOpen || undefined}>
-            <button
-              ref={el => { if (el) heads.current.set(section.key, el); else heads.current.delete(section.key) }}
-              type="button"
-              className="hub-tree-head"
-              title={section.label}
-              aria-current={section.current ? 'page' : undefined}
-              aria-expanded={kids ? isOpen : undefined}
-              aria-controls={kids ? `hub-tree-${section.key}` : undefined}
-              onClick={() => {
-                if (!kids) return section.onSelect?.()
-                setOpen(isOpen ? null : section.key)
-                if (!isOpen) onExpand?.()
-              }}
-            >
-              <Icon size={20} strokeWidth={1.6} />
-              <span className="hub-tree-label">{section.label}</span>
-              {section.running && <i className="hub-tree-running" aria-label="running" />}
-              {kids && <ChevronDown className="hub-tree-chevron" size={16} strokeWidth={2} />}
-            </button>
+            <div className="hub-tree-head-row">
+              <button
+                ref={el => { if (el) heads.current.set(section.key, el); else heads.current.delete(section.key) }}
+                type="button"
+                className="hub-tree-head"
+                data-has-children={kids ? 'true' : undefined}
+                title={section.label}
+                aria-current={section.current ? 'page' : undefined}
+                onClick={() => {
+                  if (section.onSelect) {
+                    section.onSelect()
+                    return
+                  }
+                  if (kids) toggleSection(section.key, isOpen)
+                }}
+                onContextMenu={kids ? (event) => {
+                  event.preventDefault()
+                  toggleSection(section.key, isOpen)
+                } : undefined}
+              >
+                <Icon size={20} strokeWidth={1.6} />
+                <span className="hub-tree-label">{section.label}</span>
+                {section.running && <i className="hub-tree-running" aria-label="running" />}
+              </button>
+              {kids && (
+                <button
+                  type="button"
+                  className="hub-tree-toggle"
+                  aria-expanded={isOpen}
+                  aria-controls={`hub-tree-${section.key}`}
+                  aria-label={`${section.label} submenu`}
+                  title={`${section.label} submenu`}
+                  onClick={() => toggleSection(section.key, isOpen)}
+                >
+                  <ChevronDown className="hub-tree-chevron" size={14} strokeWidth={2} />
+                </button>
+              )}
+            </div>
             {kids && (
               <div className="hub-tree-body">
                 <div className="hub-tree-fold">
