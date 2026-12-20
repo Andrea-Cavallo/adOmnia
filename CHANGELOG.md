@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- Code Studio security scan fails when `.adomnia/security.json` is unreadable, writes that file atomically, masks secrets on rune boundaries, and flags unquoted credentials in config files.
+- Detached request windows and the Swagger editor report a missing desktop runtime instead of panicking.
 - Database Studio: one engine registry (`internal/database/engine.go`) with per-engine capabilities at `/database/engines`, so NoSQL engines are never offered SQL features (EXPLAIN, transactions, schemas). Connection tests and queries share one code path and confirmation errors have their own type.
 - Database Studio: per-connection pool size (1-32) and connect timeout (1-60 s) for SQL, MongoDB, Redis and Elasticsearch; a **Stop** button cancels the running query through its context; timeouts and cancellations have their own messages.
 - Database Studio: results keep their values. Integers past 2^53 and NaN/Infinity arrive as strings, timestamps keep nanoseconds, binary columns are `\x…` hex (BLOB/BYTEA used to be shown as text), duplicate column names get `_2`, `_3`…, and each SQL result carries its column types (native type, nullability, precision, scale). Table names with quotes are escaped instead of truncated.
