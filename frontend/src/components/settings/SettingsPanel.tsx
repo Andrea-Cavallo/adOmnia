@@ -1087,7 +1087,7 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
               <AppLogo className="w-12 h-12 rounded-lg" />
               <div>
                 <div className="text-sm font-bold text-text-1">adOmnia</div>
-                <div className="text-[12px] text-text-3">A local-first API development toolbox</div>
+                <div className="text-[12px] text-text-3">The Multi-IDE for the AI era: test, verify and understand code.</div>
                 <div className="mt-1 text-[12px] text-text-3">Andrea Cavallo</div>
               </div>
             </div>
@@ -1121,12 +1121,12 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
             <SettingsCard>
               <div className="py-2 px-1">
                 <a
-                  href="https://www.andrea-cavallo.com/"
+                  href="https://www.adomnia-dev.com"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-accent hover:underline"
                 >
-                  andrea-cavallo.com
+                  adomnia-dev.com
                 </a>
               </div>
               <div className="py-2 px-1">
