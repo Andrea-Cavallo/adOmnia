@@ -42,4 +42,22 @@ describe('AppSidebar', () => {
     expect(side().hasAttribute('data-expanded')).toBe(false)
     act(() => root.unmount())
   })
+
+  it('keeps a single current rail item after a section was opened', () => {
+    useAppStore.setState({ activeRail: 'welcome' })
+    const root = mount()
+    const heads = () => [...container.querySelectorAll<HTMLButtonElement>('.hub-tree-head')]
+    const database = heads().find((button) => button.title === 'Database' || button.textContent?.includes('Database'))!
+    act(() => database.click())
+    expect(side().hasAttribute('data-expanded')).toBe(true)
+    const studio = [...container.querySelectorAll<HTMLButtonElement>('.hub-tree-item')].find((button) => button.textContent?.includes('Database Studio'))!
+    act(() => studio.click())
+    const hub = heads().find((button) => button.textContent?.includes('Hub'))!
+    act(() => hub.click())
+    expect(useAppStore.getState().activeRail).toBe('welcome')
+    expect(heads().filter((button) => button.getAttribute('aria-current') === 'page')).toHaveLength(1)
+    expect(hub.getAttribute('aria-current')).toBe('page')
+    expect(container.querySelector('.hub-tree-section[data-open]')).toBeNull()
+    act(() => root.unmount())
+  })
 })

@@ -36,7 +36,7 @@ export function HubOverview({ now, italian, project }: { now: Date; italian: boo
       <small>{italian ? 'Nella cronologia' : 'In history'}</small></div>
       {/* The last hours up to now light up in the signal color. */}
       <span className="hub-bars" aria-hidden="true">{hours.slice(0, current + 1).slice(-12).map((n, i, list) => <i key={i} data-recent={i >= list.length - 4 || undefined} style={{ height: Math.max(3, n / peak * 26) }} />)}</span></div>
-    <div><div>{italian ? 'Stato build' : 'Build Status'}<Suspense fallback={<strong>—</strong>}><Build italian={italian} /></Suspense></div></div>
+    <div><div>{italian ? 'Stato build' : 'Build Status'}<Suspense fallback={<strong>—</strong>}><Build italian={italian} root={project?.root} /></Suspense></div></div>
   </>
   return (
     <Suspense fallback={<section className="hub-overview"><div className="hub-stats">{stats}</div></section>}>

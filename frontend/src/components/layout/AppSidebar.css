@@ -90,8 +90,12 @@
   color: var(--hub-muted);
 }
 .hub-nav button svg { flex-shrink: 0; width: 20px; height: 20px; }
-.hub-nav button:hover { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 6%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .hub-nav button:hover { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 6%, transparent); }
+}
 .hub-nav-foot { margin-top: auto; padding-top: 12px; }
+/* Collapsed rail: only the current destination keeps the matte fill. */
+.hub-side:not([data-expanded]) .hub-tree-section[data-open] .hub-tree-head:not([aria-current]) { background: transparent; }
 
 
 @media (prefers-reduced-motion: reduce) {

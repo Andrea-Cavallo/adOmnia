@@ -389,7 +389,7 @@ function FloatingWindowControls() {
   if (!titlebar.active) return null
   return (
     <div {...titlebar.props} className="app-titlebar absolute inset-x-0 top-0 z-30 flex h-8 justify-end" style={DRAG}>
-      <div className="flex rounded-bl-md border-b border-l border-border-1 bg-surface-1/90 backdrop-blur">
+      <div className="flex">
         <WindowControls height="h-8" />
       </div>
     </div>

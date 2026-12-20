@@ -62,6 +62,12 @@ describe('live session UI', () => {
     expect(renderToStaticMarkup(<DebugBar />)).toBe('')
   })
 
+  it('hides the global bar on the Hub, which lists live services in the project card', () => {
+    seed()
+    useAppStore.setState({ activeRail: 'welcome' })
+    expect(renderToStaticMarkup(<DebugBar />)).toBe('')
+  })
+
   it('replaces the response with PAUSED AT BREAKPOINT while the handler is stopped', () => {
     seed()
     const html = renderToStaticMarkup(<LiveResponseFrame tabId="tab-1" loading><p>response</p></LiveResponseFrame>)

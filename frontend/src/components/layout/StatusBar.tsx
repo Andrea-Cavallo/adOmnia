@@ -149,7 +149,7 @@ export function StatusBar() {
         )}
         {/* Quick appearance buttons make the available skins discoverable; the
             keyboard shortcut cycles the same set. */}
-        <div ref={appearanceRef} className="relative flex items-center gap-0.5" role="group" aria-label={tr('Appearance')}>
+        <div ref={appearanceRef} className="relative flex items-center gap-1" role="group" aria-label={tr('Appearance')}>
           {paletteOpen && (
             <div role="dialog" aria-label={tr('Accent color')} className="absolute bottom-full right-0 z-50 mb-2 max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-border-2 bg-surface-1 px-3 text-text-1 shadow-xl [&>div]:border-b-0">
               <AccentColorSetting />
