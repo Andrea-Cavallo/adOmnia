@@ -1,3 +1,14 @@
+import { Columns2, Rows2, PanelTop, History, Star } from 'lucide-react'
+import { readQueryStream } from './queryProgress'
+import { QueryStatus } from './QueryStatus'
+import { formatJsonViewerContent } from '@/lib/jsonViewer'
+import { formatSqlLayout } from './queryEditing'
+import { DbPalette, type DbChoice } from './DbPalette'
+import { chord, defaultKeys, environmentOf, moveTab, readPreference, type DbAction, type DbPreference } from './dbNavigation'
+import { usePanelActiveRef } from '@/components/layout/PanelActivity'
+import { detachedPanelOfThisWindow } from '@/lib/panel-windows-api'
+import { openRailItemInWindow } from '@/stores/panelWindows'
+import { AlertTriangle, Search, Table2 } from 'lucide-react'
 import { DriverPicker } from './DatabaseTools'
 import { DbDriverIcon, type SelectableDbDriver } from './dbShared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,6 +29,7 @@ import { ResultsView } from './ResultsView'
 import { sqlAliases } from './sqlComplete'
 import { countRewrite, interpret, splitStatements, type DbKind, type QueryInterpretation } from './queryInterpreter'
 import { useDbSchema } from './useDbSchema'
+import { useDbEngines } from './dbEngines'
 import { AiQueryAssistant } from './AiQueryAssistant'
 import type { AiSchemaTable } from './aiQuerySuggest'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
@@ -34,9 +46,9 @@ import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { useResizableSize } from '@/hooks/useResizableSize'
 import {
   CONNECTIONS_KEY, DRIVER_META, FAVORITES_KEY, HISTORY_KEY, MONGO_DEFAULT_QUERY,
-  SQL_DEFAULT_QUERY, REDIS_DEFAULT_QUERY, isDangerousRedis, STORAGE_BUCKET, WORKSPACE_KEY,
+  SQL_DEFAULT_QUERY, REDIS_DEFAULT_QUERY, ELASTIC_DEFAULT_QUERY, isDangerousRedis, STORAGE_BUCKET, WORKSPACE_KEY,
   blankConnection, blankTab, browseQuery, columnsQuery, countQuery, csvEscape, download,
-  createObjectQuery, defaultConnectionName, extractColumns, extractCount, extractNames, introspectionQuery,
+  createObjectQuery, defaultConnectionName, SCRIPT_DRIVERS, extractColumns, extractCount, extractNames, introspectionQuery, namespacesQuery,
   isDangerous, isDangerousMongo, nextQueryName, normalizeConnection, parseQueryWorkspace, substituteVars, validateConnection,
   type DbConnection, type DbDriver, type DbResult, type HistoryItem, type QueryTab, type QueryWorkspaceState, type SchemaColumn, type SchemaItem,
   upsertConnectionFromRef,
@@ -52,29 +64,90 @@ import {
 import { useEntityHandoff } from '@/lib/entities/dispatch'
 import { showEntityNotice } from '@/lib/entities/notice'
 
+function useSharedDatabase() {
+  const [connections, setConnections] = useState<DbConnection[]>([])
+  const connectionDrafts = useRef<DbConnection[]>([])
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const saveGeneration = useRef(0)
+  const [statuses, setStatuses] = useState<Record<string, { state: string; latencyMs: number; error?: string }>>({})
+  const [history, setHistory] = useState<HistoryItem[]>([])
+  const [saved, setSaved] = useState<SavedQuery[]>([])
+  const [preferences, setPreferences] = useState(() => readPreference<Record<string, DbPreference>>('preferences', {}))
+  const [bindings, setBindings] = useState(() => readPreference('bindings', defaultKeys))
+  const historyQueue = useRef(Promise.resolve())
+  const saveHistory = (next: HistoryItem[]) => {
+    historyQueue.current = historyQueue.current.catch(() => undefined).then(() => safeStoragePut(STORAGE_BUCKET, HISTORY_KEY, JSON.stringify(next)))
+  }
+  const latestHistory = useRef<HistoryItem[]>([])
+  const replaceHistory = (items: HistoryItem[]) => {
+    latestHistory.current = items
+    setHistory(items)
+  }
+  return { connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, setHistory, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory }
+}
+
+type QueryLayout = 'single' | 'vertical' | 'horizontal'
+
 export function DatabasePanel() {
+  const shared = useSharedDatabase()
+  const [layout, setLayout] = useState<QueryLayout>('single')
+  const [focused, setFocused] = useState(0)
+  const [seed, setSeed] = useState<QueryTab>()
+  const [busy, setBusy] = useState(false)
+  const change = (next: QueryLayout, tab: QueryTab) => {
+    if (layout === 'single') setSeed(tab)
+    if (next === 'single') setFocused(0)
+    setLayout(next)
+  }
+  return <div className="db-panes" data-layout={layout}>
+    <DatabasePane shared={shared} focused={focused === 0} focus={() => setFocused(0)} layout={layout} change={change} busy={busy} />
+    {layout !== 'single' && <DatabasePane secondary seed={seed} shared={shared} focused={focused === 1} focus={() => setFocused(1)} layout={layout} change={change} busy={busy} onBusy={setBusy} />}
+  </div>
+}
+
+function DatabasePane({ shared, secondary, focused, focus, layout, change, seed, busy, onBusy }: {
+  shared: ReturnType<typeof useSharedDatabase>
+  secondary?: boolean
+  focused: boolean
+  focus: () => void
+  layout: QueryLayout
+  change: (next: QueryLayout, tab: QueryTab) => void
+  seed?: QueryTab
+  busy: boolean
+  onBusy?: (value: boolean) => void
+}) {
+  const { connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory } = shared
+  const workspaceKey = secondary ? WORKSPACE_KEY + '-compare' : WORKSPACE_KEY
+  const split = layout !== 'single'
+  const [library, setLibrary] = useState<'Favorites' | 'History' | null>(null)
+  const [started, setStarted] = useState(0)
+  const [progress, setProgress] = useState('')
+
   const connectionsPane = useResizableSize({ storageKey: 'adomnia.database.connectionsWidth', defaultSize: 284, min: 260, maxRatio: 0.4 })
   const rightPane = useResizableSize({ storageKey: 'adomnia.database.sideWidth', defaultSize: 246, min: 210, maxRatio: 0.4 })
   const editorPane = useResizableSize({ storageKey: 'adomnia.database.editorHeight', defaultSize: 320, min: 140, maxRatio: 0.7, axis: 'y' })
   const port = useServerPort()
   const vars = useResolvedVars()
 
-  const [connections, setConnections] = useState<DbConnection[]>([])
-  const connectionDrafts = useRef<DbConnection[]>([])
-  const saveQueue = useRef<Promise<void>>(Promise.resolve())
-  const saveGeneration = useRef(0)
-  const [statuses, setStatuses] = useState<Record<string, { state: string; latencyMs: number; error?: string }>>({})
   const [activeId, setActiveId] = useState('')
+  const pendingWorkspace = useRef<(() => Promise<void>) | null>(null)
+  useEffect(() => {
+    const flush = () => { void pendingWorkspace.current?.() }
+    window.addEventListener('pagehide', flush)
+    return () => { window.removeEventListener('pagehide', flush); flush() }
+  }, [])
   const [tabs, setTabs] = useState<QueryTab[]>([blankTab('Query 1')])
   const [activeTabId, setActiveTabId] = useState(tabs[0].id)
   const [limit, setLimit] = useState(200)
   const [timeoutMs, setTimeoutMs] = useState(30000)
-  const [history, setHistory] = useState<HistoryItem[]>([])
-  const [saved, setSaved] = useState<SavedQuery[]>([])
   const [result, setResult] = useState<DbResult | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
+  const runAbort = useRef<AbortController | null>(null)
+  const engines = useDbEngines(port)
+  useEffect(() => { onBusy?.(running) }, [running, onBusy])
+  useEffect(() => () => runAbort.current?.abort(), [])
   const [logs, setLogs] = useState<string[]>([])
   const [hydrated, setHydrated] = useState(false)
   const [focusToken, setFocusToken] = useState(0)
@@ -83,6 +156,16 @@ export function DatabasePanel() {
 
   const [schemaItems, setSchemaItems] = useState<SchemaItem[]>([])
   const [schemaColumns, setSchemaColumns] = useState<Record<string, SchemaColumn[]>>({})
+  const panelActive = usePanelActiveRef()
+  const [palette, setPalette] = useState(false)
+  useEffect(() => {
+    try {
+      localStorage.setItem('adomnia.database.preferences', JSON.stringify(preferences))
+      localStorage.setItem('adomnia.database.bindings', JSON.stringify(bindings))
+    } catch { setError('Database preferences could not be saved') }
+  }, [preferences, bindings])
+  const schemaVersion = useRef(0)
+  const [namespaces, setNamespaces] = useState<string[]>([])
   const [schemaDb, setSchemaDb] = useState('')
   const [schemaLoading, setSchemaLoading] = useState(false)
   const [schemaError, setSchemaError] = useState('')
@@ -102,11 +185,17 @@ export function DatabasePanel() {
   const [placeholderConnection] = useState(blankConnection)
   const active = connections.find((c) => c.id === activeId) ?? connections[0] ?? placeholderConnection
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0]
+  const environment = environmentOf(active, preferences[active.id])
+  // Cassandra's namespace is the keyspace: the connection's default until one is picked.
+  const namespace = preferences[active.id]?.schema || (active.driver === 'cassandra' ? active.database.trim() : '') || 'public'
+  const unbound = !!activeTab?.connectionId && activeTab.connectionId !== active.id
   const query = activeTab?.query ?? ''
   const isMongo = active.driver === 'mongodb'
   const isRedis = active.driver === 'redis'
+  const isElastic = active.driver === 'elasticsearch'
   const renderedQuery = useMemo(() => substituteVars(query, vars), [query, vars])
-  const queryKind: DbKind | null = active.driver === 'db2' ? null : active.driver
+  // No interpreter dialect yet for these: the backend still classifies and gates their statements.
+  const queryKind: DbKind | null = active.driver === 'db2' || active.driver === 'elasticsearch' || active.driver === 'sqlserver' || active.driver === 'oracle' || active.driver === 'cassandra' ? null : active.driver
   const connected = statuses[active.id]?.state === 'connected'
   const [connectionsCollapsed, setConnectionsCollapsed] = useState(() => {
     try { return localStorage.getItem('adomnia.database.connectionsCollapsed') === '1' } catch { return false }
@@ -167,6 +256,20 @@ export function DatabasePanel() {
   // ── load persisted state ──────────────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
+      if (secondary) {
+        const previous = parseQueryWorkspace(await safeStorageGet(STORAGE_BUCKET, workspaceKey))
+        const initial = { ...blankTab('Compare', seed?.query ?? ''), connectionId: seed?.connectionId ?? connections[0]?.id }
+        const list = previous?.tabs ?? [initial]
+        const selected = list.find(t => t.id === previous?.activeTabId) ?? list[0]
+        setTabs(list)
+        setActiveId(connections.find(c => c.id === selected.connectionId)?.id ?? connections[0]?.id ?? '')
+        setActiveTabId(selected.id)
+        setLimit(previous?.limit ?? 200)
+        setTimeoutMs(previous?.timeoutMs ?? 30000)
+        setMongoView('raw')
+        setHydrated(true)
+        return
+      }
       const [rawConnections, rawHistory, rawFavorites, rawWorkspace, rawSaved] = await Promise.all([
         safeStorageGet(STORAGE_BUCKET, CONNECTIONS_KEY),
         safeStorageGet(STORAGE_BUCKET, HISTORY_KEY),
@@ -226,27 +329,36 @@ export function DatabasePanel() {
       // Cronologia come record (DB-3.4.1): stringhe e `{query, ts, label}` vecchie migrate una volta.
       if (rawHistory) {
         try {
-          setHistory(migrateHistory(JSON.parse(rawHistory), nextConnections[0]?.driver ?? ''))
-        } catch { setHistory([]) }
+          replaceHistory(migrateHistory(JSON.parse(rawHistory), nextConnections[0]?.driver ?? ''))
+        } catch { replaceHistory([]) }
       }
       const first = nextConnections[0]
       let restored = false
       if (rawWorkspace) {
         const workspace = parseQueryWorkspace(rawWorkspace)
         if (workspace) {
-          setTabs(workspace.tabs)
+          const restoredTabs = workspace.tabs.map(t => ({ ...t, connectionId: t.connectionId || first.id }))
+          const owner = restoredTabs.find(t => t.id === workspace.activeTabId)?.connectionId
+          if (!pendingRaw && owner && nextConnections.some(c => c.id === owner)) setActiveId(owner)
+          setTabs(restoredTabs)
           setActiveTabId(workspace.activeTabId)
           if (workspace.limit !== undefined) setLimit(workspace.limit)
           if (workspace.timeoutMs !== undefined) setTimeoutMs(workspace.timeoutMs)
           restored = true
         }
       }
-      if (!restored && first?.driver === 'mongodb') setTabs([blankTab('Mongo JSON Runner', MONGO_DEFAULT_QUERY)])
-      if (!restored && first?.driver === 'redis') setTabs([blankTab('Redis Commands', REDIS_DEFAULT_QUERY)])
+      if (!restored || pendingRaw) {
+        const tab = blankTab('Query 1', first.driver === 'mongodb' ? MONGO_DEFAULT_QUERY : first.driver === 'redis' ? REDIS_DEFAULT_QUERY : first.driver === 'elasticsearch' ? ELASTIC_DEFAULT_QUERY : SQL_DEFAULT_QUERY)
+        tab.connectionId = first.id
+        setTabs(current => restored ? [...current, tab] : [tab])
+        setActiveTabId(tab.id)
+      }
       // Una query inviata da Code Studio si apre in una nuova scheda, mai al posto del lavoro in corso.
       const handedQuery = takeDatabaseQueryHandoff()
       if (handedQuery) {
         const tab = blankTab('Code Studio', handedQuery)
+        tab.connectionId = first.id
+        setActiveId(first.id)
         setTabs((current) => [...current, tab])
         setActiveTabId(tab.id)
       }
@@ -258,9 +370,12 @@ export function DatabasePanel() {
 
   useEffect(() => {
     if (!hydrated) return
-    const timer = window.setTimeout(() => {
-      void safeStoragePut(STORAGE_BUCKET, WORKSPACE_KEY, JSON.stringify({ tabs, activeTabId, limit, timeoutMs } satisfies QueryWorkspaceState))
-    }, 200)
+    const save = () => {
+      pendingWorkspace.current = null
+      return safeStoragePut(STORAGE_BUCKET, workspaceKey, JSON.stringify({ tabs, activeTabId, limit, timeoutMs } satisfies QueryWorkspaceState))
+    }
+    pendingWorkspace.current = save
+    const timer = window.setTimeout(save, 200)
     return () => window.clearTimeout(timer)
   }, [activeTabId, hydrated, limit, tabs, timeoutMs])
 
@@ -282,6 +397,18 @@ export function DatabasePanel() {
   }
 
   const updateActive = (patch: Partial<DbConnection>) => {
+    if (['driver', 'database', 'host', 'port', 'sqlitePath', 'dsn'].some(field => field in patch)) {
+      schemaVersion.current++
+      setSchemaLoading(false)
+      setSchemaItems([])
+      setSchemaColumns({})
+      setSchemaDb('')
+      setNamespaces([])
+      setResult(null)
+      setPreferences(current => current[active.id]?.schema
+        ? { ...current, [active.id]: { ...current[active.id], schema: undefined } }
+        : current)
+    }
     void persistConnections(connectionDrafts.current.map((c) => c.id === active.id ? { ...c, ...patch } : c)).catch(() => undefined)
   }
 
@@ -297,12 +424,20 @@ export function DatabasePanel() {
     setSchemaError('')
     setSchemaItems([])
     setSchemaColumns({})
-    if (driver === 'redis') setQuery(REDIS_DEFAULT_QUERY)
+    if (driver === 'elasticsearch') setQuery(ELASTIC_DEFAULT_QUERY)
+    else if (driver === 'redis') setQuery(REDIS_DEFAULT_QUERY)
     else if (driver === 'mongodb' && (!query.trim().startsWith('{') || isRedis)) setQuery(MONGO_DEFAULT_QUERY)
     else if (driver !== 'mongodb' && query.trim().startsWith('{')) setQuery(SQL_DEFAULT_QUERY)
   }
 
-  const selectConnection = (id: string) => {
+  const switchContext = (id: string) => {
+    if (id === activeId) return
+    schemaVersion.current++
+    setSchemaLoading(false)
+    setNamespaces([])
+    setSchemaSearch('')
+    setSchemaDb('')
+    setLogs([])
     setActiveId(id)
     if (connections.find((c) => c.id === id)?.autoConnect) { void saveQueue.current.then(() => api('/database/connect', { connectionId: id })).catch((e) => setError(String(e))) }
     setResult(null)
@@ -310,6 +445,19 @@ export function DatabasePanel() {
     setSchemaItems([])
     setSchemaColumns({})
     setSchemaError('')
+  }
+
+  const selectConnection = (id: string) => {
+    if (running) return
+    if (id === activeId && !unbound) return
+    switchContext(id)
+    const existing = tabs.find(t => t.connectionId === id)
+    if (existing) { setActiveTabId(existing.id); setMongoView('raw'); return }
+    const driver = connectionDrafts.current.find(c => c.id === id)?.driver
+    const tab = blankTab(nextQueryName(tabs), driver === 'mongodb' ? MONGO_DEFAULT_QUERY : driver === 'redis' ? REDIS_DEFAULT_QUERY : '')
+    tab.connectionId = id
+    setTabs(current => [...current, tab])
+    setActiveTabId(tab.id)
   }
 
   const [choosing, setChoosing] = useState(false)
@@ -323,14 +471,15 @@ export function DatabasePanel() {
     if (workspace.current) observer.observe(workspace.current)
     return () => observer.disconnect()
   }, [])
-  const documents = isMongo && mongoView === 'documents'
-  const explorer = showExplorer && (connectionsCollapsed || size.width >= 1250)
+  const documents = !split && isMongo && mongoView === 'documents'
+  const explorer = !split && showExplorer && (connectionsCollapsed || size.width >= 1250)
   const addConnection = (driver: SelectableDbDriver) => {
     const conn = { ...blankConnection(), driver, name: defaultConnectionName(driver) + ' ' + (connections.length + 1),
       port: DRIVER_META[driver].port, database: driver === 'redis' ? '0' : '' }
     void persistConnections([...connections, conn])
-    selectConnection(conn.id)
-    const tab = blankTab(DRIVER_META[driver].short, driver === 'mongodb' ? MONGO_DEFAULT_QUERY : driver === 'redis' ? REDIS_DEFAULT_QUERY : SQL_DEFAULT_QUERY)
+    switchContext(conn.id)
+    const tab = blankTab(DRIVER_META[driver].short, driver === 'mongodb' ? MONGO_DEFAULT_QUERY : driver === 'redis' ? REDIS_DEFAULT_QUERY : driver === 'elasticsearch' ? ELASTIC_DEFAULT_QUERY : SQL_DEFAULT_QUERY)
+    tab.connectionId = conn.id
     setTabs(current => [...current, tab])
     setActiveTabId(tab.id)
     setMongoView('documents')
@@ -339,11 +488,11 @@ export function DatabasePanel() {
   }
 
   useEntityHandoff('database', (ref, intent, payload) => {
-    if (!hydrated) return false // never persist before saved connections are loaded
+    if (secondary || !hydrated) return false // never persist before saved connections are loaded
     if (intent === 'connect') {
       const next = upsertConnectionFromRef(connections, ref)
       if (next.created) void persistConnections(next.connections)
-      setActiveId(next.id)
+      selectConnection(next.id)
       showEntityNotice(next.created
         ? `Connection "${ref.label}" added. Enter the password or load it from the Vault, then connect.`
         : `Switched to the existing connection for ${ref.label}.`)
@@ -351,13 +500,14 @@ export function DatabasePanel() {
     }
     if (intent === 'sql' && typeof payload.sql === 'string') {
       // A statement seen at runtime: opened, never executed, with the way back to its request.
+      const known = connectionForDatasource(connections, typeof payload.datasource === 'string' ? payload.datasource : undefined)
       const tab = blankTab(ref.label, payload.sql)
+      tab.connectionId = known?.id ?? active.id
       setTabs((current) => [...current, tab])
       setActiveTabId(tab.id)
       const back = payload.back as { label: string; run: () => void } | undefined
       // The capture proxy knows which server the statement went to: reuse the saved connection to it.
-      const known = connectionForDatasource(connections, typeof payload.datasource === 'string' ? payload.datasource : undefined)
-      if (known) setActiveId(known.id)
+      if (known) switchContext(known.id)
       showEntityNotice(known
         ? `Query from ${ref.label} on "${known.name}". Review it, then run it.`
         : `Query from ${ref.label}. Pick the service's connection, then run it.`, back)
@@ -365,6 +515,7 @@ export function DatabasePanel() {
     }
     if (intent === 'query') {
       const tab = blankTab(ref.label, `SELECT * FROM ${ref.label} LIMIT 100`)
+      tab.connectionId = active.id
       setTabs((current) => [...current, tab])
       setActiveTabId(tab.id)
       if (!active || active.driver === 'sqlite') showEntityNotice(`Pick the connection that owns table ${ref.label}, then run the query.`)
@@ -374,17 +525,24 @@ export function DatabasePanel() {
   })
 
   const deleteConnection = (id: string) => {
-    if (connections.length <= 1) return
+    if (running || connections.length <= 1) return
     const next = connections.filter((c) => c.id !== id)
     void persistConnections(next)
     void api('/database/disconnect', { connectionId: id }).catch(() => undefined)
     clearDatabaseConnectionSecrets(id)
-    if (activeId === id) setActiveId(next[0]?.id ?? '')
+    if (activeId === id) selectConnection(next[0].id)
+    setPreferences(current => {
+      const updated = { ...current }
+      delete updated[id]
+      return updated
+    })
   }
 
   // ── tabs ──────────────────────────────────────────────────────────────────
   const addTab = () => {
+    if (running) return
     const tab = blankTab(nextQueryName(tabs), '')
+    tab.connectionId = active.id
     setTabs((prev) => [...prev, tab])
     setActiveTabId(tab.id)
     setResult(null)
@@ -398,9 +556,11 @@ export function DatabasePanel() {
   const consumeFileImport = useAppStore((s) => s.consumeFileImport)
   const pendingFileImport = useAppStore((s) => s.pendingFileImport)
   useEffect(() => {
+    if (secondary) return
     const routed = consumeFileImport('sql')
     if (routed?.kind !== 'sql') return
     const tab = blankTab(routed.name.replace(/\.sql$/i, '') || nextQueryName(tabs), routed.text)
+    tab.connectionId = active.id
     setTabs((prev) => [...prev, tab])
     setActiveTabId(tab.id)
     setResult(null)
@@ -412,7 +572,11 @@ export function DatabasePanel() {
   }, [consumeFileImport, pendingFileImport])
 
   const selectTab = (id: string) => {
-    if (id === activeTabId) return
+    if (running) return
+    if (id === activeTabId) { setMongoView('raw'); return }
+    const owner = tabs.find(t => t.id === id)?.connectionId
+    if (owner && connections.some(c => c.id === owner)) switchContext(owner)
+    setMongoView('raw')
     setActiveTabId(id)
     setResult(null)
     setError('')
@@ -421,21 +585,24 @@ export function DatabasePanel() {
   }
 
   const closeTab = (id: string) => {
-    if (tabs.length <= 1) return
+    if (running || tabs.length <= 1) return
     const idx = tabs.findIndex((t) => t.id === id)
     const next = tabs.filter((t) => t.id !== id)
     setTabs(next)
-    if (activeTabId === id) setActiveTabId(next[Math.max(0, idx - 1)].id)
+    if (activeTabId === id) selectTab(next[Math.max(0, idx - 1)].id)
     setResult(null)
     setError('')
     setLogs([])
   }
 
   // ── backend ───────────────────────────────────────────────────────────────
-  const api = async (path: string, body: unknown) => {
+  const api = async (path: string, body: unknown, signal?: AbortSignal, stream = false) => {
     const url = serverUrl(port, path)
     if (!url) throw new Error('Backend not ready')
-    const res = await sidecarFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const res = await sidecarFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(stream ? { Accept: 'application/x-ndjson' } : {}) }, body: JSON.stringify(body), signal })
+    if (stream && res.ok && res.body && res.headers.get('content-type')?.includes('application/x-ndjson')) {
+      return readQueryStream(res.body, setResult)
+    }
     const text = await res.text()
     if (!res.ok) throw new Error(text.trim() || res.statusText)
     return text ? JSON.parse(text) : {}
@@ -454,12 +621,12 @@ export function DatabasePanel() {
       await saveQueue.current
       const status = await api(disconnect ? '/database/disconnect' : '/database/connect', { connectionId: active.id, variables: vars })
       setStatuses((previous) => ({ ...previous, [active.id]: status }))
-      if (!disconnect) { void refreshSchema(active); setMongoReload((n) => n + 1) }
+      if (!disconnect) setMongoReload(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setRunning(false) }
   }
 
   useEffect(() => {
-    if (!hydrated || !port) return
+    if (secondary || !hydrated || !port) return
     let cancelled = false
     const poll = async () => {
       const updates = await Promise.all(connections.map(async (c) => {
@@ -507,14 +674,16 @@ export function DatabasePanel() {
   }
 
   const runQuery = async (explain = false, confirmed = false, analyze = false, override?: string) => {
+    if (running || runAbort.current) return
+    if (unbound) { setError('Assign this query to a connection before running it.'); return }
     setError('')
     const connectionError = validateConnection(active)
     if (connectionError) { setError(connectionError); return }
     const source = override ?? query
     const text = override === undefined ? renderedQuery : substituteVars(override, vars)
     if (!text.trim()) { setError('Write a query before running it.'); return }
-    if (isMongo || isRedis) {
-      try { JSON.parse(text) } catch { setError(`${isRedis ? 'Redis' : 'MongoDB'} queries must be valid JSON.`); return }
+    if (isMongo || isRedis || isElastic) {
+      try { JSON.parse(text) } catch { setError(`${DRIVER_META[active.driver].label} queries must be valid JSON.`); return }
     }
     const interp = override === undefined ? interpretation : queryKind ? interpret(queryKind, text, dbSchema.querySchema) : null
     const needsConfirm = override === undefined
@@ -525,28 +694,46 @@ export function DatabasePanel() {
       confirmed = true
     }
     setRunning(true)
+    const abort = new AbortController()
+    runAbort.current = abort
+    setResult(null)
+    setLogs([])
+    setStarted(Date.now())
+    setProgress('')
     try {
-      const data = await api('/database/query', { ...await queryConnection(active), query: text, limit, timeoutMs, explain, analyze, confirm: confirmed }) as DbResult
+      const data = await api('/database/query', { ...await queryConnection(active), query: text, limit, timeoutMs, explain, analyze, confirm: confirmed }, abort.signal, true) as DbResult
       setResult(data)
       const item = createHistoryRecord({ query: source, driver: active.driver, connectionId: active.id, name: activeTab?.name })
-      const nextHistory = [item, ...history.filter((h) => h.query !== source)].slice(0, MAX_HISTORY)
-      setHistory(nextHistory)
-      await safeStoragePut(STORAGE_BUCKET, HISTORY_KEY, JSON.stringify(nextHistory))
+      const nextHistory = [item, ...latestHistory.current.filter(h => h.query !== source || h.connectionId !== active.id)].slice(0, MAX_HISTORY)
+      replaceHistory(nextHistory)
+      saveHistory(nextHistory)
       setLogs([
         `[${new Date().toLocaleTimeString()}] ${analyze ? 'EXPLAIN ANALYZE ' : explain ? 'EXPLAIN ' : ''}${data.statementType || 'query'} on ${data.driver}`,
         `→ ${data.columns?.length ? `${data.rows.length} rows` : `${data.rowsAffected} affected`} in ${data.durationMs} ms${data.limited ? ` (auto-limited to ${limit})` : ''}`,
       ])
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      setLogs([`[${new Date().toLocaleTimeString()}] error: ${e instanceof Error ? e.message : String(e)}`])
+      const reason = abort.signal.aborted ? 'Query cancelled.' : e instanceof Error ? e.message : String(e)
+      // The backend classifies statements too (T-SQL, Elasticsearch, anything the editor missed): ask, then resend.
+      if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, text, interp, false)) {
+        runAbort.current = null
+        setRunning(false)
+        await runQuery(explain, true, analyze, override)
+        return
+      }
+      setError(reason)
+      setLogs([`[${new Date().toLocaleTimeString()}] ${abort.signal.aborted ? 'cancelled' : `error: ${reason}`}`])
     } finally {
+      runAbort.current = null
       setRunning(false)
     }
   }
 
   /** Runs part of a SQL script: one statement/selection, or every statement in turn, stopping at the first error. */
   const runScript = async (scope: RunScope, text: string) => {
-    if (scope !== 'all') { await runQuery(false, false, false, text); return }
+    if (running || runAbort.current) return
+    if (unbound) { setError('Assign this query to a connection before running it.'); return }
+    // T-SQL batches (GO), PL/SQL blocks (/) and CQL batches run as one script on one session: the backend splits them.
+    if (scope !== 'all' || SCRIPT_DRIVERS.has(active.driver)) { await runQuery(false, false, false, text); return }
     setError('')
     const connectionError = validateConnection(active)
     if (connectionError) { setError(connectionError); return }
@@ -562,16 +749,25 @@ export function DatabasePanel() {
       confirmed = true
     }
     setRunning(true)
+    const abort = new AbortController()
+    runAbort.current = abort
+    setResult(null)
+    setLogs([])
+    setStarted(Date.now())
+    setProgress('')
     const lines: string[] = []
     try {
       let last: DbResult | null = null
       for (let i = 0; i < statements.length; i += 1) {
         const label = `${i + 1}/${statements.length}`
+        setProgress(label)
         try {
-          last = await api('/database/query', { ...await queryConnection(active), query: statements[i], limit, timeoutMs, explain: false, analyze: false, confirm: confirmed }) as DbResult
+          last = await api('/database/query', { ...await queryConnection(active), query: statements[i], limit, timeoutMs, explain: false, analyze: false, confirm: confirmed }, abort.signal, true) as DbResult
+          setResult(last)
           lines.push(`[${label}] ${last.statementType || 'query'}: ${last.columns?.length ? `${last.rows.length} rows` : `${last.rowsAffected} affected`} in ${last.durationMs} ms`)
+          setLogs([...lines])
         } catch (e) {
-          const reason = e instanceof Error ? e.message : String(e)
+          const reason = abort.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e)
           lines.push(`[${label}] error: ${reason}`)
           setError(`Statement ${label} failed: ${reason}`)
           break
@@ -580,6 +776,7 @@ export function DatabasePanel() {
       if (last) setResult(last)
       setLogs(lines)
     } finally {
+      runAbort.current = null
       setRunning(false)
     }
   }
@@ -588,6 +785,7 @@ export function DatabasePanel() {
   const insertTemplate = (body: string, newTab: boolean) => {
     if (newTab || query.trim()) {
       const tab = blankTab(nextQueryName(tabs), '')
+      tab.connectionId = active.id
       setTabs((prev) => [...prev, tab])
       setActiveTabId(tab.id)
       setResult(null)
@@ -613,42 +811,60 @@ export function DatabasePanel() {
     }
   }
 
-  const refreshSchema = async (target = active) => {
+  // A restored pool is already connected. Load its catalog without counting every table.
+  useEffect(() => {
+    if (connected && hydrated && port && !documents) void refreshSchema(active, namespace, false)
+    // Only on context changes. Refresh and the schema selector explicitly request the catalog.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active.id, connected, hydrated, port, documents])
+
+  const refreshSchema = async (target = active, schema = namespace, includeCounts = true) => {
+    const version = ++schemaVersion.current
+    setSchemaLoading(false)
     const connectionError = validateConnection(target)
     if (connectionError) { setSchemaError(connectionError); setSchemaItems([]); return }
-    const introspection = introspectionQuery(target.driver)
+    const introspection = introspectionQuery(target.driver, schema)
+    const listNamespaces = namespacesQuery(target.driver)
+    if (listNamespaces) {
+      void queryConnection(target)
+        .then(runtime => api('/database/query', { ...runtime, query: listNamespaces, limit: 1000, timeoutMs }))
+        .then(r => { if (version === schemaVersion.current) setNamespaces(extractNames(r as DbResult)) }).catch(() => undefined)
+    }
     if (!introspection) { setSchemaItems([]); return }
     setSchemaLoading(true)
     setSchemaError('')
     try {
       const runtimeConnection = await queryConnection(target)
       const data = await api('/database/query', { ...runtimeConnection, query: introspection, limit: 1000, timeoutMs, explain: false, confirm: false }) as DbResult
+      if (schemaVersion.current !== version) return
       const names = extractNames(data)
-      const baseItems: SchemaItem[] = names.map((name) => ({ name, count: null }))
+      const baseItems: SchemaItem[] = names.map((name, i) => ({ name, count: null, view: /view/i.test(String(data.rows[i]?.object_type ?? '')) }))
       setSchemaItems(baseItems)
-      const colQuery = columnsQuery(target.driver)
+      const colQuery = columnsQuery(target.driver, schema)
       // Column names only feed editor completion: a failure here must not hide the table list.
       if (colQuery) {
         api('/database/query', { ...runtimeConnection, query: colQuery, limit: 20000, timeoutMs, explain: false, confirm: false })
-          .then((r) => setSchemaColumns(extractColumns(r as DbResult)))
-          .catch(() => setSchemaColumns({}))
+          .then(r => { if (version === schemaVersion.current) setSchemaColumns(extractColumns(r as DbResult)) })
+          .catch(() => { if (version === schemaVersion.current) setSchemaColumns({}) })
       }
       setSchemaDb(target.database || (target.driver === 'sqlite' ? target.sqlitePath.split(/[\\/]/).pop() || 'SQLite' : DRIVER_META[target.driver].short))
-      if (target.driver === 'redis') return
+      if (!includeCounts || target.driver === 'redis') return
       const capped = names.slice(0, 30)
       const counts = await Promise.allSettled(
-        capped.map((n) => api('/database/query', { ...runtimeConnection, query: countQuery(target.driver, n), limit: 1, timeoutMs, explain: false, confirm: false }) as Promise<DbResult>)
+        capped.map((n) => api('/database/query', { ...runtimeConnection, query: countQuery(target.driver, n, schema), limit: 1, timeoutMs, explain: false, confirm: false }) as Promise<DbResult>)
       )
+      if (schemaVersion.current !== version) return
       setSchemaItems(baseItems.map((item, idx) => {
         const r = counts[idx]
         return r && r.status === 'fulfilled' ? { ...item, count: extractCount(r.value) } : item
       }))
     } catch (e) {
+      if (version !== schemaVersion.current) return
       setSchemaItems([])
       setSchemaColumns({})
       setSchemaError(e instanceof Error ? e.message : String(e))
     } finally {
-      setSchemaLoading(false)
+      if (version === schemaVersion.current) setSchemaLoading(false)
     }
   }
 
@@ -666,11 +882,25 @@ export function DatabasePanel() {
   }, [active, port, timeoutMs])
   runMongoRef.current = runMongo
 
+  const backupSQLite = async () => {
+    setError('')
+    setRunning(true)
+    try {
+      const done = await api('/database/sqlite/backup', { connectionId: active.id }) as { path: string }
+      setMessage(`Backup written: ${done.path}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRunning(false)
+    }
+  }
+
   const createLocalSQLite = async () => {
     setError('')
     setRunning(true)
     try {
-      const created = await api('/database/sqlite/create-local', { name: `adomnia-${active.id.slice(0, 8)}` }) as { path: string }
+      // A typed path (.db/.sqlite/.sqlite3) is created there; otherwise in adOmnia's own folder.
+      const created = await api('/database/sqlite/create-local', { name: `adomnia-${active.id.slice(0, 8)}`, path: active.sqlitePath.trim() }) as { path: string }
       const nextActive: DbConnection = {
         ...active,
         driver: 'sqlite',
@@ -693,7 +923,7 @@ export function DatabasePanel() {
     setCreateObjectError('')
     let statement = ''
     try {
-      statement = createObjectQuery(active.driver, createObjectName)
+      statement = createObjectQuery(active.driver, createObjectName, namespace)
     } catch (e) {
       setCreateObjectError(e instanceof Error ? e.message : String(e))
       return
@@ -719,10 +949,10 @@ export function DatabasePanel() {
   }
 
   const formatQuery = () => {
-    if (isMongo || isRedis) {
-      try { setQuery(JSON.stringify(JSON.parse(query), null, 2)) } catch { /* leave invalid JSON untouched */ }
+    if (isMongo || isRedis || isElastic) {
+      try { setQuery(formatJsonViewerContent(query)) } catch { /* leave invalid JSON untouched */ }
     } else {
-      setQuery(query.split('\n').map((l) => l.trimEnd()).join('\n').trim())
+      setQuery(formatSqlLayout(query))
     }
   }
 
@@ -759,8 +989,8 @@ export function DatabasePanel() {
   }
 
   const clearHistory = () => {
-    setHistory([])
-    void safeStoragePut(STORAGE_BUCKET, HISTORY_KEY, JSON.stringify([]))
+    replaceHistory([])
+    saveHistory([])
   }
 
   const protectConnectionSecrets = async (passphrase: string) => {
@@ -798,6 +1028,54 @@ export function DatabasePanel() {
   }
 
   // ── render ──────────────────────────────────────────────────────────────
+  const openObject = (name: string) => {
+    if (running) return
+    const tab = blankTab(name, browseQuery(active.driver, name, namespace))
+    tab.connectionId = active.id
+    setTabs(current => [...current, tab])
+    setActiveTabId(tab.id)
+    setMongoView('raw')
+    setResult(null)
+    setError('')
+    setLogs([])
+  }
+  const cycle = (direction: number) => selectTab(tabs[(tabs.indexOf(activeTab) + tabs.length + direction) % tabs.length].id)
+  const actions: Record<DbAction, () => void> = {
+    open: () => setPalette(true),
+    add: () => { setMongoView('raw'); addTab() },
+    refresh: () => { if (documents) setMongoReload(n => n + 1); else void refreshSchema() },
+    next: () => cycle(1),
+    previous: () => cycle(-1),
+    test: () => void testConnection(),
+  }
+  useEffect(() => {
+    const handle = (event: KeyboardEvent) => {
+      if (!focused || !panelActive.current || !hydrated || palette || choosing || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
+      const key = chord(event)
+      const action = (Object.keys(bindings) as DbAction[]).find(id => bindings[id] === key)
+      if (!action || !actions[action]) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!running && !event.repeat) actions[action]()
+    }
+    window.addEventListener('keydown', handle, true)
+    return () => window.removeEventListener('keydown', handle, true)
+  })
+  const commands: DbChoice[] = palette ? [
+    ...visibleSaved.map(savedQuery => ({ label: savedQuery.name || savedQuery.query.slice(0, 60), group: 'Saved query', run: () => {
+      const tab = blankTab(savedQuery.name || nextQueryName(tabs), savedQuery.query)
+      tab.connectionId = active.id
+      setTabs(current => [...current, tab])
+      setActiveTabId(tab.id)
+      setMongoView('raw')
+      setResult(null)
+      setLogs([])
+      setError('')
+    } })),
+    ...connections.map(c => ({ label: c.name, group: DRIVER_META[c.driver].short + ' · ' + environmentOf(c, preferences[c.id]), icon: <DbDriverIcon driver={c.driver} size={15} />, run: () => selectConnection(c.id) })),
+    ...tabs.map(t => ({ label: t.name, group: 'Tab · ' + (connections.find(c => c.id === t.connectionId)?.name ?? 'Unassigned'), run: () => selectTab(t.id) })),
+    ...schemaItems.map(item => ({ label: item.name, group: isMongo ? 'Collection' : isRedis ? 'Key' : item.view ? 'View' : 'Table', icon: <Table2 size={14} />, run: () => openObject(item.name) })),
+  ] : []
   const mongoModeSwitch = (
     <div role="tablist" aria-label="MongoDB mode" className="flex rounded-md border border-border-2 p-0.5">
       {([['documents', 'Explorer', <LayoutList key="i" size={12} />], ['raw', 'JSON runner', <Braces key="i" size={12} />]] as const).map(([id, label, icon]) => (
@@ -816,13 +1094,28 @@ export function DatabasePanel() {
   )
 
   return (
-    <div className="db-studio">
+    <div className="db-studio" data-focused={focused} onFocusCapture={focus} onMouseDownCapture={focus}>
+      {palette && <DbPalette close={() => setPalette(false)} bindings={bindings} change={setBindings} choices={[
+        ...(['open', 'add', 'refresh', 'next', 'previous', 'test'] as const).map((action, i) => ({
+          label: ['Open Anything', 'New query', 'Refresh objects', 'Next tab', 'Previous tab', 'Test connection'][i], action, group: 'Command', run: actions[action],
+        })),
+        ...(!split ? [{ label: 'New connection', group: 'Command', run: () => setChoosing(true) },
+        { label: 'Edit connection', group: 'Command', run: () => setCollapsed(false) }] : []),
+        ...(!split && !detachedPanelOfThisWindow() ? [{ label: 'Open Database Studio in separate window', group: 'Window', run: async () => { await pendingWorkspace.current?.(); openRailItemInWindow('database', 'Database Studio') } }] : []),
+        ...commands,
+      ]} />}
       <header className="db-bar">
-        <button disabled={running || !hydrated} onClick={() => setChoosing(true)}>+ New</button>
-        {!documents && <button aria-pressed={explorer} onClick={() => {
+        <button disabled={running || !hydrated} className="db-open-anything" title={'Open Anything · ' + bindings.open} aria-label="Open Anything" onClick={actions.open}><Search size={14} /><span>Open Anything</span></button>
+        {!split && <button disabled={running || !hydrated} onClick={() => setChoosing(true)}>+ New</button>}
+        {!secondary && <div className="db-layout">
+          {([['vertical', 'Split side by side', Columns2], ['horizontal', 'Split top and bottom', Rows2], ['single', 'Single editor', PanelTop]] as const).map(([id, label, Icon]) =>
+            <button type="button" title={label} aria-label={label} aria-pressed={layout === id} disabled={!hydrated || (busy && id === 'single')} key={id} onClick={() => change(id, activeTab)}><Icon size={14} /></button>)}
+        </div>}
+        {!split && !documents && <button aria-pressed={explorer} onClick={() => {
           if (!explorer && size.width < 1250) setCollapsed(true)
           setShowExplorer(!explorer)
         }}>Explorer</button>}
+        <div className="db-environment" data-prod={environment === 'Production'}>{environment === 'Production' && <AlertTriangle size={14} />}{environment}</div>
         <div className="db-location" data-live={connected}>
           <DbDriverIcon driver={active.driver} size={16} />
           <span>{DRIVER_META[active.driver].label}　/　{active.name}{active.database && '　/　' + active.database}　/　{documents ? 'Documents' : activeTab?.name}</span>
@@ -830,9 +1123,12 @@ export function DatabasePanel() {
         </div>
         <button disabled={running || !hydrated || !connections.length} onClick={() => void connectActive(connected)}>{connected ? 'Disconnect' : 'Connect'}</button>
       </header>
+      {unbound && <div className="db-unbound" role="alert">Original connection unavailable. <button onClick={() => setTabs(current => current.map(t => t.id === activeTab.id ? { ...t, connectionId: active.id } : t))}>Assign to {active.name}</button></div>}
       {choosing && <DriverPicker create={addConnection} close={() => setChoosing(false)} />}
       <div ref={workspace} className="relative flex min-h-0 flex-1 overflow-hidden bg-surface-0">
-      <ConnectionsSidebar
+      {!split && <ConnectionsSidebar
+        preferences={preferences}
+        onPreference={(id, patch) => setPreferences(current => ({ ...current, [id]: { ...current[id], ...patch } }))}
         width={Math.min(connectionsPane.size, Math.max(260, size.width * 0.29))}
         collapsed={connectionsCollapsed}
         onToggleCollapsed={() => setCollapsed(!connectionsCollapsed)}
@@ -850,11 +1146,23 @@ export function DatabasePanel() {
         onDisconnect={() => void connectActive(true)}
         onVault={protectConnectionSecrets}
         onCreateLocalSQLite={() => void createLocalSQLite()}
-      />
-      {!connectionsCollapsed && <ResizeHandle label="Drag to resize connections" onMouseDown={connectionsPane.startResize} />}
+        onBackupSQLite={() => void backupSQLite()}
+      />}
+      {!split && !connectionsCollapsed && <ResizeHandle label="Drag to resize connections" onMouseDown={connectionsPane.startResize} />}
 
       {!documents && explorer && <>
       <RightRail
+        key={active.id}
+        connectionName={active.name}
+        namespace={namespacesQuery(active.driver) ? namespace : undefined}
+        namespaceLabel={active.driver === 'cassandra' ? 'Keyspace' : 'Schema'}
+        namespaces={namespaces}
+        onNamespace={name => {
+          setPreferences(current => ({ ...current, [active.id]: { ...current[active.id], schema: name } }))
+          setSchemaItems([])
+          setSchemaColumns({})
+          void refreshSchema(active, name, false)
+        }}
         width={Math.min(rightPane.size, Math.max(210, size.width * 0.23))}
         isMongo={isMongo}
         isRedis={isRedis}
@@ -873,7 +1181,7 @@ export function DatabasePanel() {
         onClearHistory={clearHistory}
         onRefreshSchema={() => void refreshSchema()}
         onSchemaSearch={setSchemaSearch}
-        onPickCollection={(name) => pickQuery(browseQuery(active.driver, name))}
+        onPickCollection={openObject}
         onCreateObject={() => { setCreateObjectName(''); setCreateObjectError(''); setCreateObjectOpen(true) }}
       />
       <ResizeHandle label="Drag to resize favorites, history and schema" onMouseDown={rightPane.startResize} />
@@ -882,8 +1190,8 @@ export function DatabasePanel() {
         <MongoWorkspace connection={active} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
       ) : (<>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {isMongo && <div className="@container flex h-9 items-center justify-end border-b border-border-1 bg-surface-1 px-3">{mongoModeSwitch}</div>}
-        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(140, size.height * 0.55)) }}>
+        {!split && isMongo && <div className="@container flex h-9 items-center justify-end border-b border-border-1 bg-surface-1 px-3">{mongoModeSwitch}</div>}
+        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(150, size.height * (layout === 'horizontal' ? 0.50 : 0.55))) }}>
         {consoleOpen && (
           <QueryConsole
             driver={active.driver}
@@ -922,19 +1230,35 @@ export function DatabasePanel() {
             onClose={() => setAiOpen(false)}
           />
         )}
+        {library && <aside className="db-query-library">
+          <header>{library === 'History' ? <History size={14} /> : <Star size={14} />}{library}<button aria-label="Close query library" onClick={() => setLibrary(null)}><X size={14} /></button></header>
+          {(library === 'History' ? history.filter(h => !h.connectionId || h.connectionId === active.id) : visibleSaved.filter(q => !q.personal)).map(item =>
+            <button key={item.id} title={item.query} disabled={running} onClick={() => { insertTemplate(item.query, true); setLibrary(null) }}>
+              <strong>{item.name || 'Query'}</strong><code>{item.query}</code>
+            </button>)}
+          <p>Open in a new tab</p>
+        </aside>}
         <QueryEditor
+          connectionId={active.id}
+          onSelectConnection={selectConnection}
+          library={library}
+          onLibrary={setLibrary}
           tabs={tabs}
           activeTabId={activeTabId}
           query={query}
           isMongo={isMongo}
           isRedis={isRedis}
+          isElastic={isElastic}
           dangerous={dangerous}
           varsCount={Object.keys(vars).length}
           limit={limit}
           timeoutMs={timeoutMs}
           running={running}
+          onStop={() => runAbort.current?.abort()}
           focusToken={focusToken}
           schema={completionSchema}
+          connectionNames={Object.fromEntries(connections.map(c => [c.id, c.name]))}
+          onMoveTab={(from, to) => setTabs(current => moveTab(current, from, to))}
           onSelectTab={selectTab}
           onAddTab={addTab}
           onCloseTab={closeTab}
@@ -942,7 +1266,7 @@ export function DatabasePanel() {
           onSetLimit={setLimit}
           onSetTimeout={setTimeoutMs}
           onRun={(explain, analyze) => void runQuery(explain, false, analyze)}
-          canAnalyze={active.driver === 'postgres' || active.driver === 'mysql'}
+          canAnalyze={engines[active.driver]?.capabilities.analyze ?? (active.driver === 'postgres' || active.driver === 'mysql')}
           onFormat={formatQuery}
           onSave={saveQuery}
           driver={queryKind ?? 'sqlite'}
@@ -961,6 +1285,7 @@ export function DatabasePanel() {
         </div>
         </div>
         <ResizeHandle orientation="horizontal" withLine={false} label="Drag to resize editor and results" onMouseDown={editorPane.startResize} />
+        <QueryStatus started={started} running={running && !!runAbort.current} result={result} error={error} progress={progress} />
         <ResultsView
           result={result}
           isMongo={isMongo}

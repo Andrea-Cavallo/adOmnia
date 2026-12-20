@@ -1,4 +1,8 @@
 import type { ReactNode } from 'react'
+import cassandraLogo from './logos/cassandra.png'
+import elasticsearchLogo from './logos/elasticsearch.svg'
+import oracleLogo from './logos/oracle.png'
+import sqlServerLogo from './logos/sqlserver.png'
 import { Database } from 'lucide-react'
 import { BrandIcon } from '@/components/ui/BrandIcon'
 import type { BrandIconSlug } from '@/lib/brandIcons.generated'
@@ -6,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { EntityRef } from '@/lib/entities/types'
 
 // ── types ──────────────────────────────────────────────────────────────────
-export type DbDriver = 'sqlite' | 'postgres' | 'mysql' | 'db2' | 'mongodb' | 'redis'
+export type DbDriver = 'sqlite' | 'postgres' | 'mysql' | 'sqlserver' | 'oracle' | 'cassandra' | 'db2' | 'mongodb' | 'redis' | 'elasticsearch'
 export type SelectableDbDriver = Exclude<DbDriver, 'db2'>
 
 export interface DbConnection {
@@ -22,12 +26,17 @@ export interface DbConnection {
   password: string
   sslMode: string
   sqlitePath: string
+  /** SQLite: open the file read-only (mode=ro + query_only). */
+  readOnly?: boolean
   savedInVault?: boolean
   credentialWarning?: string
   autoConnect?: boolean
   extraProtected?: boolean
   idleTimeoutMinutes?: number
-  /** MongoDB: extra URI options (authSource=admin&tls=true) and SRV lookup. */
+  /** Pool size (1-32, default 4) and connect/ping timeout (1000-60000 ms, default 5000). */
+  maxOpenConns?: number
+  connectTimeoutMs?: number
+  /** MongoDB: extra URI options (authSource=admin&tls=true) and SRV lookup. Oracle: sid=ORCL. Cassandra: datacenter=dc1&consistency=LOCAL_QUORUM. */
   options?: string
   srv?: boolean
 }
@@ -46,9 +55,21 @@ export interface DbResult {
   explain?: 'plan' | 'analyze'
   /** Ordered canonical Extended JSON documents (Mongo commands sent with canonical: true). */
   documents?: Record<string, unknown>[]
+  /** SQL only: native type, nullability and precision per column; binary values arrive as `\x…` hex. */
+  columnTypes?: DbColumnType[]
+}
+
+export interface DbColumnType {
+  name: string
+  type?: string
+  nullable?: boolean
+  precision?: number
+  scale?: number
+  binary?: boolean
 }
 
 export interface QueryTab {
+  connectionId?: string
   id: string
   name: string
   query: string
@@ -76,6 +97,7 @@ export interface HistoryItem {
 }
 
 export interface SchemaItem {
+  view?: boolean
   name: string
   count: number | null
 }
@@ -94,10 +116,15 @@ export const WORKSPACE_KEY = 'query-workspace-v1'
 
 // ── driver metadata ────────────────────────────────────────────────────────
 // icon: Simple Icons slug (scripts/generate-brand-icons.mjs); Db2 has none, so it falls back to a generic glyph.
-export const DRIVER_META: Record<DbDriver, { label: string; short: string; port: number; accent: string; icon?: BrandIconSlug }> = {
+// logo: official brand artwork bundled in ./logos, for brands Simple Icons does not ship.
+export const DRIVER_META: Record<DbDriver, { label: string; short: string; port: number; accent: string; icon?: BrandIconSlug; logo?: string }> = {
   sqlite:   { label: 'SQLite',     short: 'SQLite',     port: 0,     accent: '#3FB950', icon: 'sqlite' },
   postgres: { label: 'PostgreSQL', short: 'PostgreSQL', port: 5432,  accent: '#38BDF8', icon: 'postgresql' },
   mysql:    { label: 'MySQL',      short: 'MySQL',      port: 3306,  accent: '#E3B341', icon: 'mysql' },
+  sqlserver: { label: 'SQL Server', short: 'SQL Server', port: 1433, accent: '#CC2927', logo: sqlServerLogo },
+  elasticsearch: { label: 'Elasticsearch', short: 'Elastic', port: 9200, accent: '#00BFB3', logo: elasticsearchLogo },
+  oracle:   { label: 'Oracle Database', short: 'Oracle', port: 1521, accent: '#F80000', logo: oracleLogo },
+  cassandra: { label: 'Apache Cassandra', short: 'Cassandra', port: 9042, accent: '#1287B1', logo: cassandraLogo },
   db2:      { label: 'IBM Db2',    short: 'Db2',        port: 50000, accent: '#8B3DFF' },
   mongodb:  { label: 'MongoDB',    short: 'MongoDB',    port: 27017, accent: '#3FB950', icon: 'mongodb' },
   redis:    { label: 'Redis',      short: 'Redis',      port: 6379,  accent: '#FF4438', icon: 'redis' },
@@ -107,9 +134,15 @@ export const DRIVER_META: Record<DbDriver, { label: string; short: string; port:
 export function DbDriverIcon({ driver, size = 15, mono = false }: { driver: DbDriver; size?: number; mono?: boolean }) {
   const meta = DRIVER_META[driver]
   if (meta.icon) return <BrandIcon slug={meta.icon} size={size} mono={mono} />
+  if (meta.logo) return <img src={meta.logo} alt="" width={size} height={size} draggable={false} className="flex-none object-contain" style={mono ? { filter: 'grayscale(1)' } : undefined} />
   return <Database size={size} style={mono ? undefined : { color: meta.accent }} />
 }
-export const SELECTABLE_DRIVERS: SelectableDbDriver[] = ['sqlite', 'postgres', 'mysql', 'mongodb', 'redis']
+export const SELECTABLE_DRIVERS: SelectableDbDriver[] = ['sqlite', 'postgres', 'mysql', 'sqlserver', 'oracle', 'mongodb', 'redis', 'elasticsearch', 'cassandra']
+/** Drivers whose backend splits and runs the whole script on one session (T-SQL GO batches, PL/SQL blocks, CQL batches). */
+export const SCRIPT_DRIVERS: ReadonlySet<DbDriver> = new Set<DbDriver>(['sqlserver', 'oracle', 'cassandra'])
+/** Drivers whose console speaks JSON commands instead of SQL. */
+export const JSON_DRIVERS: ReadonlySet<DbDriver> = new Set<DbDriver>(['mongodb', 'redis', 'elasticsearch'])
+export const ELASTIC_DEFAULT_QUERY = JSON.stringify({ method: 'GET', path: '/_cat/indices?format=json' }, null, 2)
 export const REDIS_DEFAULT_QUERY = JSON.stringify({ command: 'PING', args: [] }, null, 2)
 
 export const MONGO_DEFAULT_QUERY = `{
@@ -172,6 +205,7 @@ export function validateConnection(connection: DbConnection): string | null {
   if (!connection.host.trim()) return 'Host is required.'
   if (!(connection.driver === 'mongodb' && connection.srv) && (!Number.isInteger(connection.port) || connection.port <= 0 || connection.port > 65535)) return 'Port must be between 1 and 65535.'
   if ((connection.driver === 'postgres' || connection.driver === 'mysql') && !connection.database.trim()) return 'Database name is required.'
+  if (connection.driver === 'oracle' && !connection.database.trim() && !/(^|&)sid=/i.test(connection.options ?? '')) return 'Service name (or sid=… in Options) is required.'
   if (connection.driver === 'redis' && connection.database.trim() && !/^\d+$/.test(connection.database.trim())) return 'Redis database index must be a non-negative integer.'
   return null
 }
@@ -205,7 +239,7 @@ export function isValidDbObjectName(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name.trim())
 }
 
-export function createObjectQuery(driver: DbDriver, rawName: string): string {
+export function createObjectQuery(driver: DbDriver, rawName: string, schema?: string): string {
   const name = rawName.trim()
   if (driver === 'redis') {
     if (!name) throw new Error('Enter a Redis key name.')
@@ -214,7 +248,9 @@ export function createObjectQuery(driver: DbDriver, rawName: string): string {
   if (!isValidDbObjectName(name)) throw new Error('Use letters, numbers and underscores; the name cannot start with a number.')
   if (driver === 'mongodb') return JSON.stringify({ operation: 'createCollection', collection: name }, null, 2)
   if (driver === 'mysql') return `CREATE TABLE \`${name}\` (\n  id BIGINT AUTO_INCREMENT PRIMARY KEY\n)`
-  if (driver === 'postgres') return `CREATE TABLE "${name}" (\n  id BIGSERIAL PRIMARY KEY\n)`
+  if (driver === 'oracle') return `CREATE TABLE "${name}" (\n  id NUMBER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY\n)`
+  if (driver === 'cassandra') return `CREATE TABLE ${keyspacePrefix(schema)}"${name}" (\n  id uuid PRIMARY KEY\n)`
+  if (driver === 'postgres') return `CREATE TABLE ${schema ? quoteIdent(driver, schema) + '.' : ''}"${name}" (\n  id BIGSERIAL PRIMARY KEY\n)`
   return `CREATE TABLE "${name}" (\n  id INTEGER PRIMARY KEY AUTOINCREMENT\n)`
 }
 
@@ -262,23 +298,38 @@ export function caretPosition(value: string, caret: number): { line: number; col
 }
 
 // ── introspection ──────────────────────────────────────────────────────────
-export function introspectionQuery(driver: DbDriver): string {
+export function introspectionQuery(driver: DbDriver, schema = 'public'): string {
   switch (driver) {
     case 'redis':    return JSON.stringify({ operation: 'scan', pattern: '*' })
     case 'mongodb':  return JSON.stringify({ operation: 'listCollections' })
-    case 'sqlite':   return "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-    case 'postgres': return "SELECT table_name AS name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name"
-    case 'mysql':    return "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY table_name"
+    case 'sqlite':   return "SELECT name, type AS object_type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    case 'postgres': return `SELECT table_name AS name, table_type AS object_type FROM information_schema.tables WHERE table_schema=E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}' ORDER BY table_name`
+    case 'mysql':    return "SELECT table_name AS name, table_type AS object_type FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY table_name"
+    case 'sqlserver': return "SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS name, TABLE_TYPE AS object_type FROM INFORMATION_SCHEMA.TABLES ORDER BY TABLE_SCHEMA, TABLE_NAME"
+    case 'elasticsearch': return JSON.stringify({ method: 'GET', path: '/_cat/indices?format=json&h=index&s=index' })
+    // Current schema; sequences, packages, procedures and triggers are listed with SELECT … FROM user_objects in the console.
+    case 'oracle':   return "SELECT object_name AS name, object_type FROM user_objects WHERE object_type IN ('TABLE','VIEW','SYNONYM') ORDER BY object_name"
+    case 'cassandra': return schema === 'public' ? '' : `SELECT table_name AS name FROM system_schema.tables WHERE keyspace_name = ${cqlString(schema)}`
     default:         return ''
   }
 }
 
+/** Lists the namespaces the schema selector offers: PostgreSQL schemas, Cassandra keyspaces. */
+export function namespacesQuery(driver: DbDriver): string {
+  if (driver === 'postgres') return "SELECT schema_name AS name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog', 'information_schema') ORDER BY schema_name"
+  if (driver === 'cassandra') return 'SELECT keyspace_name AS name FROM system_schema.keyspaces'
+  return ''
+}
+
 /** One query listing every table column, for schema-aware completion. Empty for Mongo. */
-export function columnsQuery(driver: DbDriver): string {
+export function columnsQuery(driver: DbDriver, schema = 'public'): string {
   switch (driver) {
     case 'sqlite':   return "SELECT m.name AS table_name, p.name AS column_name, p.type AS data_type FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%' ORDER BY m.name, p.cid"
-    case 'postgres': return "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema='public' ORDER BY table_name, ordinal_position"
+    case 'postgres': return `SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema=E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}' ORDER BY table_name, ordinal_position`
     case 'mysql':    return "SELECT table_name AS table_name, column_name AS column_name, column_type AS data_type FROM information_schema.columns WHERE table_schema=DATABASE() ORDER BY table_name, ordinal_position"
+    case 'sqlserver': return "SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS table_name, COLUMN_NAME AS column_name, DATA_TYPE AS data_type FROM INFORMATION_SCHEMA.COLUMNS ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION"
+    case 'oracle':   return 'SELECT table_name, column_name, data_type FROM user_tab_columns ORDER BY table_name, column_id'
+    case 'cassandra': return schema === 'public' ? '' : `SELECT table_name, column_name, type AS data_type, kind FROM system_schema.columns WHERE keyspace_name = ${cqlString(schema)}`
     default:         return ''
   }
 }
@@ -288,26 +339,55 @@ export function extractColumns(result: DbResult): Record<string, SchemaColumn[]>
   for (const row of result?.rows ?? []) {
     const table = String(row.table_name ?? row.TABLE_NAME ?? '')
     const name = String(row.column_name ?? row.COLUMN_NAME ?? '')
-    const type = String(row.data_type ?? row.DATA_TYPE ?? '')
+    const kind = String(row.kind ?? '') // Cassandra: partition_key | clustering | regular | static
+    const type = String(row.data_type ?? row.DATA_TYPE ?? '') + (kind && kind !== 'regular' ? ` · ${kind.replace('_', ' ')}` : '')
     if (table && name) out[table] = [...(out[table] ?? []), { name, type }]
   }
   return out
 }
 
-export function countQuery(driver: DbDriver, name: string): string {
-  if (driver === 'redis') return JSON.stringify({ command: 'EXISTS', args: [name] })
-  if (driver === 'mongodb') return JSON.stringify({ operation: 'count', collection: name, filter: {} })
-  const ident = driver === 'mysql' ? `\`${name.replace(/`/g, '')}\`` : `"${name.replace(/"/g, '')}"`
-  return `SELECT COUNT(*) AS n FROM ${ident}`
+/** Quotes a table name by doubling the quote character, so `a"b` still names `a"b`. */
+export function quoteIdent(driver: DbDriver, name: string): string {
+  if (driver === 'sqlserver') {
+    // Introspection lists schema.table: bracket each part, doubling a closing bracket.
+    const dot = name.indexOf('.')
+    const parts = dot > 0 ? [name.slice(0, dot), name.slice(dot + 1)] : [name]
+    return parts.map((part) => `[${part.split(']').join(']]')}]`).join('.')
+  }
+  const q = driver === 'mysql' ? '`' : '"'
+  return q + name.split(q).join(q + q) + q
 }
 
-export function browseQuery(driver: DbDriver, name: string): string {
+function cqlString(value: string): string {
+  return `'${value.split("'").join("''")}'`
+}
+
+/** Cassandra tables are named through the keyspace picked in the schema selector. */
+function keyspacePrefix(keyspace?: string): string {
+  return keyspace && keyspace !== 'public' ? `"${keyspace.split('"').join('""')}".` : ''
+}
+
+export function countQuery(driver: DbDriver, name: string, schema?: string): string {
+  if (driver === 'redis') return JSON.stringify({ command: 'EXISTS', args: [name] })
+  if (driver === 'mongodb') return JSON.stringify({ operation: 'count', collection: name, filter: {} })
+  if (driver === 'elasticsearch') return JSON.stringify({ method: 'GET', path: `/${encodeURIComponent(name)}/_count` })
+  if (driver === 'sqlserver') return `SELECT COUNT_BIG(*) AS n FROM ${quoteIdent(driver, name)}`
+  if (driver === 'cassandra') return `SELECT COUNT(*) AS n FROM ${keyspacePrefix(schema)}${quoteIdent(driver, name)}`
+  return `SELECT COUNT(*) AS n FROM ${driver === 'postgres' && schema ? quoteIdent(driver, schema) + '.' : ''}${quoteIdent(driver, name)}`
+}
+
+export function browseQuery(driver: DbDriver, name: string, schema?: string): string {
   if (driver === 'redis') return JSON.stringify({ operation: 'inspect', key: name }, null, 2)
+  if (driver === 'elasticsearch') {
+    return JSON.stringify({ method: 'POST', path: `/${encodeURIComponent(name)}/_search`, body: { query: { match_all: {} }, size: 100, seq_no_primary_term: true } }, null, 2)
+  }
+  if (driver === 'sqlserver') return `SELECT TOP 100 * FROM ${quoteIdent(driver, name)}`
+  if (driver === 'oracle') return `SELECT * FROM ${quoteIdent(driver, name)} FETCH FIRST 100 ROWS ONLY`
+  if (driver === 'cassandra') return `SELECT * FROM ${keyspacePrefix(schema)}${quoteIdent(driver, name)} LIMIT 100`
   if (driver === 'mongodb') {
     return JSON.stringify({ operation: 'find', collection: name, filter: {}, sort: { _id: -1 }, limit: 100 }, null, 2)
   }
-  const ident = driver === 'mysql' ? `\`${name.replace(/`/g, '')}\`` : `"${name.replace(/"/g, '')}"`
-  return `SELECT * FROM ${ident} LIMIT 100`
+  return `SELECT * FROM ${driver === 'postgres' && schema ? quoteIdent(driver, schema) + '.' : ''}${quoteIdent(driver, name)} LIMIT 100`
 }
 
 export function extractNames(result: DbResult): string[] {

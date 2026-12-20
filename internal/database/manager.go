@@ -16,6 +16,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/vault"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
@@ -34,6 +35,8 @@ type connectionHandle struct {
 	mongo    *mongo.Client
 	mongoDB  *mongo.Database
 	redis    *redis.Client
+	es       *esClient
+	cql      *gocql.Session
 	driver   string
 	status   connectionStatus
 	used     time.Time
@@ -75,6 +78,14 @@ func (h *connectionHandle) close() {
 	if h.redis != nil {
 		h.redis.Close()
 		h.redis = nil
+	}
+	if h.es != nil {
+		h.es.close()
+		h.es = nil
+	}
+	if h.cql != nil {
+		h.cql.Close()
+		h.cql = nil
 	}
 	if h.mongo != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -122,15 +133,6 @@ func resolveCredentials(c dbConnectionRequest) (dbConnectionRequest, error) {
 	return c, err
 }
 
-// Drivers sometimes echo URIs/DSNs (including credentials). Error responses
-// deliberately expose only our own validation/confirmation messages.
-func safeDatabaseError(err error) string {
-	message := err.Error()
-	if message == "dangerous query requires confirmation" || message == "dangerous MongoDB operation requires confirmation" || message == "Redis write requires confirmation" {
-		return message
-	}
-	return "Database operation failed. Check the connection settings, query and server availability."
-}
 func (h *connectionHandle) ping(ctx context.Context) error {
 	if h.sql != nil {
 		return h.sql.PingContext(ctx)
@@ -140,6 +142,12 @@ func (h *connectionHandle) ping(ctx context.Context) error {
 	}
 	if h.redis != nil {
 		return h.redis.Ping(ctx).Err()
+	}
+	if h.es != nil {
+		return h.es.ping(ctx)
+	}
+	if h.cql != nil {
+		return pingCassandra(ctx, h.cql)
 	}
 	return errors.New("connection is closed")
 }
@@ -157,11 +165,17 @@ func (h *connectionHandle) open(ctx context.Context) error {
 	case strings.EqualFold(cfg.Driver, "redis"):
 		h.redis, err = openRedisDatabase(cfg)
 		h.driver = "redis"
+	case isCassandraDriver(cfg.Driver):
+		h.cql, err = openCassandra(cfg)
+		h.driver = "cassandra"
+	case isElasticsearchDriver(cfg.Driver):
+		h.es, err = openElasticsearch(cfg)
+		h.driver = "elasticsearch"
 	default:
 		h.sql, h.driver, err = openDatabase(cfg)
-		if h.sql != nil {
-			h.sql.SetMaxOpenConns(4)
-			h.sql.SetMaxIdleConns(2)
+		if h.sql != nil && strings.TrimSpace(cfg.SQLitePath) != ":memory:" { // :memory: keeps its single connection
+			h.sql.SetMaxOpenConns(cfg.poolSize())
+			h.sql.SetMaxIdleConns(max(1, cfg.poolSize()/2))
 			h.sql.SetConnMaxIdleTime(15 * time.Minute)
 		}
 	}
@@ -209,7 +223,7 @@ func (m *ConnectionManager) acquire(ctx context.Context, cfg dbConnectionRequest
 		h.cfg = cfg
 		h.retry = time.Time{}
 	}
-	if h.sql == nil && h.mongo == nil && h.redis == nil {
+	if h.sql == nil && h.mongo == nil && h.redis == nil && h.es == nil {
 		if time.Now().Before(h.retry) {
 			h.mu.Unlock()
 			return nil, nil, errors.New(h.status.Error)
@@ -265,11 +279,11 @@ func (m *ConnectionManager) maintain(now time.Time) {
 				h.wanted = false
 				h.status.State = "disconnected"
 			} else if h.status.State == "error" && !now.Before(h.retry) {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), h.cfg.connectTimeout())
 				_ = h.open(ctx) // the failure is recorded in h.status and retried on the next tick
 				cancel()
 			} else if h.status.State == "connected" && now.Sub(h.checked) >= 30*time.Second {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), h.cfg.connectTimeout())
 				start := time.Now()
 				err := h.ping(ctx)
 				cancel()
