@@ -1,0 +1,45 @@
+name: Go tool (cached)
+description: >-
+  go install a pinned tool once per runner OS, Go version, tool version and build flags;
+  later runs restore the binary from the Actions cache instead of compiling it again.
+  Requires actions/setup-go first (it puts GOPATH/bin on PATH).
+
+inputs:
+  package:
+    description: Module path of the command with its pinned version (e.g. golang.org/x/vuln/cmd/govulncheck@v1.9.0)
+    required: true
+  binary:
+    description: Name of the installed binary, without the .exe suffix
+    required: true
+  goflags:
+    description: GOFLAGS for the build; part of the cache key
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve tool location
+      id: where
+      shell: bash
+      run: |
+        gopath="$(go env GOPATH)"
+        echo "bin=${gopath//\\//}/bin" >> "$GITHUB_OUTPUT"
+        echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore ${{ inputs.binary }}
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.where.outputs.bin }}/${{ inputs.binary }}
+          ${{ steps.where.outputs.bin }}/${{ inputs.binary }}.exe
+        key: go-tool-${{ runner.os }}-${{ runner.arch }}-${{ steps.where.outputs.go }}-${{ inputs.package }}-${{ inputs.goflags }}
+
+    - name: Install ${{ inputs.binary }}
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        TOOL_PACKAGE: ${{ inputs.package }}
+        GOFLAGS: ${{ inputs.goflags }}
+      run: go install "${TOOL_PACKAGE}"

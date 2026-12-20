@@ -141,6 +141,16 @@ runs `scripts/ci-code-changed.sh`, which reads the changed files from the GitHub
   or more. When in doubt, the script runs everything.
 - Skipped jobs count as passed for the required checks of the main ruleset, so a docs-only PR can
   be merged in about a minute.
+- A push that changes no file at all (merging `main` back into `develop`) also skips them.
+
+Other speedups in the same pipeline:
+
+- The Windows, Linux and macOS builds start together with *Checks* instead of after it
+  (about 8 minutes less wall time). *Bundle artifacts*, signing and publishing still need
+  *Checks* to pass.
+- Go tools installed with `go install` (wails3, golangci-lint, govulncheck, gosec) go through
+  `.github/actions/go-tool`, which caches the binary per OS, Go version and tool version.
+
 - No `.md` file is bundled into the app (no Markdown import, no `go:embed` of docs). If that ever
   changes, narrow `DOC_PATH_PATTERN` in the script.
 
