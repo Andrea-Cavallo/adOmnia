@@ -386,7 +386,15 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
           <tr key={JSON.stringify(row._id ?? startIndex + idx)} className={cn('group db-record', edit?.edits.deletes.has(row) && 'bg-error/8 line-through opacity-60')} role="row" aria-selected={selected === row}
               onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
               onKeyDown={event => {
-                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'F2' && edit) {
+                  const first = columns.find((col) => tableColumns.some((column) => column.name === col))
+                  if (!first) return
+                  event.preventDefault()
+                  setEditingCell({ row, column: first })
+                  return
+                }
+                if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 select(row)
               }}

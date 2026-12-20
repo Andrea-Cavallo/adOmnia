@@ -669,11 +669,15 @@ function DocumentTable({ selected, select, allRows, rows, start, paddingTop, pad
                 const cellKey = `${start + i}|${col}`
                 const editable = !!raw && '_id' in raw && col !== '_id'
                 return (
-                <td key={col} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}
-                  role="gridcell" tabIndex={-1}
-                  onKeyDown={editable ? (e) => { if (e.key === 'Enter' || e.key === 'F2') setEditingCell(cellKey) } : undefined}
+                <td key={col} role="gridcell" tabIndex={-1} className="h-8 max-w-[320px] truncate border-b border-r border-border-1 px-3 text-[11.5px] group-hover:bg-surface-1" style={{ maxWidth: widthOf(col) }}
                   onDoubleClick={editable ? () => setEditingCell(cellKey) : undefined}
-                  title={editable && editingCell !== cellKey ? 'Double-click to edit' : undefined}>
+                  onKeyDown={editable ? (event) => {
+                    if (editingCell === cellKey || (event.key !== 'Enter' && event.key !== 'F2')) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setEditingCell(cellKey)
+                  } : undefined}
+                  title={editable && editingCell !== cellKey ? 'Double-click or F2 to edit' : undefined}>
                   {editingCell === cellKey && raw ? (
                     <InlineValueEditor value={valueAtPath(raw, col)} onCancel={() => setEditingCell(null)} onSave={async (value) => { await edit.setField(raw, col, value); setEditingCell(null) }} />
                   ) : col in row ? (
