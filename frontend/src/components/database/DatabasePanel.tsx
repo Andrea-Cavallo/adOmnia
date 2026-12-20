@@ -1187,6 +1187,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         isRedis={isRedis}
         favorites={visibleSaved.filter((q) => !q.personal).map((q) => q.query)}
         history={history}
+        offline={!connected}
+        onConnect={() => void connectActive()}
         schemaItems={schemaItems}
         schemaDb={schemaDb}
         schemaLoading={schemaLoading}

@@ -32,6 +32,9 @@ interface RightRailProps {
   onSchemaSearch: (s: string) => void
   onPickCollection: (name: string) => void
   onCreateObject: () => void
+  /** Not connected: the tree is the last catalog read, shown as a cache with a Connect action. */
+  offline?: boolean
+  onConnect?: () => void
 }
 
 function SectionHeader({ icon, title, action }: { icon: ReactNode; title: string; action?: ReactNode }) {
@@ -159,6 +162,10 @@ export function RightRail(props: RightRailProps) {
           <Database size={12} className="text-text-4" />
           <span className="truncate" title={props.connectionName}>{schemaDb || props.connectionName || 'No database'}</span>
         </div>
+        {props.offline && schemaItems.length > 0 && <div role="status" className="mb-2 flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-text-2">
+          <span className="flex-1">Cached schema · offline. Counts may be stale.</span>
+          {props.onConnect && <button type="button" onClick={props.onConnect} className="rounded bg-accent px-2 py-0.5 text-[11px] font-medium text-white hover:bg-accent/90">Connect</button>}
+        </div>}
         {props.namespace && <label className="mb-2 flex items-center gap-2 text-xs text-text-3">{props.namespaceLabel ?? 'Schema'}
           <select className="min-w-0 flex-1 rounded bg-surface-2 p-1 text-text-1" value={props.namespace} onChange={event => props.onNamespace?.(event.target.value)}>
             {[...new Set([props.namespace, ...(props.namespaces ?? [])])].map(name => <option key={name}>{name}</option>)}
