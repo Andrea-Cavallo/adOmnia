@@ -860,36 +860,57 @@ func TestDispatchEventsDeliversAndStops(t *testing.T) {
 		manager.dispatchEvents()
 		close(done)
 	}()
-
-	// Sink assente: l'evento viene consumato senza panic.
-	manager.events <- processEvent{eventType: "run.output"}
-	deadline := time.Now().Add(10 * time.Second)
-	for len(manager.events) != 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("the dispatcher did not consume the event")
-		}
-	}
-
-	received := make(chan processEvent, 1)
-	manager.SetEventSink(func(kind string, execution Execution, payload any) {
-		// Il canale si svuota quando il dispatcher riceve l'evento, prima che legga il sink:
-		// "run.output" può quindi arrivare qui. Conta solo l'evento inviato dopo SetEventSink.
-		if kind == "run.output" {
+	stopped := false
+	stopDispatcher := func() {
+		if stopped {
 			return
 		}
+		close(manager.stop)
+		stopped = true
+	}
+	t.Cleanup(func() {
+		stopDispatcher()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Error("dispatchEvents did not stop")
+		}
+	})
+
+	// Events published with no sink must not panic the dispatcher. Channel emptiness
+	// is not completion: dispatchEvents receives first and only then reads the sink,
+	// so this event may still be delivered after SetEventSink.
+	manager.events <- processEvent{eventType: "run.output"}
+
+	received := make(chan processEvent, 2)
+	manager.SetEventSink(func(kind string, execution Execution, payload any) {
 		received <- processEvent{eventType: kind, execution: execution, payload: payload}
 	})
 	manager.events <- processEvent{eventType: "run.started", execution: Execution{ID: "run-dispatch"}}
-	select {
-	case event := <-received:
-		if event.eventType != "run.started" || event.execution.ID != "run-dispatch" {
-			t.Fatalf("event = %+v", event)
+
+	timeout := time.After(10 * time.Second)
+	started := false
+	for !started {
+		select {
+		case event := <-received:
+			switch event.eventType {
+			case "run.output":
+				// Published before the sink; delivery is allowed if the dispatcher
+				// had not yet read the sink.
+			case "run.started":
+				if event.execution.ID != "run-dispatch" {
+					t.Fatalf("event = %+v", event)
+				}
+				started = true
+			default:
+				t.Fatalf("unexpected event = %+v", event)
+			}
+		case <-timeout:
+			t.Fatal("the sink did not receive the started event")
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the sink did not receive the event")
 	}
 
-	close(manager.stop)
+	stopDispatcher()
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
