@@ -24,7 +24,7 @@ func (c dbConnectionRequest) clientTLS(serverName string) (*tls.Config, error) {
 		cfg.ServerName = c.tlsServerName
 	}
 	if c.SSLMode == "require" {
-		cfg.InsecureSkipVerify = true // NOSONAR -- explicit "require" SSL mode chosen by the user; verify-ca/verify-full check the certificate
+		cfg.InsecureSkipVerify = true // #nosec G402 -- explicit "require" SSL mode chosen by the user; verify-ca/verify-full check the certificate NOSONAR
 	}
 	if ca := strings.TrimSpace(c.TLSCAFile); ca != "" {
 		pem, err := os.ReadFile(ca)
