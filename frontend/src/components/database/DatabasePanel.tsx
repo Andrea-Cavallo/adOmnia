@@ -31,6 +31,9 @@ import { ConnectionsSidebar } from './ConnectionsSidebar'
 import { QueryEditor, type RunScope, type SnippetRequest } from './QueryEditor'
 import { QueryConsole } from './QueryConsole'
 import { ResultsView } from './ResultsView'
+import { useTableEditing } from './edit/useTableEditing'
+import { EDITABLE_DRIVERS } from './edit/tableEdit'
+import { ValueSearchDialog } from './edit/ValueSearchDialog'
 import { sqlAliases, sqlFunctions } from './sqlComplete'
 import { countRewrite, interpret, splitStatements, type DbKind, type QueryInterpretation } from './queryInterpreter'
 import { useDbSchema } from './useDbSchema'
@@ -147,6 +150,9 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const [timeoutMs, setTimeoutMs] = useState(30000)
   const [result, setResult] = useState<DbResult | null>(null)
   const [resultSetIndex, setResultSetIndex] = useState(0)
+  /** The SQL behind the result on screen, so the grid can tell which table it edits. */
+  const [resultQuery, setResultQuery] = useState('')
+  const [valueSearch, setValueSearch] = useState(false)
   useEffect(() => { if (!result) setResultSetIndex(0) }, [result])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -712,6 +718,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     try {
       const data = await api('/database/query', { ...await queryConnection(active), query: text, limit, timeoutMs, explain, analyze, confirm: confirmed }, abort.signal, true) as DbResult
       setResult(data)
+      setResultQuery(text)
       const item = createHistoryRecord({ query: source, driver: active.driver, connectionId: active.id, name: activeTab?.name })
       const nextHistory = [item, ...latestHistory.current.filter(h => h.query !== source || h.connectionId !== active.id)].slice(0, MAX_HISTORY)
       replaceHistory(nextHistory)
@@ -773,6 +780,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         try {
           last = await api('/database/query', { ...await queryConnection(active), query: statements[i], limit, timeoutMs, explain: false, analyze: false, confirm: confirmed }, abort.signal, true) as DbResult
           setResult(last)
+          setResultQuery(statements[i])
           lines.push(`[${label}] ${last.statementType || 'query'}: ${last.columns?.length ? `${last.rows.length} rows` : `${last.rowsAffected} affected`} in ${last.durationMs} ms`)
           setLogs([...lines])
         } catch (e) {
@@ -795,6 +803,19 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       setRunning(false)
     }
   }
+
+  const editing = useTableEditing({
+    driver: active.driver,
+    result: resultSetIndex === 0 ? result : null,
+    sourceQuery: resultQuery,
+    connection: () => queryConnection(active),
+    api: (path, body) => api(path, body),
+    timeoutMs,
+    limit,
+    onResult: setResult,
+    onRerun: () => void runQuery(false, false, false, resultQuery),
+    onMessage: setMessage,
+  })
 
   /** Puts a console template in the editor, or in a new tab when the current one already has content. */
   const insertTemplate = (body: string, newTab: boolean) => {
@@ -1121,8 +1142,22 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         ...(!split ? [{ label: 'New connection', group: 'Command', run: () => setChoosing(true) },
         { label: 'Edit connection', group: 'Command', run: () => setCollapsed(false) }] : []),
         ...(!split && !detachedPanelOfThisWindow() ? [{ label: 'Open Database Studio in separate window', group: 'Window', run: async () => { await pendingWorkspace.current?.(); openRailItemInWindow('database', 'Database Studio') } }] : []),
+        ...(EDITABLE_DRIVERS.has(active.driver) && schemaItems.length ? [{ label: 'Search data in tables…', group: 'Command', run: () => setValueSearch(true) }] : []),
         ...commands,
       ]} />}
+      {valueSearch && (
+        <ValueSearchDialog
+          tables={schemaItems.filter((item) => !item.view).map((item) => item.name)}
+          search={async (body, signal) => api('/database/search', { ...await queryConnection(active), schema: active.driver === 'postgres' ? namespace : '', timeoutMs, ...body }, signal)}
+          onOpen={(table, columns, term) => {
+            setValueSearch(false)
+            void editing.openTable({ schema: active.driver === 'postgres' ? namespace : undefined, table }, {
+              match: 'or', filters: columns.map((column) => ({ column, op: 'contains' as const, value: term })),
+            })
+          }}
+          onClose={() => setValueSearch(false)}
+        />
+      )}
       <header className="db-bar">
         <button disabled={running || !hydrated} className="db-open-anything" title={'Open Anything · ' + bindings.open} aria-label="Open Anything" onClick={actions.open}><Search size={14} /><span>Open Anything</span></button>
         {!split && <button disabled={running || !hydrated} onClick={() => setChoosing(true)}>+ New</button>}
@@ -1319,6 +1354,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           onExportJson={exportJson}
           onExportCsv={exportCsv}
           onRerun={() => void runQuery(false)}
+          editing={resultSetIndex === 0 ? editing : undefined}
+          onOpenSql={(sql) => insertTemplate(sql, true)}
         />
       </section>
 

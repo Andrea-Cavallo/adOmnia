@@ -52,7 +52,7 @@ Every server engine can go through an **SSH tunnel**: password, private key with
 
 ## Read-only, Safe Mode, and the operation log
 
-- **Read-only** is enforced by the backend for the console, scripts, AI suggestions, and Mongo document edits. PostgreSQL, MySQL, and Oracle also run in server-side read-only transactions.
+- **Read-only** is enforced by the backend for the console, scripts, AI suggestions, grid edits, and Mongo document edits. PostgreSQL, MySQL, and Oracle also run in server-side read-only transactions.
 - **Safe Mode** asks before every write and is on by default for Production. Confirmations say when an operation cannot be undone.
 - The local **operation log** (`database-audit.jsonl`, **Log** in the console toolbar) records source, the statement without string literals, write and irreversible flags, confirmation, outcome, rows, and duration. Secrets are never written.
 
@@ -61,6 +61,20 @@ Every server engine can go through an **SSH tunnel**: password, private key with
 A batch or stored procedure that returns several result sets (SQL Server, Oracle) shows each one in **Result 1 / 2 / …** tabs, up to 21. Formatting leaves T-SQL `[bracket]` identifiers and Postgres dollar-quoted bodies untouched. Completion suggests schemas after `FROM`, `JOIN`, and `USE`, tables after `schema.`, and each engine's built-in functions.
 
 **Stop** cancels the running query. Pool size (1–32, default 4) and connect timeout (1–60 s, default 5) are per connection.
+
+## Editing table data
+
+PostgreSQL, MySQL, SQLite, SQL Server, and Oracle results are editable when they are rows of one table: a plain `SELECT` on one table (no join, grouping, `DISTINCT`, set operation, or subquery) whose columns include the whole primary key. The bar above the grid names the table and its key, or says why the rows are read-only. Tables without a primary key are not edited from the grid: use an `UPDATE` in the console.
+
+- **Edit**: double-click a cell, Enter keeps the value, Esc cancels, **NULL** sets SQL NULL. Values are checked against the column type and `NOT NULL` before saving. **Row** adds a new row (an empty input takes the column default); the trash icon marks a row for deletion.
+- **Change set**: edits stay pending, marked in the grid, until **Save**. **Preview SQL** shows the statements; **Discard** drops them, a cell's revert icon drops one. Save runs the whole set in one transaction with bound parameters.
+- **Concurrent changes**: an update or delete must match exactly one row by its key and by the loaded values of the edited columns (floats, dates, binaries, and large text are not compared). If the row changed or vanished, or the key matches more rows, nothing is saved.
+- **Safety**: read-only connections refuse the save; Safe Mode asks first and shows the statements; every save is written to the operation log.
+- **Filter**: combine conditions with AND or OR (`=`, `≠`, `<`, `≤`, `>`, `≥`, contains, starts/ends with, between, in list, is NULL), add several sort columns, and page on the server. Filters run as one parameterized `SELECT`; column names are checked against the table.
+- **Structure**: add, drop, rename a column, change its type, default, or nullability, create or drop an index, add or drop a constraint. The statement opens in a new console tab, where Safe Mode reviews it. SQLite only supports add, drop, rename column, and indexes in place.
+- **Search data in tables** (Open Anything): looks for a text in the text columns of the chosen tables, at most 200 tables and 100 rows per table, within the connection's query timeout. **Stop** cancels it on the server. **Open filtered** opens the matching table with the filter applied.
+
+MongoDB documents are edited in the Explorer, which keeps BSON types (`$oid`, `$numberLong`, `$date`, nested documents, and arrays) and validates the JSON before writing. Elasticsearch documents are changed through the console with `if_seq_no`/`if_primary_term`; Redis keys through commands.
 
 ## Compatibility
 

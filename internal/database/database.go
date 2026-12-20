@@ -181,46 +181,13 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 	if req.Limit > 5000 {
 		req.Limit = 5000
 	}
-	if req.ConnectionID != "" {
-		var err error
-		req.Connection, err = savedConfig(req.ConnectionID)
-		if err != nil {
-			http.Error(w, "saved connection not found", 400)
-			return
-		}
-	}
-	if len(req.Variables) > 0 {
-		data, _ := jsonutil.Marshal(req.Variables)
-		req.Connection.Variables = string(data)
-	}
-	eng, err := engineFor(req.Connection.Driver)
+	cleanup, status, err := prepareConnection(r.Context(), &req)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		http.Error(w, err.Error(), status)
 		return
 	}
-	if req.Connection.ID != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), req.Connection.connectTimeout())
-		h, release, err := connections.acquire(ctx, req.Connection)
-		cancel()
-		if err != nil {
-			http.Error(w, safeDatabaseError(err), 400)
-			return
-		}
-		defer release()
-		req.handle = h
-	} else {
-		req.Connection, err = resolveCredentials(req.Connection)
-		if err != nil {
-			http.Error(w, safeDatabaseError(err), 400)
-			return
-		}
-		var tunnel *sshTunnel
-		if req.Connection, tunnel, err = openTunnel(r.Context(), req.Connection); err != nil {
-			http.Error(w, safeDatabaseError(err), 400)
-			return
-		}
-		defer tunnel.close()
-	}
+	defer cleanup()
+	eng, _ := engineFor(req.Connection.Driver)
 	req.Query = query
 	// Permissions are enforced here, not only in the UI: read-only connections
 	// refuse writes and Safe Mode asks before each one.
@@ -278,6 +245,47 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dbWriteJSON(w, resp)
+}
+
+// prepareConnection resolves a saved connection, its variables and engine, then
+// borrows the pooled handle (saved connections) or resolves credentials and opens
+// the SSH tunnel (ad-hoc ones). The cleanup releases what it took.
+func prepareConnection(ctx context.Context, req *dbQueryRequest) (func(), int, error) {
+	noop := func() {}
+	if req.ConnectionID != "" {
+		var err error
+		req.Connection, err = savedConfig(req.ConnectionID)
+		if err != nil {
+			return noop, http.StatusBadRequest, errors.New("saved connection not found")
+		}
+	}
+	if len(req.Variables) > 0 {
+		data, _ := jsonutil.Marshal(req.Variables)
+		req.Connection.Variables = string(data)
+	}
+	if _, err := engineFor(req.Connection.Driver); err != nil {
+		return noop, http.StatusBadRequest, err
+	}
+	if req.Connection.ID != "" {
+		acquireCtx, cancel := context.WithTimeout(ctx, req.Connection.connectTimeout())
+		defer cancel()
+		h, release, err := connections.acquire(acquireCtx, req.Connection)
+		if err != nil {
+			return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
+		}
+		req.handle = h
+		return release, 0, nil
+	}
+	var err error
+	req.Connection, err = resolveCredentials(req.Connection)
+	if err != nil {
+		return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
+	}
+	var tunnel *sshTunnel
+	if req.Connection, tunnel, err = openTunnel(ctx, req.Connection); err != nil {
+		return noop, http.StatusBadRequest, errors.New(safeDatabaseError(err))
+	}
+	return tunnel.close, 0, nil
 }
 
 // sqlRunner is a pool or a read-only transaction.
@@ -400,6 +408,10 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/test", databaseTestHandler)
 	mux.HandleFunc("/database/engines", func(w http.ResponseWriter, _ *http.Request) { dbWriteJSON(w, engines) })
 	mux.HandleFunc("/database/query", databaseQueryHandler)
+	mux.HandleFunc("/database/table-info", databaseTableInfoHandler)
+	mux.HandleFunc("/database/apply", databaseApplyHandler)
+	mux.HandleFunc("/database/browse", databaseBrowseHandler)
+	mux.HandleFunc("/database/search", databaseSearchHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
 	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
 	mux.HandleFunc("/database/audit", databaseAuditHandler)
