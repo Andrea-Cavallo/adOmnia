@@ -8,7 +8,7 @@ For install, workflows, and how-tos, start at [docs/README.md](../docs/README.md
 
 | File | Contents |
 | --- | --- |
-| [LOAD-TESTING.md](LOAD-TESTING.md) | Load-testing engine design and delivery record. App startup measurements are in [docs/PERFORMANCE.md](../docs/PERFORMANCE.md). |
+| [LOAD-TESTING.md](LOAD-TESTING.md) | Load-testing engine design and delivery record. The user how-to is [docs/PERFORMANCE-LAB.md](../docs/PERFORMANCE-LAB.md). |
 | [DATABASE-STUDIO-ENGINES.md](DATABASE-STUDIO-ENGINES.md) | Database engine registry and the 1.0.37 engines. The user guide is [docs/DATABASE-CONNECTIONS.md](../docs/DATABASE-CONNECTIONS.md). |
 | [MONGODB-EXPLORER.md](MONGODB-EXPLORER.md) | MongoDB Explorer gap analysis and delivered work. |
 | [DEBUG-SCENARIO.md](DEBUG-SCENARIO.md) | One-click Debug Request scenarios. Linked from [docs/LIVE-SESSION.md](../docs/LIVE-SESSION.md). |

@@ -2,6 +2,8 @@
 
 A diagram editor in the spirit of Lucidchart, built on [React Flow](https://github.com/xyflow/xyflow) (`@xyflow/react`) and drawn with adOmnia's own theme tokens. Open it from the rail: **Diagram Studio** (the group also holds the PDF editor and LaTeX Studio).
 
+[Documentation hub](README.md)
+
 The window has three parts: the **library** on the left (tabs *Shapes* and *Icons*), the **infinite canvas** in the middle with the **page tabs** bottom left, and the **properties inspector** on the right. Both side panels are hidden and shown from the buttons at the end of the command bar, like the rest of adOmnia; the studio has no title header, so the command bar sits directly under the module bar.
 
 ## Drawing

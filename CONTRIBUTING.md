@@ -7,6 +7,7 @@ Thanks for considering a contribution. adOmnia is a production-grade local-first
 Read:
 
 - [README.md](README.md) for product positioning and build overview.
+- [docs/README.md](docs/README.md) for the documentation hub.
 - [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) for architecture and local conventions.
 - [docs/SOUL.md](docs/SOUL.md) for product philosophy.
 - [docs/adomnia-feature-catalog.en.md](docs/adomnia-feature-catalog.en.md) for the feature catalog.
@@ -14,10 +15,10 @@ Read:
 
 ## Development Setup
 
-Requires Go 1.27.2+, Node.js 22.13.0+, and the Wails 3 CLI.
+Requires Go 1.27.5+, Node.js 22.13.0+, and the Wails 3 CLI `v3.1.0` (the version pinned in `go.mod`).
 
 ```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
 cd frontend
 npm install

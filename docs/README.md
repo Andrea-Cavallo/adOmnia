@@ -21,6 +21,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | --- | --- |
 | [Code Studio](CODE-STUDIO.md) | Open, trust, edit, run, test, and debug a project |
 | [Live sessions](LIVE-SESSION.md) | Connect a request to code, logs, SQL, and messages |
+| [Performance Lab](PERFORMANCE-LAB.md) | Load-test an API: presets, virtual users, SLOs, baselines, pprof |
 | [Database connections](DATABASE-CONNECTIONS.md) | Engines, credentials, SSH tunnels, TLS, read-only and Safe Mode |
 | [Redis in Database Studio](DATABASE-REDIS.md) | Redis connections, key explorer, JSON commands |
 | [Diagram Studio](DIAGRAM-STUDIO.md) | Shapes, connectors, layout, export, file format |

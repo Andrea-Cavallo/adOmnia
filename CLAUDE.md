@@ -71,6 +71,7 @@ Use these files as the fastest way to understand adOmnia before changing behavio
 | `docs/adomnia-feature-catalog.en.md` | Complete feature inventory. Read this when you need to quickly understand all project capabilities or avoid duplicating an existing tool. |
 | `docs/ISSUES.md` | Current open issues, bugs, active work queue, and completion status across product areas. |
 | `docs/CODE-STUDIO.md` | Code Studio (the integrated IDE): trust model, optional tools, persistence schema, shortcuts, limits. Its work queue and manual checks are in `mds/todo-ide.md`. |
+| `docs/PERFORMANCE-LAB.md` | Performance Lab / load testing how-to: presets, virtual users, SLOs, baselines, pprof. |
 | `docs/QUALITY.md` | Quality toolchain for adOmnia's own code: golangci-lint, govulncheck, SonarQube/SonarCloud, coverage. |
 | `docs/JSON-V2.md` | JSON marshaling: `encoding/json/v2` migration, where v1 remains and why, behavior changes. |
 | `docs/architecture/ide-package-rules.md` | **Code Studio package rules**: which package a piece of code goes in, how to move code out of `internal/codestudio` without breaking bindings, the shared test setup, the checklist for a new language. Read it before adding a Go file under `internal/codestudio`, `internal/ide` or `internal/languages`. |
@@ -580,6 +581,7 @@ Four files live at the root — everything else is under `docs/`:
 | `docs/adomnia-feature-catalog.en.md` | Fast complete catalog of product features and modules |
 | `docs/ISSUES.md` | Open bugs, missing features, and completion status — the active work queue |
 | `docs/CODE-STUDIO.md` | Code Studio guide: usage, trust model, optional tools, persistence and shortcuts |
+| `docs/PERFORMANCE-LAB.md` | Performance Lab how-to: presets, virtual users, SLOs, baselines, pprof |
 | `docs/DIAGRAM-STUDIO.md` | Diagram Studio: editing, connectors, layout, file format, persistence, export, architecture and extension points |
 | `docs/RCP-PDE.md` | Eclipse RCP/PDE: target platforms, JDT LS shadow workspace, applications, extensions, Dependency Explorer, uses conflicts, p2 and export |
 | `docs/QUALITY.md` | Quality toolchain: golangci-lint, govulncheck, SonarQube/SonarCloud, coverage |

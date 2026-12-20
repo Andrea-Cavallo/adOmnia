@@ -3,6 +3,7 @@
 Common failures and what to check first. If a step here does not solve the
 problem, include the app version (**Settings → About**), your OS and the exact
 message in the report; [SUPPORT.md](../SUPPORT.md) lists the channels.
+The full guide index is [docs/README.md](README.md).
 
 ## The app does not start
 
@@ -72,6 +73,29 @@ running is worth more than a retry loop.
 - **The first Quick Open is slow on a large repository.** Symbols appear while the
   background index builds; the file tree is usable before the symbol index is
   ready. Measured baselines are in [PERFORMANCE.md](PERFORMANCE.md).
+
+## Database Studio
+
+- **Connect fails immediately.** Check host, port, TLS mode, and whether an SSH
+  tunnel is required. **Test Connection** uses a separate client and does not
+  change a live session.
+- **A saved password looks empty.** The editor never redisplays a sealed secret.
+  Leave the field empty to keep the stored value; use **Remove password** only
+  when you mean to delete it.
+- **A write is refused.** The connection may be **Read-only**, or **Safe Mode**
+  may be waiting for confirmation. Production connections start in Safe Mode.
+- Engines, tunnels, and credential sealing: [DATABASE-CONNECTIONS.md](DATABASE-CONNECTIONS.md).
+
+## Performance Lab
+
+- **The lab refuses to start.** Resolve every `{{variable}}`, or enable the
+  pre-request setup script that sets it. A failed setup sends no traffic.
+- **p95 looks worse than a single Send.** Warm-up should already be excluded.
+  Check think time, whether the generator saturated, and whether dropped
+  arrival-rate requests are reported.
+- **CPU profile is missing.** The checkbox appears only for a single local Go
+  live session on the same loopback port, and the service must expose
+  `/debug/pprof`. See [PERFORMANCE-LAB.md](PERFORMANCE-LAB.md).
 
 ## Your data
 
