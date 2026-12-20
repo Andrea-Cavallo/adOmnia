@@ -161,3 +161,30 @@ func TestSearchAcrossTablesIsBounded(t *testing.T) {
 		t.Fatal("a one-letter term must be refused")
 	}
 }
+
+func TestBrowseNestedGroups(t *testing.T) {
+	cfg := editFixture(t)
+	body := map[string]any{"connection": cfg, "table": "people", "match": "and", "filters": []columnFilter{
+		{Column: "age", Op: ">", Value: 50},
+		{Match: "or", Filters: []columnFilter{{Column: "city", Op: "=", Value: "London"}, {Column: "city", Op: "null"}}},
+	}}
+	w := serveDatabase(t, http.MethodPost, "/database/browse", body)
+	if w.Code != 200 {
+		t.Fatalf("HTTP %d: %s", w.Code, w.Body.String())
+	}
+	result := decodeBody[browseResponse](t, w.Body.String())
+	if len(result.Rows) != 1 || result.Rows[0]["name"] != "Grace" {
+		t.Fatalf("groups lost precedence: %+v", result.Rows)
+	}
+	for _, group := range []columnFilter{
+		{Match: "or", Filters: []columnFilter{}},
+		{Match: "xor", Filters: []columnFilter{{Column: "age", Op: "=", Value: 10}}},
+		{Match: "and", Filters: []columnFilter{{Column: "missing", Op: "null"}}},
+	} {
+		body["filters"] = []columnFilter{group}
+		w = serveDatabase(t, http.MethodPost, "/database/browse", body)
+		if w.Code != 400 {
+			t.Fatalf("invalid group accepted: HTTP %d: %s", w.Code, w.Body.String())
+		}
+	}
+}

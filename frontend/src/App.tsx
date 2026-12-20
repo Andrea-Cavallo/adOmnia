@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { DropOverlay } from '@/components/layout/DropOverlay'
 import { DropToast } from '@/components/layout/DropToast'
 import { PluginNotificationToast } from '@/components/plugins/PluginNotificationToast'
+import { isInSplit } from '@/lib/workspaceLayout'
 import { WorkspaceSidebarColumn, loadSidebarModule } from '@/components/layout/WorkspaceSidebarColumn'
 import { useAppStore } from '@/stores/app'
 import { useAppInit } from '@/hooks/useAppInit'
@@ -51,8 +52,11 @@ function App() {
   const toggleDevTools = useAppStore((s) => s.toggleDevTools)
   const activeRail     = useAppStore((s) => s.activeRail)
   const sidebarCollapsed = useSettingsStore((s) => s.settings.appearance.sidebarCollapsed)
-  const showSidebar    = isWorkspaceRail(activeRail) && !sidebarCollapsed
   const splitView = useAppStore((s) => s.splitView)
+  const splitAuxiliary = useAppStore((s) => s.splitAuxiliary)
+  const splitPair = useAppStore((s) => s.splitPair)
+  // Request beside the code: the collections tree would only steal width from the code, so it stays folded.
+  const showSidebar    = isWorkspaceRail(activeRail) && !sidebarCollapsed && !isInSplit(activeRail, splitView, splitAuxiliary, splitPair)
   const codeStudioMaximized = useAppStore((s) => s.codeStudioMaximized || s.codeStudioZen) && activeRail === 'codestudio' && !splitView
   // Code Studio keeps the adOmnia navigation like every other module; only Zen hides it.
   const codeStudioZen = useAppStore((s) => s.codeStudioZen) && activeRail === 'codestudio' && !splitView

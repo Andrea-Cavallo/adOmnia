@@ -16,7 +16,9 @@ import (
 // metadata, never from the request as SQL; every value is a bound parameter.
 
 type columnFilter struct {
-	Column string `json:"column"`
+	Filters []columnFilter `json:"filters,omitempty"`
+	Match   string         `json:"match,omitempty"`
+	Column  string         `json:"column"`
 	// Op: = != < <= > >= contains starts ends between in null notnull
 	Op     string `json:"op"`
 	Value  any    `json:"value,omitempty"`
@@ -148,9 +150,30 @@ func pageSQL(driver string, orderBy string, limit, offset int) string {
 	return orderBy + " LIMIT " + strconv.Itoa(limit) + " OFFSET " + strconv.Itoa(offset)
 }
 
-func buildBrowse(driver string, info tableInfo, req browseRequest, mark func(tableColumn, any) (string, error)) (string, error) {
-	var preds []string
-	for _, f := range req.Filters {
+// Groups preserve explicit parentheses; leaf values still use bound parameters.
+func browsePredicate(driver string, info tableInfo, filters []columnFilter, match string, mark func(tableColumn, any) (string, error), depth int) (string, error) {
+	if depth > 8 {
+		return "", errors.New("filter groups may be nested at most 8 levels")
+	}
+	if len(filters) > 100 {
+		return "", errors.New("a filter group may contain at most 100 conditions")
+	}
+	if match != "" && !strings.EqualFold(match, "and") && !strings.EqualFold(match, "or") {
+		return "", errors.New("filter match must be AND or OR")
+	}
+	var predicates []string
+	for _, f := range filters {
+		if f.Filters != nil {
+			if len(f.Filters) == 0 {
+				return "", errors.New("filter group must contain a condition")
+			}
+			p, err := browsePredicate(driver, info, f.Filters, f.Match, mark, depth+1)
+			if err != nil {
+				return "", err
+			}
+			predicates = append(predicates, "("+p+")")
+			continue
+		}
 		col, ok := info.column(f.Column)
 		if !ok {
 			return "", fmt.Errorf("column %s does not exist in %s", f.Column, info.Table)
@@ -159,15 +182,23 @@ func buildBrowse(driver string, info tableInfo, req browseRequest, mark func(tab
 		if err != nil {
 			return "", err
 		}
-		preds = append(preds, p)
+		predicates = append(predicates, p)
+	}
+	join := " AND "
+	if strings.EqualFold(match, "or") {
+		join = " OR "
+	}
+	return strings.Join(predicates, join), nil
+}
+
+func buildBrowse(driver string, info tableInfo, req browseRequest, mark func(tableColumn, any) (string, error)) (string, error) {
+	predicate, err := browsePredicate(driver, info, req.Filters, req.Match, mark, 0)
+	if err != nil {
+		return "", err
 	}
 	stmt := "SELECT * FROM " + qualifiedTable(driver, info.Schema, info.Table)
-	if len(preds) > 0 {
-		join := " AND "
-		if strings.EqualFold(req.Match, "or") {
-			join = " OR "
-		}
-		stmt += " WHERE " + strings.Join(preds, join)
+	if predicate != "" {
+		stmt += " WHERE " + predicate
 	}
 	var order []string
 	for _, s := range req.Sort {

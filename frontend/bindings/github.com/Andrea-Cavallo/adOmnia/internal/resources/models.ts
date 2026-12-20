@@ -208,6 +208,7 @@ export class Usage {
     "name": string;
     "workspace": string;
     "sessionId"?: string;
+    "language"?: string;
     "role"?: string;
     "owner"?: string;
     "memoryLimit"?: string;
