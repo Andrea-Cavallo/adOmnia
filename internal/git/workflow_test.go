@@ -468,8 +468,16 @@ func TestBisectRun_FindsCulprit(t *testing.T) {
 	mustSucceed(t, "bisect start", BisectStart(dir, "HEAD", good))
 	res := BisectRun(dir, script)
 	mustSucceed(t, "bisect run", res)
+	// The Bisect panel reads the culprit from stdout, whatever the git version prints.
 	if got := FirstBadCommit(res.Stdout); got == "" || !strings.HasPrefix(bad, got) {
-		t.Fatalf("culprit = %q, want %s", got, bad)
+		t.Fatalf("culprit = %q, want %s\nstdout: %s\nstderr: %s", got, bad, res.Stdout, res.Stderr)
+	}
+	// Versions that keep the verdict out of stdout: it comes from stderr or from refs/bisect/bad.
+	if got := FirstBadCommit(withCulpritLine(dir, "", "")); got != bad {
+		t.Fatalf("culprit from refs/bisect/bad = %q, want %s", got, bad)
+	}
+	if got := FirstBadCommit(withCulpritLine(dir, "Bisecting", "abc123 is the first bad commit")); got != "abc123" {
+		t.Fatalf("culprit from stderr = %q", got)
 	}
 	if res := BisectRun(dir, "  "); res.Success {
 		t.Fatal("an empty test command must be rejected")
