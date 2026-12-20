@@ -555,11 +555,12 @@ func (r *recorder) sortedErrors() []ErrorGroup {
 // distribution groups the latencies in about ten "nice" bins up to p99, plus an overflow bin.
 func distribution(h *hdr.Histogram, p99Ms float64) []Bin {
 	total := h.TotalCount()
-	binMs := niceBinSize(max(1, p99Ms) / 10)
-	n := int(math.Ceil(max(1, p99Ms) / binMs))
+	span := max(minBinMs*10, p99Ms) // a local service answering in µs still gets ten bins
+	binMs := niceBinSize(span / 10)
+	n := int(math.Ceil(round2(span / binMs)))
 	bins := make([]Bin, n)
 	for i := range bins {
-		bins[i] = Bin{FromMs: float64(i) * binMs, ToMs: float64(i+1) * binMs}
+		bins[i] = Bin{FromMs: round2(float64(i) * binMs), ToMs: round2(float64(i+1) * binMs)}
 	}
 	var overflow int64
 	limit := bins[n-1].ToMs
@@ -583,9 +584,12 @@ func distribution(h *hdr.Histogram, p99Ms float64) []Bin {
 	return bins
 }
 
+// minBinMs is the finest bin: 10 µs, the resolution the percentiles are shown with.
+const minBinMs = 0.01
+
 func niceBinSize(v float64) float64 {
-	if v <= 1 {
-		return 1
+	if v <= minBinMs {
+		return minBinMs
 	}
 	mag := math.Pow(10, math.Floor(math.Log10(v)))
 	switch n := v / mag; {

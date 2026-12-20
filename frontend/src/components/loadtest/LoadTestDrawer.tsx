@@ -1,3 +1,4 @@
+import { formatLatency } from './latencyFormat'
 import { useLoadProfile, ProfileEvidence } from './LoadProfile'
 import { liveVars } from '@/lib/devsession/liveRequest'
 import { useState, useEffect, useRef } from 'react'
@@ -430,10 +431,10 @@ export function LoadTestDrawer({ request, onClose, onRequestChange, collectionId
                 { label: 'Measured', value: String(result.successful + result.failed), bad: false },
                 { label: 'Success', value: String(result.successful), bad: false },
                 { label: 'Failed', value: String(result.failed), bad: result.failed > 0 },
-                { label: 'p95 latency', value: `${result.p95Ms.toFixed(1)}ms`, bad: false },
-                { label: 'Avg', value: `${result.avgMs.toFixed(1)}ms`, bad: false },
-                { label: 'Min', value: `${result.minMs.toFixed(1)}ms`, bad: false },
-                { label: 'Max', value: `${result.maxMs.toFixed(1)}ms`, bad: false },
+                { label: 'p95 latency', value: `${formatLatency(result.p95Ms)}`, bad: false },
+                { label: 'Avg', value: `${formatLatency(result.avgMs)}`, bad: false },
+                { label: 'Min', value: `${formatLatency(result.minMs)}`, bad: false },
+                { label: 'Max', value: `${formatLatency(result.maxMs)}`, bad: false },
                 ...(probe ? [] : [
                   { label: 'Peak VUs', value: String(result.maxVUs ?? 0), bad: false },
                   ...(executor === 'arrival-rate' ? [{ label: 'Dropped', value: String(result.droppedIterations ?? 0), bad: (result.droppedIterations ?? 0) > 0 }] : []),
@@ -516,7 +517,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange, collectionId
               <div className="ltd-section">
                 <div className="ltd-section-head">Baseline</div>
                 <div className="ltd-row">
-                  <span style={{ fontSize: 12 }}>{baseline.totalRequests} requests · p95 {baseline.p95Ms.toFixed(1)}ms · {baseline.startedAt ? new Date(baseline.startedAt).toLocaleString() : ''}</span>
+                  <span style={{ fontSize: 12 }}>{baseline.totalRequests} requests · p95 {formatLatency(baseline.p95Ms)} · {baseline.startedAt ? new Date(baseline.startedAt).toLocaleString() : ''}</span>
                   <button type="button" className="ltd-btn" disabled={baseline === result} onClick={() => void compareWithBaseline()}>Compare current</button>
                 </div>
                 {comparison && <ComparisonView comparison={comparison} />}
@@ -587,7 +588,7 @@ function LiveProgress({ progress, timeline }: { progress: LoadTestProgress | nul
     ['VUs', String(progress.vus)],
     ['Sent', String(progress.sent)],
     ['req/s', progress.rps.toFixed(0)],
-    ['p95 (1s)', `${progress.p95Ms.toFixed(1)}ms`],
+    ['p95 (1s)', `${formatLatency(progress.p95Ms)}`],
     ['Errors', `${progress.errorRate.toFixed(1)}%`],
     ...(progress.dropped ? [['Dropped', String(progress.dropped)] as const] : []),
   ]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consoleLogLevel, consoleSegments } from './codeStudioLogLevels'
+import { consoleHeaderWidth, consoleLogLevel, consoleSegments } from './codeStudioLogLevels'
 
 describe('consoleLogLevel', () => {
   it.each([
@@ -12,6 +12,7 @@ describe('consoleLogLevel', () => {
     ['--- FAIL: TestLogin (0.01s)', 'error'],
     ['ok  \texample.com/app\t0.012s', 'success'],
     ['--- PASS: TestLogin (0.00s)', 'success'],
+    ['mongo-1  | {"t":{"$date":"2026-12-20T09:07:11Z"},"s":"W","c":"NETWORK"}', 'warn'],
   ])('%s → %s', (line, level) => {
     expect(consoleLogLevel(line)).toBe(level)
   })
@@ -34,5 +35,23 @@ describe('consoleSegments', () => {
 
   it('leaves lines without a header untouched', () => {
     expect(consoleSegments('hello')).toEqual([{ text: 'hello', kind: 'text' }])
+  })
+})
+
+describe('console header', () => {
+  it('splits a Spring Boot line into timestamp, level, thread and logger', () => {
+    const segments = consoleSegments('09:46:34.945  INFO [blic.shipments]] KafkaFetchRecords        : Connecting')
+    expect(segments.map((segment) => segment.kind)).toEqual(['timestamp', 'text', 'level', 'thread', 'logger', 'text'])
+    expect(segments[segments.length - 1].text).toBe('Connecting')
+    expect(consoleHeaderWidth(segments)).toBe('09:46:34.945  INFO [blic.shipments]] KafkaFetchRecords        : '.length)
+  })
+
+  it('colours a docker compose JSON line by key and value', () => {
+    const segments = consoleSegments('mongo-1   | {"s":"I","id":22944,"ok":true}')
+    expect(segments[0]).toEqual({ text: 'mongo-1   | ', kind: 'source' })
+    expect(segments.filter((segment) => segment.kind === 'json-key').map((segment) => segment.text)).toEqual(['"s"', '"id"', '"ok"'])
+    expect(segments.find((segment) => segment.kind === 'json-number')?.text).toBe('22944')
+    expect(segments.find((segment) => segment.kind === 'json-literal')?.text).toBe('true')
+    expect(consoleHeaderWidth(segments)).toBe(12)
   })
 })

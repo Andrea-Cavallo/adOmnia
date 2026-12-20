@@ -1,3 +1,4 @@
+import { formatLatency } from './latencyFormat'
 import { useEffect, useState } from 'react'
 import { GitCompare, Trash2, RefreshCw } from 'lucide-react'
 import { compareRuns, deleteRun, listRuns, loadRun, type LoadTestComparison, type LoadTestResult, type LoadTestRunSummary } from '@/lib/loadtest-api'
@@ -68,7 +69,7 @@ export function LoadTestHistory({ refreshKey = 0, targetLabel, onOpen, disabled 
               {run.name || run.targetLabel || 'Run'} <span style={{ color: 'var(--color-text-4)' }}>· {when(run.startedAt)}</span>
             </div>
             <div style={{ color: 'var(--color-text-4)', fontFamily: 'var(--font-mono)' }}>
-              {run.target || 'run'} · {run.requests} req · p95 {run.p95Ms.toFixed(1)}ms · {run.errorRate.toFixed(1)}% err · {run.throughput.toFixed(1)}/s
+              {run.target || 'run'} · {run.requests} req · p95 {formatLatency(run.p95Ms)} · {run.errorRate.toFixed(1)}% err · {run.throughput.toFixed(1)}/s
               {run.gateFailures?.length ? <span style={{ color: 'var(--color-error)' }}> · gates failed</span> : null}
               {run.abortReason ? <span style={{ color: 'var(--color-warning)' }}> · stopped by a gate</span> : run.aborted ? <span style={{ color: 'var(--color-warning)' }}> · stopped</span> : null}
               {run.imported ? ' · imported' : ''}
