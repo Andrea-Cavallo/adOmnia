@@ -872,6 +872,11 @@ func TestDispatchEventsDeliversAndStops(t *testing.T) {
 
 	received := make(chan processEvent, 1)
 	manager.SetEventSink(func(kind string, execution Execution, payload any) {
+		// Il canale si svuota quando il dispatcher riceve l'evento, prima che legga il sink:
+		// "run.output" può quindi arrivare qui. Conta solo l'evento inviato dopo SetEventSink.
+		if kind == "run.output" {
+			return
+		}
 		received <- processEvent{eventType: kind, execution: execution, payload: payload}
 	})
 	manager.events <- processEvent{eventType: "run.started", execution: Execution{ID: "run-dispatch"}}
