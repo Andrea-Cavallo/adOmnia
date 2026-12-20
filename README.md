@@ -210,7 +210,12 @@ Open a polyglot repository in one folder: adOmnia detects each unit, its depende
 Pause on a breakpoint to inspect goroutines, call stack, locals, globals, inline values, memory, disassembly, and an evaluate console.
 
 <p align="center">
-  <img src="assets/screenshots/go-debugger.png" alt="Go debug session paused at a breakpoint with goroutines and variables" width="100%">
+  <img src="assets/screenshots/ado-debug-1.png" alt="Go debug session paused at a breakpoint with goroutines and variables" width="100%">
+</p>
+
+
+<p align="center">
+  <img src="assets/screenshots/ado-debug-2.png" alt="Go concurrency in debug mode" width="100%">
 </p>
 
 ### API Workspace
