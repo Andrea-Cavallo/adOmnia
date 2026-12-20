@@ -11,7 +11,6 @@ import { devServerPreviewRequest, hasWebAppToPreview } from '@/lib/code-studio/r
 import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { useLivePreviewStore } from '@/stores/livePreview'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { AlertTriangle, X } from 'lucide-react'
 import { CodeStudioEmptyState } from './CodeStudioEmptyState'
 import { CreateProjectDialog, UnsavedChangesDialog } from './CodeStudioDialogs'
 import { CodeStudioWindowControls, useCodeStudioTitlebar } from './CodeStudioTitlebar'
@@ -45,6 +44,10 @@ import { closeGoIDESessionWindow } from '@/lib/code-studio-window-api'
 import { CodeStudioWorkspace } from './CodeStudioWorkspace'
 import { CodeStudioMenuBar, type CodeStudioCommandState } from './CodeStudioMenuBar'
 import { CodeStudioWorkspaceSwitcher } from './CodeStudioWorkspaceSwitcher'
+import { currentActiveDocument, currentSessionDocuments, selectPanelState } from './codeStudioPanelState'
+import { scheduleLintOnSave, withRaceDetector } from './codeStudioPanelRun'
+import { ErrorBanner, NoticeBanner, ZenExit } from './CodeStudioBanners'
+
 // Font sans della UI di Code Studio, locale via @fontsource: il codice resta sul font mono dell'utente.
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/500.css'
@@ -176,7 +179,7 @@ import { runJavaToolCommand } from './codeStudioJavaToolCommands'
 import { runWebCommand } from './codeStudioWebCommands'
 import { confirm } from '@/lib/confirmDialog'
 import { useShallow } from 'zustand/react/shallow'
-import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument, type GoIDEState } from '@/stores/codeStudio'
+import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { usePanelVisible, usePanelActiveRef } from '@/components/layout/PanelActivity'
@@ -189,28 +192,10 @@ const CodeStudioGitHistoryDialog = lazy(() => import('./CodeStudioGitHistoryDial
 const CodeStudioLocalHistoryDialog = lazy(() => import('./CodeStudioLocalHistoryDialog').then((m) => ({ default: m.CodeStudioLocalHistoryDialog })))
 
 
-const PANEL_STATE_KEYS = [
-  'activeSessionId', 'capabilities', 'activeWorkspaceId', 'layout', 'sessions', 'error', 'recentProjects', 'loading', 'initialized', 'toolchains', 'splitBySession', 'showIgnoredBySession',
-  'runConfigsBySession', 'executions', 'closedDocuments', 'activeRunBySession', 'activeConfigBySession',
-  'updateLayout', 'toggleEditorMaximized', 'openProject', 'startRun', 'startConfiguredRun', 'startConfiguredBuild', 'saveRunConfiguration', 'setSplit', 'detectToolchain', 'stopRun', 'initialize', 'clearError',
-  'toggleShowIgnored', 'togglePinned', 'setToolAuthorization', 'setQuickOpen', 'selectSession', 'selectRunConfiguration', 'restartRun',
-  'reopenClosedDocument', 'removeRecentProject',
-] as const satisfies ReadonlyArray<keyof GoIDEState>
 
-type PanelState = Pick<GoIDEState, (typeof PANEL_STATE_KEYS)[number]>
 
-/** Solo i campi usati dal pannello: buffer, console e ricerche non devono ridisegnare l'intero IDE. */
-function selectPanelState(state: GoIDEState): PanelState {
-  return Object.fromEntries(PANEL_STATE_KEYS.map((key) => [key, state[key]])) as PanelState
-}
 
-function currentSessionDocuments(sessionId: string | undefined) {
-  return useCodeStudioStore.getState().documents.filter((item) => item.document.sessionId === sessionId)
-}
 
-function currentActiveDocument() {
-  return activeGoIDEDocument(useCodeStudioStore.getState())
-}
 
 export function CodeStudioPanel() {
   // Kept mounted while hidden: its shortcuts must not fire from other tools.
@@ -1194,36 +1179,8 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
   )
 }
 
-/** Run with Race Detector: la configurazione attiva più -race, una volta sola. I segreti non vengono richiesti. */
-function withRaceDetector<T extends { goArguments?: string[] }>(request: T): T {
-  const goArguments = request.goArguments ?? []
-  return goArguments.includes('-race') ? request : { ...request, goArguments: [...goArguments, '-race'] }
-}
 
-const LINT_ON_SAVE_DEBOUNCE_MS = 800
-let lintOnSaveTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Salvataggi ravvicinati producono un solo lint; quello in corso viene annullato dal successivo. */
-function scheduleLintOnSave(sessionId: string): void {
-  if (lintOnSaveTimer) clearTimeout(lintOnSaveTimer)
-  lintOnSaveTimer = setTimeout(() => void useCodeStudioLspStore.getState().runLint(sessionId), LINT_ON_SAVE_DEBOUNCE_MS)
-}
 
-function NoticeBanner({ message, onClose }: { message: string; onClose: () => void }) {
-  return <div role="status" className="flex shrink-0 items-center gap-2 border-b border-accent/25 bg-accent/10 px-3 py-1.5 text-[11px] text-text-2"><span className="flex-1 whitespace-pre-wrap">{message}</span><button type="button" onClick={onClose} title="Dismiss" className="grid h-5 w-5 place-items-center rounded text-text-3 hover:bg-accent/10"><X size={12} /></button></div>
-}
 
-function ErrorBanner({ message, onClose }: { message: string; onClose: () => void }) {
-  return <div role="alert" className="flex shrink-0 items-center gap-2 border-b border-danger/30 bg-danger/10 px-3 py-2 text-[11px] text-danger"><AlertTriangle size={13} /><span className="flex-1 whitespace-pre-wrap">{message}</span><button type="button" onClick={onClose} title="Dismiss error" className="grid h-5 w-5 place-items-center rounded hover:bg-danger/10"><X size={12} /></button></div>
-}
 
-/** In Zen Mode l'unica chrome: una pillola discreta in basso che compare al passaggio del mouse. */
-function ZenExit({ onExit }: { onExit: () => void }) {
-  return (
-    <div className="group pointer-events-none fixed inset-x-0 bottom-0 z-40 flex h-10 items-end justify-center pb-2">
-      <button type="button" onClick={onExit} className="pointer-events-auto rounded-full border border-border-2 bg-surface-1/95 px-3 py-1 text-[11px] text-text-3 opacity-0 shadow-lg transition-opacity duration-150 hover:text-text-1 focus-visible:opacity-100 group-hover:opacity-100">
-        Exit Zen Mode · Alt+Shift+Z
-      </button>
-    </div>
-  )
-}

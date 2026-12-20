@@ -43,6 +43,9 @@ func ReadTextFile(path string) (string, os.FileInfo, string, error) {
 	if err != nil {
 		return "", nil, "", fmt.Errorf("could not read the document: %w", err)
 	}
+	if int64(len(data)) > MaxDocumentBytes {
+		return "", nil, "", fmt.Errorf("document too large: limit %d bytes", MaxDocumentBytes)
+	}
 	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
 		return "", nil, "", fmt.Errorf("the file is not a UTF-8 text document")
 	}

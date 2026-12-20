@@ -126,8 +126,7 @@ func (a *App) OpenSwaggerEditorWindow() error {
 	if a.swaggerWindow == nil {
 		return fmt.Errorf("desktop runtime is not initialized")
 	}
-	a.swaggerWindow.Open()
-	return nil
+	return a.swaggerWindow.Open()
 }
 
 // ServiceStartup is Wails v3's lifecycle hook. The existing OnStartup method

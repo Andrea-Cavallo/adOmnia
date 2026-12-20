@@ -1,0 +1,69 @@
+package main
+
+import (
+	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
+	"github.com/Andrea-Cavallo/adOmnia/internal/languages/rust"
+)
+
+// NativeLibraries elenca le dipendenze dichiarate da un progetto C/C++ (External Libraries).
+func (g *GoIDE) NativeLibraries(sessionID string) (codestudio.LanguageLibraries, error) {
+	return g.service.NativeLibraries(sessionID)
+}
+
+// NativeLibrarySource prepara il codice di una dipendenza C/C++ trovata in FetchContent o vcpkg.
+func (g *GoIDE) NativeLibrarySource(sessionID, name, module string) (codestudio.DependencySource, error) {
+	return g.service.NativeLibrarySource(sessionID, name, module)
+}
+
+// RustToolchains elenca le toolchain Rust candidate del progetto (RS-2.4).
+func (g *GoIDE) RustToolchains(sessionID string) (codestudio.RustToolchainReport, error) {
+	return g.service.RustToolchains(sessionID)
+}
+
+// SetRustToolchain sceglie il cargo del progetto ("" = automatico); alimenta Run/Test/Debug e rust-analyzer.
+func (g *GoIDE) SetRustToolchain(sessionID, path string) error {
+	return g.service.SetRustToolchain(sessionID, path)
+}
+
+// SetRustLowResources è l'opzione "Low resources" di rust-analyzer (RS-9.5): proc-macro e build
+// script spengono senza riavviare il server.
+func (g *GoIDE) SetRustLowResources(sessionID string, enabled bool) error {
+	return g.service.SetRustLowResources(sessionID, enabled)
+}
+
+// PreviewRustComponentInstall mostra il comando esatto che installerebbe un componente rustup.
+func (g *GoIDE) PreviewRustComponentInstall(sessionID, component string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewRustComponentInstall(sessionID, component)
+}
+
+// InstallRustComponent installa un componente rustup (es. rust-src, clippy) dopo conferma.
+func (g *GoIDE) InstallRustComponent(sessionID, component string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallRustComponent(sessionID, component, confirmed)
+}
+
+// PreviewRustToolchainInstall mostra il comando esatto che installerebbe un canale rustup.
+func (g *GoIDE) PreviewRustToolchainInstall(sessionID, channel string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewRustToolchainInstall(sessionID, channel)
+}
+
+// InstallRustToolchain installa un canale rustup (es. 1.85.0) dopo conferma.
+func (g *GoIDE) InstallRustToolchain(sessionID, channel string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallRustToolchain(sessionID, channel, confirmed)
+}
+
+// RustDependencyTree è l'albero delle dipendenze dal Cargo.lock (offline) con i duplicati in evidenza.
+func (g *GoIDE) RustDependencyTree(sessionID string) ([]rust.CargoTreeNode, error) {
+	return g.service.RustDependencyTree(sessionID)
+}
+
+// RustEnvironment è la vista dell'ambiente Rust del progetto: variabili, `.cargo/config.toml`,
+// cartella target di rust-analyzer e stato di "Low resources" (RS-2).
+func (g *GoIDE) RustEnvironment(sessionID string) (codestudio.RustEnvironmentReport, error) {
+	return g.service.RustEnvironment(sessionID)
+}
+
+// CleanRustAnalyzerCache ferma rust-analyzer e cancella la sua cartella target, mai quella
+// dell'utente e solo dopo conferma esplicita (RS-2).
+func (g *GoIDE) CleanRustAnalyzerCache(sessionID string, confirmed bool) (codestudio.RustCacheCleanReport, error) {
+	return g.service.CleanRustAnalyzerCache(sessionID, confirmed)
+}

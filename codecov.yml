@@ -1,5 +1,19 @@
-# Coverage counts feature logic in internal/. The Go root is a thin Wails binding layer
-# (see CLAUDE.md) and cmd/ holds dev-only tools; the window packages only drive Wails windows.
+# Coverage should measure product logic, not generated or platform glue.
+# Status checks stay informational so a coverage dip never fails CI.
+#
+# Still excluded, because they are thin Wails/desktop entrypoints rather than
+# feature logic:
+# - *_bindings.go: one-line Wails service wrappers around internal/ packages
+# - app.go / main.go: process lifecycle, window setup, and service registration
+# - mcp_server_gen.go: generated MCP server wiring
+# - update.go: thin wrappers around internal/update
+# - version.go: release metadata stamped into the binary
+# - hide_windows.go, platform_options_*.go, window_icon_*.go: OS window glue
+#
+# Now measured:
+# - cmd/**: small CLI tools; the Checks job summary already counts cmd/
+# - internal/*window: native window managers with real list/open/close logic
+# - code_studio_agentcontrol.go: agent IDE routing with dedicated tests
 coverage:
   status:
     project:
@@ -19,11 +33,5 @@ ignore:
   - "update.go"
   - "version.go"
   - "hide_windows.go"
-  - "code_studio_agentcontrol.go"
   - "platform_options_*.go"
   - "window_icon_*.go"
-  - "cmd/**"
-  - "internal/requestwindow/**"
-  - "internal/panelwindow/**"
-  - "internal/codestudiowindow/**"
-  - "internal/swaggerwindow/**"

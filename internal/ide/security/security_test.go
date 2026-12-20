@@ -64,6 +64,46 @@ func TestSecretsAnalyzerIgnoresLabelsDevDefaultsAndPEMMentions(t *testing.T) {
 	}
 }
 
+func TestSecretsAnalyzerFindsUnquotedConfigCredentials(t *testing.T) {
+	token := "9f8e7d6c" + "5b4a39281706f5e4"
+	findings := SecretsAnalyzer{}.Analyze(".env", []byte("API_TOKEN="+token+"\nPASSWORD=changeme\n"))
+	if len(findings) != 1 || findings[0].Line != 1 {
+		t.Fatalf("unquoted .env secret: %+v", findings)
+	}
+	if strings.Contains(findings[0].Snippet, "5b4a39281706") {
+		t.Fatalf("snippet must mask the secret: %q", findings[0].Snippet)
+	}
+	yaml := SecretsAnalyzer{}.Analyze("config/app.yaml", []byte("password: S3cr3tPass!\npassword: postgres\n"))
+	if len(yaml) != 1 || yaml[0].Line != 1 {
+		t.Fatalf("unquoted yaml secret: %+v", yaml)
+	}
+	if goFindings := (SecretsAnalyzer{}).Analyze("config.go", []byte("password := os.Getenv(TOKEN)\n")); len(goFindings) != 0 {
+		t.Fatalf("source code must keep requiring quoted literals: %+v", goFindings)
+	}
+}
+
+func TestMaskSecretKeepsRuneBoundaries(t *testing.T) {
+	masked := MaskSecret("token=пароль1234", "пароль1234")
+	if masked != "token=паро••••••••" {
+		t.Fatalf("masked = %q", masked)
+	}
+	if MaskSecret("pin=abcd", "abcd") != "pin=****" {
+		t.Fatal("secrets of 4 runes or fewer stay fully masked")
+	}
+	if MaskSecret("keep", "") != "keep" {
+		t.Fatal("an empty secret must not rewrite the snippet")
+	}
+}
+
+func TestScanFailsWhenSecuritySettingsAreInvalid(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a.txt", "ok\n")
+	write(t, root, ".adomnia/security.json", "{not-json")
+	if _, err := Scan(root, fakeAnalyzer{}); err == nil {
+		t.Fatal("a corrupt security.json must fail the scan instead of dropping suppressions")
+	}
+}
+
 func TestSecretsAnalyzerSkipsExamplesAndLockFiles(t *testing.T) {
 	analyzer := SecretsAnalyzer{}
 	for _, skipped := range []string{"config_test.go", "src/lib/aiRedaction.test.ts", "web/__tests__/a.js", "tests/fixtures/creds.json", ".env.example", "go.sum", "package-lock.json", "logo.png"} {
