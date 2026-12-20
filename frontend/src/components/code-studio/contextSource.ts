@@ -4,13 +4,23 @@ export function sourceNotes(lines: string[], line: number): string {
   let block = false
   for (let n = line - 2; n >= 0 && n >= line - 81; n--) {
     const text = lines[n].trim()
+    // Annotazioni Java e decorator Python tra il commento e la dichiarazione (@Component, @app.get(...)).
+    // ponytail: solo annotazioni su una riga; una @RequestMapping( su più righe interrompe ancora la ricerca.
+    if (!notes.length && !block && text.startsWith('@')) continue
     if (!notes.length && text.endsWith('*/')) block = true
     if (!block && !/^(?:\/\/|#)/.test(text)) break
     notes.unshift(text.replace(/\*\/$/, '').replace(/^(?:\/\*+|\*|\/{2,3}|#) ?/, ''))
     if (block && text.startsWith('/*')) break
     if (block && !text.startsWith('*') && /\*\/$/.test(text)) return ''
   }
-  return notes.join('\n').trim()
+  return javadocInline(notes.join('\n').trim())
+}
+
+/** Tag inline di Javadoc in Markdown: {@code x} e {@literal x} come codice, {@link A#b label} come label o `A#b`. */
+export function javadocInline(text: string): string {
+  return text
+    .replace(/\{@(?:code|literal)\s+([^{}]*)\}/g, (_, body: string) => `\`${body.trim()}\``)
+    .replace(/\{@link(?:plain)?\s+(\S+?)(?:\s+([^{}]+))?\}/g, (_, target: string, label?: string) => label ? label.trim() : `\`${target}\``)
 }
 
 export function fileSummary(lines: string[]): string {
