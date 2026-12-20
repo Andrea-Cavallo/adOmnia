@@ -99,10 +99,12 @@ func pinnedTLS(expected string) *tls.Config {
 	}
 }
 
-func randomToken(n int) string {
+var randRead = rand.Read
+
+func randomToken(n int) (string, error) {
 	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic("collab: crypto/rand non disponibile: " + err.Error())
+	if _, err := randRead(b); err != nil {
+		return "", fmt.Errorf("collab: crypto/rand non disponibile: %w", err)
 	}
-	return hex.EncodeToString(b)
+	return hex.EncodeToString(b), nil
 }

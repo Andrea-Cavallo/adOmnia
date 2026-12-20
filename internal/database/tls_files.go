@@ -17,14 +17,11 @@ func (c dbConnectionRequest) hasTLSFiles() bool {
 
 // clientTLS builds the TLS configuration of a connection: the CA bundle
 // verifies the server, the client certificate and key authenticate adOmnia
-// (mutual TLS). "require" keeps encryption without checking the server.
+// (mutual TLS).
 func (c dbConnectionRequest) clientTLS(serverName string) (*tls.Config, error) {
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName}
 	if c.tlsServerName != "" {
 		cfg.ServerName = c.tlsServerName
-	}
-	if c.SSLMode == "require" {
-		cfg.InsecureSkipVerify = true // NOSONAR -- explicit "require" SSL mode chosen by the user; verify-ca/verify-full check the certificate
 	}
 	if ca := strings.TrimSpace(c.TLSCAFile); ca != "" {
 		pem, err := os.ReadFile(ca)

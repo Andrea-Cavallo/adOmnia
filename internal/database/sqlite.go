@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -67,10 +68,8 @@ func openSQLite(c dbConnectionRequest) (*sql.DB, error) {
 
 func sqliteExtension(path string) (string, error) {
 	ext := strings.ToLower(filepath.Ext(path))
-	for _, allowed := range sqliteExtensions {
-		if ext == allowed {
-			return ext, nil
-		}
+	if slices.Contains(sqliteExtensions, ext) {
+		return ext, nil
 	}
 	return "", fmt.Errorf("SQLite files must end in %s", strings.Join(sqliteExtensions, ", "))
 }

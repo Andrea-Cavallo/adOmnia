@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net"
 	"net/url"
 	"regexp"
@@ -55,9 +56,7 @@ func sqlServerDSN(c dbConnectionRequest) string {
 	}
 	if extra := strings.TrimPrefix(strings.TrimSpace(c.Options), "?"); extra != "" {
 		if parsed, err := url.ParseQuery(extra); err == nil {
-			for key, values := range parsed {
-				q[key] = values
-			}
+			maps.Copy(q, parsed)
 		}
 	}
 	u.RawQuery = q.Encode()

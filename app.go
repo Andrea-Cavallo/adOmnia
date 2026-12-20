@@ -187,8 +187,12 @@ func (a *App) OnStartup(ctx context.Context) {
 	}
 	startupStages["pluginsMs"] = float64(time.Since(stageStarted).Microseconds()) / 1000
 	stageStarted = time.Now()
-	sidecar.InitToken()
-	devlog.Log("OnStartup", "sidecar token generato", nil)
+	if err := sidecar.InitToken(); err != nil {
+		log.Printf("[app] ERROR: sidecar token: %v", err)
+		devlog.Err("OnStartup", "generazione token sidecar fallita", err, nil)
+	} else {
+		devlog.Log("OnStartup", "sidecar token generato", nil)
+	}
 	proxy.Configure(dataDir(), func(data []byte) error {
 		return storage.Put("proxy", "rules", data)
 	})

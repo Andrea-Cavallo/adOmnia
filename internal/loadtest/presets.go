@@ -25,7 +25,7 @@ var presetsJSON []byte
 func Presets() []Preset {
 	var presets []Preset
 	if err := json.Unmarshal(presetsJSON, &presets); err != nil {
-		panic(fmt.Sprintf("loadtest: invalid embedded presets.json: %v", err)) // covered by TestPresetsAreValid
+		return nil
 	}
 	return presets
 }

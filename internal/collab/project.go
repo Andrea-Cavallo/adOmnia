@@ -137,7 +137,12 @@ func (m *Manager) ShareProject(root string, sessionIDs ...string) (ProjectInfo, 
 		m.mu.Unlock()
 		return ProjectInfo{}, errors.New("chiudi la sessione per cambiare progetto condiviso")
 	}
-	info := ProjectInfo{ID: randomToken(8), Name: filepath.Base(real)}
+	projectID, err := randomToken(8)
+	if err != nil {
+		m.mu.Unlock()
+		return ProjectInfo{}, err
+	}
+	info := ProjectInfo{ID: projectID, Name: filepath.Base(real)}
 	if len(sessionIDs) > 0 {
 		info.SourceSessionID = sessionIDs[0]
 	}
@@ -241,7 +246,12 @@ func (m *Manager) projectQuery(path string, tree bool) (projectResponse, error) 
 		m.mu.Unlock()
 		return projectResponse{}, errors.New("nessun progetto condiviso")
 	}
-	q := projectRequest{ID: randomToken(8), ProjectID: m.projectInfo.ID, Path: path, Tree: tree}
+	requestID, err := randomToken(8)
+	if err != nil {
+		m.mu.Unlock()
+		return projectResponse{}, err
+	}
+	q := projectRequest{ID: requestID, ProjectID: m.projectInfo.ID, Path: path, Tree: tree}
 	if m.mode == ModeHost {
 		p := m.project
 		m.mu.Unlock()

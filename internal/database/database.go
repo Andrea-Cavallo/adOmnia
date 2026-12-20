@@ -258,8 +258,7 @@ func databaseQueryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		status := http.StatusBadRequest
-		var confirm confirmationError
-		if errors.As(err, &confirm) {
+		if _, ok := errors.AsType[confirmationError](err); ok {
 			status = http.StatusConflict
 		}
 		http.Error(w, safeDatabaseError(err), status)

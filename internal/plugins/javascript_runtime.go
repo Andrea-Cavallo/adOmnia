@@ -201,7 +201,8 @@ func buildPluginAPI(ctx context.Context, vm *goja.Runtime, plugin PluginInstance
 		name := fullName
 		fn := hostFunction
 		if err := groups[parts[0]].Set(parts[1], func(call goja.FunctionCall) goja.Value {
-			return invokeHostFunction(ctx, vm, plugin, name, fn, call.Argument(0))
+			value, invokeErr := invokeHostFunction(ctx, vm, plugin, name, fn, call.Argument(0))
+			return throwHostError(vm, value, invokeErr)
 		}); err != nil {
 			return nil, err
 		}
@@ -210,19 +211,29 @@ func buildPluginAPI(ctx context.Context, vm *goja.Runtime, plugin PluginInstance
 		name := call.Argument(0).String()
 		fn, ok := hostFunctions[name]
 		if !ok {
-			panic(vm.NewGoError(fmt.Errorf("unknown host function: %s", name)))
+			return throwHostError(vm, goja.Undefined(), fmt.Errorf("unknown host function: %s", name))
 		}
-		return invokeHostFunction(ctx, vm, plugin, name, fn, call.Argument(1))
+		value, invokeErr := invokeHostFunction(ctx, vm, plugin, name, fn, call.Argument(1))
+		return throwHostError(vm, value, invokeErr)
 	}); err != nil {
 		return nil, err
 	}
 	return api, nil
 }
 
-func invokeHostFunction(ctx context.Context, vm *goja.Runtime, plugin PluginInstance, name string, fn HostFunction, value goja.Value) goja.Value {
+// throwHostError turns a host failure into a JavaScript exception. goja recovers
+// *Exception panics at the VM boundary; any other panic would crash the process.
+func throwHostError(vm *goja.Runtime, value goja.Value, err error) goja.Value {
+	if err != nil {
+		panic(vm.NewGoError(err))
+	}
+	return value
+}
+
+func invokeHostFunction(ctx context.Context, vm *goja.Runtime, plugin PluginInstance, name string, fn HostFunction, value goja.Value) (goja.Value, error) {
 	permission := hostFunctionPermissions[name]
 	if permission != "" && !hasPluginPermission(plugin.Manifest.Permissions, permission) {
-		panic(vm.NewGoError(fmt.Errorf("permission denied: %s requires %s", name, permission)))
+		return goja.Undefined(), fmt.Errorf("permission denied: %s requires %s", name, permission)
 	}
 	params := map[string]any{}
 	if value != nil && !goja.IsUndefined(value) && !goja.IsNull(value) {
@@ -245,20 +256,20 @@ func invokeHostFunction(ctx context.Context, vm *goja.Runtime, plugin PluginInst
 	params["pluginId"] = plugin.Manifest.ID
 	raw, err := jsonutil.Marshal(params)
 	if err != nil {
-		panic(vm.NewGoError(fmt.Errorf("failed to encode %s arguments: %w", name, err)))
+		return goja.Undefined(), fmt.Errorf("failed to encode %s arguments: %w", name, err)
 	}
 	result, err := fn(ctx, raw)
 	if err != nil {
-		panic(vm.NewGoError(err))
+		return goja.Undefined(), err
 	}
 	if len(result) == 0 {
-		return goja.Undefined()
+		return goja.Undefined(), nil
 	}
 	var decoded any
 	if err := json.Unmarshal(result, &decoded); err != nil {
-		panic(vm.NewGoError(fmt.Errorf("invalid %s result: %w", name, err)))
+		return goja.Undefined(), fmt.Errorf("invalid %s result: %w", name, err)
 	}
-	return vm.ToValue(decoded)
+	return vm.ToValue(decoded), nil
 }
 
 func hasPluginPermission(permissions []string, wanted string) bool {
