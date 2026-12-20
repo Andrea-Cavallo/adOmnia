@@ -356,7 +356,15 @@ function DataTable({ selected, select, columns, rows, allRows, startIndex, paddi
           <tr key={JSON.stringify(row._id ?? startIndex + idx)} className={cn('group db-record', edit?.edits.deletes.has(row) && 'bg-error/8 line-through opacity-60')} role="row" aria-selected={selected === row}
               onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
               onKeyDown={event => {
-                if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+                if (event.target !== event.currentTarget) return
+                if (event.key === 'F2' && edit) {
+                  const first = columns.find((col) => tableColumns.some((column) => column.name === col))
+                  if (!first) return
+                  event.preventDefault()
+                  setEditingCell({ row, column: first })
+                  return
+                }
+                if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 select(row)
               }}
@@ -394,8 +402,16 @@ function DataTable({ selected, select, columns, rows, allRows, startIndex, paddi
               return (
                 <td
                   key={col}
+                  role="gridcell"
+                  tabIndex={edit && column ? -1 : undefined}
                   onDoubleClick={edit && column ? () => setEditingCell({ row, column: col }) : undefined}
-                  title={edit && column ? 'Double-click to edit' : undefined}
+                  onKeyDown={edit && column ? (event) => {
+                    if (isEditing || (event.key !== 'Enter' && event.key !== 'F2')) return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setEditingCell({ row, column: col })
+                  } : undefined}
+                  title={edit && column ? 'Double-click or F2 to edit' : undefined}
                   className={cn('max-w-[360px] truncate border-b border-r border-border-1 px-3.5 font-mono text-[11.5px] group-hover:bg-surface-1', isRight && 'text-right')}
                   style={{ height: ROW_HEIGHT, maxWidth: widthOf?.(col) }}
                 >
