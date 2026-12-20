@@ -6,7 +6,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-- Quality: golangci-lint `modernize` fixes in Database Studio and gosec annotations for the explicit Elasticsearch/Cassandra `require` TLS mode.
+- Quality: golangci-lint `modernize` fixes in Database Studio and a gosec annotation for the explicit database `require` TLS mode.
 - Reliability: sidecar, collaboration, plugin host calls, built-in themes and load-test presets return errors or safe fallbacks instead of panicking.
 - Packaging: MCP registry and Homebrew descriptions now present adOmnia as a local-first Go/Wails Multi-IDE with a built-in MCP server.
 - Database Studio: one engine registry (`internal/database/engine.go`) with per-engine capabilities at `/database/engines`, so NoSQL engines are never offered SQL features (EXPLAIN, transactions, schemas). Connection tests and queries share one code path and confirmation errors have their own type.
