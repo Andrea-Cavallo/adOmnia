@@ -1,6 +1,7 @@
 import { Columns2, Rows2, PanelTop, History, Star } from 'lucide-react'
 import { readQueryStream } from './queryProgress'
 import { QueryStatus } from './QueryStatus'
+import { ResultSetTabs, resultSetAt } from './ResultSetTabs'
 import { formatJsonViewerContent } from '@/lib/jsonViewer'
 import { formatSqlLayout } from './queryEditing'
 import { DbPalette, type DbChoice } from './DbPalette'
@@ -30,7 +31,7 @@ import { ConnectionsSidebar } from './ConnectionsSidebar'
 import { QueryEditor, type RunScope, type SnippetRequest } from './QueryEditor'
 import { QueryConsole } from './QueryConsole'
 import { ResultsView } from './ResultsView'
-import { sqlAliases } from './sqlComplete'
+import { sqlAliases, sqlFunctions } from './sqlComplete'
 import { countRewrite, interpret, splitStatements, type DbKind, type QueryInterpretation } from './queryInterpreter'
 import { useDbSchema } from './useDbSchema'
 import { useDbEngines } from './dbEngines'
@@ -145,6 +146,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const [limit, setLimit] = useState(200)
   const [timeoutMs, setTimeoutMs] = useState(30000)
   const [result, setResult] = useState<DbResult | null>(null)
+  const [resultSetIndex, setResultSetIndex] = useState(0)
+  useEffect(() => { if (!result) setResultSetIndex(0) }, [result])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
@@ -1290,6 +1293,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           interpretation={interpretation}
           jsonContext={dbSchema.jsonContext}
           columnTypes={dbSchema.columnTypes}
+          completionContext={{ namespaces, namespace: namespacesQuery(active.driver) ? namespace : undefined, functions: sqlFunctions(active.driver) }}
           snippetRequest={snippetRequest}
           onSnippetApplied={() => setSnippetRequest(null)}
           consoleOpen={consoleOpen}
@@ -1303,8 +1307,9 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         </div>
         <ResizeHandle orientation="horizontal" withLine={false} label="Drag to resize editor and results" onMouseDown={editorPane.startResize} />
         <QueryStatus started={started} running={running && !!runAbort.current} result={result} error={error} progress={progress} />
+        <ResultSetTabs result={result} index={resultSetIndex} onSelect={setResultSetIndex} />
         <ResultsView
-          result={result}
+          result={resultSetAt(result, resultSetIndex)}
           isMongo={isMongo}
           error={error}
           logs={logs}

@@ -5,7 +5,7 @@ import {
   caretPosition, highlightedJson, highlightedSql, jsonValidity,
   type QueryTab,
 } from './dbShared'
-import { sqlCompletions, type SqlColumnTypes, type SqlCompletion, type SqlCompletionItem, type SqlSchema } from './sqlComplete'
+import { sqlCompletions, type SqlColumnTypes, type SqlCompletion, type SqlCompletionContext, type SqlCompletionItem, type SqlSchema } from './sqlComplete'
 import { jsonCompletions, type JsonCompleteContext } from './jsonComplete'
 import { activeStop, parseSnippet, renderSnippetText, type ParsedSnippet } from './snippet'
 import { splitStatements, statementAt, type DbKind, type QueryInterpretation } from './queryInterpreter'
@@ -71,6 +71,8 @@ interface QueryEditorProps {
   jsonContext: JsonCompleteContext | null
   /** table → column → type for SQL completion details. */
   columnTypes: SqlColumnTypes
+  /** Schemas/keyspaces and built-in functions for SQL completion. */
+  completionContext?: SqlCompletionContext
   snippetRequest: SnippetRequest | null
   /** Called once the request has been expanded, so the owner can drop it. */
   onSnippetApplied: () => void
@@ -95,6 +97,8 @@ const KIND_STYLE: Record<SqlCompletionItem['kind'], string> = {
   table: 'text-accent',
   column: 'text-success',
   keyword: 'text-text-3',
+  schema: 'text-warning',
+  function: 'text-info',
 }
 
 function charWidth(el: HTMLElement): number {
@@ -128,7 +132,7 @@ export function QueryEditor(props: QueryEditorProps) {
     onSelectTab, onAddTab, onCloseTab, onChangeQuery, onSetLimit, onSetTimeout, onRun, onFormat, onSave, canAnalyze,
   } = props
   const isJson = isMongo || !!props.isRedis || !!props.isElastic
-  const { driver, interpretation, jsonContext, columnTypes, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
+  const { driver, interpretation, jsonContext, columnTypes, completionContext, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
 
   const taRef = useRef<HTMLTextAreaElement>(null)
   const session = useRef<SnippetSession | null>(null)
@@ -206,7 +210,7 @@ export function QueryEditor(props: QueryEditorProps) {
   const suggest = (value: string, caretAt: number, explicit = false) => {
     const next = isJson
       ? (jsonContext ? jsonCompletions(value, caretAt, jsonContext, explicit) : null)
-      : sqlCompletions(value, caretAt, schema, explicit, columnTypes)
+      : sqlCompletions(value, caretAt, schema, explicit, columnTypes, completionContext)
     setCompletion(next && { ...next, caret: caretAt })
     setSelected(0)
   }

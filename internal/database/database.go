@@ -98,7 +98,20 @@ type dbQueryResponse struct {
 	// ColumnTypes carries each SQL column's native type, nullability and
 	// precision, so the grid can tell binary from text and exact numbers from floats.
 	ColumnTypes []columnMeta `json:"columnTypes,omitempty"`
+	// ResultSets holds the sets after the first one, when a batch or procedure returns several.
+	ResultSets []resultSet `json:"resultSets,omitempty"`
 }
+
+// resultSet is one extra set of rows from a multi-result batch.
+type resultSet struct {
+	Columns     []string         `json:"columns"`
+	Rows        []map[string]any `json:"rows"`
+	Limited     bool             `json:"limited"`
+	ColumnTypes []columnMeta     `json:"columnTypes,omitempty"`
+}
+
+// maxResultSets caps the extra sets read from one batch.
+const maxResultSets = 20
 
 var limitRe = regexp.MustCompile(`(?i)\blimit\s+\d+|\bfetch\s+first\s+\d+\s+rows\s+only`)
 var localDatabaseNameRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)

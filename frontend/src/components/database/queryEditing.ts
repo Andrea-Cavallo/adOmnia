@@ -8,7 +8,7 @@ const CLAUSE_RE = new RegExp(`\\b(${CLAUSES.map((c) => c.replace(' ', '\\s+')).j
 
 /**
  * Puts each top-level SQL clause on its own line and trims trailing blanks.
- * Text inside quotes ('…', "…", `…`) and comments is never touched.
+ * Text inside quotes ('…', "…", `…`, [T-SQL], $$Postgres$$) and comments is never touched.
  */
 export function formatSqlLayout(sql: string): string {
   let out = ''
@@ -26,9 +26,16 @@ export function formatSqlLayout(sql: string): string {
     const ch = sql[i]
     const two = sql.slice(i, i + 2)
     let end = -1
-    if (ch === "'" || ch === '"' || ch === '`') {
+    const dollar = ch === '$' ? /^\$(?:[A-Za-z_]\w*)?\$/.exec(sql.slice(i)) : null
+    if (ch === "'" || ch === '"' || ch === '`' || ch === '[') {
+      // '[' is a T-SQL quoted identifier ([order by]); in other dialects it only wraps array indexes.
+      const close = ch === '[' ? ']' : ch
       end = i + 1
-      while (end < sql.length && sql[end] !== ch) end++
+      while (end < sql.length && sql[end] !== close) end++
+    } else if (dollar) {
+      // Postgres dollar-quoted body ($$ … $$ or $fn$ … $fn$): function code keeps its own layout.
+      end = sql.indexOf(dollar[0], i + dollar[0].length)
+      end = end < 0 ? sql.length - 1 : end + dollar[0].length - 1
     } else if (two === '--') {
       end = sql.indexOf('\n', i)
       if (end < 0) end = sql.length

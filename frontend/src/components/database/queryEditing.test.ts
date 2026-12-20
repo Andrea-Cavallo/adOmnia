@@ -15,4 +15,11 @@ describe('formatSqlLayout', () => {
   it('keeps a single blank line between statements', () => {
     expect(formatSqlLayout('select 1;\n\n\n\nselect 2;')).toBe('SELECT 1;\n\nSELECT 2;')
   })
+
+  it('leaves T-SQL bracket identifiers and Postgres dollar-quoted bodies untouched', () => {
+    expect(formatSqlLayout('select [order by] from t')).toBe('SELECT [order by]\nFROM t')
+    expect(formatSqlLayout('create function f() returns int as $$ select 1 from t where x $$ language sql'))
+      .toBe('create function f() returns int as $$ select 1 from t where x $$ language sql')
+    expect(formatSqlLayout('do $fn$ select 1 from t $fn$')).toBe('do $fn$ select 1 from t $fn$')
+  })
 })

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"net"
 	"net/url"
@@ -155,8 +156,16 @@ func runSessionStatement(ctx context.Context, conn sqlSession, batch string, ret
 		return err
 	}
 	cols, meta, out, truncated, err := scanRows(rows, limit)
-	if err == nil && !truncated && rows.NextResultSet() {
-		resp.Warning = "The batch returned more result sets; showing the first."
+	var extra []resultSet
+	for err == nil && !truncated && rows.NextResultSet() {
+		if len(extra) == maxResultSets {
+			resp.Warning = fmt.Sprintf("The batch returned more than %d result sets; showing the first %d.", maxResultSets+1, maxResultSets+1)
+			break
+		}
+		var set resultSet
+		set.Columns, set.ColumnTypes, set.Rows, set.Limited, err = scanRows(rows, limit)
+		truncated = set.Limited
+		extra = append(extra, set)
 	}
 	if truncated {
 		stop()
@@ -165,7 +174,7 @@ func runSessionStatement(ctx context.Context, conn sqlSession, batch string, ret
 	if err != nil {
 		return err
 	}
-	resp.Columns, resp.ColumnTypes, resp.Rows, resp.Limited = cols, meta, out, truncated
+	resp.Columns, resp.ColumnTypes, resp.Rows, resp.Limited, resp.ResultSets = cols, meta, out, truncated && len(extra) == 0, extra
 	return nil
 }
 

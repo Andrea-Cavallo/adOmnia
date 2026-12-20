@@ -96,6 +96,8 @@ export interface DbResult {
   documents?: Record<string, unknown>[]
   /** SQL only: native type, nullability and precision per column; binary values arrive as `\x…` hex. */
   columnTypes?: DbColumnType[]
+  /** The sets after the first, when a batch or procedure returns several (SQL Server, Oracle). */
+  resultSets?: { columns: string[]; rows: Record<string, unknown>[]; limited: boolean; columnTypes?: DbColumnType[] }[]
 }
 
 export interface DbColumnType {
