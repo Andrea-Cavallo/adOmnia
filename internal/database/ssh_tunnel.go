@@ -217,8 +217,7 @@ func loadSSHKey(file, passphrase string) (ssh.Signer, error) {
 		return signer, nil
 	}
 	signer, err := ssh.ParsePrivateKey(pem)
-	var missing *ssh.PassphraseMissingError
-	if errors.As(err, &missing) {
+	if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
 		return nil, errors.New("SSH tunnel: the private key is encrypted, enter its passphrase")
 	}
 	if err != nil {
