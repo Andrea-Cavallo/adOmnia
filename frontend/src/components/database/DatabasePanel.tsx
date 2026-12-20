@@ -13,7 +13,7 @@ const IRREVERSIBLE_RE = /\b(DROP|TRUNCATE|dropCollection|dropDatabase|FLUSHDB|FL
 import { usePanelActiveRef } from '@/components/layout/PanelActivity'
 import { detachedPanelOfThisWindow } from '@/lib/panel-windows-api'
 import { openRailItemInWindow } from '@/stores/panelWindows'
-import { AlertTriangle, Search, Table2 } from 'lucide-react'
+import { Search, Table2 } from 'lucide-react'
 import { DriverPicker } from './DatabaseTools'
 import { DbDriverIcon, type SelectableDbDriver } from './dbShared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { visibleInterval } from '@/lib/visiblePolling'
 import { useServerPort, serverUrl, sidecarFetch } from '@/lib/useServerPort'
 import { confirm } from '@/lib/confirmDialog'
+import { EnvironmentBadge } from '../environment/EnvironmentBadge'
 import { useResolvedVars } from '@/stores/environments'
 import { useAppStore } from '@/stores/app'
 import { safeStorageGet, safeStoragePut } from '@/lib/wailsStorage'
@@ -34,6 +35,8 @@ import { ResultsView } from './ResultsView'
 import { useTableEditing } from './edit/useTableEditing'
 import { EDITABLE_DRIVERS } from './edit/tableEdit'
 import { ValueSearchDialog } from './edit/ValueSearchDialog'
+import { ExportDialog, type ExportSource } from './transfer/ExportDialog'
+import { ImportDialog } from './transfer/ImportDialog'
 import { sqlAliases, sqlFunctions } from './sqlComplete'
 import { countRewrite, interpret, splitStatements, type DbKind, type QueryInterpretation } from './queryInterpreter'
 import { useDbSchema } from './useDbSchema'
@@ -153,6 +156,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   /** The SQL behind the result on screen, so the grid can tell which table it edits. */
   const [resultQuery, setResultQuery] = useState('')
   const [valueSearch, setValueSearch] = useState(false)
+  const [transfer, setTransfer] = useState<{ mode: 'export'; source: ExportSource } | { mode: 'import'; table?: string } | null>(null)
   useEffect(() => { if (!result) setResultSetIndex(0) }, [result])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -619,6 +623,22 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     const text = await res.text()
     if (!res.ok) throw new Error(text.trim() || res.statusText)
     return text ? JSON.parse(text) : {}
+  }
+
+  /** Long transfer jobs (export/import) stream NDJSON; the dialogs read the raw response. */
+  const postJob = async (path: string, body: Record<string, unknown>, signal?: AbortSignal) => {
+    const url = serverUrl(port, path)
+    if (!url) throw new Error('Backend not ready')
+    return sidecarFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...await queryConnection(active), ...body }), signal })
+  }
+  const canTransfer = EDITABLE_DRIVERS.has(active.driver)
+  const exportResult = () => {
+    const columns = result?.columns ?? []
+    if (editing.table && editing.browsing) {
+      setTransfer({ mode: 'export', source: { schema: editing.table.schema, table: editing.table.table, columns: editing.table.columns.map((c) => c.name) } })
+    } else if (resultQuery.trim()) {
+      setTransfer({ mode: 'export', source: { query: resultQuery, columns } })
+    }
   }
 
   const queryConnection = async (target: DbConnection) => {
@@ -1142,9 +1162,21 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         ...(!split ? [{ label: 'New connection', group: 'Command', run: () => setChoosing(true) },
         { label: 'Edit connection', group: 'Command', run: () => setCollapsed(false) }] : []),
         ...(!split && !detachedPanelOfThisWindow() ? [{ label: 'Open Database Studio in separate window', group: 'Window', run: async () => { await pendingWorkspace.current?.(); openRailItemInWindow('database', 'Database Studio') } }] : []),
-        ...(EDITABLE_DRIVERS.has(active.driver) && schemaItems.length ? [{ label: 'Search data in tables…', group: 'Command', run: () => setValueSearch(true) }] : []),
+        ...(EDITABLE_DRIVERS.has(active.driver) && schemaItems.length ? [{ label: 'Search data in tables…', group: 'Command', run: () => setValueSearch(true) },
+          { label: 'Import data (CSV, JSON, SQL)…', group: 'Command', run: () => setTransfer({ mode: 'import', table: editing.table?.table }) }] : []),
         ...commands,
       ]} />}
+      {transfer?.mode === 'export' && <ExportDialog source={transfer.source} post={postJob} onClose={() => setTransfer(null)} />}
+      {transfer?.mode === 'import' && (
+        <ImportDialog
+          tables={schemaItems.filter((item) => !item.view).map((item) => item.name)}
+          initialTable={transfer.table}
+          schema={active.driver === 'postgres' ? namespace : undefined}
+          post={postJob}
+          onClose={() => setTransfer(null)}
+          onImported={() => { if (editing.table) void editing.runBrowse(editing.browse) }}
+        />
+      )}
       {valueSearch && (
         <ValueSearchDialog
           tables={schemaItems.filter((item) => !item.view).map((item) => item.name)}
@@ -1169,7 +1201,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           if (!explorer && size.width < 1250) setCollapsed(true)
           setShowExplorer(!explorer)
         }}>Explorer</button>}
-        <div className="db-environment" data-prod={environment === 'Production'}>{environment === 'Production' && <AlertTriangle size={14} />}{environment}</div>
+        <EnvironmentBadge name={environment} />
         <div className="db-location" data-live={connected}>
           <DbDriverIcon driver={active.driver} size={16} />
           <span>{DRIVER_META[active.driver].label}　/　{active.name}{active.database && '　/　' + active.database}　/　{documents ? 'Documents' : activeTab?.name}</span>
@@ -1356,6 +1388,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           onRerun={() => void runQuery(false)}
           editing={resultSetIndex === 0 ? editing : undefined}
           onOpenSql={(sql) => insertTemplate(sql, true)}
+          onExportFile={canTransfer ? exportResult : undefined}
+          onImportFile={canTransfer ? () => setTransfer({ mode: 'import', table: editing.table?.table }) : undefined}
         />
       </section>
 

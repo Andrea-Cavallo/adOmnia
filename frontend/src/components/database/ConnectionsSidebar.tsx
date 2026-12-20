@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { EnvironmentBadge, environmentStyle } from '../environment/EnvironmentBadge'
 import { environments, environmentOf, safeModeOf, type DbPreference } from './dbNavigation'
 import { ConnectionSecurity } from './ConnectionSecurity'
 import { Star, ChevronDown, ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, FolderOpen, Archive, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
@@ -101,7 +102,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
       <aside className="dbc" data-collapsed="true" aria-label="Connections (collapsed)">
         <div className="pt-3">{collapseButton}</div>
         <div className="dbc-rail">
-          {[...connections].sort((a, b) => Number(!!props.preferences[b.id]?.favorite) - Number(!!props.preferences[a.id]?.favorite)).map(c => <button key={c.id} type="button" className="db-rail-engine" disabled={running}
+          {[...connections].sort((a, b) => Number(!!props.preferences[b.id]?.favorite) - Number(!!props.preferences[a.id]?.favorite)).map(c => <button key={c.id} type="button" className="db-rail-engine environment-context" style={environmentStyle(environmentOf(c, props.preferences[c.id]))} disabled={running}
             title={c.name + ' · ' + environmentOf(c, props.preferences[c.id])} aria-label={c.name} aria-pressed={active.id === c.id} onClick={() => onSelect(c.id)}>
             <DbDriverIcon driver={c.driver} size={17} />
             <span className="dbc-dot" data-state={statuses[c.id]?.state ?? 'disconnected'} />
@@ -137,6 +138,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
                 <DbDriverIcon driver={conn.driver} size={16} />
                 <span className="min-w-0 flex-1">
                   <span className="dbc-item-name">{props.preferences[conn.id]?.favorite && <Star className="mr-1 inline text-warning" size={11} fill="currentColor" />}{conn.name}</span>
+                  <span className="dbc-item-sub"><EnvironmentBadge name={environmentOf(conn, props.preferences[conn.id])} /></span>
                   <span className="dbc-item-sub">{sub}{state === 'connected' ? ` · ${statuses[conn.id].latencyMs} ms` : ''}</span>
                 </span>
                 <span className="dbc-dot" data-state={state} title={state} />
@@ -190,6 +192,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         </button>
         {settingsOpen && <div id="dbc-settings" className="dbc-settings">
         <Field label="Environment">
+          <EnvironmentBadge name={environmentOf(active, props.preferences[active.id])} />
           <select className={inputCls} value={active.environment || props.preferences[active.id]?.environment || 'Automatic'} onChange={event => onUpdate({ environment: event.target.value === 'Automatic' ? '' : event.target.value })}>
             {environments.map(env => <option value={env} key={env}>{env === 'Automatic' ? 'Automatic · ' + environmentOf({ ...active, environment: '' }) : env}</option>)}
           </select>

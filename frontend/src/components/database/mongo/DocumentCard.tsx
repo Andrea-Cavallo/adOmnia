@@ -60,7 +60,7 @@ export interface FieldEdit {
   unset: (path: string) => Promise<void>
 }
 
-function InlineValueEditor({ value, onSave, onCancel }: { value: unknown; onSave: (v: unknown) => Promise<void>; onCancel: () => void }) {
+export function InlineValueEditor({ value, onSave, onCancel }: { value: unknown; onSave: (v: unknown) => Promise<void>; onCancel: () => void }) {
   const [text, setText] = useState(() => JSON.stringify(toEditable(value)))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)

@@ -55,9 +55,9 @@ it('starts a cell edit from F2 on a focused grid cell', async () => {
         />,
       )
     })
-    const cell = host.querySelector<HTMLTableCellElement>('td[role="gridcell"][tabindex="-1"]')
+    const cell = host.querySelector<HTMLTableCellElement>('td[role="gridcell"][tabindex="0"]')
     expect(cell).toBeTruthy()
-    expect(cell?.getAttribute('title')).toBe('Double-click or F2 to edit')
+    expect(cell?.getAttribute('title')).toBe('Double-click or F2 to edit; Ctrl+C to copy')
     await act(async () => {
       cell!.focus()
       cell!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }))
