@@ -1,6 +1,6 @@
 import { reportWorkspaceInteractive } from '@/lib/startupPerformance'
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react'
-import { ArrowLeft, Check, ChevronsRight, Circle, Columns2, MoreHorizontal, PanelsTopLeft, Plus, Rows2, Save, Send, Square, Trash2, Wrench, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronsRight, Circle, MoreHorizontal, Plus, Save, Send, Square, Trash2, Wrench, X } from 'lucide-react'
 import { useAppStore, type RailItem } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import { useCollectionsStore } from '@/stores/collections'
@@ -30,7 +30,7 @@ import { DropToast } from '@/components/layout/DropToast'
 import type { DropFeedback } from '@/hooks/useFileDrop'
 import { requestWithUrlInput, resolvedRequestUrl } from '@/lib/requestUrl'
 import { useNavigationTranslation, useUiTranslation, type UiMessage } from '@/lib/uiI18n'
-import { DetachRequest, DetachRequestAndResponse } from '@/wailsjs/go/main/App'
+import { DetachRequest } from '@/wailsjs/go/main/App'
 import { EventsOn } from '@/wailsjs/runtime/runtime'
 import { useWorkspaceHydration, useWorkspaceHydrationShell } from '@/hooks/useWorkspaceHydration'
 import { WorkspaceMainSkeleton, WorkspacePanelHeaderSkeleton } from '@/components/layout/WorkspaceHydrationShell'
@@ -241,55 +241,6 @@ function loadRequestResponseLayout(): RequestResponseLayout {
   } catch {
     return 'horizontal'
   }
-}
-
-/**
- * Request/Response arrangement switch. It lives in the response header so the
- * whole workflow keeps a single row of layout controls at the top right.
- */
-function LayoutSwitcher({ layout, onLayoutChange, onDetach, compact }: {
-  compact?: boolean
-  layout: RequestResponseLayout
-  onLayoutChange: (layout: RequestResponseLayout) => void
-  onDetach?: () => void
-}) {
-  const tr = useUiTranslation()
-  return (
-    <div className="flex items-center rounded border border-border-2 bg-surface-2 p-0.5" role="group" aria-label={tr('Request and response layout')}>
-      <button
-        type="button"
-        onClick={() => onLayoutChange('vertical')}
-        title={tr('Stack Request above Response')}
-        aria-label={tr('Stack Request above Response')}
-        aria-pressed={layout === 'vertical'}
-        className={cn('grid h-6 w-6 place-items-center rounded transition-colors', layout === 'vertical' ? 'bg-accent/15 text-accent' : 'text-text-4 hover:bg-surface-3 hover:text-text-2')}
-      >
-        <Rows2 size={13} />
-      </button>
-      <button
-        type="button"
-        disabled={compact}
-        onClick={() => onLayoutChange('horizontal')}
-        title={tr('Show Request and Response side by side')}
-        aria-label={tr('Show Request and Response side by side')}
-        aria-pressed={layout === 'horizontal'}
-        className={cn('grid h-6 w-6 place-items-center rounded transition-colors', layout === 'horizontal' ? 'bg-accent/15 text-accent' : 'text-text-4 hover:bg-surface-3 hover:text-text-2')}
-      >
-        <Columns2 size={13} />
-      </button>
-      {onDetach && (
-        <button
-          type="button"
-          onClick={onDetach}
-          title={tr('Open Request and Response in separate windows')}
-          aria-label={tr('Open Request and Response in separate windows')}
-          className="grid h-6 w-6 place-items-center rounded text-text-4 transition-colors hover:bg-surface-3 hover:text-text-2"
-        >
-          <PanelsTopLeft size={13} />
-        </button>
-      )}
-    </div>
-  )
 }
 
 function ActiveRequestBar({
@@ -725,20 +676,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     }
   }, [detachedTabIds, moduleTabs, setActiveTab, setDetached, tr])
 
-  const detachRequestAndResponse = useCallback(async () => {
-    const tab = useTabsStore.getState().tabs.find((candidate) => candidate.id === activeTabId)
-    if (!tab || tab.tool || detachedTabIds[tab.id]) return
-    const snapshot = JSON.stringify({
-      tab,
-      viewState: useTabsStore.getState().getViewState(tab.id),
-      environmentId: useEnvironmentsStore.getState().activeEnvId,
-    })
-    await DetachRequestAndResponse(tab.id, snapshot, tab.request.name || tab.request.url || tr('API Request'))
-    setDetached(tab.id, true)
-    const nextTab = moduleTabs.find((candidate) => candidate.id !== tab.id && !detachedTabIds[candidate.id])
-    if (nextTab) setActiveTab(nextTab.id)
-  }, [activeTabId, detachedTabIds, moduleTabs, setActiveTab, setDetached, tr])
-
   // The main window remains the coordinator while a native request window is
   // open. It receives fresh snapshots and restores the same tab on attach or
   // native close, without creating a second request model.
@@ -776,7 +713,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const composerScrollRef = useRef<HTMLDivElement>(null)
 
   // ── Resizable horizontal split: Composer (left) | drag | Response (right) ──
-  const [preferredLayout, setRequestResponseLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
+  const [preferredLayout] = useState<RequestResponseLayout>(loadRequestResponseLayout)
   const [compact, setCompact] = useState(false)
   const observeSplit = useCallback((element: HTMLDivElement | null) => {
     if (!element || rail !== 'collections') return
@@ -831,11 +768,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     document.addEventListener('mousemove', handleMove)
     document.addEventListener('mouseup', handleUp)
   }, [composerHeight, composerWidth, requestResponseLayout])
-
-  const changeRequestResponseLayout = useCallback((layout: RequestResponseLayout) => {
-    setRequestResponseLayout(layout)
-    safeSetItem(REQUEST_RESPONSE_LAYOUT_KEY, layout)
-  }, [])
 
   // HTTP uses pane-relative CSS limits. Keep the saved dimensions when moving
   // a window to a smaller screen and back.
@@ -1345,13 +1277,11 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                   <WebSocketMessagesPanel
                     key={activeTab.id}
                     tabId={activeTab.id}
-                    headerActions={<LayoutSwitcher layout={requestResponseLayout} onLayoutChange={changeRequestResponseLayout} />}
                   />
                 ) : grpcStreamTab ? (
                   <GrpcStreamPanel
                     key={activeTab.id}
                     tabId={activeTab.id}
-                    headerActions={<LayoutSwitcher layout={requestResponseLayout} onLayoutChange={changeRequestResponseLayout} />}
                   />
                 ) : (
                 <LiveResponseFrame tabId={activeTab.id} loading={!!activeTab.loading}>
@@ -1364,14 +1294,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                   oaPath={oaPath}
                   oaMethod={oaMethod}
                   assertions={activeTab.request.assertions}
-                  headerActions={
-                    <LayoutSwitcher
-                      compact={compact}
-                      layout={requestResponseLayout}
-                      onLayoutChange={changeRequestResponseLayout}
-                      onDetach={standaloneTabId ? undefined : () => { void detachRequestAndResponse() }}
-                    />
-                  }
                 />
                 </LiveResponseFrame>
                 )}

@@ -213,7 +213,6 @@ export function KVEditor({ rows, onChange, keyPlaceholder = 'Key', valuePlacehol
   const [openValueId, setOpenValueId] = useState<string | null>(null)
   const [presetQuery, setPresetQuery] = useState('')
   const headerNames = Array.from(new Set(HEADER_PRESETS.map(([key]) => key)))
-  const presetCount = HEADER_PRESETS.reduce<Record<string, number>>((acc, [key]) => { acc[key] = (acc[key] ?? 0) + 1; return acc }, {})
   const normalizedPresetQuery = presetQuery.trim().toLowerCase()
   const visiblePresetGroups = HEADER_PRESET_GROUPS
     .map((group) => ({
@@ -375,20 +374,24 @@ export function KVEditor({ rows, onChange, keyPlaceholder = 'Key', valuePlacehol
             />
           </div>
           {visiblePresetGroups.map((group) => (
-            <div key={group.label} className="mb-1.5 last:mb-0">
-              <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-text-4">{tr(group.label as UiMessage)}</div>
-              <div className="flex flex-wrap gap-1">
-                {group.items.map(([key, value]) => (
-                  <button
-                    key={`${key}:${value}`}
-                    onClick={() => add(key, value)}
-                    className="rounded border border-border-2 bg-surface-1 px-2 py-0.5 text-[10px] text-text-3 hover:border-accent/50 hover:text-text-1"
-                    title={`${key}: ${value}`}
-                  >
-                    {presetCount[key] > 1 ? `${key}: ${value}` : key}
-                  </button>
-                ))}
+            <div key={group.label} className="mb-2 last:mb-0">
+              <div className="grid grid-cols-[28px_1fr_1fr_28px] gap-1 border-b border-border-1 py-1 text-[9px] font-semibold uppercase tracking-wider text-text-4">
+                <span />
+                <span>{tr(group.label as UiMessage)}</span>
               </div>
+              {group.items.map(([key, value]) => (
+                <button
+                  key={`${key}:${value}`}
+                  type="button"
+                  onClick={() => add(key, value)}
+                  className="group grid h-7 w-full grid-cols-[28px_1fr_1fr_28px] items-center gap-1 rounded text-left text-xs text-text-2 hover:bg-surface-2 hover:text-text-1"
+                  title={`${key}: ${value}`}
+                >
+                  <Plus size={12} className="justify-self-center text-text-4 group-hover:text-accent" />
+                  <span className="truncate px-2">{key}</span>
+                  <span className="truncate px-2 font-mono text-[11px] text-text-3 group-hover:text-text-2">{value}</span>
+                </button>
+              ))}
             </div>
           ))}
           {visiblePresetGroups.length === 0 && (
