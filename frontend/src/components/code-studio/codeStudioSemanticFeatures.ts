@@ -82,9 +82,11 @@ function scheduleSemanticRetry(documentId: string): void {
 /** Java: `@Nome` è sempre un'annotazione (JDT LS la tipa a volte come interfaccia) e le variabili hanno il loro colore. */
 function semanticContextFor(model: Monaco.editor.ITextModel): SemanticRemapContext {
   const importRanges = importColorRanges(model.getValue(), model.getLanguageId())
-  if (model.getLanguageId() !== 'java') return { importRanges }
+  const lineLength = (line: number) => line < model.getLineCount() ? model.getLineMaxColumn(line + 1) - 1 : -1
+  if (model.getLanguageId() !== 'java') return { importRanges, lineLength }
   return {
     importRanges,
+    lineLength,
     isAnnotationAt: (line, start) => start > 0 && line < model.getLineCount() && model.getLineContent(line + 1).charAt(start - 1) === '@',
     variableType: 'javaVariable',
   }
