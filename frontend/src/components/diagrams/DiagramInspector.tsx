@@ -25,6 +25,8 @@ const strokes = STYLE_PALETTE.map((entry) => ({ id: entry.id, label: entry.label
 const textColors = [{ id: 'theme', label: 'Theme', color: '' }, { id: 'light', label: 'Light', color: '#e8e6e1' }, { id: 'dark', label: 'Dark', color: '#16171a' }, { id: 'green', label: 'Green', color: '#3fb96b' }]
 /** Geometries whose corners follow the radius; the others draw their own outline. */
 const RADIUS_GEOMETRIES = new Set(['rectangle', 'rounded', 'container', 'legend'])
+/** The radius outlineOf() draws when the shape keeps its own corners (style.radius = 0). */
+const DEFAULT_RADIUS: Record<string, number> = { rounded: 10, container: 8, legend: 6 }
 
 function DiagramSettingsPanel() {
   const doc = useDiagramStudio((state) => state.doc)
@@ -124,6 +126,7 @@ function NodeInspector({ nodes }: { nodes: DiagramNode[] }) {
   const resize = (dimension: 'width' | 'height', value: number) =>
     commit((graph) => ({ ...graph, nodes: graph.nodes.map((node) => (ids.includes(node.id) ? { ...node, [dimension]: value } : node)) }))
   const locked = nodes.every((node) => node.data.locked)
+  const radius = first.data.style.radius > 0 ? first.data.style.radius : DEFAULT_RADIUS[definition.geometry] ?? 0
 
   return (
     <div key={ids.join(',')}>
@@ -154,7 +157,7 @@ function NodeInspector({ nodes }: { nodes: DiagramNode[] }) {
         <Field label="Border" wide><ColorField value={first.data.style.stroke} swatches={strokes} onChange={(stroke) => style({ stroke })} /></Field>
         <Field label="Border width"><NumberField key={first.data.style.strokeWidth} value={first.data.style.strokeWidth} min={0} max={8} step={0.5} onCommit={(strokeWidth) => style({ strokeWidth })} /></Field>
         {RADIUS_GEOMETRIES.has(definition.geometry) && (
-          <Field label="Corner radius"><NumberField key={`r${first.data.style.radius}`} value={first.data.style.radius} min={0} max={80} onCommit={(radius) => style({ radius })} /></Field>
+          <Field label="Corner radius"><NumberField key={`r${first.data.style.radius}`} value={radius} min={0} max={80} onCommit={(nextRadius) => style({ radius: nextRadius })} /></Field>
         )}
         <Toggle label="Dashed border" checked={first.data.style.dashed} onChange={(dashed) => style({ dashed })} />
         <Field label="Text color" wide><ColorField value={first.data.style.textColor} swatches={textColors} onChange={(textColor) => style({ textColor })} /></Field>

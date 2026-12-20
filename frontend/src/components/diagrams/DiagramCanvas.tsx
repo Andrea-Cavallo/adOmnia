@@ -232,9 +232,15 @@ export function DiagramCanvas() {
         multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
         elevateNodesOnSelect={false}
         onInit={(instance) => {
+          // A blank diagram opens at 100%: an old saved zoom (e.g. 57% from a large diagram) must not
+          // carry over to a new empty canvas.
+          if (doc.nodes.length === 0) {
+            void instance.setViewport({ x: 0, y: 0, zoom: 1 })
+            return
+          }
           // A diagram never viewed before (a template, an import) is framed once; a saved view is kept.
           const fresh = doc.viewport.x === 0 && doc.viewport.y === 0 && doc.viewport.zoom === 1
-          if (fresh && doc.nodes.length > 0) void instance.fitView({ maxZoom: 1, padding: 0.15 })
+          if (fresh) void instance.fitView({ maxZoom: 1, padding: 0.15 })
         }}
       >
         {settings.grid !== 'none' && (
