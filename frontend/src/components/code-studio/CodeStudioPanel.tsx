@@ -979,7 +979,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'view.zenMode': return toggleZen()
       case 'view.toggleProject': return store.updateLayout({ projectOpen: !store.layout.projectOpen })
       case 'view.toggleStructure': return store.updateLayout({ structureOpen: !store.layout.structureOpen })
-      case 'view.toggleBottom': return store.updateLayout({ bottomOpen: !store.layout.bottomOpen })
+      case 'view.toggleBottom': return useCodeStudioLspStore.getState().toggleBottomPane()
       case 'view.toggleIgnored': return void store.toggleShowIgnored()
       case 'go.toolchains': return setToolchainOpen(true)
       case 'go.detect': return void store.detectToolchain()

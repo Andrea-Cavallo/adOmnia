@@ -18,6 +18,7 @@ import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { ideLanguage, IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { LanguageBrandIcon } from '@/components/ide/LanguageBrandIcon'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useAppStore } from '@/stores/app'
 import { groupConfigurationsByUnit, unitOfConfiguration } from '@/lib/code-studio/runUnits'
 import { useDetectedRunItems } from './useDetectedRunItems'
@@ -224,7 +225,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       <RailToggle />
       {mainMenu}
       {([{ key: 'projectOpen', label: 'Toggle project pane', icon: PanelLeft }, { key: 'bottomOpen', label: 'Toggle bottom pane', icon: PanelBottom }, { key: 'structureOpen', label: 'Toggle structure pane', icon: PanelRight }] as const).map(({ key, label, icon: Icon }) => (
-        <button key={key} type="button" aria-label={label} title={label} className="code-studio-icon-button h-8 w-8" onClick={() => { const state = useCodeStudioStore.getState(); state.updateLayout({ [key]: !state.layout[key] }) }}><Icon size={16} /></button>
+        <button key={key} type="button" aria-label={label} title={label} className="code-studio-icon-button h-8 w-8" onClick={() => { if (key === 'bottomOpen') return useCodeStudioLspStore.getState().toggleBottomPane(); const state = useCodeStudioStore.getState(); state.updateLayout({ [key]: !state.layout[key] }) }}><Icon size={16} /></button>
       ))}
       </div>
       <div className="code-studio-header-center">

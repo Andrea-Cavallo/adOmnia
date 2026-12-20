@@ -193,6 +193,7 @@ interface GoIDELspState {
   updateSettings: (sessionId: string | null, patch: Partial<GoIDELanguageServerSettings>) => Promise<void>
   updatePreferences: (patch: Partial<GoIDEEditorPreferences>) => void
   showToolWindow: (view: GoIDEToolWindow) => void
+  toggleBottomPane: () => void
   showReferences: (sessionId: string, view: GoIDEReferencesView) => void
   setSearchResult: (sessionId: string, result: GoIDESearchResult | null) => void
   handleEvent: (event: GoIDEEvent) => void
@@ -471,6 +472,13 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
     const preferences = { ...get().preferences, ...patch }
     set({ preferences })
     safeSetItem(SETTINGS_KEY, JSON.stringify({ settings: get().settings, preferences, version: PREFERENCES_VERSION }))
+  },
+
+  toggleBottomPane: () => {
+    const { layout, updateLayout } = useCodeStudioStore.getState()
+    // Search project è un modale, non una tool window del pannello in basso: riaprendo il pannello si torna a Run.
+    if (!layout.bottomOpen && get().toolWindow === 'find') set({ toolWindow: 'run' })
+    updateLayout({ bottomOpen: !layout.bottomOpen })
   },
 
   showToolWindow: (toolWindow) => {
