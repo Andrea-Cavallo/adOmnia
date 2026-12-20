@@ -28,7 +28,7 @@ Metti un breakpoint nel handler. Avvia Debug oppure scegli Debug Request dalle a
 
 Se adOmnia riconosce la route, la barra HANDLER offre **Open in Code Studio**. Route dinamiche o framework non supportati possono richiedere la configurazione manuale del debug.
 
-![Code Studio fermo su un breakpoint](../assets/screenshots/go-debugger.png)
+![Code Studio fermo su un breakpoint](../assets/screenshots/ado-debug-1.png)
 
 ## 5. Collega log, database e messaggi
 

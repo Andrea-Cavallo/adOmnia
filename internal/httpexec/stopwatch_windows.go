@@ -18,7 +18,7 @@ var (
 		if qpf.Find() != nil {
 			return 0
 		}
-		_, _, _ = qpf.Call(uintptr(unsafe.Pointer(&f))) // never fails on XP and later
+		_, _, _ = qpf.Call(uintptr(unsafe.Pointer(&f))) // nosemgrep: go.lang.security.audit.unsafe.use-of-unsafe-block -- Win32 out-parameter to a local int64, as syscall requires (never fails on XP and later)
 		return f
 	}()
 )
@@ -31,7 +31,7 @@ type stopwatch struct {
 func startStopwatch() stopwatch {
 	s := stopwatch{start: time.Now()}
 	if qpcFreq > 0 {
-		_, _, _ = qpc.Call(uintptr(unsafe.Pointer(&s.ticks)))
+		_, _, _ = qpc.Call(uintptr(unsafe.Pointer(&s.ticks))) // nosemgrep: go.lang.security.audit.unsafe.use-of-unsafe-block -- Win32 out-parameter to a local int64, as syscall requires
 	}
 	return s
 }
@@ -41,7 +41,7 @@ func (s stopwatch) elapsed() time.Duration {
 		return time.Since(s.start)
 	}
 	var now int64
-	_, _, _ = qpc.Call(uintptr(unsafe.Pointer(&now)))
+	_, _, _ = qpc.Call(uintptr(unsafe.Pointer(&now))) // nosemgrep: go.lang.security.audit.unsafe.use-of-unsafe-block -- Win32 out-parameter to a local int64, as syscall requires
 	d := now - s.ticks
 	return time.Duration(d/qpcFreq)*time.Second + time.Duration(d%qpcFreq*int64(time.Second)/qpcFreq)
 }

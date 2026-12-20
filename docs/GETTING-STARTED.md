@@ -30,7 +30,7 @@ Set a breakpoint in the handler. Start a Debug configuration, or choose **Debug 
 
 Send the request. At a breakpoint, inspect locals, watches, frames and goroutines in Code Studio. Continue execution to obtain the response. When the route is recognized, the HANDLER strip offers **Open in Code Studio**.
 
-![Debugger paused with variables and goroutines](../assets/screenshots/go-debugger.png)
+![Debugger paused with variables and goroutines](../assets/screenshots/ado-debug-1.png)
 
 ## 5. Inspect what the request touched
 
