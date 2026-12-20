@@ -71,7 +71,7 @@ export function readDiagram(raw: unknown): DiagramDocument {
     pages,
     activePageId: active.id,
     // Only the line grid remains: a saved dotted grid (or anything unknown) opens as a clean canvas.
-    settings: { ...DEFAULT_SETTINGS, ...settings, grid: settings.grid === 'lines' ? 'lines' : 'none' } as DiagramDocument['settings'],
+    settings: { ...DEFAULT_SETTINGS, ...settings, grid: settings.grid === 'lines' || settings.grid === 'none' || settings.grid === 'dots' ? settings.grid : 'dots' } as DiagramDocument['settings'],
     ...(originOf(file.origin) ? { origin: originOf(file.origin)! } : {}),
     createdAt: finite(file.createdAt, now),
     updatedAt: finite(file.updatedAt, now),

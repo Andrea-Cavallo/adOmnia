@@ -14,7 +14,7 @@ import { shortcutLabel } from './diagramActions'
 import { GenerateDialog, type GenerateMode } from './GenerateDialog'
 
 /** A button that opens a small list below it; closes on pick, outside click or Escape. */
-function Dropdown({ label, icon, title, children }: { label: string; icon: ReactNode; title: string; children: (close: () => void) => ReactNode }) {
+function Dropdown({ label, icon, title, buttonClassName, children }: { label: string; icon: ReactNode; title: string; buttonClassName?: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -27,7 +27,7 @@ function Dropdown({ label, icon, title, children }: { label: string; icon: React
   }, [open])
   return (
     <div ref={ref} className="diagram-dropdown">
-      <button type="button" className="diagram-bar-button" title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className={cn("diagram-bar-button", buttonClassName)} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         {icon}<span>{label}</span><ChevronDown size={11} />
       </button>
       {open && <div className="diagram-menu diagram-menu--dropdown" role="menu">{children(() => setOpen(false))}</div>}
@@ -103,7 +103,7 @@ export function DiagramTopBar({ canvas }: { canvas: () => HTMLElement | null }) 
 
   return (
     <div className="diagram-bar" role="toolbar" aria-label="Diagram">
-      <Dropdown label={doc?.name ?? 'Diagrams'} icon={<FolderOpen size={13} />} title="Open a saved diagram">
+      <Dropdown label={doc?.name ?? 'Diagrams'} icon={<FolderOpen size={13} />} title="Open a saved diagram" buttonClassName="diagram-name-trigger">
         {(close) => (
           <>
             {summaries.map((summary) => (

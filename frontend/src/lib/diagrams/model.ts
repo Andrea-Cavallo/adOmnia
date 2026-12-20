@@ -159,7 +159,7 @@ export interface DiagramDocument extends DiagramGraph {
 
 export interface DiagramSettings {
   /** A clean canvas by default; lines on request. (The dotted grid was removed: files that saved it open clean.) */
-  grid: 'lines' | 'none'
+  grid: 'dots' | 'lines' | 'none'
   snapToGrid: boolean
   gridSize: number
   defaultRouting: EdgeRouting
@@ -175,7 +175,7 @@ export interface DiagramSummary {
   project?: string
 }
 
-export const DEFAULT_SETTINGS: DiagramSettings = { grid: 'none', snapToGrid: true, gridSize: 16, defaultRouting: 'orthogonal' }
+export const DEFAULT_SETTINGS: DiagramSettings = { grid: 'dots', snapToGrid: true, gridSize: 16, defaultRouting: 'orthogonal' }
 export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
 
 export const DEFAULT_EDGE_DATA: DiagramEdgeData = {
