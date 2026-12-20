@@ -54,6 +54,11 @@ func Stop() {
 
 func Start() int {
 	devlog.Info("startHTTPServer", "avvio HTTP sidecar", nil)
+	if err := InitToken(); err != nil {
+		log.Printf("[server] sidecar token: %v", err)
+		devlog.Err("startHTTPServer", "generazione token sidecar fallita", err, nil)
+		return 0
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		log.Printf("[server] failed to bind HTTP sidecar: %v", err)

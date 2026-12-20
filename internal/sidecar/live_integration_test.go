@@ -21,7 +21,9 @@ func TestLiveMockStartStop(t *testing.T) {
 		t.Fatalf("storage open: %v", err)
 	}
 	defer storage.Close()
-	InitToken()
+	if err := InitToken(); err != nil {
+		t.Fatalf("InitToken() error = %v", err)
+	}
 	port := Start()
 	if port == 0 {
 		t.Fatal("sidecar failed to start (port 0)")

@@ -2,6 +2,7 @@ package sidecar
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +10,33 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/oauth"
 )
+
+func TestGenerateSidecarTokenRandFailure(t *testing.T) {
+	_, err := generateSidecarToken(func([]byte) (int, error) {
+		return 0, errors.New("entropy exhausted")
+	})
+	if err == nil {
+		t.Fatal("generateSidecarToken succeeded with a failing reader")
+	}
+}
+
+func TestSecurityRejectsRequestsWhenTokenUnset(t *testing.T) {
+	if err := InitToken(); err != nil {
+		t.Fatalf("InitToken() error = %v", err)
+	}
+	previous := sidecarToken
+	sidecarToken = ""
+	t.Cleanup(func() { sidecarToken = previous })
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/mock/status", nil)
+	WithSecurity(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
+}
 
 func resetOAuthSessionsForTest() {
 	oauth.ResetSessions()
@@ -64,7 +92,9 @@ func TestOAuthAuthorizationCallbackReturnsCodeOnce(t *testing.T) {
 }
 
 func TestSecurityOriginAllowlist(t *testing.T) {
-	InitToken()
+	if err := InitToken(); err != nil {
+		t.Fatalf("InitToken() error = %v", err)
+	}
 	cases := []struct {
 		origin string
 		want   int // status when a valid token is supplied
@@ -96,7 +126,9 @@ func TestSecurityOriginAllowlist(t *testing.T) {
 
 func TestSecurityAllowsOnlyValidOAuthCallbackWithoutSidecarToken(t *testing.T) {
 	resetOAuthSessionsForTest()
-	InitToken()
+	if err := InitToken(); err != nil {
+		t.Fatalf("InitToken() error = %v", err)
+	}
 
 	startRecorder := httptest.NewRecorder()
 	oauth.StartHandler(startRecorder, httptest.NewRequest(http.MethodPost, "/oauth/start", nil))
