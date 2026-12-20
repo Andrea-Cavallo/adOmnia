@@ -77,7 +77,7 @@ export function AppSidebar() {
   return (
     <aside className="hub-side" data-app-rail data-expanded={expanded || undefined} style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
       <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title={t('adOmnia')} onClick={() => setExpanded(value => !value)} />
-      <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
+      <HubBranchedMenu sections={sections} label={t('Primary navigation')} collapsed={!expanded} onExpand={() => setExpanded(true)} />
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
         <button type="button" onClick={() => { setExpanded(false); document.dispatchEvent(new CustomEvent('adomnia:open-palette')) }} title={nav('Search all tools')}><Search size={20} strokeWidth={1.6} /><span>{nav('Search all tools')}</span></button>
         <button type="button" data-testid="sidebar-help-button" onClick={() => { setExpanded(false); document.dispatchEvent(new CustomEvent('adomnia:open-help')) }} title={t('How-To Guide (Shift+?)')} aria-label={t('How-To Guide (Shift+?)')}><HelpCircle size={20} strokeWidth={1.6} /><span>{t('Help')}</span></button>

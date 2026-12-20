@@ -44,7 +44,8 @@ export function DebugBar() {
   const session = primarySession(state, distributed.sessionIds.find(id => state.sessions[id]?.state === 'paused') ?? state.focusedSessionId)
   const live = liveSessions(state)
   const split = useAppStore(s => s.splitView)
-  const hidden = !session || activeRail === 'codestudio'
+  // The Hub shows live services in the Current Project header, so the bar never covers the lists.
+  const hidden = !session || activeRail === 'codestudio' || activeRail === 'welcome'
 
   useEffect(() => {
     if ((hidden && !split) || session?.kind !== 'debug') return

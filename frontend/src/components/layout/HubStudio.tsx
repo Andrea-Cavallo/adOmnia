@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CircleCheck, CircleDot, GitBranch, Layers } from 'lucide-react'
+import { CircleCheck, CircleDot, GitBranch, Layers, Square } from 'lucide-react'
 import { Browser } from '@wailsio/runtime'
 import * as GitSync from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/gitsync'
 import { useAppStore } from '@/stores/app'
@@ -31,16 +31,39 @@ export function Services({ italian }: { italian: boolean }) {
   </>
 }
 
-export function Build({ italian }: { italian: boolean }) {
+async function openStudioProject(fallbackRoot?: string) {
+  useAppStore.getState().setActiveRail('codestudio')
+  const studio = useCodeStudioStore.getState()
+  if (!studio.activeSessionId && fallbackRoot) await studio.openProject(fallbackRoot)
+}
+
+async function runProjectBuild(fallbackRoot?: string) {
+  await openStudioProject(fallbackRoot)
+  const sessionId = useCodeStudioStore.getState().activeSessionId
+  if (!sessionId) return
+  await useCodeStudioStore.getState().startRun('build', { target: '.' })
+}
+
+export function Build({ italian, root }: { italian: boolean; root?: string }) {
+  const sessionId = useCodeStudioStore(s => s.activeSessionId)
   const build = useCodeStudioStore(s => s.executions.findLast(e => e.sessionId === s.activeSessionId && e.kind === 'build'))
-  if (!build) return <><strong>—</strong><small>{italian ? 'Nessuna build' : 'No build yet'}</small></>
+  if (!build) {
+    const canRun = Boolean(sessionId || root)
+    return <>
+      <strong>—</strong>
+      <small>
+        {italian ? 'Nessuna build' : 'No build yet'}
+        {canRun && <> · <button type="button" className="hub-text-link" onClick={() => void runProjectBuild(root)}>{italian ? 'Esegui' : 'Run'} ↗</button></>}
+      </small>
+    </>
+  }
   return <><strong title={build.status}>{build.status}</strong><small title={build.command}>{build.command}</small></>
 }
 
 export interface HubProjectFallback { name: string; root: string }
 
 /** Git facts read once per root: last commit and the remote's web address. */
-function useRepoFacts(root: string, head: string | undefined) {
+function useRepoFacts(root: string, head: string | undefined, nonce: number) {
   const [facts, setFacts] = useState<{ root: string; commit: HubCommit | null; remote: string }>({ root: '', commit: null, remote: '' })
   useEffect(() => {
     if (!root) return
@@ -51,7 +74,7 @@ function useRepoFacts(root: string, head: string | undefined) {
       GitSync.RemoteWebURL(root).catch(() => ''),
     ]).then(([commit, remote]) => { if (alive) setFacts({ root, commit, remote }) })
     return () => { alive = false }
-  }, [root, head])
+  }, [root, head, nonce])
   return facts.root === root ? facts : { root, commit: null, remote: '' }
 }
 
@@ -66,6 +89,41 @@ function syncLabel(status: { ahead: number; behind: number; changes: unknown[]; 
   return parts.length ? { ok: false, text: parts.join(' · ') } : { ok: true, text: italian ? 'Aggiornato' : 'Up to date' }
 }
 
+/** Live services of the open project, inline in the Current Project header. */
+function HubLiveServices({ italian }: { italian: boolean }) {
+  const sessionId = useCodeStudioStore(s => s.activeSessionId)
+  const liveSessions = useDevSessionStore(s => s.sessions)
+  const stop = useDevSessionStore(s => s.stop)
+  const services = useMemo(() => {
+    const scoped = sessionId ? workspaceServices(liveSessions, sessionId) : []
+    if (scoped.length > 0) return scoped
+    return Object.values(liveSessions).filter(session => !session.endedAt).sort((left, right) => left.service.localeCompare(right.service))
+  }, [liveSessions, sessionId])
+  if (services.length === 0) return null
+  return (
+    <div className="hub-live" aria-label={italian ? 'Servizi in esecuzione' : 'Running services'}>
+      {services.map(session => (
+        <span key={session.id} className="hub-live-item">
+          <i className="hub-live-dot" data-state={session.state} aria-hidden="true" />
+          <button type="button" className="hub-live-name" onClick={() => useAppStore.getState().setActiveRail('codestudio')} title={session.service}>
+            {session.service}
+          </button>
+          {session.port ? <span className="hub-live-port">:{session.port}</span> : null}
+          <button
+            type="button"
+            className="hub-live-stop"
+            aria-label={italian ? `Ferma ${session.service}` : `Stop ${session.service}`}
+            title={italian ? `Ferma ${session.service}` : `Stop ${session.service}`}
+            onClick={() => void stop(session.id)}
+          >
+            <Square size={8} fill="currentColor" />
+          </button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** Current Project card: the open Code Studio project (or the last one used) with its git state. */
 export function HubProjectCard({ fallback, italian, children }: { fallback: HubProjectFallback | null; italian: boolean; children: ReactNode }) {
   const session = useCodeStudioStore(s => s.sessions.find(item => item.id === s.activeSessionId))
@@ -73,15 +131,28 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
   const refresh = useCodeStudioVCSStore(s => s.refreshStatus)
   const checkout = useCodeStudioVCSStore(s => s.checkout)
   const sessionId = session?.id
+  const [repoNonce, setRepoNonce] = useState(0)
+  const [inited, setInited] = useState(false)
   useEffect(() => { if (sessionId) void refresh(sessionId) }, [sessionId, refresh])
   const name = session?.project.name ?? fallback?.name ?? ''
   const root = status?.repoRoot || session?.project.rootPath || fallback?.root || ''
-  const { commit, remote } = useRepoFacts(root, status?.head)
+  const { commit, remote } = useRepoFacts(root, status?.head, repoNonce)
   const sync = syncLabel(status, italian)
   const branches = status?.branches?.length ? status.branches : status?.branch ? [status.branch] : []
   const openProject = async () => {
     useAppStore.getState().setActiveRail('codestudio')
     if (!session && fallback) await useCodeStudioStore.getState().openProject(fallback.root)
+  }
+  const initRepo = async () => {
+    if (!root) return
+    try {
+      await GitSync.InitRepo(JSON.stringify({ repoPath: root, branch: 'main' }))
+      setInited(true)
+      setRepoNonce(value => value + 1)
+      if (sessionId) void refresh(sessionId)
+    } catch {
+      // The Hub keeps the empty commit cell: a raw git error does not belong here.
+    }
   }
 
   return (
@@ -105,13 +176,17 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
             </select>
           </label>
         )}
+        <HubLiveServices italian={italian} />
         {sync && <span className="hub-sync" data-ok={sync.ok}>{sync.ok ? <CircleCheck size={20} /> : <CircleDot size={20} />}{sync.text}</span>}
       </header>
       <div className="hub-stats">
         {children}
         <div><div>{italian ? 'Ultimo commit' : 'Last Commit'}
           <strong>{commit?.age ?? '—'}</strong>
-          <small title={commit ? `${commit.hash} ${commit.subject}` : undefined}>{commit?.subject ?? (italian ? 'Nessun commit' : 'No commits')}</small></div>
+          <small title={commit ? `${commit.hash} ${commit.subject}` : undefined}>
+            {commit?.subject ?? (italian ? 'Nessun commit' : 'No commits')}
+            {!commit && root && !inited && <> · <button type="button" className="hub-text-link" onClick={() => void initRepo()}>{italian ? 'Inizializza' : 'Init'} ↗</button></>}
+          </small></div>
           {commit && <i className="hub-signal-dot hub-commit-dot" aria-hidden="true" />}</div>
       </div>
     </section>

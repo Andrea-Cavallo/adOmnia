@@ -75,7 +75,7 @@ export function WelcomePanel() {
   const [phrase] = useState(loadHubPhrase)
   const [recent] = useState(loadRecentFiles)
   const history = useTabsStore((state) => state.responseHistory)
-  const requests = useMemo(() => recentRequests(history, 3), [history])
+  const requests = useMemo(() => recentRequests(history, 4), [history])
   const language = useTranslationLanguage()
   const elapsed = (timestamp: number) => {
     const age = timeAgo(timestamp, now.getTime())
