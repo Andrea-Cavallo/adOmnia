@@ -1,5 +1,4 @@
 import { isGoModPath, syncLocalReplaces } from '@/lib/goModLocalReplaces'
-import { DEFAULT_PANE_SIZES, MIN_PANE_HEIGHT, MIN_PANE_WIDTH } from '@/lib/codeStudioLayout'
 import { fuzzTargetOfCommand, parseFuzzSession, recordFuzzSession } from '@/lib/code-studio/codeStudioFuzzSessions'
 import { recordRunHistory } from '@/lib/code-studio/codeStudioRunHistory'
 import { caretsFor, restoreCarets } from '@/lib/code-studio/codeStudioCaretMemory'
@@ -49,24 +48,15 @@ import {
   deleteGoIDERunConfiguration,
   startGoIDEConfiguredRun,
   startGoIDEConfiguredBuild,
-  type GoIDECapabilities,
-  type GoIDEDocumentDiskState,
-  type GoIDEEvent,
   type GoIDEExecution,
   type GoIDEFileEntry,
   type GoIDEOpenDocument,
-  type GoIDEQuickOpenResult,
-  type GoIDESessionView,
-  type GoIDERecentProject,
-  type GoIDERunRequest,
   type GoIDESession,
   type GoIDEToolchainInfo,
-  type GoIDERecoveredBuffer,
-  type GoIDERunConfiguration,
   type GoIDEToolchainInstallation,
 } from '@/lib/code-studio-api'
 import { openExternalDocument } from '@/lib/code-studio-lsp-api'
-import { DEFAULT_STUDIO_WORKSPACE_ID, listGoIDEStudioWorkspaces, type GoIDEStudioWorkspace } from '@/lib/code-studio-workspaces-api'
+import { DEFAULT_STUDIO_WORKSPACE_ID, listGoIDEStudioWorkspaces } from '@/lib/code-studio-workspaces-api'
 import { codeStudioWindowContext } from '@/lib/code-studio-window-api'
 import { confirm } from '@/lib/confirmDialog'
 import { studioToast } from './codeStudioToast'
@@ -76,8 +66,15 @@ import { scheduleAutoSave } from '@/lib/code-studio/codeStudioAutoSave'
 import { directoriesToRefresh, documentsToCheck, wasDeleted, type GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import { recordRecentFile } from '@/lib/recentFiles'
 import { useWorkspaceHistory } from './codeStudioWorkspaceHistory'
+import { loadLayout, LAYOUT_KEY } from './codeStudioLayoutState'
+import { removeFromSplit, splitFromView, splitViewFor } from './codeStudioSplit'
+import { replaceSession, sessionsInWorkspace } from './codeStudioSelectors'
+import type { ClosedDocument, GoIDEConsoleChunk, GoIDEEditorDocument, GoIDELayout, GoIDESessionViewExtension, GoIDEState } from './codeStudioTypes'
 
-const LAYOUT_KEY = 'adomnia.codestudio.layout.v1'
+export type { GoIDEQuickRunKind, GoIDESplitOrientation, GoIDESplit, GoIDELayout, GoIDEEditorDocument, GoIDEConsoleChunk, GoIDEState, GoIDESessionViewExtension } from './codeStudioTypes'
+export { removeFromSplit } from './codeStudioSplit'
+export { activeGoIDEDocument, activeGoIDERelativePath, dirtyGoIDEDocuments, goIDEDirtyDocuments, goIDEDirtyKey, replaceSession, sessionGoIDEDocument, sessionsInWorkspace } from './codeStudioSelectors'
+
 const MAX_CLOSED_HISTORY = 20
 
 /**
@@ -101,232 +98,17 @@ export function resetDirectoryScanState(): void {
 }
 
 /** Comandi go lanciabili direttamente da menu, CodeLens e gutter. */
-export type GoIDEQuickRunKind = 'maven' | 'build' | 'run' | 'test' | 'tidy' | 'vet' | 'generate' | 'install' | 'make' | 'docker-build' | 'docker-run' | 'docker-compose' | 'command' | 'script' | 'bin' | 'example' | 'build-run'
 
-export type GoIDESplitOrientation = 'right' | 'down'
 
-export interface GoIDESplit {
-  orientation: GoIDESplitOrientation
-  /** File visibile nello split. */
-  documentId: string
-  /** Gruppo di tab proprio dello split, indipendente da quello principale. */
-  tabs: string[]
-}
-
-/** Toglie un documento dal gruppo dello split: se era l'ultimo lo split si chiude. */
-/** Split dell'editor nella forma salvata: percorsi al posto degli ID di documento, che cambiano a ogni avvio. */
-function splitViewFor(split: GoIDESplit | null | undefined, documents: GoIDEEditorDocument[]) {
-  const pathOf = (id: string) => documents.find((item) => item.document.id === id && !item.document.external)?.document.relativePath
-  const activePath = split ? pathOf(split.documentId) : undefined
-  if (!split || !activePath) return undefined
-  return { orientation: split.orientation, activePath, paths: split.tabs.flatMap((id) => pathOf(id) ?? []) }
-}
-
-function splitFromView(view: { orientation: string; activePath: string; paths?: string[] } | null | undefined, documents: GoIDEEditorDocument[]): GoIDESplit | null {
-  if (!view || (view.orientation !== 'right' && view.orientation !== 'down')) return null
-  const idOf = (path: string) => documents.find((item) => item.document.relativePath === path)?.document.id
-  const documentId = idOf(view.activePath)
-  if (!documentId) return null
-  const tabs = (view.paths ?? []).flatMap((path) => idOf(path) ?? [])
-  return { orientation: view.orientation, documentId, tabs: tabs.includes(documentId) ? tabs : [documentId, ...tabs] }
-}
-
-export function removeFromSplit(split: GoIDESplit | null | undefined, documentId: string): GoIDESplit | null {
-  if (!split) return null
-  const tabs = split.tabs.filter((id) => id !== documentId)
-  if (tabs.length === 0) return null
-  if (split.documentId !== documentId) return { ...split, tabs }
-  const index = split.tabs.indexOf(documentId)
-  return { ...split, tabs, documentId: tabs[Math.min(index, tabs.length - 1)] }
-}
-
-interface ClosedDocument {
-  path: string
-  external: boolean
-}
 const MAX_CONSOLE_BYTES = 4 * 1024 * 1024
 
-export interface GoIDELayout {
-  projectWidth: number
-  structureWidth: number
-  bottomHeight: number
-  projectOpen: boolean
-  structureOpen: boolean
-  bottomOpen: boolean
-}
 
-export interface GoIDEEditorDocument extends GoIDEOpenDocument {
-  buffer: string
-  savedContent: string
-  dirty: boolean
-  saving: boolean
-  saveError: string | null
-  externalState: GoIDEDocumentDiskState | null
-}
 
-export interface GoIDEConsoleChunk {
-  sequence: number
-  stream: 'stdout' | 'stderr' | 'system'
-  text: string
-}
-
-const DEFAULT_LAYOUT: GoIDELayout = {
-  ...DEFAULT_PANE_SIZES,
-  projectOpen: true,
-  structureOpen: true,
-  bottomOpen: true,
-}
-
-/** Un layout salvato su un monitor grande non deve produrre pannelli più larghi della finestra attuale. */
-function clampPane(value: number, min: number, viewport: number | undefined, ratio: number): number {
-  const max = viewport && viewport > 0 ? Math.max(min, Math.floor(viewport * ratio)) : Infinity
-  return Math.min(max, Math.max(min, value))
-}
-
-function loadLayout(): GoIDELayout {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY)
-    if (!raw) return DEFAULT_LAYOUT
-    const parsed = JSON.parse(raw) as Partial<GoIDELayout>
-    return {
-      projectWidth: clampPane(parsed.projectWidth ?? DEFAULT_LAYOUT.projectWidth, MIN_PANE_WIDTH, globalThis.innerWidth, 0.5),
-      structureWidth: clampPane(parsed.structureWidth ?? DEFAULT_LAYOUT.structureWidth, MIN_PANE_WIDTH, globalThis.innerWidth, 0.5),
-      bottomHeight: clampPane(parsed.bottomHeight ?? DEFAULT_LAYOUT.bottomHeight, MIN_PANE_HEIGHT, globalThis.innerHeight, 0.7),
-      // Il pannello Files si apre sempre all'avvio: con un progetto aperto i file devono vedersi subito.
-      projectOpen: true,
-      structureOpen: parsed.structureOpen ?? true,
-      bottomOpen: parsed.bottomOpen ?? true,
-    }
-  } catch {
-    return DEFAULT_LAYOUT
-  }
-}
-
-/** Sessioni del workspace Code Studio indicato; quelle senza workspace appartengono al predefinito. */
-export function sessionsInWorkspace(sessions: readonly GoIDESession[], workspaceId: string): GoIDESession[] {
-  return sessions.filter((session) => (session.workspaceId || DEFAULT_STUDIO_WORKSPACE_ID) === workspaceId)
-}
-
-export interface GoIDEState {
-  /** Tutte le sessioni aperte, di ogni workspace Code Studio: l'interfaccia mostra solo quelle del workspace attivo. */
-  sessions: GoIDESession[]
-  recentProjects: GoIDERecentProject[]
-  activeSessionId: string | null
-  /** Workspace Code Studio, indipendenti dai workspace API di adOmnia. */
-  studioWorkspaces: GoIDEStudioWorkspace[]
-  activeWorkspaceId: string
-  capabilities: GoIDECapabilities | null
-  loading: boolean
-  initialized: boolean
-  error: string | null
-  layout: GoIDELayout
-  directoryEntries: Record<string, Record<string, GoIDEFileEntry[]>>
-  directoryLoading: Record<string, boolean>
-  showIgnoredBySession: Record<string, boolean>
-  documents: GoIDEEditorDocument[]
-  activeDocumentBySession: Record<string, string | null>
-  pinnedDocuments: Record<string, boolean>
-  closedDocuments: Record<string, ClosedDocument[]>
-  splitBySession: Record<string, GoIDESplit | null>
-  toolchains: Record<string, GoIDEToolchainInfo | null>
-  toolchainInstallations: Record<string, GoIDEToolchainInstallation>
-  executions: GoIDEExecution[]
-  activeRunBySession: Record<string, string | null>
-  consoleByRun: Record<string, GoIDEConsoleChunk[]>
-  quickOpen: { open: boolean; query: string; loading: boolean; results: GoIDEQuickOpenResult[]; request: number }
-  revealLocation: { documentId: string; line: number; column: number } | null
-  /** Richiesta di mostrare un file HTML in una modalità di preview precisa (Open In → Browser). */
-  htmlPreviewRequest: { token: number; mode: 'editor' | 'split' | 'preview' } | null
-  recoveredBySession: Record<string, GoIDERecoveredBuffer[]>
-  runConfigsBySession: Record<string, GoIDERunConfiguration[]>
-  /** Esecuzione → configurazione che l'ha avviata: serve alla cronologia e al riavvio al salvataggio. */
-  configByRun: Record<string, string>
-  activeConfigBySession: Record<string, string | null>
-  restoredSessions: Record<string, boolean>
-  pathConflicts: Record<string, string[]>
-  initialize: () => Promise<void>
-  openProject: (path?: string) => Promise<void>
-  createProject: (parentPath: string, name: string, modulePath: string, template?: string) => Promise<boolean>
-  removeRecentProject: (path: string) => Promise<void>
-  selectSession: (sessionId: string) => Promise<void>
-  setToolAuthorization: (allowed: boolean) => Promise<void>
-  closeActiveSession: (discardDocuments?: boolean) => Promise<boolean>
-  loadDirectory: (relativePath?: string, options?: { force?: boolean }) => Promise<void>
-  toggleShowIgnored: () => Promise<void>
-  /** preview: tab di anteprima, sostituita dalla prossima anteprima finché non la si modifica o la si rende permanente. */
-  openDocument: (relativePath: string, options?: { preview?: boolean }) => Promise<string | null>
-  /** Tab di anteprima (una per sessione), mostrata in corsivo. */
-  previewDocumentBySession: Record<string, string | null>
-  openLocation: (relativePath: string, line: number, column?: number) => Promise<void>
-  openExternalLocation: (path: string, line: number, column?: number) => Promise<void>
-  ensureDocumentLoaded: (relativePath: string) => Promise<GoIDEEditorDocument | null>
-  selectDocument: (documentId: string) => void
-  updateDocument: (documentId: string, buffer: string) => void
-  saveDocument: (documentId?: string, force?: boolean) => Promise<boolean>
-  saveAllDocuments: (sessionId: string) => Promise<boolean>
-  checkActiveDocument: () => Promise<void>
-  /** Rilegge deliberatamente un file dal disco; conferma prima di scartare un buffer non salvato. */
-  reloadDocumentFromDisk: (relativePath: string) => Promise<void>
-  /** Aggiorna l'albero già aperto e i buffer del ramo scelto senza perdere modifiche non salvate. */
-  refreshProject: (relativePath?: string) => Promise<void>
-  resolveExternalChange: (documentId: string, action: 'reload' | 'keep') => void
-  closeDocument: (documentId: string) => Promise<void>
-  togglePinned: (documentId: string) => void
-  reopenClosedDocument: () => Promise<void>
-  setSplit: (orientation: GoIDESplitOrientation | null) => void
-  setSplitDocument: (documentId: string) => void
-  closeSplitTab: (documentId: string) => void
-  setQuickOpen: (open: boolean) => void
-  searchQuickOpen: (query: string) => Promise<void>
-  detectToolchain: () => Promise<void>
-  configureToolchain: (goBinary: string, environment: Record<string, string>) => Promise<boolean>
-  startRun: (kind: GoIDEQuickRunKind, partial?: Partial<GoIDERunRequest>) => Promise<void>
-  /** Ricarica go.mod/go.sum aperti dopo un comando che li modifica; i buffer sporchi ricevono solo l'avviso. */
-  refreshModuleFiles: (sessionId: string) => Promise<void>
-  /** Modifiche su disco segnalate dal watcher: ricarica i buffer puliti, avvisa sui modificati, aggiorna l'albero. */
-  handleFilesChanged: (sessionId: string, batch: GoIDEFilesChanged) => Promise<void>
-  stopRun: (runId?: string) => Promise<void>
-  closeRun: (runId: string) => Promise<void>
-  restartRun: (runId?: string) => Promise<void>
-  sendRunInput: (runId: string, text: string) => Promise<boolean>
-  hasActiveRuns: (sessionId: string) => Promise<boolean>
-  loadRunConfigurations: (sessionId: string) => Promise<void>
-  saveRunConfiguration: (config: GoIDERunConfiguration) => Promise<GoIDERunConfiguration | null>
-  duplicateRunConfiguration: (configId: string) => Promise<void>
-  renameRunConfiguration: (configId: string, name: string) => Promise<void>
-  reorderRunConfigurations: (configIds: string[]) => Promise<void>
-  deleteRunConfiguration: (configId: string) => Promise<void>
-  selectRunConfiguration: (configId: string | null) => void
-  startConfiguredRun: (configId: string, secrets: Record<string, string>) => Promise<void>
-  startConfiguredBuild: (configId: string) => Promise<void>
-  restoreSessionView: (sessionId: string) => Promise<void>
-  checkPathConflicts: (sessionId: string, relativePath: string) => Promise<void>
-  persistSessionView: (sessionId: string) => Promise<void>
-  recoverBuffer: (sessionId: string, relativePath: string, options?: { confirmConflict?: boolean }) => Promise<void>
-  discardRecoveredBuffer: (sessionId: string, relativePath: string) => Promise<void>
-  handleEvent: (event: GoIDEEvent) => void
-  clearRevealLocation: () => void
-  requestHtmlPreview: (mode: 'editor' | 'split' | 'preview') => void
-  updateLayout: (patch: Partial<GoIDELayout>) => void
-  /** Hide All Tool Windows: chiude Project, Structure e il pannello in basso; di nuovo li ripristina com'erano. */
-  toggleEditorMaximized: () => void
-  clearError: () => void
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/**
- * Sostituisce la sessione con la sua versione più recente. Le unità dei progetti grandi arrivano con
- * session.updated, che può precedere la risposta di OpenProject: la risposta più vecchia non la sovrascrive.
- */
-export function replaceSession(sessions: GoIDESession[], next: GoIDESession): GoIDESession[] {
-  const index = sessions.findIndex((session) => session.id === next.id)
-  if (index < 0) return [...sessions, next]
-  if (Date.parse(sessions[index].updatedAt) > Date.parse(next.updatedAt)) return sessions
-  return sessions.map((session) => session.id === next.id ? next : session)
-}
 
 /** Un'esecuzione di una configurazione salvata entra nella cronologia locale del progetto. */
 function recordConfiguredRun(state: Pick<GoIDEState, 'configByRun' | 'sessions' | 'runConfigsBySession'>, execution: GoIDEExecution): void {
@@ -419,10 +201,6 @@ export function registerSessionOwnershipGuard(guard: (sessionId: string) => bool
  * Estensioni della vista salvata: altri store (es. navigazione e bookmark) aggiungono i propri campi
  * senza che questo store li importi, così non nascono dipendenze circolari.
  */
-export interface GoIDESessionViewExtension {
-  save: (sessionId: string) => Partial<GoIDESessionView>
-  restore: (sessionId: string, view: GoIDESessionView) => void
-}
 
 const sessionViewExtensions: GoIDESessionViewExtension[] = []
 
@@ -1508,39 +1286,3 @@ function isModuleFile(relativePath: string): boolean {
   return MODULE_FILE_NAMES.has(relativePath.split('/').pop() ?? '')
 }
 
-export function activeGoIDEDocument(state: GoIDEState): GoIDEEditorDocument | null {
-  const sessionId = state.activeSessionId
-  const documentId = sessionId ? state.activeDocumentBySession[sessionId] : null
-  return state.documents.find((item) => item.document.id === documentId) ?? null
-}
-
-export function dirtyGoIDEDocuments(state: GoIDEState, sessionId: string): GoIDEEditorDocument[] {
-  return state.documents.filter((item) => item.document.sessionId === sessionId && item.dirty)
-}
-
-/** Documento attivo di una sessione: il selector re-renderizza solo quando cambia quel documento. */
-export function sessionGoIDEDocument(state: GoIDEState, sessionId: string): GoIDEEditorDocument | null {
-  const documentId = state.activeDocumentBySession[sessionId] ?? null
-  return state.documents.find((item) => item.document.id === documentId && item.document.sessionId === sessionId) ?? null
-}
-
-/** Path del documento attivo: primitiva, non ridisegna il pannello a ogni battuta. */
-export function activeGoIDERelativePath(state: GoIDEState, sessionId: string): string {
-  return sessionGoIDEDocument(state, sessionId)?.document.relativePath ?? ''
-}
-
-/**
- * Chiave dei documenti dirty (id separati da virgola). Stringa primitiva che
- * cambia solo quando l'insieme dei dirty cambia, non quando i buffer vengono
- * rigenerati a ogni battuta.
- */
-export function goIDEDirtyKey(state: GoIDEState): string {
-  let key = ''
-  for (const item of state.documents) if (item.dirty) key += `${item.document.id},`
-  return key
-}
-
-/** Tutti i documenti dirty della finestra (tutte le sessioni). */
-export function goIDEDirtyDocuments(state: GoIDEState): GoIDEEditorDocument[] {
-  return state.documents.filter((item) => item.dirty)
-}
