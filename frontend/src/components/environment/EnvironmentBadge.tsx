@@ -1,32 +1,25 @@
 import type { CSSProperties } from 'react'
-import { cn } from '@/lib/utils'
+import { AlertTriangle } from 'lucide-react'
+import { stageTone, type StageTone } from '@/lib/envMatrix'
+import './environmentColors.css'
 
-const TONE: Record<string, string> = {
-  Production: 'border-error/40 text-error',
-  Staging: 'border-warning/40 text-warning',
-  Test: 'border-accent/40 text-accent',
-  Development: 'border-border-2 text-text-2',
-  Local: 'border-border-2 text-text-3',
+const colors: Record<StageTone, string> = {
+  success: 'var(--color-success)',
+  info: 'var(--color-warning)',
+  warning: 'color-mix(in srgb, var(--color-warning) 45%, var(--color-error))',
+  error: '#991b1b',
+  accent: 'var(--color-text-4)',
 }
 
-/** Colour cue for a connection environment, used on the compact engine rail. */
 export function environmentStyle(name: string): CSSProperties {
-  if (name === 'Production') return { boxShadow: 'inset 2px 0 0 var(--color-error)' }
-  if (name === 'Staging') return { boxShadow: 'inset 2px 0 0 var(--color-warning)' }
-  return {}
+  return { '--environment-color': colors[stageTone(name)] } as CSSProperties
 }
 
-/** Compact environment label for Database Studio connections and the workspace header. */
 export function EnvironmentBadge({ name }: { name: string }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide',
-        TONE[name] ?? 'border-border-1 text-text-4',
-      )}
-      title={`Environment: ${name}`}
-    >
-      {name}
-    </span>
-  )
+  return <span className="environment-badge" data-production={stageTone(name) === 'error'} style={environmentStyle(name)}>
+    {stageTone(name) === 'error'
+      ? <AlertTriangle size={12} aria-hidden="true" className="shrink-0" />
+      : <span className="environment-dot" aria-hidden="true" />}
+    <span className="truncate">{name}</span>
+  </span>
 }

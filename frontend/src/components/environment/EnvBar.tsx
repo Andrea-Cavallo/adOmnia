@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Check, X, ChevronDown } from 'lucide-react'
 import type { Environment, EnvVariable } from '@/lib/types'
+import { EnvironmentBadge } from './EnvironmentBadge'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { ensureStandardEnvironments } from '@/stores/environments'
@@ -84,7 +85,7 @@ export function EnvBar({
             title={tr('Open environment matrix')}
           >
             {compact && <span className="api-context-label shrink-0 text-[9px] font-semibold uppercase tracking-wide text-text-4">{tr('Environments')}</span>}
-            <span className={cn('truncate', compact ? 'min-w-0 flex-1 text-left' : 'max-w-[160px]')}>{activeLabel}</span>
+            <span className={cn('truncate', compact ? 'min-w-0 flex-1 text-left' : 'max-w-[160px]')}>{activeEnv ? <EnvironmentBadge name={activeEnv.name} /> : activeLabel}</span>
             {activeEnv && (
               <span className="shrink-0 rounded-sm border border-border-2 bg-surface-1 px-1 text-[9px] text-text-4">
                 {activeVarCount}
@@ -136,7 +137,7 @@ export function EnvBar({
                       : 'text-text-2 hover:bg-surface-3 hover:text-text-1'
                   )}
                 >
-                  {env.name}
+                  <EnvironmentBadge name={env.name} />
                 </button>
               ))}
             </div>

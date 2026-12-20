@@ -20,6 +20,7 @@ import { LanguageBrandIcon } from '@/components/ide/LanguageBrandIcon'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useAppStore } from '@/stores/app'
+import { useDevSessionStore } from '@/stores/devSession'
 import { groupConfigurationsByUnit, unitOfConfiguration } from '@/lib/code-studio/runUnits'
 import { useDetectedRunItems } from './useDetectedRunItems'
 import { useCodeStudioTitlebar, CodeStudioWindowControls } from './CodeStudioTitlebar'
@@ -65,7 +66,7 @@ interface CodeStudioToolbarProps {
   onToggleMaximize?: () => void
 }
 
-type ToolbarMenu = 'project' | 'config' | 'more' | 'studios'
+type ToolbarMenu = 'project' | 'config' | 'more' | 'studios' | 'running'
 
 /** The adOmnia modules you use next to the code: each opens in its own window, beside the IDE. */
 const STUDIOS: ReadonlyArray<{ rail: RailItem; label: string; icon: typeof Send }> = [
@@ -89,6 +90,8 @@ const RECENT_PREFIX = 'recent:'
 const MAX_RECENT_IN_MENU = 8
 const CONFIG_PREFIX = 'config:'
 const DETECTED_PREFIX = 'detected:'
+const RUN_FOCUS_PREFIX = 'run-focus:'
+const RUN_STOP_PREFIX = 'run-stop:'
 
 function goVersion(toolchain: GoIDEToolchainInfo | null): string {
   if (!toolchain?.available) return 'Go not detected'
@@ -107,6 +110,14 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
   const authorized = activeSession.project.authorization === 'tooling-permitted'
   const running = activeExecution?.status === 'running'
+  const executions = useCodeStudioStore(state => state.executions)
+  const liveSessions = useDevSessionStore(state => state.sessions)
+  const runningRuns = useMemo(() => executions.filter(execution => execution.sessionId === activeSession.id && execution.status === 'running'), [executions, activeSession.id])
+  // Service name and port come from the live session linked to the run; a plain program shows its command.
+  const runLabel = (execution: GoIDEExecution) => {
+    const live = Object.values(liveSessions).find(session => session.resourceId === execution.id && !session.endedAt)
+    return { name: live?.service ?? execution.command, port: live?.port ? `:${live.port}` : undefined }
+  }
   const failed = activeExecution?.status === 'failed'
   const profile = useMemo(() => projectProfile(activeSession.project, IDE_LANGUAGE_NAMES), [activeSession.project])
   // Il toolchain Go serve solo ai progetti con unità Go: un'app Node si avvia con Node, non con `go`.
@@ -166,6 +177,20 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       })
       return [...STUDIOS.map(studio => item(studio.rail, studio.label, studio.icon)), ...(more.length ? [{ id: 'more-adomnia-tools', label: 'More adOmnia tools', icon: LayoutGrid, separatorBefore: true, submenu: more }] : [])]
     }
+    if (kind === 'running') return [
+      ...runningRuns.map((execution) => {
+        const { name, port } = runLabel(execution)
+        return {
+          id: `${RUN_FOCUS_PREFIX}${execution.id}`, label: name, shortcut: port, icon: Play, iconClassName: 'text-success',
+          checked: execution.id === activeExecution?.id || undefined,
+          submenu: [
+            { id: `${RUN_FOCUS_PREFIX}${execution.id}`, label: 'Show console', icon: Terminal },
+            { id: `${RUN_STOP_PREFIX}${execution.id}`, label: 'Stop', icon: Square, danger: true },
+          ],
+        }
+      }),
+      ...(runningRuns.length > 1 ? [{ id: 'run-stop-all', label: `Stop all (${runningRuns.length})`, icon: Square, danger: true, separatorBefore: true }] : []),
+    ]
     if (kind === 'config') return [
       // Monorepo: le configurazioni sono raggruppate per unità ("orders · Go") e l'unità è scritta a destra della voce.
       ...groupConfigurationsByUnit(runConfigurations, activeSession.project, IDE_LANGUAGE_NAMES).flatMap((group, groupIndex) => group.items.map((config, index) => ({
@@ -204,6 +229,12 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
     }
     if (id.startsWith(DETECTED_PREFIX)) return void detected.add(id.slice(DETECTED_PREFIX.length))
     if (id.startsWith(CONFIG_PREFIX)) return props.onSelectConfiguration(id.slice(CONFIG_PREFIX.length) || null)
+    if (id.startsWith(RUN_FOCUS_PREFIX)) {
+      const runId = id.slice(RUN_FOCUS_PREFIX.length)
+      return useCodeStudioStore.setState(state => ({ activeRunBySession: { ...state.activeRunBySession, [activeSession.id]: runId } }))
+    }
+    if (id.startsWith(RUN_STOP_PREFIX)) return void useCodeStudioStore.getState().stopRun(id.slice(RUN_STOP_PREFIX.length))
+    if (id === 'run-stop-all') return void Promise.all(runningRuns.map(execution => useCodeStudioStore.getState().stopRun(execution.id)))
     switch (id) {
       case 'workspaces': return setWorkspacesOpen(true)
       case 'build': return props.onBuild()
@@ -253,9 +284,12 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       <div className={`code-studio-run-group ${running ? 'is-running' : loading ? 'is-starting' : failed ? 'is-failed' : ''}`} role="group" aria-label="Run">
         <span className="mx-0.5 h-4 w-px bg-border-1" aria-hidden="true" />
         <button type="button" onClick={props.onRun} disabled={!toolsReady || loading || running || (!!activeConfig && templateFor(activeConfig).run === false)} aria-label="Run" title={(!!activeConfig && templateFor(activeConfig).run === false) ? 'Attach configurations use Debug' : `Run ${activeConfig?.name ?? 'project'} · Ctrl/Cmd+F5`} className="code-studio-icon-button code-studio-run-action h-[28px] px-2">
-          {running || loading ? <Loader2 size={15} className="animate-spin" /> : failed ? <AlertCircle size={15} /> : <Play size={15} fill="currentColor" />}
-          <span className="code-studio-run-label">{running ? 'Running' : loading ? 'Starting' : failed ? 'Retry' : 'Run'}</span>
+          {loading ? <Loader2 size={15} className="animate-spin" /> : running ? <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" /> : failed ? <AlertCircle size={15} /> : <Play size={15} fill="currentColor" />}
+          <span className="code-studio-run-label">{loading ? 'Starting' : running ? 'Running' : failed ? 'Retry' : 'Run'}</span>
         </button>
+        {runningRuns.length > 0 && <button type="button" aria-haspopup="menu" aria-expanded={menu?.kind === 'running'} onClick={(event) => openMenu('running', event.currentTarget)} title="Running services" className={`code-studio-widget code-studio-running-count h-[28px] gap-1 px-1.5 text-success ${menu?.kind === 'running' ? 'is-active' : ''}`}>
+          <span className="font-mono text-[12px] tabular-nums">{runningRuns.length}</span><ChevronDown size={12} />
+        </button>}
         <span role="status" aria-live="polite" className="sr-only">{activeExecution ? `${activeExecution.kind}: ${activeExecution.status}` : 'Ready to run'}</span>
         {running && <button type="button" onClick={props.onStop} aria-label="Stop" title="Stop process tree · Shift+F5" className="code-studio-icon-button h-[28px] w-[32px] bg-danger/15 text-danger"><Square size={12} fill="currentColor" /></button>}
       </div>

@@ -241,7 +241,13 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const [apiToolsOpen, setApiToolsOpen] = useState(() => {
     try { return localStorage.getItem('adomnia.apiToolsOpen') === '1' } catch { return false }
   })
+  // Beside the code the request stays minimal: the tools row (redirects, timeout, cURL…) starts closed and
+  // its toggle there does not change the full-screen preference.
+  const splitView = useAppStore((s) => s.splitView)
+  const [splitToolsOpen, setSplitToolsOpen] = useState(false)
+  const toolsOpen = splitView ? splitToolsOpen : apiToolsOpen
   const toggleApiTools = useCallback(() => {
+    if (useAppStore.getState().splitView) return setSplitToolsOpen((v) => !v)
     setApiToolsOpen((v) => {
       const next = !v
       try { localStorage.setItem('adomnia.apiToolsOpen', next ? '1' : '0') } catch { /* ignore */ }
@@ -757,7 +763,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
           onCancel={handleCancel}
           onSave={handleSave}
           onDelete={confirmDeleteActiveRequest}
-          apiToolsOpen={apiToolsOpen}
+          apiToolsOpen={toolsOpen}
           onToggleApiTools={toggleApiTools}
           recording={recording}
           recordingCount={recordedCalls.length}
@@ -771,7 +777,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
             onChangeRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
             onApplyRequest={(request) => activeTab && updateRequest(activeTab.id, request)}
             onLoadTest={openPerformanceLab}
-            open={apiToolsOpen && !activeTab?.tool}
+            open={toolsOpen && !activeTab?.tool}
           />
           {activeTab && !activeTab.tool && (
             <LiveRequestStrip tabId={activeTab.id} request={activeTab.request} vars={getResolvedVars()} onChange={(request) => updateRequest(activeTab.id, request)} />

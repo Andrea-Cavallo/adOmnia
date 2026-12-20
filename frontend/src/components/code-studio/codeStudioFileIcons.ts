@@ -41,6 +41,7 @@ const GENERIC_EXTENSIONS: Record<string, Extract<CodeStudioFileIconKind, { kind:
 /** Estensioni con un emblema proprio disegnato fra gli asset di Code Studio. */
 const EMBLEM_EXTENSIONS: Record<string, CodeStudioFileIconKind> = {
   properties: { kind: 'properties' },
+  prefs: { kind: 'prefs' },
   bpmn: { kind: 'bpmn' }, bpmn2: { kind: 'bpmn' },
 }
 

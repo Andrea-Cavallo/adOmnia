@@ -17,6 +17,7 @@ type Target struct {
 	Name        string `json:"name"`
 	Workspace   string `json:"workspace"`
 	SessionID   string `json:"sessionId,omitempty"`
+	Language    string `json:"language,omitempty"`
 	Role        string `json:"role,omitempty"`
 	Owner       string `json:"owner,omitempty"`
 	MemoryLimit string `json:"memoryLimit,omitempty"`

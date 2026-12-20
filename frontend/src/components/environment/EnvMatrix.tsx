@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Eye, EyeOff, Plus, Search, Trash2, X, Undo2 } from 'lucide-react'
 import type { Environment } from '@/lib/types'
 import { useEnvironmentsStore } from '@/stores/environments'
-import { addMatrixKey, deleteMatrixKeys, matrixRows, renameMatrixKey, setMatrixSecret, setMatrixValue, stageTone, type StageTone } from '@/lib/envMatrix'
+import { addMatrixKey, deleteMatrixKeys, matrixRows, renameMatrixKey, setMatrixSecret, setMatrixValue } from '@/lib/envMatrix'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { useTranslationLanguage } from '@/lib/lazyTranslations'
+import { EnvironmentBadge, environmentStyle } from './EnvironmentBadge'
 import { cn } from '@/lib/utils'
 
-const TONE_BG: Record<StageTone, string> = { success: 'bg-success', info: 'bg-info', warning: 'bg-warning', error: 'bg-error', accent: 'bg-accent' }
 const KEY_W = 248
 const ENV_W = 260
 const ACTIONS_W = 64
@@ -108,13 +108,12 @@ export function EnvMatrix({ onDeleteEnvironment, onAddEnvironment }: EnvMatrixPr
               const active = env.id === activeEnvId
               const filled = env.variables.filter((v) => v.key.trim() && v.value !== '').length
               return <th key={env.id} className={cn('group/col sticky top-0 z-20 border-b border-border-2 p-0 align-bottom', active ? 'bg-surface-2' : 'bg-surface-1')}>
-                <span className={cn('block h-0.5', TONE_BG[stageTone(env.name)])} />
+                <span className="environment-stripe block h-0.5" style={environmentStyle(env.name)} />
                 <div className="flex items-center gap-1 px-2 py-1.5">
                   <button type="button" onClick={() => setActiveEnv(env.id)} aria-pressed={active} title={tr('Set as active environment')}
                     className="flex min-w-0 flex-1 flex-col items-start rounded px-1.5 py-0.5 text-left outline-none transition-colors hover:bg-surface-3 focus-visible:ring-1 focus-visible:ring-accent">
                     <span className="flex w-full min-w-0 items-center gap-1.5">
-                      <span className={cn('h-2 w-2 shrink-0 rounded-full', TONE_BG[stageTone(env.name)], !active && 'opacity-60')} />
-                      <span className={cn('truncate text-xs font-semibold', active ? 'text-text-1' : 'text-text-2')}>{env.name}</span>
+                      <EnvironmentBadge name={env.name} />
                       {active && <span className="shrink-0 rounded-sm bg-accent/15 px-1 text-[9px] font-semibold uppercase tracking-wide text-accent">{tr('Active')}</span>}
                     </span>
                     <span className="pl-3.5 text-[10px] font-normal tabular-nums text-text-4">{filled} / {rows.length}</span>
