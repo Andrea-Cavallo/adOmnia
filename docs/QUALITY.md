@@ -128,6 +128,22 @@ with SonarCloud when the repository is configured, and skips the job otherwise:
 `sonar-project.properties` is shared with the local runs; the workflow passes `sonar.projectKey`,
 `sonar.organization` and `sonar.host.url` on the command line.
 
+## Documentation-only changes in CI
+
+A push or PR that changes only documentation (`*.md`, `docs/**`, `assets/images/**`) skips the
+expensive part of CI: Go/npm build and tests, platform builds, golangci-lint/govulncheck,
+npm audit, Semgrep, Trivy, gosec and CodeQL. The shared workflow `.github/workflows/changes.yml`
+runs `scripts/ci-code-changed.sh`, which reads the changed files from the GitHub compare API.
+
+- **Still run on every change:** the version checks in *Checks* (they read `README.md`,
+  `docs/BUILD.md` and `AGENTS.md`), gitleaks and the docs/workflow lints (broken Markdown links).
+- **Always full:** tags, manual and scheduled runs, new branches, API errors and diffs of 300 files
+  or more. When in doubt, the script runs everything.
+- Skipped jobs count as passed for the required checks of the main ruleset, so a docs-only PR can
+  be merged in about a minute.
+- No `.md` file is bundled into the app (no Markdown import, no `go:embed` of docs). If that ever
+  changes, narrow `DOC_PATH_PATTERN` in the script.
+
 ## Deliberate choices (read before "fixing" the config)
 
 - **`misspell` is banned from golangci-lint**: it rewrites Italian words as broken English

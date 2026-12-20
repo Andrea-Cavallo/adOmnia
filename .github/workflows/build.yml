@@ -24,8 +24,14 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  # Always runs (it is a required check): documentation-only changes keep the fast
+  # version and docs checks and skip the Go/npm build and tests.
   checks:
     name: Checks
+    needs: changes
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -36,6 +42,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: needs.changes.outputs.code == 'true'
         with:
           go-version-file: go.mod
           cache: true
@@ -66,25 +73,30 @@ jobs:
       # Stessa installazione degli altri workflow (azione condivisa). Il frontend reale si compila più sotto,
       # quindi niente stub di frontend/dist. Il timeout evita che un mirror apt bloccato tenga il job per ore.
       - uses: ./.github/actions/go-wails-prereqs
+        if: needs.changes.outputs.code == 'true'
         # Headroom for the apt retry loop: one stalled mirror attempt must not eat the whole budget.
         timeout-minutes: 20
         with:
           embed-placeholder: 'false'
 
       - name: Installation scripts acceptance
+        if: needs.changes.outputs.code == 'true'
         run: |
           python3 scripts/test_install.py
           python3 build/linux/test_user_install.py
 
       - name: Frontend build
+        if: needs.changes.outputs.code == 'true'
         working-directory: frontend
         run: npm ci --ignore-scripts && npm test && npm run build && npm run check:startup
 
       - name: Startup bundle budget
+        if: needs.changes.outputs.code == 'true'
         working-directory: frontend
         run: npm run check:startup
 
       - name: Go tests
+        if: needs.changes.outputs.code == 'true'
         # Linux artifacts intentionally target Wails' GTK3/WebKitGTK 4.1
         # compatibility backend. Without this tag Wails defaults to GTK4 and
         # WebKitGTK 6.0, which are not the libraries installed above.
@@ -92,11 +104,11 @@ jobs:
 
       # Stessa esecuzione dei test, nessun secondo giro: il numero finisce nel riepilogo del job.
       - name: Go coverage report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         run: bash scripts/coverage-summary.sh coverage.out >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload coverage profile
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: go-coverage
@@ -107,7 +119,7 @@ jobs:
       # Same coverage.out, no second test run. OIDC instead of a stored token: the repository must be
       # enabled on codecov.io. Fork PRs get no OIDC token, so an upload failure never fails the build.
       - name: Upload coverage to Codecov
-        if: ${{ !cancelled() && hashFiles('coverage.out') != '' }}
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && hashFiles('coverage.out') != '' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: coverage.out
@@ -118,7 +130,8 @@ jobs:
 
   windows:
     name: Windows exe
-    needs: checks
+    needs: [changes, checks]
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -184,7 +197,8 @@ jobs:
 
   linux:
     name: Linux tarballs
-    needs: checks
+    needs: [changes, checks]
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -245,11 +259,11 @@ jobs:
 
   macos:
     name: macOS dmg
-    needs: checks
+    needs: [changes, checks]
     # macOS runners are scarce and a dmg takes ~15 min: build it only where it ships or gates a
     # release (tags, main, PRs to main, manual runs). Develop pushes and Dependabot PRs are
     # covered by Checks, Windows and Linux; queuing a dmg for each of them starved the release.
-    if: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main') }}
+    if: ${{ needs.changes.outputs.code == 'true' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref == 'main')) }}
     # Intel pool: the arm64 macos-latest pool kept dropping the job ("not acquired … capacity
     # constraints"). build-macos.sh builds arm64 and amd64 and joins them with lipo on either host.
     runs-on: macos-15-intel
