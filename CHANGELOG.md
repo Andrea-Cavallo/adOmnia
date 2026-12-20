@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- Documentation: add a `docs/README.md` hub, a Performance Lab how-to, refreshed user guides, and link/metadata fixes so install, versions, and localized READMEs match the current product.
+
 ## [1.0.37] — 2026-12-20
 
 - Quality: golangci-lint `modernize` fixes in Database Studio.

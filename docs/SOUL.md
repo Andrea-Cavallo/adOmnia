@@ -20,7 +20,9 @@ Developers deserve a professional API toolbox that respects their privacy, their
 
 ## Product Identity
 
-**adOmnia is a developer toolbox, not a toy.**
+**adOmnia is a local-first desktop Multi-IDE, not a toy.**
+
+In the era of AI-written code, the scarce work is testing, verifying, and understanding what was written. adOmnia puts that loop in one fast, coherent window: APIs, load testing, Kafka and brokers, databases, diagrams, Live Preview, and Code Studio.
 
 It is built for professionals who:
 - Test APIs daily
