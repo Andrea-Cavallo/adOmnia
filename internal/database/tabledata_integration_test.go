@@ -81,4 +81,3 @@ func indexOf(info tableInfo, name string) int {
 	}
 	panic("no column " + name)
 }
-

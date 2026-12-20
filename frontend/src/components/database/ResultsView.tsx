@@ -426,6 +426,7 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
               return (
                 <td
                   key={col}
+                  role="gridcell"
                   tabIndex={cell ? (cell.row === startIndex + idx && cell.column === columnIndex ? 0 : -1) : (idx === 0 && columnIndex === 0 ? 0 : -1)}
                   data-grid-row={startIndex + idx}
                   data-grid-column={columnIndex}

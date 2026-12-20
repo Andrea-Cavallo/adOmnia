@@ -101,7 +101,7 @@ func backupExtension(engine, kind string, compress bool) string {
 	if kind == "native" {
 		ext = map[string]string{"sqlite": ".db", "postgres": ".dump", "mysql": ".sql", "mongodb": ".archive"}[engine]
 	}
-	if compress && !(kind == "native" && engine == "postgres") { // pg_dump -Fc is already compressed
+	if compress && (kind != "native" || engine != "postgres") { // pg_dump -Fc is already compressed
 		ext += ".gz"
 	}
 	return ext
@@ -399,7 +399,7 @@ func verifyBackup(ctx context.Context, path string, man backupManifest) (string,
 		defer db.Close()
 		var ok string
 		if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&ok); err != nil || ok != "ok" {
-			return "", fmt.Errorf("integrity_check: %s %v", ok, err)
+			return "", fmt.Errorf("integrity_check: %s: %w", ok, err)
 		}
 		checks = append(checks, "integrity_check")
 	case man.Engine == "postgres":

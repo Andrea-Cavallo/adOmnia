@@ -162,7 +162,9 @@ function PlanView({ plan }: { plan: Plan }) {
               const expanded = open === t.table
               const details = t.statements.length + t.warnings.length + t.updatedSample.length + t.deletedSample.length > 0 || !!t.conflict
               return [
-                <tr key={t.table} className={cn('border-t border-border-1', details && 'cursor-pointer hover:bg-surface-2')} onClick={() => details && setOpen(expanded ? null : t.table)}>
+                <tr key={t.table} className={cn('border-t border-border-1', details && 'cursor-pointer hover:bg-surface-2')} role="row" tabIndex={details ? 0 : -1} aria-expanded={details ? expanded : undefined}
+                  onClick={() => details && setOpen(expanded ? null : t.table)}
+                  onKeyDown={(e) => { if (details && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(expanded ? null : t.table) } }}>
                   <td className="px-2 py-1 font-mono text-text-1"><ChevronRight size={11} className={cn('mr-1 inline transition-transform', expanded && 'rotate-90', !details && 'invisible')} />{t.table}</td>
                   <td className="px-2 py-1"><span className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', ACTION_STYLE[t.action])}>{t.action}</span></td>
                   <td className="px-2 py-1 text-right tabular-nums">{t.statements.length || ''}</td>
