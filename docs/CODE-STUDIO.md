@@ -1037,7 +1037,7 @@ Language server settings expose opt-in directory filters and module expansion, r
 
 For a large repository, directory filters can select modules explicitly: start with `-` (exclude everything), add `+path/to/module` for each desired module, and finish with `-**/node_modules`. The last matching rule wins. Disabling module expansion reduces workspace scope when the project is opened at a nested directory; disabling it at the module root does not select a subdirectory. Dependencies needed by selected packages may still consume memory. Crash retries now share the start/stop lifecycle lock and are invalidated by stop, close or a new start, preventing a delayed retry from reviving a closed server. See [the local measurements and validation](performance/gopls-memory-2026-10-16.md).
 
-La barra sinistra include Git e sostituisce il pannello precedente quando si seleziona Project, Service logs o una tool window. A destra, Structure contiene Structure, Context e Project; AI Assistant contiene soltanto l’hub AI. Ctrl+F apre la ricerca nel progetto in una finestra dedicata, con filtri e sostituzione espandibili; selezionare un risultato chiude la ricerca e apre la posizione nell’editor.
+La barra sinistra include Git e sostituisce il pannello precedente quando si seleziona Project, Service logs o una tool window. A destra, Structure contiene Structure, Context e Project; AI Assistant contiene soltanto l’hub AI. Con il cursore nell’editor Ctrl+F cerca nel file corrente; fuori dall’editor Ctrl+F, e ovunque Ctrl+Shift+F, apre la ricerca nel progetto in una finestra dedicata (risultati di ogni file in ordine di riga), con filtri e sostituzione espandibili; selezionare un risultato chiude la ricerca e apre la posizione nell’editor.
 
 ### Inline diagnostics
 

@@ -39,10 +39,11 @@ export function limitMatches(groups: Array<[string, GoIDESearchMatch[]]>, limit:
   return visible
 }
 
-function groupMatches(matches: GoIDESearchMatch[]): Array<[string, GoIDESearchMatch[]]> {
+/** Files in arrival order; inside a file, matches top to bottom (streamed chunks can arrive out of order). */
+export function groupMatches(matches: GoIDESearchMatch[]): Array<[string, GoIDESearchMatch[]]> {
   const groups = new Map<string, GoIDESearchMatch[]>()
   for (const match of matches) groups.set(match.relativePath, [...(groups.get(match.relativePath) ?? []), match])
-  return [...groups.entries()]
+  return [...groups.entries()].map(([path, list]) => [path, list.toSorted((a, b) => a.line - b.line || a.column - b.column)])
 }
 
 type ResultRow = { kind: 'file'; path: string; count: number } | { kind: 'match'; path: string; match: GoIDESearchMatch }

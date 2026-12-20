@@ -312,7 +312,7 @@ export function CodeStudioPanel() {
       // Il dialog Scorciatoie sta registrando un tasto: va a lui, non ai comandi.
       if ((event.target as HTMLElement | null)?.closest?.('[data-keymap-recorder]')) return
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !event.altKey && !event.shiftKey
-        && !(event.target as HTMLElement | null)?.closest?.('[role="dialog"], .xterm')) {
+        && !(event.target as HTMLElement | null)?.closest?.('[role="dialog"], .xterm, .monaco-editor')) {
         event.preventDefault()
         event.stopPropagation()
         useCodeStudioLspStore.getState().requestFind('')
