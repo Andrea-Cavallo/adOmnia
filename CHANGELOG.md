@@ -58,6 +58,13 @@ Fixes and improvements from the v1.0.37 QA pass (adomnia-logistics workspace, Go
 - Database Studio TLS: with certificate files set, the `require` mode now verifies the server certificate too; use a CA file for self-signed servers.
 - Code Studio security scan fails when `.adomnia/security.json` is unreadable, writes that file atomically, masks secrets on rune boundaries, and flags unquoted credentials in config files.
 - Detached request windows and the Swagger editor report a missing desktop runtime instead of panicking.
+- **Database Studio: one-way sync** between two connections of the same engine, from a reviewed plan (new tables and columns, new, overwritten and deleted rows) applied only after confirmation, in batches or one transaction per table, with progress, cancel and per-row failures. Read-only targets are refused in Go.
+- **Database Studio: backup and restore.** Native (SQLite, pg_dump, mysqldump, mongodump) or logical SQL backups with manifest, SHA-256 and engine checks, free-space check, gzip, owner-only files and retention; restore checks engine and version, shows what is overwritten and asks for the typed connection name; hourly to monthly schedules with catch-up and history. Guide: `docs/DATABASE-DATA-TRANSFER.md`.
+- Hub: running services in the Current Project header, recent lists that fit 1440×900, a single selected rail section.
+- mTLS: a wrong passphrase on a legacy encrypted PEM key always reports *wrong passphrase or damaged key* (about 1 attempt in 256 used to fail later with an ASN.1 error).
+- Database Studio: editable result cells, the Mongo grid and sync plan rows are keyboard-accessible (`F2`/`Enter` to edit).
+- Releases: tag builds sign `SHA256SUMS.txt` with Sigstore automatically.
+- Settings → About lists `golang.org/x/text` among the third-party licenses.
 - Internal: large Go and frontend files (Code Studio service and bindings, Kafka, Docker Lab, LSP and debug managers, plugins, browser, Kafka/Flows/Power Tools panels, MainArea) are split by domain without behavior changes; wider test coverage for MCP, workspace, request and Swagger windows.
 
 ## [1.0.36] — 2026-12-19
