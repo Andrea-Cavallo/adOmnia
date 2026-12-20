@@ -2,6 +2,7 @@
 package swaggerwindow
 
 import (
+	"errors"
 	"sync"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/windowfit"
@@ -25,14 +26,17 @@ func New(app *application.App) *Manager {
 }
 
 // Open creates the standalone editor or focuses the existing one.
-func (m *Manager) Open() {
+func (m *Manager) Open() error {
+	if m == nil || m.app == nil {
+		return errors.New("desktop runtime not initialised")
+	}
 	m.mu.Lock()
 	if m.window != nil {
 		window := m.window
 		m.mu.Unlock()
 		window.Restore()
 		window.Focus()
-		return
+		return nil
 	}
 
 	winW, winH, winMinW, winMinH := windowfit.Size(m.app, 1320, 880, 800, 560)
@@ -55,4 +59,5 @@ func (m *Manager) Open() {
 		}
 		m.mu.Unlock()
 	})
+	return nil
 }
