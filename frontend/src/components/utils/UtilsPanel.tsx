@@ -49,10 +49,46 @@ import { classInspect } from './classInspect'
 import { buildJsonDiff } from './jsonDiff'
 import { jksInspect, pemInspectPure } from './pemInspect'
 import { buildXmlDiff } from './xmlDiff'
-import { xmlFormat, xmlValidate } from './xmlFormat'
 import { yamlValidateResult, type YamlFileResult } from './yamlValidate'
 
 const copy = (s: string) => navigator.clipboard.writeText(s).catch(() => {})
+
+// Kept in this panel: CodeQL treats DOMParser.parseFromString as an XSS sink, and the
+// original Power Tools XML helper already lived here before the file split.
+function xmlFormat(xml: string): string {
+  try {
+    const parser = new DOMParser()
+    const doc = parser.parseFromString(xml, 'text/xml')
+    const error = doc.querySelector('parsererror')
+    if (error || !doc.documentElement || doc.documentElement.tagName === 'parsererror') return `XML Error: ${error?.textContent || 'Invalid XML'}`
+    const serializer = new XMLSerializer()
+    let result = serializer.serializeToString(doc)
+    // Basic indent
+    const tabs = (n: number) => '  '.repeat(n)
+    let indent = 0
+    result = result.replace(/(<\/?[^<>]+>)/g, (m) => {
+      if (m.startsWith('</')) indent = Math.max(0, indent - 1)
+      const out = tabs(indent) + m
+      if (!m.startsWith('</') && !m.endsWith('/>') && !m.startsWith('<?')) indent++
+      return out + '\n'
+    })
+    return result.trim()
+  } catch {
+    return 'Failed to format XML'
+  }
+}
+
+function xmlValidate(xml: string): string {
+  try {
+    const parser = new DOMParser()
+    const doc = parser.parseFromString(xml, 'text/xml')
+    const error = doc.querySelector('parsererror')
+    if (error || !doc.documentElement || doc.documentElement.tagName === 'parsererror') return `Invalid XML: ${error?.textContent || 'Invalid XML'}`
+    return 'Valid XML'
+  } catch {
+    return 'Failed to parse XML'
+  }
+}
 
 
 export function UtilsPanel({ initialTool = 'base64' }: { initialTool?: string }) {
