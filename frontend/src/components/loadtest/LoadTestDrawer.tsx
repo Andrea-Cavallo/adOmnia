@@ -24,6 +24,7 @@ import { restoreLoadScenario } from './loadTestScenario'
 import { LOAD_PRESETS, workloadSummary, type LoadPreset } from './loadTestPresets'
 import { ComparisonView, LoadTestHistory } from './LoadTestHistory'
 import { LoadRequestScripts } from './LoadRequestScripts'
+import { useLabScripts } from './useLabScripts'
 import './loadTestDrawer.css'
 
 /** Build version shown in Run conditions; local/dev runs fall back to the compiled app version. */
@@ -45,9 +46,11 @@ interface LoadTestDrawerProps {
   onClose: () => void
   /** Set in the Performance Lab tab: the Header Manager edits the tab's own copy of the request. */
   onRequestChange?: (request: RequestItem) => void
+  /** Collection of the saved request, so scripts edited in the lab can be written back. */
+  collectionId?: string
 }
 
-export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDrawerProps) {
+export function LoadTestDrawer({ request, onClose, onRequestChange, collectionId }: LoadTestDrawerProps) {
   const getResolvedVars = useEnvironmentsStore((s) => s.getResolvedVars)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -99,6 +102,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
   const vars = liveVars(getResolvedVars())
   const resolvedUrl = substVars(request.url, vars)
   const cpu = useLoadProfile(resolvedUrl)
+  const scriptEditing = useLabScripts(request, vars, collectionId, onRequestChange)
   const showResults = () => {
     cpu.reset()
     cancelled.current = false
@@ -405,7 +409,7 @@ export function LoadTestDrawer({ request, onClose, onRequestChange }: LoadTestDr
           </div>
         )}
         {(showScripts || (!result && !loading && scriptCount > 0)) && <LoadRequestScripts
-          key={request.id} scripts={request.scripts} enabled={runSetup} disabled={loading} onToggle={setRunSetup} setup={setupResult} />}
+          key={request.id} scripts={request.scripts} enabled={runSetup} disabled={loading} onToggle={setRunSetup} setup={setupResult} editing={scriptEditing} />}
         {!showScripts && <>
         {loading && <LiveProgress progress={progress} timeline={liveTimeline} />}
 

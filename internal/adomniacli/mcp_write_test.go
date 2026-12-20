@@ -219,3 +219,25 @@ func TestMCPCollectionFromCodeResponseIsJSON(t *testing.T) {
 		t.Fatalf("response is not JSON: %v", err)
 	}
 }
+
+func TestMCPSetRequestScriptsChangesOnlyGivenPhases(t *testing.T) {
+	root := exportTestCollection(t, "{{baseUrl}}", "200")
+	request := map[string]any{"id": "req-s", "name": "Login", "type": "request", "method": "POST", "url": "{{baseUrl}}/login",
+		"scripts": map[string]any{"pre": "pm.environment.set('a', 1)", "tests": "pm.test('ok', () => {})"}}
+	if text, isErr := callMCPTool(t, root, "collection_upsert_request", map[string]any{"folder": "Auth", "request": request}); isErr {
+		t.Fatal(text)
+	}
+	if text, isErr := callMCPTool(t, root, "collection_set_request_scripts", map[string]any{"id": "req-s", "post": "pm.environment.set('t', pm.response.json().token)", "tests": ""}); isErr {
+		t.Fatal(text)
+	}
+	text, _ := callMCPTool(t, root, "collection_get_request", map[string]any{"id": "req-s"})
+	if !strings.Contains(text, "pm.environment.set('a', 1)") || !strings.Contains(text, "pm.response.json().token") || strings.Contains(text, "pm.test") {
+		t.Fatalf("scripts not patched: %s", text)
+	}
+	if _, isErr := callMCPTool(t, root, "collection_set_request_scripts", map[string]any{"id": "req-s"}); !isErr {
+		t.Fatal("a call without phases must fail")
+	}
+	if _, isErr := callMCPTool(t, root, "collection_set_request_scripts", map[string]any{"id": "missing", "pre": "x"}); !isErr {
+		t.Fatal("an unknown id must fail")
+	}
+}

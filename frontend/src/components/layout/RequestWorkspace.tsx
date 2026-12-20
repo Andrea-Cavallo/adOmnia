@@ -102,7 +102,7 @@ export function ToolTabPane({ tab }: { tab: Tab }) {
     const change = (request: RequestItem) => { updateRequest(tab.id, request); markClean(tab.id) }
     return (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <LoadTestDrawer key={tab.id} request={tab.request} onRequestChange={change} onClose={() => closeTab(tab.id)} />
+        <LoadTestDrawer key={tab.id} request={tab.request} collectionId={tab.collectionId} onRequestChange={change} onClose={() => closeTab(tab.id)} />
       </div>
     )
   }

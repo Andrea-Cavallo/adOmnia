@@ -53,7 +53,7 @@ args = ["mcp", "--write"]
 
 | Area | Tools |
 |---|---|
-| Collections | `collection_list_requests`, `collection_get_request`, `collection_upsert_request`, `collection_delete_request`, `collection_list_environments`, `collection_upsert_environment`, `collection_delete_environment`, `collection_run`, `collection_create_from_code`, `project_list_routes` |
+| Collections | `collection_list_requests`, `collection_get_request`, `collection_upsert_request`, `collection_set_request_scripts` (pre, post and tests scripts, also the Performance Lab setup), `collection_delete_request`, `collection_list_environments`, `collection_upsert_environment`, `collection_delete_environment`, `collection_run`, `collection_create_from_code`, `project_list_routes` |
 | Open app (workspace) | `app_import_workspace`: loads a `.adomnia` file into the open app. Collections and flows are merged by id or name; environments are merged by name, or with `replaceEnvironments` they replace all of the app's environments (the old ones are deleted). Older files with `variables` as a flat map are converted. |
 | Mock server | `mock_start`, `mock_status`, `mock_hits`, `mock_clear_hits`, `mock_stop` |
 | Load tests | `loadtest_prepare`, `loadtest_presets`, `loadtest_list`, `stress_run`, `collection_benchmark`, `performance_report`, `app_startup_time` |

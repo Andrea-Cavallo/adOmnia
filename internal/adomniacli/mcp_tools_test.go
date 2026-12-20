@@ -58,7 +58,7 @@ func TestMCPToolReadOnlyAndWriteAnnotations(t *testing.T) {
 			t.Errorf("%s should be read-only: %v", name, tool.Annotations)
 		}
 	}
-	writes := []string{"workspace_write_file", "osgi_runtime_start", "osgi_runtime_stop", "collection_upsert_request", "collection_delete_request"}
+	writes := []string{"workspace_write_file", "osgi_runtime_start", "osgi_runtime_stop", "collection_upsert_request", "collection_delete_request", "collection_set_request_scripts"}
 	for _, name := range writes {
 		tool, ok := byName[name]
 		if !ok {
