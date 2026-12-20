@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useRef } from 'react'
+import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { AppSidebar } from '@/components/layout/AppSidebar'
 import { MainAreaRouter } from '@/components/layout/MainAreaRouter'
@@ -31,6 +31,7 @@ import { initialRailFromMemento } from '@/lib/uiSessionMemento'
 if (initialRailFromMemento() === 'collections') void loadSidebarModule().catch(() => undefined)
 import { EntityNotice } from '@/components/layout/EntityNotice'
 const CommandPalette = React.lazy(() => import('@/components/layout/CommandPalette').then((module) => ({ default: module.CommandPalette })))
+const ContextualHelpModal = React.lazy(() => import('@/components/layout/ContextualHelpModal').then((module) => ({ default: module.ContextualHelpModal })))
 // Code Studio (store, API, LSP) resta fuori dal bundle iniziale: la guardia di chiusura serve
 // solo con buffer modificati o processi attivi, impossibili prima del primo frame stabile.
 const CodeStudioCloseGuard = React.lazy(() => import('@/components/code-studio/CodeStudioCloseGuard').then((module) => ({ default: module.CodeStudioCloseGuard })))
@@ -44,6 +45,7 @@ const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/Dro
 
 function App() {
   const { commandPaletteOpen, setCommandPaletteOpen, firstStableFrame } = useAppInit()
+  const [helpOpen, setHelpOpen] = useState(false)
   const { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument, handlers } = useFileDrop()
   const devLogVisible  = useAppStore((s) => s.devToolsVisible)
   const toggleDevTools = useAppStore((s) => s.toggleDevTools)
@@ -59,7 +61,7 @@ function App() {
   const workspaceShellPhase = useWorkspaceHydrationShell(workspaceHydrated)
   const addDevLog = useDevLogsStore((s) => s.addEntry)
   useAppearance()
-  useKeyboardShortcuts({ setCommandPaletteOpen })
+  useKeyboardShortcuts({ setCommandPaletteOpen, setHelpOpen })
 
   const appRootRef = useRef<HTMLDivElement>(null)
 
@@ -158,6 +160,7 @@ function App() {
         </div>
         <EnvironmentManagerHost />
         {commandPaletteOpen && <Suspense fallback={null}><CommandPalette open onClose={() => setCommandPaletteOpen(false)} /></Suspense>}
+        {helpOpen && <Suspense fallback={null}><ContextualHelpModal open onClose={() => setHelpOpen(false)} /></Suspense>}
         <EntityNotice />
         <ConfirmDialogHost />
         {firstStableFrame && <Suspense fallback={null}><CodeStudioCloseGuard /></Suspense>}

@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react'
-import { Home, Hexagon, Info, Search, Settings, Wrench } from 'lucide-react'
+import { HelpCircle, Home, Hexagon, Info, Search, Settings, Wrench } from 'lucide-react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
 import { getFeatureLabel, visibleRailCategories } from '@/lib/featureRegistry'
@@ -80,6 +80,7 @@ export function AppSidebar() {
       <HubBranchedMenu sections={sections} label={t('Primary navigation')} onExpand={() => setExpanded(true)} />
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>
         <button type="button" onClick={() => { setExpanded(false); document.dispatchEvent(new CustomEvent('adomnia:open-palette')) }} title={nav('Search all tools')}><Search size={20} strokeWidth={1.6} /><span>{nav('Search all tools')}</span></button>
+        <button type="button" data-testid="sidebar-help-button" onClick={() => { setExpanded(false); document.dispatchEvent(new CustomEvent('adomnia:open-help')) }} title={t('How-To Guide (Shift+?)')} aria-label={t('How-To Guide (Shift+?)')}><HelpCircle size={20} strokeWidth={1.6} /><span>{t('Help')}</span></button>
         <button type="button" aria-current={activeRail === 'settings' ? 'page' : undefined} onClick={() => { setExpanded(false); openSettings() }} title={t('Settings')}><Settings size={20} strokeWidth={1.6} /><span>{t('Settings')}</span></button>
         <button type="button" onClick={() => { setExpanded(false); openSettings('about') }} title={t('About')}><Info size={20} strokeWidth={1.6} /><span>{t('About')}</span></button>
       </nav>

@@ -2,6 +2,8 @@
 import type { UiMessage } from '@/lib/uiI18n'
 
 export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
+  "How-To Guide (Shift+?)": "ハウツーガイド (Shift+?)",
+  "Help": "ヘルプ",
   "Good morning.": "おはようございます。",
   "An early start.": "早めのスタート。",
   "What are we building today?": "今日は何を作りますか？",

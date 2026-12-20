@@ -10,6 +10,8 @@ import type { Lang } from '@/lib/i18n'
  */
 export const ITALIAN_UI_MESSAGES = {
   "Good morning.": "Buongiorno.",
+  "How-To Guide (Shift+?)": "Guida How-To (Shift+?)",
+  "Help": "Guida",
   "An early start.": "Si comincia presto.",
   "What are we building today?": "Cosa costruiamo oggi?",
   "Good afternoon.": "Buon pomeriggio.",

@@ -4,9 +4,10 @@ import { useAppStore, RAIL_QUICK_NAV } from '@/stores/app'
 
 export interface KeyboardShortcutsOptions {
   setCommandPaletteOpen: (open: boolean | ((prev: boolean) => boolean)) => void
+  setHelpOpen?: (open: boolean | ((prev: boolean) => boolean)) => void
 }
 
-export function useKeyboardShortcuts({ setCommandPaletteOpen }: KeyboardShortcutsOptions): void {
+export function useKeyboardShortcuts({ setCommandPaletteOpen, setHelpOpen }: KeyboardShortcutsOptions): void {
   const newTab        = useTabsStore((s) => s.newTab)
   const setActiveTab  = useTabsStore((s) => s.setActiveTab)
   const setActiveRail = useAppStore((s) => s.setActiveRail)
@@ -18,6 +19,16 @@ export function useKeyboardShortcuts({ setCommandPaletteOpen }: KeyboardShortcut
       // shortcuts such as Ctrl/Cmd+F. Their handlers call preventDefault().
       if (e.defaultPrevented) return
       const mod = e.metaKey || e.ctrlKey
+      if (!mod && !e.altKey && e.key === '?' && setHelpOpen) {
+        const target = e.target as HTMLElement | null
+        const tag = target?.tagName
+        const inEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target?.isContentEditable) || Boolean(target?.closest?.('.monaco-editor'))
+        if (!inEditable) {
+          e.preventDefault()
+          setHelpOpen((open) => !open)
+          return
+        }
+      }
       if (mod && (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p')) {
         e.preventDefault()
         setCommandPaletteOpen((open) => !open)
@@ -94,7 +105,7 @@ export function useKeyboardShortcuts({ setCommandPaletteOpen }: KeyboardShortcut
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [newTab, setActiveRail, setCommandPaletteOpen, toggleDevTools])
+  }, [newTab, setActiveRail, setCommandPaletteOpen, setHelpOpen, toggleDevTools])
 
   // The hub's search field is a shortcut hint you can click, so it raises the
   // same palette the keyboard does instead of owning a second search surface.
@@ -103,6 +114,13 @@ export function useKeyboardShortcuts({ setCommandPaletteOpen }: KeyboardShortcut
     document.addEventListener('adomnia:open-palette', openPalette)
     return () => document.removeEventListener('adomnia:open-palette', openPalette)
   }, [setCommandPaletteOpen])
+
+  useEffect(() => {
+    if (!setHelpOpen) return
+    const openHelp = () => setHelpOpen(true)
+    document.addEventListener('adomnia:open-help', openHelp)
+    return () => document.removeEventListener('adomnia:open-help', openHelp)
+  }, [setHelpOpen])
 
   useEffect(() => {
     const handleMouseDown = (e: MouseEvent) => {

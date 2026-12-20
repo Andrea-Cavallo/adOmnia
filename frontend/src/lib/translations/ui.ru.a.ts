@@ -2,6 +2,8 @@
 import type { UiMessage } from '@/lib/uiI18n'
 
 export const RU_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
+  "How-To Guide (Shift+?)": "Руководство (Shift+?)",
+  "Help": "Справка",
   "Good morning.": "Доброе утро.",
   "An early start.": "Ранний старт.",
   "What are we building today?": "Что создадим сегодня?",
