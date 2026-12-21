@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeMQTT è un broker MQTT 3.1.1 minimo: CONNACK, PUBACK per QoS 1, SUBACK seguito da
@@ -122,10 +123,19 @@ func (b *fakeMQTT) serve(conn net.Conn) {
 	}
 }
 
-func (b *fakeMQTT) messages() []string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([]string(nil), b.published...)
+// waitMessages waits for count messages: a QoS 0 publish has no acknowledgement, so
+// the handler can answer before the broker has read the packet.
+func (b *fakeMQTT) waitMessages(count int) []string {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b.mu.Lock()
+		got := append([]string(nil), b.published...)
+		b.mu.Unlock()
+		if len(got) >= count || time.Now().After(deadline) {
+			return got
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func TestMQTTPublish(t *testing.T) {
@@ -137,7 +147,7 @@ func TestMQTTPublish(t *testing.T) {
 			t.Fatalf("qos %d: publish = %d %v", qos, code, out)
 		}
 	}
-	got := broker.messages()
+	got := broker.waitMessages(2)
 	if len(got) != 2 || got[0] != "sensors/t=21.5" {
 		t.Fatalf("broker received %v", got)
 	}
