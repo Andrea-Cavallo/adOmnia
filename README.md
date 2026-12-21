@@ -174,6 +174,16 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 | `adomnia-<version>-macos-universal.dmg` | Drag the app to Applications |
 | `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz` | Requires GTK 3 and WebKitGTK 4.1 |
 
+### Package managers
+
+Every stable release also attaches a WinGet manifest, a Homebrew cask and a Flatpak bundle.
+
+| Channel | How to install |
+| --- | --- |
+| **WinGet** (Windows) | Download `AndreaCavallo.adOmnia.yaml`, then `winget settings --enable LocalManifestFiles` (once, as admin) and `winget install --manifest AndreaCavallo.adOmnia.yaml`. Listing in the public WinGet repository is pending. |
+| **Homebrew Cask** (macOS) | The cask `adomnia.rb` is attached to the release; `brew install --cask adomnia` works once the `Andrea-Cavallo/homebrew-tap` tap is published. |
+| **Flatpak** (Linux) | Download `adomnia-<version>-x86_64.flatpak`, then `flatpak install --user adomnia-<version>-x86_64.flatpak` and `flatpak run com.adomnia.app`. The GNOME runtime comes from Flathub. |
+
 **First launch.** Binaries are not OS code-signed yet:
 - **Windows:** SmartScreen shows "Windows protected your PC" → choose **More info → Run anyway**.
 - **macOS:** right-click the app and choose **Open** the first time, or run `xattr -dr com.apple.quarantine /Applications/adomnia.app`.
