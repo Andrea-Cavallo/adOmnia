@@ -14,7 +14,7 @@ For install, workflows, and how-tos, start at [docs/README.md](../docs/README.md
 | [DEBUG-SCENARIO.md](DEBUG-SCENARIO.md) | One-click Debug Request scenarios. Linked from [docs/LIVE-SESSION.md](../docs/LIVE-SESSION.md). |
 | [APACHE-CAMEL.md](APACHE-CAMEL.md) | Apache Camel in Code Studio: status and plan. |
 | [SMART-SPLIT-WORKSPACE.md](SMART-SPLIT-WORKSPACE.md) | Smart Split product goal and layout pieces. |
-| [OPENIDEA-IDE-PORT.md](OPENIDEA-IDE-PORT.md) | Live templates, Surround With, and workspace Undo. |
+| [CODE-STUDIO-TEMPLATES-UNDO.md](CODE-STUDIO-TEMPLATES-UNDO.md) | Live templates, Surround With, and workspace Undo. |
 | [diagrams/code-studio-interactions.svg](diagrams/code-studio-interactions.svg) | Code Studio interaction diagram used by the notes above. |
 
 ## What is not published

@@ -1,8 +1,8 @@
-# OpenIDEA IDE port: first block
+# Code Studio IDE: first block
 
 Scope: shared live templates and Surround With; session-local workspace Undo/Redo
 for text-only refactoring of existing documents. Research and next stages:
-`docs/OPENIDEA-IDE-GAP-ANALYSIS.md`.
+`docs/CODE-STUDIO-GAP-ANALYSIS.md`.
 
 ## Implemented
 

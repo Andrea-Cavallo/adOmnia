@@ -1,6 +1,6 @@
-# OpenIDEA → adOmnia: funzionalità da portare in Code Studio
+# Code Studio: funzionalità da portare
 
-Analisi dei sorgenti locali del 26 novembre 2026. OpenIDEA: `C:\Users\Andrea\Workspace\02_Development\openidea`, HEAD `81c2fc9ac`, package 0.1.53. adOmnia: HEAD `3bcfeedb`, con modifiche concorrenti nell'area Database escluse da questo lavoro.
+Analisi del 26 novembre 2026. adOmnia: HEAD `3bcfeedb`, con modifiche concorrenti nell'area Database escluse da questo lavoro.
 
 Questa è un'analisi funzionale e architetturale, non una verifica dell'interfaccia in esecuzione. Non sono stati avviati gli IDE, eseguiti benchmark o rilanciati i test. La presenza di test citati è evidenza di copertura prevista, non di esito verificato in questa sessione. Le priorità e i costi relativi sono valutazioni progettuali.
 
@@ -8,7 +8,7 @@ Questa è un'analisi funzionale e architetturale, non una verifica dell'interfac
 
 Portare prima gli strumenti che migliorano il lavoro quotidiano sui linguaggi già supportati: transazioni di modifica con Undo/Redo globale, live template/postfix, profili delle ispezioni e scope riutilizzabili. Poi completare le operazioni sui file e aggiungere changelist, ricerca strutturale e duplicati. Notebook e backend remoto completo sono progetti successivi.
 
-OpenIDEA usa React, CodeMirror e un backend Rust/Tauri; adOmnia React, Monaco e Go/Wails. Sono trasferibili i contratti e i comportamenti, mentre editor, IPC e backend richiedono adattamento. Non propongo di sostituire Monaco o il core Go.
+adOmnia usa React, Monaco e un backend Go/Wails. I contratti e i comportamenti descritti vanno adattati a editor, IPC e backend esistenti. Non si propone di sostituire Monaco o il core Go.
 
 ## Cosa adOmnia ha già
 
@@ -16,12 +16,12 @@ OpenIDEA usa React, CodeMirror e un backend Rust/Tauri; adOmnia React, Monaco e 
 |---|---|---|
 | Search Everywhere, azioni, keymap | `CodeStudioSearchEverywhere.tsx`, `codeStudioCommands.ts`, `codeStudioKeymap.ts` | Estendere il registro esistente; non crearne un secondo. |
 | Rename, extract, inline, move e change signature | `codeStudioRefactorings.ts`, `CodeStudioChangeSignatureDialog.tsx`, `CodeStudioMoveSymbolDialog.tsx` | Il divario è nella copertura per linguaggio e nel ciclo preview/applica/annulla. |
-| Problems e widget delle ispezioni | `CodeStudioProblems.tsx`, `CodeStudioInspectionWidget.tsx`, `stores/codeStudioLsp.ts` | Manca, nei percorsi esaminati, un sistema generale di profili per regola equivalente a OpenIDEA. |
+| Problems e widget delle ispezioni | `CodeStudioProblems.tsx`, `CodeStudioInspectionWidget.tsx`, `stores/codeStudioLsp.ts` | Manca, nei percorsi esaminati, un sistema generale di profili per regola. |
 | Agent task, review, verifiche e MCP | `CodeStudioAgentTask*.tsx`, `internal/ide/agenttask`, `agentreview`, `agentcontrol`, `docs/AGENT-IDE-CONTROL.md` | Non serve ricostruire una chat o un sistema task. |
 | Git, stage selettivo, stash e worktree | `internal/git`, `internal/git/stash.go`, `CodeStudioGitPanel.tsx` | Changelist e shelf sono incrementi; lo stash selettivo esiste già. |
 | Emmet e alcuni snippet locali | `components/ide/languages/web/emmet.ts`, `languages/java/javaLocalCompletion.ts` | Serve una gestione comune dei template, non un'altra implementazione Emmet. |
 | Run in altri ambienti | `internal/ide/remote/remote.go`, `devcontainer.go` | WSL/SSH/container sono già target; un IDE interamente remoto è un livello ulteriore. |
-| Più linguaggi e adattatori dichiarativi | `internal/languagecatalog/catalog.go`, `internal/languages/*` | Non usare il numero di linguaggi pubblicizzato da OpenIDEA come misura della qualità. |
+| Più linguaggi e adattatori dichiarativi | `internal/languagecatalog/catalog.go`, `internal/languages/*` | Valutare la copertura reale, non il numero di linguaggi come misura della qualità. |
 | Profili, trace, benchmark e risorse | `CodeStudioProfilePanel.tsx`, `CodeStudioTracePanel.tsx`, `docs/PERFORMANCE.md` | Integrare misurazioni esterne comparabili, senza duplicare il monitor. |
 | API, database, servizi e contesto | catalogo funzionale, `lib/entities`, `internal/devcontext` | Riutilizzare questi collegamenti: sono parte distintiva di adOmnia. |
 
@@ -31,7 +31,7 @@ I percorsi frontend abbreviati nella tabella sono sotto `frontend/src/components
 
 **Priorità P1, costo relativo medio-alto. È la base degli interventi successivi.**
 
-OpenIDEA mantiene una storia di workspace: un refactoring su più file può essere annullato come una sola operazione, inclusi i movimenti supportati. Riferimenti: `src/editor/core/model/workspaceHistory.ts`, `src/features/code-insight/workspaceUndo.ts`, `src/features/project-tree/fileRefactor.ts` e relativi test.
+Una storia di workspace consente di annullare un refactoring su più file come una sola operazione, inclusi i movimenti supportati.
 
 adOmnia ha già preview e controlli contro buffer obsoleti in `codeStudioWorkspaceEdits.ts`, con test in `codeStudioWorkspaceEdits.transaction.test.ts`. Nel percorso esaminato, però, applica gli edit all'editor attivo con Undo locale, aggiorna gli altri documenti nello store e crea i file nuovi attraverso il backend. Non offre qui una storia unica che annulli l'intera operazione.
 
@@ -50,8 +50,6 @@ Integrare il modello nei helper di workspace esistenti; la parte filesystem va n
 
 **Priorità P1, costo medio. Miglioramento immediato durante la scrittura.**
 
-Riferimenti OpenIDEA: `src/features/templates/live/model.ts`, `postfix/model.ts`, `settings/LiveTemplatesPage.tsx`, `settings/PostfixPage.tsx`, test in `src/features/templates/__tests__/`.
-
 Il modello offre abbreviazioni, variabili collegate, contesti per linguaggio, `$SELECTION$`, posizione finale, template utente e postfix come `expr.if`, `items.for`, `value.nn`. Le espressioni sono riconosciute con l'albero sintattico dell'editor: non basta copiare le stringhe dei template.
 
 In adOmnia partire dai contribution dei linguaggi e dallo snippet engine Monaco:
@@ -67,8 +65,6 @@ In adOmnia partire dai contribution dei linguaggi e dallo snippet engine Monaco:
 ## 3. Profili delle ispezioni e Inspect Code per scope
 
 **Priorità P1, costo medio-alto. Più controllo sui problemi e sui progetti grandi.**
-
-Riferimenti OpenIDEA: `src/platform/inspections.ts`, `inspectionControls.ts`, `src/features/analysis/inspect.ts`, `cleanup.ts`, `scope.ts`, `src/features/settings/pages/editor/inspectionsModel.ts`.
 
 Da portare sopra Problems e diagnostiche esistenti:
 
@@ -88,8 +84,6 @@ La configurazione deve estendere in modo additivo gli settings esistenti. Non so
 
 **Priorità P1 come fondazione di 3 e 7, costo medio.**
 
-OpenIDEA risolve scope comuni in `src/features/analysis/scope.ts`, con definizioni e ricerca in `src/platform/scopes.ts` e `src/features/search/find/ScopesDialog.tsx`.
-
 adOmnia ha già include/exclude in `CodeStudioFindInFiles.tsx`. Aggiungere scope nominati, ad esempio «sorgenti senza generati», «unità corrente», «file modificati», riusabili da Find, Inspect Code e ricerca strutturale. Tenere la prima versione limitata a file/unità/glob: non serve importare subito una sintassi complessa.
 
 **Accettazione:** progetti con unità annidate, percorsi Windows, esclusioni, file eliminati e untracked, scope vuoto e aggiornamento dello stato Git. Le esclusioni per ricerca non sostituiscono i filtri di privacy del contesto AI.
@@ -98,21 +92,17 @@ adOmnia ha già include/exclude in `CodeStudioFindInFiles.tsx`. Aggiungere scope
 
 **Priorità P1, costo alto e dipendente dal linguaggio.**
 
-Riferimenti OpenIDEA: `src/features/project-tree/fileRefactor.ts`, `operations.ts`, `src/editor/refactor/fileReferences.ts`, `safeDelete.ts`, `safeDelete.test.ts`, `src/features/project-tree/safeDelete.test.ts`.
-
 Nel menu adOmnia `codeStudioTreeMenu.ts` Safe Delete è esplicitamente disabilitato. Il percorso `codeStudioTreeActions.ts` usa le operazioni sui file esistenti; nei percorsi cercati non ho trovato il flusso generale `workspace/willRenameFiles` equivalente.
 
 Da portare: richiesta degli edit dei riferimenti ai server che la supportano, preview, aggiornamento dei tab aperti, spostamento e Undo come unica operazione. Per Safe Delete: ricerca degli usi, elenco navigabile e dichiarazione del grado di completezza dell'analisi.
 
-Non confondere «nessun uso trovato» con «sicuro da eliminare»: reflection, registrazioni e caricamenti dinamici restano limiti. Anche OpenIDEA ha fallback e limiti: `safeToDelete` può ritornare senza ricerca oltre la soglia prevista. Non trasferire quel comportamento come garanzia di sicurezza. Una ricerca saltata/incompleta deve essere visibile.
+Non confondere «nessun uso trovato» con «sicuro da eliminare»: reflection, registrazioni e caricamenti dinamici restano limiti. Un fallback può ritornare senza ricerca oltre la soglia prevista. Non trattare quel comportamento come garanzia di sicurezza. Una ricerca saltata/incompleta deve essere visibile.
 
 **Accettazione:** import aggiornati, server privo della capability, server non pronto, rinomina del solo maiuscolo su Windows, cartelle, buffer dirty, conflitto e Undo.
 
 ## 6. Changelist locali; shelf come incremento successivo
 
 **Priorità P2, costo medio per changelist; maggiore per shelf completo.**
-
-OpenIDEA: `src/features/vcs/changelists.ts`, `changelistsUi.tsx`, `shelf.tsx`, `crates/ide-vcs/src/changelists.rs`, `shelf.rs` e test dedicati.
 
 Portare prima gruppi locali nominati di file modificati, lista attiva e messaggio di commit per gruppo. Esempio: separare «fix IDE», «database» e «documentazione» nello stesso checkout. La prima versione può assegnare file interi: la selezione di hunk del Git esistente resta indipendente.
 
@@ -126,7 +116,7 @@ Usare metadati locali per il checkout: l'organizzazione personale non deve alter
 
 **Priorità P2, costo alto. Valore concreto per manutenzione e migrazioni.**
 
-OpenIDEA: `crates/ide-analysis/src/structural.rs` usa ast-grep su grammatiche tree-sitter; `duplicates.rs` usa token, rolling hash e verifica dei candidati. Frontend: `src/features/analysis/structural.ts`, `duplicates.ts`, `DuplicatesView.tsx`.
+Per la ricerca strutturale, un approccio possibile è ast-grep su grammatiche tree-sitter; per i duplicati, token, rolling hash e verifica dei candidati.
 
 La ricerca strutturale riconosce forma del codice e placeholder, ad esempio `$E.unwrap()`, anche con spaziatura diversa. Il rilevamento duplicati può ignorare nomi e letterali e mostrare frammenti ripetuti senza suggerire automaticamente che siano equivalenti semanticamente.
 
@@ -140,9 +130,7 @@ Riutilizzare Find/References, scope e transazioni di modifica. Prima ricerca rea
 
 **Priorità P3, costo alto. Funzionalità nuova, da scegliere in base all'uso reale.**
 
-OpenIDEA: `src/features/notebook/NotebookEditor.tsx`, `session.ts`, `security.ts`, `outputs.ts`, `crates/ide-notebook`, `docs/en/guide/notebook.mdx`.
-
-Porta file `.ipynb` con celle codice/Markdown, kernel Python locale, scelta ambiente, output, interrupt/restart, save e history. OpenIDEA dichiara limiti precisi: kernel Python locali, niente server Jupyter remoti, niente widget interattivi o JavaScript eseguito.
+Porta file `.ipynb` con celle codice/Markdown, kernel Python locale, scelta ambiente, output, interrupt/restart, save e history. Il notebook deve dichiarare limiti precisi: kernel Python locali, niente server Jupyter remoti, niente widget interattivi o JavaScript eseguito.
 
 In adOmnia partire dal selettore interprete Python e dal registro degli editor specializzati; processo del kernel nel core, dietro trust e azione esplicita. Separare modello notebook e lifetime del kernel dal montaggio React. Output HTML/SVG richiedono rendering sicuro, senza rete o script involontari. Non è un'estensione del vecchio runtime plugin Python.
 
@@ -152,7 +140,7 @@ In adOmnia partire dal selettore interprete Python e dal registro degli editor s
 
 **Priorità P3, costo molto alto. Non è un piccolo porting.**
 
-OpenIDEA: `src/features/remote-dev`, `crates/ide-remote`, `docs/en/guide/remote/server.mdx`, `ssh.mdx`, `containers.mdx`. Il server remoto espone il backend IDE, non soltanto l'esecuzione dei comandi.
+Il server remoto dovrebbe esporre il backend IDE, non soltanto l'esecuzione dei comandi.
 
 adOmnia già costruisce comandi per WSL, SSH e container e traduce i percorsi. Il salto successivo sarebbe spostare anche filesystem, LSP, watcher, terminale e debug nell'ambiente remoto, con riconnessione e inoltro delle porte. Richiede un contratto di trasporto e versionamento; non basta aggiungere un pulsante «SSH».
 
@@ -160,9 +148,9 @@ Prima consolidare i target attuali; iniziare un backend remoto solo con una nece
 
 ## Miglioramenti trasversali da riprendere
 
-- **Azioni come contratto comune.** `src/platform/actions.ts` di OpenIDEA centralizza disponibilità, toggle e operazioni in corso. adOmnia ha già il registro: estenderlo gradualmente affinché menu, shortcut e toolbar condividano comportamento e stato, evitando un refactor generale preventivo.
-- **Benchmark esterni riproducibili.** `perf/compare/README.md` misura l'intero albero dei processi, alterna i run e conserva i fallimenti. Integrare questa metodologia con le misure adOmnia esistenti su avvio, editing, idle e chiusura. Non riusare i numeri pubblicati da OpenIDEA come previsione dei risultati di adOmnia.
-- **Contributi IDE estendibili.** `plugins/README.md` e `wit/` mostrano contratti per comandi, linguaggi, pannelli ed editor. adOmnia possiede già contribution reali in `codeStudioExtensions.ts`: la nota storica «plugin read-only» in `docs/ISSUES.md` non descrive interamente il codice corrente. Prima di ampliare l'API, inventariare quella esistente; non importare un secondo runtime WASM o marketplace per imitazione.
+- **Azioni come contratto comune.** Un registro centrale delle azioni può centralizzare disponibilità, toggle e operazioni in corso. adOmnia ha già il registro: estenderlo gradualmente affinché menu, shortcut e toolbar condividano comportamento e stato, evitando un refactor generale preventivo.
+- **Benchmark esterni riproducibili.** Misurare l'intero albero dei processi, alternare i run e conservare i fallimenti. Integrare questa metodologia con le misure adOmnia esistenti su avvio, editing, idle e chiusura. Non riusare numeri pubblicati altrove come previsione dei risultati di adOmnia.
+- **Contributi IDE estendibili.** Contratti per comandi, linguaggi, pannelli ed editor. adOmnia possiede già contribution reali in `codeStudioExtensions.ts`: la nota storica «plugin read-only» in `docs/ISSUES.md` non descrive interamente il codice corrente. Prima di ampliare l'API, inventariare quella esistente; non importare un secondo runtime WASM o marketplace per imitazione.
 
 ## Ordine di implementazione
 
@@ -182,7 +170,7 @@ I blocchi 1–5 migliorano profondità e affidabilità senza aggiungere un altro
 - UI con componenti Code Studio esistenti; navigazione tra moduli attraverso entity router.
 - Settings e workspace solo con estensioni compatibili e migrazione documentata se necessaria.
 - Ogni blocco: test mirati dei comportamenti, TypeScript/build pertinenti, poi uso nel desktop reale. Build e fixture non attestano accettazione Wails.
-- Per eventuale riuso letterale di sorgenti, esaminare `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` e le intestazioni dei file scelti prima del porting; in questa analisi non è stato copiato codice OpenIDEA.
+- Per eventuale riuso letterale di sorgenti, esaminare `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` e le intestazioni dei file scelti prima del porting.
 
 La valutazione confronta percorsi di codice selezionati, non certifica l'assenza assoluta di ogni alternativa nei due repository.
 
@@ -197,6 +185,6 @@ La valutazione confronta percorsi di codice selezionati, non certifica l'assenza
 - [ ] Postfix, editor grafico dei template, profili/scope, Safe Delete, changelist, ricerca strutturale e duplicati.
 - [ ] Collaudo nel desktop Wails reale.
 
-Le prove browser usano Monaco reale e i componenti di produzione in una fixture locale, non la finestra desktop. Verificati: selezione/indentazione Python, modifica del primo campo, Tab tra campi, campi ripetuti Java, ricerca senza risultati, Escape, palette nei due temi, Undo/Redo su due modelli e rifiuto dopo una modifica successiva. Script e immagini locali: `frontend/.artifacts/test-openidea-templates.cjs`, `openidea-templates-dark.png`, `openidea-templates-light.png`.
+Le prove browser usano Monaco reale e i componenti di produzione in una fixture locale, non la finestra desktop. Verificati: selezione/indentazione Python, modifica del primo campo, Tab tra campi, campi ripetuti Java, ricerca senza risultati, Escape, palette nei due temi, Undo/Redo su due modelli e rifiuto dopo una modifica successiva. Script e immagini locali in `frontend/.artifacts/`.
 
-Verifica automatica del blocco: 97 test mirati in 13 file, TypeScript, build frontend, Oxlint mirato e controllo startup superati. Nessun codice backend modificato da questo blocco. I sorgenti sono implementati sui contratti di adOmnia; non è stato copiato codice OpenIDEA.
+Verifica automatica del blocco: 97 test mirati in 13 file, TypeScript, build frontend, Oxlint mirato e controllo startup superati. Nessun codice backend modificato da questo blocco. I sorgenti sono implementati sui contratti di adOmnia.

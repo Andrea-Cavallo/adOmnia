@@ -88,7 +88,7 @@ Most `mds/*` paths named in older notes are **local planning files** that a clon
 | [Debug scenarios](../mds/DEBUG-SCENARIO.md) | One-click replay of a Debug Request |
 | [Apache Camel](../mds/APACHE-CAMEL.md) | Camel support status and plan |
 | [Smart Split workspace](../mds/SMART-SPLIT-WORKSPACE.md) | Split-view product goal |
-| [OpenIDEA IDE port](../mds/OPENIDEA-IDE-PORT.md) | Live templates and workspace Undo |
+| [Code Studio IDE: first block](../mds/CODE-STUDIO-TEMPLATES-UNDO.md) | Live templates and workspace Undo |
 
 Do not move these files: existing docs, release notes, and the link checker already resolve `mds/` paths. New user guides belong in `docs/` and should be added to the tables above.
 
