@@ -167,7 +167,7 @@ Some distributions may require WebKitGTK/GTK runtime packages installed by the s
 
 ## Package managers
 
-Package-manager templates are maintained in [`packaging/`](../packaging/README.md). The commands below apply after the bucket/tap or store entry is published. Scoop/Homebrew automation requires repository secrets; Snap Store and Flathub require separate publication. Availability has not been verified; use GitHub Releases for current downloads.
+Package-manager templates are maintained in [`packaging/`](../packaging/README.md). The Homebrew tap is published and the Flatpak bundle is attached to stable releases. Scoop and Snap commands apply only after their bucket or store entry is published; until then use GitHub Releases.
 
 ### Scoop (Windows)
 
@@ -176,12 +176,10 @@ scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket
 scoop install adomnia
 ```
 
-### Homebrew (macOS and Linux)
+### Homebrew (macOS)
 
 ```bash
-brew tap Andrea-Cavallo/homebrew-tap
-brew install --cask adomnia   # macOS
-brew install adomnia          # Linuxbrew
+brew install --cask andrea-cavallo/tap/adomnia
 ```
 
 ### Snap (Linux)
@@ -192,8 +190,11 @@ snap install adomnia
 
 ### Flatpak (Linux)
 
+From v1.0.38, download `adomnia-<version>-x86_64.flatpak` from the release page, then:
+
 ```bash
-flatpak install flathub com.adomnia.app
+flatpak install --user ./adomnia-<version>-x86_64.flatpak
+flatpak run com.adomnia.app
 ```
 
 Package-manager builds are unsigned; macOS Gatekeeper, Windows SmartScreen or

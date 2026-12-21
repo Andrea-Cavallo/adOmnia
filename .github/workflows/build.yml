@@ -396,6 +396,14 @@ jobs:
           jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
           npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
 
+      # WinGet manifest, Homebrew cask and Flatpak bundle, stable releases only.
+      - name: Package stable desktop downloads
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends flatpak ruby
+          bash packaging/desktop.sh "${GITHUB_REF_NAME#v}" dist
+
       - name: Generate checksums
         run: |
           cd dist
