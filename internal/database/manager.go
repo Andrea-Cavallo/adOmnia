@@ -234,7 +234,7 @@ func (m *ConnectionManager) acquire(ctx context.Context, cfg dbConnectionRequest
 		h.cfg = cfg
 		h.retry = time.Time{}
 	}
-	if h.sql == nil && h.mongo == nil && h.redis == nil && h.es == nil {
+	if h.sql == nil && h.mongo == nil && h.redis == nil && h.es == nil && h.cql == nil {
 		if time.Now().Before(h.retry) {
 			h.mu.Unlock()
 			return nil, nil, errors.New(h.status.Error)

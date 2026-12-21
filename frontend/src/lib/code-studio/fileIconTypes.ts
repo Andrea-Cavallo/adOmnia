@@ -11,5 +11,7 @@ export type IdeFileIcon =
   | { kind: 'properties' }
   | { kind: 'prefs' }
   | { kind: 'bpmn' }
+  | { kind: 'exe' }
+  | { kind: 'dmg' }
   | { kind: 'ghost' }
   | { kind: 'generic'; icon: 'text' | 'pdf' | 'image' | 'archive' | 'lock' | 'license' | 'readme' | 'code' | 'key' | 'sql' | 'terminal' | 'schema' | 'file' }

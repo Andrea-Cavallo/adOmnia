@@ -479,8 +479,10 @@ function sqlSchemaIssues(masked: string, targets: string[], aliasToTable: Map<st
   const issues: string[] = []
   if (!schema?.tables?.length) return issues
   const byName = new Map(schema.tables.map((t) => [t.name.toLowerCase(), t]))
+  // A table this very text creates is not unknown.
+  const created = new Set([...masked.matchAll(/\bCREATE\s+(?:\w+\s+){0,3}?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[\w"`[\]]+\.)?["`[]?(\w+)/gi)].map((m) => m[1].toLowerCase()))
   for (const t of targets) {
-    if (!byName.has(t.toLowerCase())) issues.push(`unknown table \`${t}\``)
+    if (!byName.has(t.toLowerCase()) && !created.has(t.toLowerCase())) issues.push(`unknown table \`${t}\``)
   }
   const withCols = schema.tables.filter((t) => Array.isArray(t.columns))
   if (!withCols.length) return issues

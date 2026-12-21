@@ -509,7 +509,7 @@ export function inferColumnKind(col: string, rows: Record<string, unknown>[]): s
 
 export function CellValue({ value }: { value: unknown }) {
   const type = detectCellType(value)
-  if (type === 'null') return <span className="italic text-text-4">null</span>
+  if (type === 'null') return <span className="italic text-text-3">null</span>
   if (type === 'bool') {
     const b = value === true || value === 'true'
     return (
@@ -523,7 +523,7 @@ export function CellValue({ value }: { value: unknown }) {
   }
   const s = String(value)
   if (type === 'date') return <span className="text-info">{s}</span>
-  if (type === 'num') return <span className="tabular-nums text-warning">{s}</span>
+  if (type === 'num') return <span className="tabular-nums" style={{ color: SYNTAX.number }}>{s}</span>
   return <span className="text-text-2">{s}</span>
 }
 
@@ -535,6 +535,16 @@ const SQL_KEYWORDS = new Set([
   'TRUE', 'FALSE', 'ASC', 'DESC', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'WITH', 'UNION', 'ALL', 'EXISTS', 'LIKE',
 ])
 
+/** Mixed with the text color, so every token stays readable on light and dark themes. */
+const SYNTAX = {
+  plain: 'var(--color-text-1)',
+  comment: 'var(--color-text-3)',
+  keyword: 'color-mix(in srgb, var(--color-info) 60%, var(--color-text-1))',
+  key: 'color-mix(in srgb, var(--color-info) 60%, var(--color-text-1))',
+  string: 'color-mix(in srgb, var(--color-success) 60%, var(--color-text-1))',
+  number: 'color-mix(in srgb, var(--color-warning) 60%, var(--color-text-1))',
+} as const
+
 export function highlightedSql(query: string): ReactNode[] {
   let offset = 0
   return query.split(/(\s+|--.*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:\\"|[^"])*"|\b\d+(?:\.\d+)?\b|[(),;=*<>+-])/gm).map((token) => {
@@ -542,12 +552,12 @@ export function highlightedSql(query: string): ReactNode[] {
     offset += token.length
     if (!token) return null
     const upper = token.toUpperCase()
-    if (/^--|^\/\*/.test(token)) return <span key={at} style={{ color: '#4B5563' }}>{token}</span>
-    if (/^'.*'$|^".*"$/.test(token)) return <span key={at} style={{ color: '#7EE787' }}>{token}</span>
-    if (/^\d/.test(token)) return <span key={at} style={{ color: '#FFCB6B' }}>{token}</span>
-    if (SQL_KEYWORDS.has(upper)) return <span key={at} style={{ color: '#C792EA', fontWeight: 600 }}>{token}</span>
-    if (/^[(),;=*<>+-]$/.test(token)) return <span key={at} style={{ color: '#5B6270' }}>{token}</span>
-    return <span key={at} style={{ color: '#C8D3E6' }}>{token}</span>
+    if (/^--|^\/\*/.test(token)) return <span key={at} style={{ color: SYNTAX.comment }}>{token}</span>
+    if (/^'.*'$|^".*"$/.test(token)) return <span key={at} style={{ color: SYNTAX.string }}>{token}</span>
+    if (/^\d/.test(token)) return <span key={at} style={{ color: SYNTAX.number }}>{token}</span>
+    if (SQL_KEYWORDS.has(upper)) return <span key={at} style={{ color: SYNTAX.keyword, fontWeight: 600 }}>{token}</span>
+    if (/^[(),;=*<>+-]$/.test(token)) return <span key={at} style={{ color: SYNTAX.comment }}>{token}</span>
+    return <span key={at} style={{ color: SYNTAX.plain }}>{token}</span>
   })
 }
 
@@ -557,11 +567,11 @@ export function highlightedJson(query: string): ReactNode {
     const at = offset
     offset += token.length
     if (!token) return null
-    if (/^".*"\s*:$/.test(token)) return <span key={at} style={{ color: '#82AAFF' }}>{token}</span>
-    if (/^"/.test(token)) return <span key={at} style={{ color: '#7EE787' }}>{token}</span>
-    if (/^(true|false|null)$/.test(token)) return <span key={at} style={{ color: '#C792EA', fontWeight: 600 }}>{token}</span>
-    if (/^-?\d/.test(token)) return <span key={at} style={{ color: '#FFCB6B' }}>{token}</span>
-    return <span key={at} style={{ color: '#C8D3E6' }}>{token}</span>
+    if (/^".*"\s*:$/.test(token)) return <span key={at} style={{ color: SYNTAX.key }}>{token}</span>
+    if (/^"/.test(token)) return <span key={at} style={{ color: SYNTAX.string }}>{token}</span>
+    if (/^(true|false|null)$/.test(token)) return <span key={at} style={{ color: SYNTAX.keyword, fontWeight: 600 }}>{token}</span>
+    if (/^-?\d/.test(token)) return <span key={at} style={{ color: SYNTAX.number }}>{token}</span>
+    return <span key={at} style={{ color: SYNTAX.plain }}>{token}</span>
   })
 }
 

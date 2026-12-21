@@ -5,7 +5,7 @@ import { DialogBody, DialogContent, DialogFooter, DialogHeader, DialogOverlay } 
 import { BTN, FIELD, LABEL, PRIMARY } from './TextOptionsFields'
 import { JobError, readJob } from './jobStream'
 
-export interface SyncEndpoint { id: string; name: string; environment: string }
+export interface SyncEndpoint { id: string; name: string; database: string; environment: string }
 
 interface RowSample { key: string; changes?: string[] }
 interface TablePlan {
@@ -131,7 +131,7 @@ export function SyncDialog({ source, targets, tables, defaultSchema, connectionB
           {plan && !summary && changes > 0 && (
             <label className={cn('flex items-start gap-2 rounded-md border px-2.5 py-2 text-[11.5px]', production ? 'border-error/40 bg-error/8 text-error' : 'border-warning/40 bg-warning/8 text-warning')}>
               <input type="checkbox" className="mt-0.5" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
-              <span>I reviewed the plan: {target?.name}{production ? ' (Production)' : ''} gets {plan.ddl} structure change{plan.ddl === 1 ? '' : 's'}, {plan.inserts.toLocaleString()} new rows, {plan.updates.toLocaleString()} overwritten and {plan.deletes.toLocaleString()} deleted.</span>
+              <span>I reviewed the plan: {target?.name} / {target?.database} ({target?.environment}) gets {plan.ddl} structure change{plan.ddl === 1 ? '' : 's'}, {plan.inserts.toLocaleString()} new rows, {plan.updates.toLocaleString()} overwritten and {plan.deletes.toLocaleString()} deleted.</span>
             </label>
           )}
         </DialogBody>

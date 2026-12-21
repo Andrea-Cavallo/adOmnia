@@ -1,3 +1,4 @@
+import type { ConfirmDetail } from '@/lib/confirmDialog'
 import type { DbConnection, QueryTab } from './dbShared'
 
 export const environments = ['Automatic', 'Local', 'Development', 'Test', 'Staging', 'Production'] as const
@@ -16,6 +17,19 @@ export function environmentOf(c: DbConnection, preference?: DbPreference) {
 /** Safe Mode asks before every write; on by default for Production. */
 export function safeModeOf(c: DbConnection, preference?: DbPreference) {
   return c.safeMode ?? environmentOf(c, preference) === 'Production'
+}
+/** The database a statement reaches, as far as the saved connection tells. A DSN is sealed, so its database is unknown here. */
+export function databaseLabel(c: DbConnection) {
+  if (c.dsn.trim()) return 'From the connection string'
+  return (c.driver === 'sqlite' ? c.sqlitePath : c.database).trim() || 'Server default'
+}
+/** Where a confirmed operation lands: shown in every confirmation dialog. */
+export function targetDetails(c: DbConnection, environment: string, database = ''): ConfirmDetail[] {
+  return [
+    { label: 'Connection', value: c.name },
+    { label: 'Database', value: database || databaseLabel(c) },
+    { label: 'Environment', value: environment },
+  ]
 }
 export function moveTab(tabs: QueryTab[], from: string, to: string) {
   const start = tabs.findIndex(t => t.id === from)

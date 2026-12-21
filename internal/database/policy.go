@@ -73,7 +73,15 @@ var sqlReadKeywords = map[string]bool{
 // isWriteQuery reports whether a console query changes data or structure. It errs
 // on the side of "write": unknown commands, Mongo runCommand outside the read list,
 // aggregations with $out/$merge and Elasticsearch calls that are not searches.
+var pgSessionAction = regexp.MustCompile(`(?i)\bpg_(cancel|terminate)_backend\s*\(`)
+
 func isWriteQuery(driver, query string) bool {
+	if isSQLiteDriver(driver) {
+		switch strings.ToLower(strings.TrimSpace(query)) {
+		case "pragma database_list", "pragma locking_mode", "pragma page_count":
+			return false
+		}
+	}
 	switch d := strings.ToLower(strings.TrimSpace(driver)); {
 	case isMongoDriver(d):
 		var cmd mongoQueryCommand
@@ -102,7 +110,7 @@ func isWriteQuery(driver, query string) bool {
 		if q.Operation == "scan" || q.Operation == "inspect" {
 			return false
 		}
-		_, write := redisCommandAllowed(strings.ToUpper(strings.TrimSpace(q.Command)))
+		_, write := redisQueryAllowed(strings.ToUpper(strings.TrimSpace(q.Command)), q.Args)
 		return write
 	case isElasticsearchDriver(d):
 		var cmd esCommand
@@ -120,6 +128,9 @@ func isWriteQuery(driver, query string) bool {
 		return write
 	}
 	code := batchSeparatorRe.ReplaceAllString(maskSQLNonCode(query, backslashEscapesStrings(driver)), ";")
+	if pgSessionAction.MatchString(code) {
+		return true
+	}
 	for stmt := range strings.SplitSeq(code, ";") {
 		for line := range strings.SplitSeq(stmt, "\n") {
 			fields := strings.Fields(strings.ToUpper(line))

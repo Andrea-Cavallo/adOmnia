@@ -295,7 +295,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
           <select
             value={pageSize}
             onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}
-            className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-1 text-[11px] text-text-1 outline-none focus:border-accent/50"
+            className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-6 text-[11px] text-text-1 outline-none focus:border-accent/50"
           >
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
           </select>

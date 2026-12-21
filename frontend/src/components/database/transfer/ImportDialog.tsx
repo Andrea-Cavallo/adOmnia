@@ -37,7 +37,9 @@ const isJSON = (file: string) => /\.(json|ndjson|jsonl)$/i.test(file)
  * strategy, batches) or runs a SQL dump/script. Nothing is written before the user has seen
  * the preview and pressed Import; Safe Mode asks once more.
  */
-export function ImportDialog({ tables, initialTable, schema, post, onClose, onImported }: {
+export function ImportDialog({ target, tables, initialTable, schema, post, onClose, onImported }: {
+  /** Connection, database and environment the import writes to. */
+  target: string
   tables: string[]
   initialTable?: string
   schema?: string
@@ -134,7 +136,7 @@ export function ImportDialog({ tables, initialTable, schema, post, onClose, onIm
               ? <span><b>{preview.statements.toLocaleString()}</b> statements</span>
               : <span><b>{preview.estimated ? '≥ ' : ''}{preview.records.toLocaleString()}</b> records · {preview.fields.length} fields</span>}
             <span>{formatBytes(preview.size)}</span>
-            <span>→ <span className="font-mono">{destination}</span></span>
+            <span>→ <span className="font-mono">{destination}</span> on {target}</span>
           </p>}
           {preview && preview.warnings.length > 0 && <ul className="space-y-0.5 rounded-md border border-warning/30 bg-warning/8 px-2.5 py-1.5 text-[11px] text-warning">
             {preview.warnings.map((w) => <li key={w} className="flex gap-1.5"><AlertTriangle size={11} className="mt-0.5 flex-none" />{w}</li>)}
@@ -165,7 +167,7 @@ export function ImportDialog({ tables, initialTable, schema, post, onClose, onIm
 
           {progress && <p className="text-[11.5px] text-text-2" role="status">Importing… {progress}</p>}
           {summary && <SummaryView summary={summary} />}
-          {confirmNeeded && <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11.5px] text-warning" role="alert">{confirmNeeded} Review the preview above, then confirm to write to {destination}.</p>}
+          {confirmNeeded && <p className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11.5px] text-warning" role="alert">{confirmNeeded} Review the preview above, then confirm to write to {destination} on {target}.</p>}
           {error && <p className="whitespace-pre-wrap rounded-md border border-error/30 bg-error/8 px-2.5 py-1.5 font-mono text-[11px] text-error" role="alert">{error}</p>}
         </DialogBody>
         <DialogFooter>

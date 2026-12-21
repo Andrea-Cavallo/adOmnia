@@ -53,10 +53,17 @@ Every server engine can go through an **SSH tunnel**: password, private key with
 ## Read-only, Safe Mode, and the operation log
 
 - **Read-only** is enforced by the backend for the console, scripts, AI suggestions, grid edits, and Mongo document edits. PostgreSQL, MySQL, and Oracle also run in server-side read-only transactions.
-- **Safe Mode** asks before every write and is on by default for Production. Confirmations say when an operation cannot be undone.
+- **Safe Mode** asks before every write and is on by default for Production. Confirmations always name the connection, database, and environment, and say when an operation cannot be undone.
+- The top bar shows **Read-only** and **Safe Mode** badges while they are on, also when the connection sidebar is closed.
 - The local **operation log** (`database-audit.jsonl`, **Log** in the console toolbar) records source, the statement without string literals, write and irreversible flags, confirmation, outcome, rows, and duration. Secrets are never written.
 
+## Schema cache
+
+The object list and columns are kept in memory for 5 minutes per connection, schema, and environment variables, so switching back to a connection does not read the catalog again. A DDL statement run from the console, a change to the connection, a new connect, and closing the import, sync, or backup dialog discard it. **Refresh** always reads from the server. Changes made by other programs appear after a refresh or when the cached copy expires and the connection is opened again.
+
 ## Query editor
+
+Saved queries and history live in **Query console → Saved & History**. Tab indents in the editor; press **Esc**, then **Tab**, to leave it with the keyboard.
 
 A batch or stored procedure that returns several result sets (SQL Server, Oracle) shows each one in **Result 1 / 2 / …** tabs, up to 21. Formatting leaves T-SQL `[bracket]` identifiers and Postgres dollar-quoted bodies untouched. Completion suggests schemas after `FROM`, `JOIN`, and `USE`, tables after `schema.`, and each engine's built-in functions.
 

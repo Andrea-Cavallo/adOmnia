@@ -42,6 +42,7 @@ const GENERIC_EXTENSIONS: Record<string, Extract<CodeStudioFileIconKind, { kind:
 const EMBLEM_EXTENSIONS: Record<string, CodeStudioFileIconKind> = {
   properties: { kind: 'properties' },
   prefs: { kind: 'prefs' },
+  exe: { kind: 'exe' }, dmg: { kind: 'dmg' },
   bpmn: { kind: 'bpmn' }, bpmn2: { kind: 'bpmn' },
 }
 

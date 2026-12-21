@@ -71,6 +71,32 @@ type redisQuery struct {
 var redisReadCommands = strings.Fields("PING GET MGET EXISTS TYPE TTL PTTL STRLEN GETRANGE HGET HMGET HGETALL HLEN HEXISTS HKEYS HVALS HSCAN LRANGE LLEN LINDEX SMEMBERS SCARD SISMEMBER SSCAN ZRANGE ZREVRANGE ZCARD ZSCORE ZCOUNT ZSCAN XRANGE XREVRANGE XLEN DBSIZE INFO SCAN")
 var redisWriteCommands = strings.Fields("SET MSET SETNX SETEX PSETEX DEL UNLINK EXPIRE PEXPIRE EXPIREAT PEXPIREAT PERSIST RENAME RENAMENX INCR INCRBY DECR DECRBY APPEND HSET HSETNX HDEL HINCRBY LPUSH RPUSH LPOP RPOP LSET LTRIM LREM SADD SREM SPOP ZADD ZREM ZINCRBY XADD XDEL XTRIM FLUSHDB FLUSHALL")
 
+// Permit only the exact administration subcommands exposed by Database Studio.
+func redisQueryAllowed(command string, args []string) (bool, bool) {
+	switch command {
+	case "CLIENT":
+		if slices.Equal(args, []string{"LIST"}) {
+			return true, false
+		}
+		if len(args) == 3 && args[0] == "KILL" && args[1] == "ID" {
+			id, err := strconv.ParseUint(args[2], 10, 64)
+			return err == nil && id > 0, true
+		}
+	case "ACL":
+		if slices.Equal(args, []string{"USERS"}) {
+			return true, false
+		}
+		if len(args) == 3 && args[0] == "SETUSER" && args[1] != "" {
+			return slices.Contains([]string{"off", "on", "+@read", "-@read", "+@write", "-@write"}, args[2]), true
+		}
+	case "SLOWLOG":
+		return slices.Equal(args, []string{"GET", "100"}), false
+	default:
+		return redisCommandAllowed(command)
+	}
+	return false, false
+}
+
 func redisCommandAllowed(command string) (allowed, write bool) {
 	if slices.Contains(redisReadCommands, command) {
 		return true, false
@@ -113,7 +139,7 @@ func runRedisQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse,
 		return dbQueryResponse{}, fmt.Errorf("Redis does not support SQL EXPLAIN")
 	}
 	command := strings.ToUpper(strings.TrimSpace(q.Command))
-	allowed, write := redisCommandAllowed(command)
+	allowed, write := redisQueryAllowed(command, q.Args)
 	if q.Operation != "scan" && q.Operation != "inspect" && !allowed {
 		return dbQueryResponse{}, fmt.Errorf("unsupported Redis command")
 	}
@@ -266,6 +292,27 @@ func redisRunCommand(ctx context.Context, client *redis.Client, command string, 
 	value, err := client.Do(ctx, args...).Result()
 	if err != nil && !errors.Is(err, redis.Nil) {
 		return err
+	}
+	if command == "CLIENT" && rawArgs[0] == "LIST" {
+		resp.Columns = []string{"id", "user", "addr", "name", "cmd", "age", "idle", "flags", "db"}
+		for line := range strings.SplitSeq(strings.TrimSpace(fmt.Sprint(value)), "\n") {
+			if line == "" {
+				continue
+			}
+			if len(resp.Rows) >= limit {
+				resp.Limited = true
+				break
+			}
+			row := map[string]any{}
+			for field := range strings.FieldsSeq(line) {
+				key, v, _ := strings.Cut(field, "=")
+				if slices.Contains(resp.Columns, key) {
+					row[key] = v
+				}
+			}
+			resp.Rows = append(resp.Rows, row)
+		}
+		return nil
 	}
 	list, ok := value.([]any)
 	if !ok {

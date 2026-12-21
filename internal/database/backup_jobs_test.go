@@ -19,6 +19,7 @@ func savedPeopleConnection(t *testing.T) dbConnectionRequest {
 	cfg := editFixture(t)
 	cfg.ID = scheduledConnectionID
 	openSavedConnections(t, cfg)
+	t.Cleanup(func() { connections.disconnect(cfg.ID) }) // the pool stays open after a run: Windows cannot delete the file until it closes
 	return cfg
 }
 

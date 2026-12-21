@@ -101,3 +101,8 @@ it('uses the gear for .properties and the BPMN mark for BPMN diagrams', () => {
  // Solo l'estensione: `properties.json` resta JSON.
  expect(resolveCodeStudioFileIcon('properties.json')).toEqual({ kind: 'brand', slug: 'json' })
 })
+
+it('gives Windows executables and macOS disk images their own icon', () => {
+ for (const name of ['adOmnia.exe', 'SETUP.EXE']) expect(resolveCodeStudioFileIcon(name)).toEqual({ kind: 'exe' })
+ expect(resolveCodeStudioFileIcon('adOmnia.dmg')).toEqual({ kind: 'dmg' })
+})

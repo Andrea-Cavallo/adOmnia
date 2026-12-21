@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Code2, Copy, Eye, EyeOff, Loader2, Play, Plus, Trash2, Workflow } from 'lucide-react'
-import { confirm } from '@/lib/confirmDialog'
+import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
 import { parseShellDoc, type BsonDoc } from './bson'
 import { DocumentCard } from './DocumentCard'
@@ -47,6 +47,8 @@ interface Stage {
 }
 
 interface AggregationsTabProps {
+  /** Connection, database and environment, for the confirmations. */
+  target: ConfirmDetail[]
   runMongo: RunMongo
   db: string
   collection: string
@@ -68,7 +70,7 @@ export function buildPipeline(stages: Stage[]): BsonDoc[] {
   return stages.filter((s) => s.enabled).map((s) => ({ [s.operator]: parseStageBody(s) }))
 }
 
-export function AggregationsTab({ runMongo, db, collection, onExportCode }: AggregationsTabProps) {
+export function AggregationsTab({ target, runMongo, db, collection, onExportCode }: AggregationsTabProps) {
   const [stages, setStages] = useState<Stage[]>([newStage('$match')])
   const [previews, setPreviews] = useState<Record<string, { docs: BsonDoc[]; error: string; loading: boolean }>>({})
   const [results, setResults] = useState<BsonDoc[] | null>(null)
@@ -118,7 +120,7 @@ export function AggregationsTab({ runMongo, db, collection, onExportCode }: Aggr
     try { pipeline = buildPipeline(stages) } catch (e) { setError(errorText(e)); return }
     if (!pipeline.length) { setError('Enable at least one stage'); return }
     if (stages.some((s) => s.enabled && WRITE_STAGES.has(s.operator))) {
-      const ok = await confirm({ title: 'Run write pipeline', message: 'This pipeline contains $out or $merge and will write to a collection. Continue?', confirmLabel: 'Run pipeline', variant: 'danger' })
+      const ok = await confirm({ title: 'Run write pipeline', details: target, message: 'This pipeline contains $out or $merge and will write to a collection. Continue?', confirmLabel: 'Run pipeline', variant: 'danger' })
       if (!ok) return
     }
     setRunning(true)

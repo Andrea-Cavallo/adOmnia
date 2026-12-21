@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollText, AlignLeft, ChevronDown, History, Star, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
+import { ScrollText, AlignLeft, ChevronDown, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   caretPosition, highlightedJson, highlightedSql, jsonValidity,
@@ -33,8 +33,8 @@ interface QueryEditorProps {
   connectionId: string
   onSelectConnection: (id: string) => void
   /** Open query library panel, null when closed. */
-  library: 'Favorites' | 'History' | 'Log' | null
-  onLibrary: (library: 'Favorites' | 'History' | 'Log' | null) => void
+  library: 'Log' | null
+  onLibrary: (library: 'Log' | null) => void
   connectionNames?: Record<string, string>
   onMoveTab?: (from: string, to: string) => void
   tabs: QueryTab[]
@@ -136,6 +136,7 @@ export function QueryEditor(props: QueryEditorProps) {
   const { driver, interpretation, jsonContext, columnTypes, completionContext, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
 
   const taRef = useRef<HTMLTextAreaElement>(null)
+  const escaped = useRef(false)
   const session = useRef<SnippetSession | null>(null)
   const [caret, setCaret] = useState({ line: 1, col: 1 })
   const [runMenu, setRunMenu] = useState(false)
@@ -313,9 +314,7 @@ export function QueryEditor(props: QueryEditorProps) {
               {Object.entries(props.connectionNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           )}
-          <ToolButton icon={<History size={13} />} label="History" active={props.library === 'History'} onClick={() => props.onLibrary(props.library === 'History' ? null : 'History')} />
           <ToolButton icon={<ScrollText size={13} />} label="Log" active={props.library === 'Log'} onClick={() => props.onLibrary(props.library === 'Log' ? null : 'Log')} />
-          <ToolButton icon={<Star size={13} />} label="Favorites" active={props.library === 'Favorites'} onClick={() => props.onLibrary(props.library === 'Favorites' ? null : 'Favorites')} />
           <ToolButton icon={<FilePlus2 size={13} />} label="New Query" onClick={onAddTab} />
           <ToolButton icon={<Save size={13} />} label="Save" onClick={onSave} />
           <ToolButton icon={<AlignLeft size={13} />} label="Format" onClick={onFormat} />
@@ -367,7 +366,7 @@ export function QueryEditor(props: QueryEditorProps) {
       <div className="flex h-9 flex-none items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-border-1 px-2 [&>*]:shrink-0">
         <ToolButton icon={<Zap size={12} />} label="Explain" onClick={() => onRun(true)} disabled={running || isJson} />
         {canAnalyze && <ToolButton icon={<Gauge size={12} />} label="Analyze" onClick={() => onRun(true, true)} disabled={running} />}
-        <ToolButton icon={<LayoutTemplate size={12} />} label="Console" onClick={onToggleConsole} active={consoleOpen} />
+        <ToolButton icon={<LayoutTemplate size={12} />} label="Query console" onClick={onToggleConsole} active={consoleOpen} />
         {props.aiAvailable && <ToolButton icon={<Sparkles size={12} />} label="Ask AI" onClick={props.onToggleAi} active={props.aiOpen} />}
         <div className="ml-1 flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] text-text-3">
           Variables <span className="rounded bg-accent/15 px-1.5 py-px font-semibold text-accent">{varsCount}</span>
@@ -379,7 +378,7 @@ export function QueryEditor(props: QueryEditorProps) {
             <select
               value={limit}
               onChange={(e) => onSetLimit(Number(e.target.value))}
-              className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-1 text-[11px] text-text-1 outline-none focus:border-accent/50"
+              className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-6 text-[11px] text-text-1 outline-none focus:border-accent/50"
             >
               {LIMIT_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
@@ -389,7 +388,7 @@ export function QueryEditor(props: QueryEditorProps) {
             <select
               value={timeoutMs}
               onChange={(e) => onSetTimeout(Number(e.target.value))}
-              className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-1 text-[11px] text-text-1 outline-none focus:border-accent/50"
+              className="h-7 rounded-md border border-border-2 bg-surface-2 pl-2 pr-6 text-[11px] text-text-1 outline-none focus:border-accent/50"
             >
               {TIMEOUT_OPTIONS.map((ms) => <option key={ms} value={ms}>{ms / 1000}s</option>)}
             </select>
@@ -426,12 +425,17 @@ export function QueryEditor(props: QueryEditorProps) {
             onScroll={() => setCompletion((c) => c && { ...c })}
             spellCheck={false}
             aria-label="Database query editor"
+            aria-description="Tab indents. Press Escape, then Tab to leave the editor."
             placeholder={props.isElastic ? 'Enter an Elasticsearch request: {"method":"POST","path":"/index/_search","body":{…}}' : props.isRedis ? 'Enter a Redis JSON command...' : isMongo ? 'Enter a MongoDB JSON operation...' : 'Enter a SQL query...'}
             className="absolute inset-0 h-full w-full resize-none bg-transparent px-3 py-3 font-mono text-[12.5px] text-transparent caret-accent outline-none placeholder:text-text-4"
             style={{ tabSize: 2, lineHeight: '21px' }}
             aria-autocomplete="list"
             aria-expanded={!!completion}
             onKeyDown={(e) => {
+              // Esc, then Tab leaves the editor: Tab alone indents, and the keyboard must have a way out.
+              const leaving = escaped.current && (e.key === 'Tab' || e.key === 'Shift')
+              escaped.current = e.key === 'Escape' || leaving
+              if (leaving) return
               if (completion) {
                 const n = completion.items.length
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
