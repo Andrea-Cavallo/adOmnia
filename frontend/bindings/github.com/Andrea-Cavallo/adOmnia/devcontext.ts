@@ -46,5 +46,15 @@ export function RescanContext(sessionID: string): $CancellablePromise<devcontext
     });
 }
 
+/**
+ * ScanRecentProject returns the HTTP routes of a recent project without opening
+ * it. Only folders the user already opened in Code Studio are accepted.
+ */
+export function ScanRecentProject(root: string): $CancellablePromise<devcontext$0.Snapshot> {
+    return $Call.ByID(1584536561, root).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = devcontext$0.Snapshot.createFrom;

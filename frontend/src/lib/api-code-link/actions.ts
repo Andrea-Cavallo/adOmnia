@@ -1,11 +1,12 @@
-import { showEntityNotice } from '@/lib/entities/notice'
+import { clearEntityNotice, showEntityNotice } from '@/lib/entities/notice'
 import { showModule } from '@/lib/moduleRouting'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 import type { Tab } from '@/lib/types'
 import { railOfRequest } from '@/lib/protocolModules'
 import { useDevContextStore } from '@/stores/devcontext'
-import type { DevSnapshot } from '@/lib/devcontext-api'
+import { scanRecentProjectRoutes, type DevSnapshot } from '@/lib/devcontext-api'
+import { samePath } from '@/lib/code-studio/projectUnits'
 import { linkFromCandidate, linkFromRoute, findRouteInSnapshot, endpointCandidatesForHandler, endpointCandidatesForRequest } from './resolve'
 import { useApiCodeLinkStore } from './linkStore'
 import { enterSplit } from '@/lib/workspaceLayout'
@@ -51,6 +52,11 @@ async function codeStudioSessions(): Promise<{ id: string; label: string }[]> {
   return useCodeStudioStore.getState().sessions.map((session) => ({ id: session.id, label: session.project.name }))
 }
 
+async function activeCodeStudioSession(): Promise<string | null> {
+  const { useCodeStudioStore } = await import('@/stores/codeStudio')
+  return useCodeStudioStore.getState().activeSessionId
+}
+
 async function preferredSessionForTab(tabId: string): Promise<string | undefined> {
   try {
     const { useDevSessionStore } = await import('@/stores/devSession')
@@ -82,6 +88,53 @@ async function revealCandidate(candidate: EndpointCandidate, origin: ApiCodeLink
   await useCodeStudioStore.getState().openLocation(candidate.file, candidate.line, 1)
 }
 
+/** Candidates of the recent projects that are not open, keyed by their root folder. */
+async function recentProjectCandidates(input: OpenRequestInCodeStudioInput): Promise<EndpointCandidate[]> {
+  const { useCodeStudioStore } = await import('@/stores/codeStudio')
+  const { recentProjects, sessions } = useCodeStudioStore.getState()
+  const closed = recentProjects.filter((recent) => recent.available && !sessions.some(({ project }) => samePath(project.rootPath, recent.rootPath)))
+  if (closed.length === 0) return []
+  showEntityNotice('Searching the recent projects for this endpoint…')
+  const snapshots: Record<string, DevSnapshot> = {}
+  // One at a time: each scan walks a whole project folder.
+  for (const { rootPath } of closed) {
+    try { snapshots[rootPath] = await scanRecentProjectRoutes(rootPath) } catch { /* an unreadable folder must not hide the other projects */ }
+  }
+  clearEntityNotice()
+  return endpointCandidatesForRequest(snapshots, input.method, input.url, input.vars ?? {})
+}
+
+/** Opens a recent project the user picked; the previous one stays among the open projects. */
+async function openRecentCandidate(candidate: EndpointCandidate, requestTabId: string): Promise<void> {
+  const rootPath = candidate.sessionId
+  const { useCodeStudioStore } = await import('@/stores/codeStudio')
+  await useCodeStudioStore.getState().openProject(rootPath)
+  const { sessions, error } = useCodeStudioStore.getState()
+  const opened = sessions.find(({ project }) => samePath(project.rootPath, rootPath))
+  if (!opened) return showEntityNotice(`Could not open ${candidate.projectName}${error ? `: ${error}` : '.'}`)
+  await ensureSnapshots([opened.id])
+  await revealCandidate({ ...candidate, sessionId: opened.id }, 'request', requestTabId)
+}
+
+/** The active project does not serve the request: the user decides whether to change project. */
+function offerOtherProjects(open: EndpointCandidate[], recent: EndpointCandidate[], requestTabId: string): void {
+  const choice = (candidate: EndpointCandidate, run: () => Promise<void>) => ({
+    id: `${candidate.sessionId}:${candidate.route.id}`,
+    label: `${candidate.method} ${candidate.path}`,
+    detail: `${candidate.projectRoot} · ${candidate.file}:${candidate.line}`,
+    project: candidate.projectName,
+    run,
+  })
+  useApiCodeLinkStore.getState().openChooser({
+    title: 'Open another project?',
+    description: 'The current project does not serve this request. Pick the project to open in its place, or close to stay here.',
+    choices: [
+      ...open.map((candidate) => choice(candidate, () => revealCandidate(candidate, 'request', requestTabId))),
+      ...recent.map((candidate) => choice(candidate, () => openRecentCandidate(candidate, requestTabId))),
+    ],
+  })
+}
+
 function chooseCandidate(title: string, description: string, candidates: EndpointCandidate[], origin: ApiCodeLink['origin'], requestTabId?: string): void {
   useApiCodeLinkStore.getState().openChooser({
     title,
@@ -98,13 +151,12 @@ function chooseCandidate(title: string, description: string, candidates: Endpoin
 
 /**
  * API → Code Studio: resolves the handler of a request in the open projects and
- * shows both sides. A request that matches endpoints in several projects asks
- * which one instead of guessing.
+ * shows both sides. The project active in Code Studio wins; a match that exists
+ * only in other projects, open or recent, is offered and opened only on choice.
  */
 export async function openRequestInCodeStudio(input: OpenRequestInCodeStudioInput): Promise<void> {
   try {
     const sessions = await codeStudioSessions()
-    if (sessions.length === 0) return offerCodeStudio()
     const preferSessionId = await preferredSessionForTab(input.requestTabId)
     const vars = input.vars ?? {}
     // A request already tied to a live service is resolved in its project only:
@@ -116,11 +168,18 @@ export async function openRequestInCodeStudio(input: OpenRequestInCodeStudioInpu
       if (candidates.length === 1) return revealCandidate(candidates[0], 'request', input.requestTabId)
       return chooseCandidate('Several handlers serve this request', 'Only the selected project is linked; nothing is redirected across projects.', candidates, 'request', input.requestTabId)
     }
+    const activeSessionId = await activeCodeStudioSession()
+    if (activeSessionId) {
+      const active = endpointCandidatesForRequest(await ensureSnapshots([activeSessionId]), input.method, input.url, vars, { sessionId: activeSessionId })
+      if (active.length === 1) return revealCandidate(active[0], 'request', input.requestTabId)
+      if (active.length > 1) return chooseCandidate('Several handlers serve this request', 'Pick the handler to open next to the request.', active, 'request', input.requestTabId)
+    }
     const snapshots = await ensureSnapshots(sessions.map((session) => session.id))
     const candidates = endpointCandidatesForRequest(snapshots, input.method, input.url, vars)
-    if (candidates.length === 0) return showNoHandler(input)
-    if (candidates.length === 1) return revealCandidate(candidates[0], 'request', input.requestTabId)
-    chooseCandidate('Several handlers serve this request', 'Only the selected project is linked; nothing is redirected across projects.', candidates, 'request', input.requestTabId)
+    const recent = await recentProjectCandidates(input)
+    if (candidates.length + recent.length > 0) return offerOtherProjects(candidates, recent, input.requestTabId)
+    if (sessions.length === 0) return offerCodeStudio()
+    showNoHandler(input)
   } catch (error) {
     showEntityNotice(`Open in Code Studio failed: ${error instanceof Error ? error.message : String(error)}`)
   }

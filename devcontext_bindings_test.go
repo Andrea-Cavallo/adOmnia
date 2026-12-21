@@ -9,6 +9,27 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 )
 
+func TestScanRecentProjectReadsRoutesOfRecentFoldersOnly(t *testing.T) {
+	root := t.TempDir()
+	source := "package main\n\nimport \"net/http\"\n\nfunc main() {\n\thttp.HandleFunc(\"GET /health\", health)\n}\n\nfunc health(http.ResponseWriter, *http.Request) {}\n"
+	for name, content := range map[string]string{"go.mod": "module example.com/a\n", "main.go": source, ".env": "SECRET=x\n"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := newDevContext(nil)
+	d.recent = func() ([]codestudio.RecentProject, error) {
+		return []codestudio.RecentProject{{RootPath: root, RealPath: root, Available: true}}, nil
+	}
+	snap, err := d.ScanRecentProject(root)
+	if err != nil || len(snap.Entities) != 1 || snap.Entities[0].Attrs["path"] != "/health" {
+		t.Fatalf("want only the /health route, got %v %+v", err, snap.Entities)
+	}
+	if _, err := d.ScanRecentProject(t.TempDir()); err == nil {
+		t.Fatal("a folder outside the recent projects must be refused")
+	}
+}
+
 func TestDevContextReactsToGoIDEEvents(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/a\n"), 0o644); err != nil {
