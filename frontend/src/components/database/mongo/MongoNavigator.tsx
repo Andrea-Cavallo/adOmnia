@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, Database, FolderPlus, Loader2, Pencil, RefreshCw, Search, Table2, Trash2 } from 'lucide-react'
-import { confirm } from '@/lib/confirmDialog'
+import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
 import { isValidDbObjectName } from '../dbShared'
 
@@ -12,6 +12,8 @@ export interface MongoDbNode {
 }
 
 interface MongoNavigatorProps {
+  /** Connection, database and environment, for the confirmations. */
+  target: (db: string) => ConfirmDetail[]
   width: number
   databases: MongoDbNode[]
   expanded: string[]
@@ -27,7 +29,7 @@ interface MongoNavigatorProps {
 }
 
 export function MongoNavigator(props: MongoNavigatorProps) {
-  const { width, databases, expanded, loading, error, selected, onRefresh, onToggle, onSelect, onCreateCollection, onDropCollection } = props
+  const { target, width, databases, expanded, loading, error, selected, onRefresh, onToggle, onSelect, onCreateCollection, onDropCollection } = props
   const [search, setSearch] = useState('')
   const [creatingIn, setCreatingIn] = useState('')
   const [newName, setNewName] = useState('')
@@ -60,6 +62,7 @@ export function MongoNavigator(props: MongoNavigatorProps) {
   const drop = async (db: string, name: string) => {
     const ok = await confirm({
       title: 'Drop collection',
+      details: target(db),
       message: `Permanently delete ${db}.${name} with all its documents and indexes?`,
       confirmLabel: 'Drop collection',
       variant: 'danger',

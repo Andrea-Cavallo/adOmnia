@@ -667,3 +667,11 @@ describe('data-modifying CTE', () => {
     expect(interpret('postgres', 'UPDATE t SET "where" = 1').filterPresent).toBe(false)
   })
 })
+
+it('does not call a table unknown when the same text creates it', () => {
+  const schema = { tables: [{ name: 'users', columns: ['id'] }] }
+  const issues = (text: string) => interpret('sqlite', text, schema)?.issues.filter((issue) => issue.startsWith('unknown table')) ?? []
+  expect(issues('CREATE TABLE city_log (id INTEGER)')).toEqual([])
+  expect(issues('CREATE TEMP TABLE IF NOT EXISTS city_log (id INTEGER)')).toEqual([])
+  expect(issues('DROP TABLE city_log')).toEqual(['unknown table `city_log`'])
+})

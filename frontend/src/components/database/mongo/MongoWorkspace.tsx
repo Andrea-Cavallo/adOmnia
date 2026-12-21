@@ -26,6 +26,7 @@ import { addFilterValue, analyzeSchema } from './schema'
 import { EmptyState, ErrorBox, errorText, firstDocument, formatBytes, numberValue } from './ui'
 import { findSpec, readOptions, useMongoBrowser, type RunMongo } from './useMongoBrowser'
 import { ValidationTab } from './ValidationTab'
+import { targetDetails } from '../dbNavigation'
 import { ValueCell } from '../ValueCell'
 import { ValueInspector, type CellInspectorRequest } from '../ValueInspector'
 import { useResultsFullscreen } from '../useResultsFullscreen'
@@ -41,6 +42,7 @@ type WorkspaceTab = 'documents' | 'aggregations' | 'schema' | 'indexes' | 'valid
 
 interface MongoWorkspaceProps {
   connection: DbConnection
+  environment: string
   runMongo: RunMongo
   reloadToken: number
   modeSwitch: ReactNode
@@ -82,7 +84,7 @@ function columnType(value: unknown): string {
   return Object.entries(types).find(([key]) => key in value)?.[1] ?? 'object'
 }
 
-export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }: MongoWorkspaceProps) {
+export function MongoWorkspace({ connection, environment, runMongo, reloadToken, modeSwitch }: MongoWorkspaceProps) {
   const navigator = useResizableSize({ storageKey: 'adomnia.database.mongoNavigatorWidth', defaultSize: 240, min: 180, maxRatio: 0.35 })
   const m = useMongoBrowser(connection, runMongo, reloadToken)
   const [tab, setTab] = useState<WorkspaceTab>('documents')
@@ -121,6 +123,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const columnWidths = useColumnWidths()
 
   const selected = m.selected
+  const target = (db = selected?.db) => targetDetails(connection, environment, db)
   const limit = Math.min(1000, Math.max(1, Number(m.query.limit) || 20))
   const from = m.docs.length ? m.page * limit + 1 : 0
   const to = m.page * limit + m.docs.length
@@ -149,13 +152,13 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const idText = (doc: BsonDoc) => bsonDisplay(doc._id)
 
   const setFieldQuick = async (doc: BsonDoc, path: string, value: unknown) => {
-    if (!await confirm({ title: 'Update field', message: `Set ${path} of document ${idText(doc)}?`, confirmLabel: 'Update' })) return
+    if (!await confirm({ title: 'Update field', details: target(), message: `Set ${path} of document ${idText(doc)}?`, confirmLabel: 'Update' })) return
     await m.updateField(doc, { $set: { [path]: value } })
     pushUndo(`Edit ${path} of ${idText(doc)}`, restoreVersion(doc))
   }
 
   const deleteQuick = async (doc: BsonDoc) => {
-    if (!await confirm({ title: 'Delete document', message: `Delete document ${idText(doc)}? You can restore it with Undo.`, confirmLabel: 'Delete', variant: 'danger' })) return
+    if (!await confirm({ title: 'Delete document', details: target(), message: `Delete document ${idText(doc)}? You can restore it with Undo.`, confirmLabel: 'Delete', variant: 'danger' })) return
     try {
       await m.deleteDocument(doc)
       pushUndo(`Delete ${idText(doc)}`, () => m.insertDocuments(stringifyEditable(doc)))
@@ -164,7 +167,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
 
   const insertQuick = async (doc: BsonDoc) => {
     const withId: BsonDoc = '_id' in doc ? doc : { _id: { $oid: newObjectId() }, ...doc }
-    if (!await confirm({ title: 'Insert document', message: `Insert a document with ${Object.keys(doc).length} field(s) into ${selected?.collection}?`, confirmLabel: 'Insert' })) return
+    if (!await confirm({ title: 'Insert document', details: target(), message: `Insert a document with ${Object.keys(doc).length} field(s) into ${selected?.collection}?`, confirmLabel: 'Insert' })) return
     await m.insertDocuments(stringifyEditable(withId))
     setDraftOpen(false)
     pushUndo(`Insert ${idText(withId)}`, () => m.deleteDocument(withId))
@@ -173,7 +176,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const undoLast = async () => {
     const last = undoEntries[undoEntries.length - 1]
     if (!last) return
-    if (!await confirm({ title: 'Undo', message: `Undo "${last.label}"? The version saved before it is restored.`, confirmLabel: 'Undo' })) return
+    if (!await confirm({ title: 'Undo', details: target(), message: `Undo "${last.label}"? The version saved before it is restored.`, confirmLabel: 'Undo' })) return
     try {
       await last.revert()
       setUndoStack((stack) => stack.filter((entry) => entry !== last))
@@ -250,6 +253,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
       const update = validateUpdate(parseShellDoc(text, 'Update'))
       const ok = await confirm({
         title: 'Update documents',
+        details: target(),
         message: `Apply this update to ${m.total != null ? m.total.toLocaleString() : 'every'} document(s) ${filterLabel()}?`,
         confirmLabel: 'Update documents',
         variant: 'danger',
@@ -266,6 +270,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   const bulkDelete = async () => {
     const ok = await confirm({
       title: 'Delete documents',
+      details: target(),
       message: `Permanently delete ${m.total != null ? m.total.toLocaleString() : 'every'} document(s) ${filterLabel()}? This cannot be undone.`,
       confirmLabel: 'Delete documents',
       variant: 'danger',
@@ -292,6 +297,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1">
       <MongoNavigator
+        target={target}
         width={navigator.size}
         databases={m.databases}
         expanded={m.expanded}
@@ -359,13 +365,13 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
         {!selected ? (
           <EmptyState title="Browse your data" text="Pick a collection from the database tree to see, filter and edit its documents." />
         ) : tab === 'aggregations' ? (
-          <AggregationsTab key={`${selected.db}.${selected.collection}`} runMongo={runMongo} db={selected.db} collection={selected.collection} onExportCode={(pipeline) => setCodeRequest({ kind: 'aggregate', db: selected.db, collection: selected.collection, pipeline })} />
+          <AggregationsTab target={target()} key={`${selected.db}.${selected.collection}`} runMongo={runMongo} db={selected.db} collection={selected.collection} onExportCode={(pipeline) => setCodeRequest({ kind: 'aggregate', db: selected.db, collection: selected.collection, pipeline })} />
         ) : tab === 'schema' ? (
           <SchemaTab key={`${selected.db}.${selected.collection}`} runMongo={runMongo} db={selected.db} collection={selected.collection} filter={schemaFilter} onUseField={useSchemaField} onUseValue={useSchemaValue} />
         ) : tab === 'indexes' ? (
           <IndexesTab runMongo={runMongo} db={selected.db} collection={selected.collection} />
         ) : tab === 'performance' ? (
-          <PerformanceTab runMongo={runMongo} db={selected.db} />
+          <PerformanceTab target={target('admin')} runMongo={runMongo} db={selected.db} />
         ) : tab === 'validation' ? (
           <ValidationTab runMongo={runMongo} db={selected.db} collection={selected.collection} />
         ) : (
@@ -463,7 +469,7 @@ export function MongoWorkspace({ connection, runMongo, reloadToken, modeSwitch }
                         fieldEdit={{
                           set: async (path, value) => { await m.updateField(doc, { $set: { [path]: value } }); pushUndo(`Edit ${path} of ${idText(doc)}`, restoreVersion(doc)) },
                           unset: async (path) => {
-                            if (await confirm({ title: 'Remove field', message: `Remove ${path} from this document?`, confirmLabel: 'Remove field', variant: 'danger' })) {
+                            if (await confirm({ title: 'Remove field', details: target(), message: `Remove ${path} from this document?`, confirmLabel: 'Remove field', variant: 'danger' })) {
                               try { await m.updateField(doc, { $unset: { [path]: '' } }); pushUndo(`Remove ${path} of ${idText(doc)}`, restoreVersion(doc)) } catch (e) { setNotice(errorText(e)) }
                             }
                           },

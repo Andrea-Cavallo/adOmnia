@@ -55,7 +55,7 @@ Focused tests and a browser fixture with real Monaco exercise insertion, linked
 fields, indentation, keyboard palette navigation, cancellation, both themes and
 multi-model Undo/Redo with conflict refusal. Native Wails acceptance, including
 file dialogs, editor emulation and detached windows, remains open in
-`mds/OPENIDEA-IDE-PORT.md` (local plan).
+`mds/CODE-STUDIO-TEMPLATES-UNDO.md` (local plan).
 
 ## Source and runtime Context (2026-10-10)
 

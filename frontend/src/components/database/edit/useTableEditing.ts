@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { confirm } from '@/lib/confirmDialog'
+import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 import type { DbResult } from '../dbShared'
 import {
   buildChanges, editBlocker, editableSource, emptyEdits, pendingCount, validateEdits,
@@ -42,6 +42,8 @@ interface UseTableEditingArgs {
   /** The SQL that produced it, to find the table it reads. */
   sourceQuery: string
   connection: () => Promise<Record<string, unknown>>
+  /** Connection, database and environment for the save confirmation. */
+  target: ConfirmDetail[]
   api: (path: string, body: unknown) => Promise<unknown>
   timeoutMs: number
   limit: number
@@ -98,7 +100,7 @@ function copyEdits(e: PendingEdits): PendingEdits {
 }
 
 export function useTableEditing(args: UseTableEditingArgs): TableEditing {
-  const { driver, result, sourceQuery, connection, api, timeoutMs, limit, onResult, onRerun, onMessage } = args
+  const { driver, result, sourceQuery, connection, target, api, timeoutMs, limit, onResult, onRerun, onMessage } = args
   // Edits belong to the result they were made on: a new result starts clean.
   const [store, setStore] = useState<{ result: DbResult | null; edits: PendingEdits }>({ result: null, edits: emptyEdits() })
   const edits = useMemo(() => (store.result === result ? store.edits : emptyEdits()), [store, result])
@@ -210,7 +212,7 @@ export function useTableEditing(args: UseTableEditingArgs): TableEditing {
         } catch (e) {
           const text = e instanceof Error ? e.message : String(e)
           if (!confirmed && text.endsWith('requires confirmation') && await confirm({
-            title: 'Save changes', confirmLabel: 'Save', variant: 'danger',
+            title: 'Save changes', details: target, confirmLabel: 'Save', variant: 'danger',
             message: `${text}.\n${(await send(true, false)).statements.join(';\n')}\n\nContinue?`,
           })) { confirmed = true; continue }
           throw e

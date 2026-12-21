@@ -1,25 +1,26 @@
 .db-studio, .db-picker, .db-result-split {
   --db-line: var(--color-border-1);
-  --db-blue: #095fbe;
+  --db-selection: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface-1));
+  --db-focus: color-mix(in srgb, var(--color-accent) 45%, var(--color-text-1));
   color: var(--color-text-1);
   font-size: 12px;
 }
 .db-studio, .db-result-split { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .db-studio { position: relative; flex-direction: column; background: var(--color-surface-0); }
-.db-bar, .db-pages, .db-location, .db-picker header, .db-details header, .db-picker label, .db-details label {
+.db-bar, .db-location, .db-picker header, .db-details header, .db-picker label, .db-details label {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .db-bar { padding: 6px 10px; background: var(--color-surface-1); border-bottom: 1px solid var(--db-line); }
-.db-bar button, .db-pages button, .db-picker button, .db-details button {
+.db-bar button, .db-picker button, .db-details button {
   padding: 5px 10px;
   border-radius: 6px;
   font-weight: 500;
   cursor: pointer;
 }
-.db-bar button, .db-pages button[aria-pressed=true] { background: var(--color-surface-3); color: var(--color-text-1); }
-.db-bar button:hover, .db-pages button:hover, .db-picker button:hover, .db-details header button:hover {
+.db-bar button { background: var(--color-surface-3); color: var(--color-text-1); }
+.db-bar button:hover, .db-picker button:hover, .db-details header button:hover {
   background: color-mix(in srgb, var(--color-text-1) 12%, var(--color-surface-2));
 }
 .db-bar button:disabled { opacity: .5; cursor: default; }
@@ -32,21 +33,19 @@
   background: var(--color-surface-2);
   box-shadow: inset 0 0 0 1px var(--color-border-2);
 }
-.db-location[data-live=true] { background: #07673e; color: white; box-shadow: none; }
 .db-location span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .db-location b { font-weight: 500; white-space: nowrap; }
 .db-studio .dbc, .db-details, .db-picker { background: var(--color-surface-1); }
 .db-studio .dbc-item[data-active=true] { background: var(--color-surface-3); border-radius: 6px; }
 .db-studio .dbc-item-main { padding: 6px 9px; }
-.db-pages { position: sticky; top: 0; z-index: 1; padding: 8px; gap: 2px; background: var(--color-surface-1); }
-.db-pages button { flex: 1; color: var(--color-text-3); padding: 4px; }
 .db-result-split { container-type: inline-size; position: relative; }
 .db-record { cursor: pointer; }
 .db-record:nth-child(even) > td { background: color-mix(in srgb, var(--color-text-1) 4%, var(--color-surface-0)); }
 .db-record:hover > td { background: var(--color-surface-2); }
-.db-result-split .db-record[aria-selected=true] > td { background: var(--db-blue); border-color: #ffffff22; color: white; }
-.db-result-split .db-record[aria-selected=true] > td * { color: white !important; }
-.db-result-split .db-record[aria-selected=true] > td:hover { outline: 2px solid #ff7567; outline-offset: -2px; }
+.db-result-split .db-record[aria-selected=true] > td { background: var(--db-selection); border-color: var(--color-border-3); color: var(--color-text-1); }
+.db-result-split .db-record[aria-selected=true] > td * { color: var(--color-text-1); }
+.db-result-split .db-record[aria-selected=true] > td:first-child { box-shadow: inset 3px 0 var(--db-focus); }
+.db-result-split .db-record[aria-selected=true] > td:hover, .db-result-split .db-record > td:focus-visible { outline: 2px solid var(--db-focus); outline-offset: -2px; }
 .db-details {
   width: clamp(225px, 30%, 325px);
   flex: none;
@@ -59,18 +58,18 @@
 .db-details header, .db-picker header { justify-content: space-between; font-size: 13px; }
 .db-details label, .db-picker label { padding: 6px 10px; color: var(--color-text-3); background: var(--color-surface-3); border-radius: 18px; }
 .db-details input, .db-picker input { flex: 1; min-width: 0; outline: none; color: var(--color-text-1); }
-.db-details label:focus-within, .db-picker label:focus-within { outline: 2px solid #3999f9; }
+.db-details label:focus-within, .db-picker label:focus-within { outline: 2px solid var(--color-text-1); }
 .db-details dl { overflow: auto; }
 .db-details dt { display: flex; justify-content: space-between; gap: 6px; overflow-wrap: anywhere; color: var(--color-text-2); }
 .db-details small { color: var(--color-text-3); font-size: 11px; }
 .db-details dd { margin: 3px 0 10px; padding: 5px 7px; background: var(--color-surface-2); border: 1px solid var(--db-line); border-radius: 5px; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 270px; user-select: text; }
-.db-picker { margin: auto; width: min(620px, 94vw); border-radius: 15px; border: 1px solid var(--color-border-2); padding: 18px; box-shadow: 0 16px 70px #0005; }
-.db-picker::backdrop { background: #0008; }
+.db-picker { margin: auto; width: min(620px, 94vw); border-radius: 15px; border: 1px solid var(--color-border-2); padding: 18px; box-shadow: var(--shadow-lg); }
+.db-picker::backdrop { background: color-mix(in srgb, var(--color-black) 53%, transparent); }
 .db-picker label { margin: 13px 0; }
 .db-picker > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
 .db-picker > div button { display: grid; place-items: center; gap: 10px; padding: 16px 4px; }
 @container (max-width: 590px) {
-  .db-details { position: absolute; inset: 0 0 0 auto; z-index: 12; width: min(260px, 80%); box-shadow: -8px 0 22px #0002; }
+  .db-details { position: absolute; inset: 0 0 0 auto; z-index: 12; width: min(260px, 80%); box-shadow: var(--shadow-md); }
 }
 
 .db-studio { container-type: inline-size; }
@@ -80,7 +79,7 @@
   color: var(--color-text-1);
   background: color-mix(in srgb,var(--color-success) 9%,var(--color-surface-2));
 }
-.db-location[data-live=true] b { color: var(--color-success); }
+.db-location[data-live=true] b { color: color-mix(in srgb, var(--color-success) 50%, var(--color-text-1)); }
 .db-open-anything, .db-environment { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .db-environment { border: 1px solid var(--db-line); padding: 4px 8px; border-radius: 5px; font-size: 11px; color: var(--color-text-2); }
 .db-environment[data-prod=true], .db-unbound {
@@ -104,10 +103,10 @@
 .db-palette {
   margin: 10vh auto auto; width: min(590px,90vw); padding: 0;
   background: var(--color-surface-1); color: var(--color-text-1);
-  border: 1px solid var(--color-border-2); border-radius: 12px; box-shadow: 0 16px 70px #0005;
+  border: 1px solid var(--color-border-2); border-radius: 12px; box-shadow: var(--shadow-lg);
   font: 13px var(--font-ui,sans-serif);
 }
-.db-palette::backdrop { background: #0006; }
+.db-palette::backdrop { background: color-mix(in srgb, var(--color-black) 40%, transparent); }
 .db-palette header, .db-palette footer, .db-choices > :is(button,label) { display: flex; align-items: center; gap: 10px; }
 .db-palette header { padding: 14px; border-bottom: 1px solid var(--db-line); }
 .db-palette header :is(input,strong), .db-choices span { flex: 1; min-width: 0; }
@@ -143,7 +142,7 @@
   flex: none !important; display: flex; flex-direction: column;
   width: min(360px, 90%); max-height: 50%; overflow: auto;
   background: var(--color-surface-1); border: 1px solid var(--color-border-2); border-radius: 8px;
-  box-shadow: 0 12px 40px #0005;
+  box-shadow: var(--shadow-lg);
 }
 .db-query-library header { position: sticky; top: 0; display: flex; align-items: center; gap: 6px; padding: 8px 10px; font-weight: 600; background: var(--color-surface-1); border-bottom: 1px solid var(--db-line); }
 .db-query-library header button { margin-left: auto; color: var(--color-text-3); }

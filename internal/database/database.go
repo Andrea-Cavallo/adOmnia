@@ -880,7 +880,7 @@ func isResultQuery(query string) bool {
 }
 
 func applyLimit(driver, query string, limit int) (string, bool) {
-	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || limitRe.MatchString(query) {
+	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || statementType(query) == "PRAGMA" || strings.EqualFold(strings.TrimSpace(query), "SHOW GLOBAL STATUS") || limitRe.MatchString(query) {
 		return query, false
 	}
 	trimmed := strings.TrimRight(strings.TrimSpace(query), ";")
@@ -1013,6 +1013,9 @@ func maskSQLNonCode(query string, backslashEscapes bool) string {
 // comments are ignored, so a WHERE on its own line counts and a leading comment
 // cannot hide the statement.
 func destructiveQuery(driver, query string) (bool, bool) {
+	if pgSessionAction.MatchString(maskSQLNonCode(query, backslashEscapesStrings(driver))) {
+		return true, true
+	}
 	destructive, strict := false, false
 	for stmt := range strings.SplitSeq(maskSQLNonCode(query, backslashEscapesStrings(driver)), ";") {
 		fields := strings.Fields(strings.ToUpper(stmt))
@@ -1027,7 +1030,7 @@ func destructiveQuery(driver, query string) (bool, bool) {
 		// DROP/TRUNCATE distruggono; CALL/DO/COPY/MERGE/REPLACE/LOAD/GRANT/REVOKE possono
 		// cambiare dati, stato o privilegi senza che lo si veda dallo statement: sempre conferma
 		// (review di sicurezza DB-2). Anche `COPY … TO` è una lettura, ma scrive su file.
-		case "DROP", "TRUNCATE", "CALL", "EXEC", "EXECUTE", "DO", "COPY", "MERGE", "REPLACE", "LOAD", "GRANT", "REVOKE":
+		case "KILL", "DROP", "TRUNCATE", "CALL", "EXEC", "EXECUTE", "DO", "COPY", "MERGE", "REPLACE", "LOAD", "GRANT", "REVOKE":
 			destructive, strict = true, true
 		case "ALTER":
 			destructive = true

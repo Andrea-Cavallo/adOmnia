@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Clock, Database, Archive, GitCompareArrows, Plus, RefreshCw, Search, Star, Table2, Upload } from 'lucide-react'
+import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Database, Archive, GitCompareArrows, Plus, RefreshCw, Search, Table2, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { withContentKeys } from '@/lib/contentKeys'
-import { relativeTime, type HistoryItem, type SchemaColumn, type SchemaItem } from './dbShared'
+import { type SchemaColumn, type SchemaItem } from './dbShared'
 
 interface RightRailProps {
   connectionName?: string
@@ -13,8 +12,6 @@ interface RightRailProps {
   width: number
   isMongo: boolean
   isRedis?: boolean
-  favorites: string[]
-  history: HistoryItem[]
   schemaItems: SchemaItem[]
   schemaDb: string
   schemaLoading: boolean
@@ -24,10 +21,6 @@ interface RightRailProps {
   schemaColumns: Record<string, SchemaColumn[]>
   /** Tables the current query reads or writes: shown first, expanded. */
   queryTables: string[]
-  currentQuery: string
-  onAddFavorite: () => void
-  onPickQuery: (q: string) => void
-  onClearHistory: () => void
   onRefreshSchema: () => void
   onSchemaSearch: (s: string) => void
   onPickCollection: (name: string) => void
@@ -52,21 +45,13 @@ function SectionHeader({ icon, title, action }: { icon: ReactNode; title: string
   )
 }
 
-function queryLabel(q: string): string {
-  const trimmed = q.trim().replace(/\s+/g, ' ')
-  return trimmed.length > 46 ? trimmed.slice(0, 46) + '…' : trimmed || 'Empty query'
-}
-
 export function RightRail(props: RightRailProps) {
   const {
-    width, isMongo, favorites, history,
-    schemaItems, schemaDb, schemaLoading, schemaError, schemaSearch, schemaColumns, queryTables, currentQuery,
-    onAddFavorite, onPickQuery,
-    onClearHistory, onRefreshSchema, onSchemaSearch, onPickCollection, onCreateObject,
+    width, isMongo,
+    schemaItems, schemaDb, schemaLoading, schemaError, schemaSearch, schemaColumns, queryTables,
+    onRefreshSchema, onSchemaSearch, onPickCollection, onCreateObject,
   } = props
 
-  const isFav = favorites.includes(currentQuery)
-  const [page, setPage] = useState('Items')
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const inQuery = new Set(queryTables)
   const filteredSchema = schemaItems
@@ -76,81 +61,6 @@ export function RightRail(props: RightRailProps) {
 
   return (
     <aside className="db-explorer flex flex-none flex-col overflow-y-auto bg-surface-1" style={{ width }}>
-      <div className="db-pages">
-        {['Items', 'Queries', 'History'].map(name => <button key={name} aria-pressed={page === name} onClick={() => setPage(name)}>{name}</button>)}
-      </div>
-      {page === 'Queries' && <>
-      {/* ── Favorites ─────────────────────────────────────────────────── */}
-      <SectionHeader
-        icon={<Star size={14} />}
-        title="Favorites"
-        action={
-          <button onClick={onAddFavorite} className={cn('grid h-6 w-6 place-items-center rounded-md hover:bg-surface-2', isFav ? 'text-accent' : 'text-text-3 hover:text-text-1')}>
-            <Plus size={14} />
-          </button>
-        }
-      />
-      <div className="px-3.5 pb-3.5">
-        {favorites.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border-2 px-3 py-4 text-center">
-            <div className="text-[11.5px] text-text-3">No favorites yet</div>
-            <div className="mt-0.5 text-[10.5px] text-text-4">Star queries to access them quickly.</div>
-          </div>
-        ) : (
-          <div className="space-y-1">
-            {favorites.slice(0, 8).map((q) => (
-              <button
-                key={q}
-                onClick={() => onPickQuery(q)}
-                className="flex w-full items-center gap-2 rounded-md border border-border-1 bg-surface-2 px-2.5 py-1.5 text-left transition-colors hover:border-accent/40"
-              >
-                <Star size={11} className="flex-none text-accent" fill="currentColor" />
-                <span className="truncate font-mono text-[10.5px] text-text-2">{queryLabel(q)}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="h-px bg-border-1" />
-
-      </>}
-      {page === 'History' && <>
-      {/* ── History ───────────────────────────────────────────────────── */}
-      <SectionHeader
-        icon={<Clock size={14} />}
-        title="History"
-        action={history.length > 0 ? (
-          <button onClick={onClearHistory} className="text-[11px] text-accent hover:text-accent-light">Clear</button>
-        ) : undefined}
-      />
-      <div className="px-3.5 pb-3.5">
-        {history.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border-2 px-3 py-4 text-center text-[11.5px] text-text-3">Query history is empty.</div>
-        ) : (
-          <div className="space-y-0.5">
-            {withContentKeys(history.slice(0, 6), (entry) => `${entry.ts}:${entry.query}`).map(({ key, item }) => (
-              <button
-                key={key}
-                onClick={() => onPickQuery(item.query)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
-              >
-                <Clock size={11} className="flex-none text-text-4" />
-                <span className="min-w-0 flex-1 truncate text-[11px] text-text-2">{item.name || queryLabel(item.query)}</span>
-                <span className="flex-none text-[10px] text-text-4">{relativeTime(item.ts)}</span>
-              </button>
-            ))}
-            {history.length > 6 && (
-              <div className="px-2 pt-1 text-[11px] text-accent">View all history</div>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="h-px bg-border-1" />
-
-      </>}
-      {page === 'Items' && <>
       {/* ── Schema Explorer ───────────────────────────────────────────── */}
       <SectionHeader
         icon={<Database size={14} />}
@@ -249,7 +159,6 @@ export function RightRail(props: RightRailProps) {
           <Plus size={13} /> {props.isRedis ? 'New Key' : isMongo ? 'New Collection' : 'New Table'}
         </button>
       </div>
-      </>}
     </aside>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Activity, Loader2, Pause, Play, XOctagon } from 'lucide-react'
-import { confirm } from '@/lib/confirmDialog'
+import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
 import { OP_KINDS, rates, readCurrentOps, readServerStatus, type RunningOp, type ServerRates, type ServerSample } from './serverStats'
 import type { RunMongo } from './useMongoBrowser'
@@ -10,12 +10,14 @@ const POLL_MS = 2000
 const HISTORY = 60
 
 interface PerformanceTabProps {
+  /** Connection, database and environment, for the confirmations. */
+  target: ConfirmDetail[]
   runMongo: RunMongo
   db: string
 }
 
 /** Live server view: op rates, connections, network and the slowest running operations. */
-export function PerformanceTab({ runMongo, db }: PerformanceTabProps) {
+export function PerformanceTab({ target, runMongo, db }: PerformanceTabProps) {
   const [paused, setPaused] = useState(false)
   const [sample, setSample] = useState<ServerSample | null>(null)
   const [series, setSeries] = useState<ServerRates[]>([])
@@ -51,7 +53,7 @@ export function PerformanceTab({ runMongo, db }: PerformanceTabProps) {
   }, [paused, runMongo])
 
   const kill = async (op: RunningOp) => {
-    const ok = await confirm({ title: 'Kill operation', message: `Kill operation ${String(op.opid)} (${op.op} on ${op.ns || 'server'})?`, confirmLabel: 'Kill operation', variant: 'danger' })
+    const ok = await confirm({ title: 'Kill operation', details: target, message: `Kill operation ${String(op.opid)} (${op.op} on ${op.ns || 'server'})?`, confirmLabel: 'Kill operation', variant: 'danger' })
     if (!ok) return
     try {
       await runMongo({ operation: 'runCommand', database: 'admin', command: { killOp: 1, op: op.opid } }, { confirm: true })

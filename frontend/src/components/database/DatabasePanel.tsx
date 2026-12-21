@@ -1,12 +1,15 @@
-import { Columns2, Rows2, PanelTop, History, Star } from 'lucide-react'
+import { Administration } from './admin/Administration'
+import { reports } from './admin/catalog'
+import { Columns2, Rows2, PanelTop, Lock, ShieldCheck } from 'lucide-react'
 import { readQueryStream } from './queryProgress'
 import { QueryStatus } from './QueryStatus'
 import { ResultSetTabs, resultSetAt } from './ResultSetTabs'
 import { formatJsonViewerContent } from '@/lib/jsonViewer'
 import { formatSqlLayout } from './queryEditing'
 import { DbPalette, type DbChoice } from './DbPalette'
-import { chord, defaultKeys, environmentOf, moveTab, readPreference, safeModeOf, type DbAction, type DbPreference } from './dbNavigation'
+import { chord, databaseLabel, defaultKeys, environmentOf, moveTab, readPreference, safeModeOf, targetDetails, type DbAction, type DbPreference } from './dbNavigation'
 import { OperationLog } from './OperationLog'
+import { changesSchema, createSchemaCache } from './schemaCache'
 
 /** DROP, TRUNCATE, Mongo drops, FLUSHDB/FLUSHALL and Elasticsearch DELETE have no undo. */
 const IRREVERSIBLE_RE = /\b(DROP|TRUNCATE|dropCollection|dropDatabase|FLUSHDB|FLUSHALL)\b|"method"\s*:\s*"DELETE"/i
@@ -30,7 +33,7 @@ import { safeStorageGet, safeStoragePut } from '@/lib/wailsStorage'
 import { StoragePut } from '@/wailsjs/go/main/App'
 import { ConnectionsSidebar } from './ConnectionsSidebar'
 import { QueryEditor, type RunScope, type SnippetRequest } from './QueryEditor'
-import { QueryConsole } from './QueryConsole'
+import { QueryConsole, literalBody } from './QueryConsole'
 import { ResultsView } from './ResultsView'
 import { useTableEditing } from './edit/useTableEditing'
 import { EDITABLE_DRIVERS } from './edit/tableEdit'
@@ -96,7 +99,18 @@ function useSharedDatabase() {
     latestHistory.current = items
     setHistory(items)
   }
-  return { connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, setHistory, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory }
+  // Shared by both panes: a DDL run in one refreshes the other when it shows the same connection.
+  const [schemaCache] = useState(() => createSchemaCache())
+  const [schemaToken, setSchemaToken] = useState(0)
+  return { schemaCache, schemaToken, setSchemaToken, connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, setHistory, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory }
+}
+
+/** The database a Mongo command names, '' when it uses the connection's own. */
+function mongoDatabase(text: string): string {
+  try {
+    const { database } = JSON.parse(text) as { database?: unknown }
+    return typeof database === 'string' ? database : ''
+  } catch { return '' }
 }
 
 type QueryLayout = 'single' | 'vertical' | 'horizontal'
@@ -129,10 +143,11 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   busy: boolean
   onBusy?: (value: boolean) => void
 }) {
-  const { connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory } = shared
+  const { schemaCache, schemaToken, setSchemaToken, connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory } = shared
   const workspaceKey = secondary ? WORKSPACE_KEY + '-compare' : WORKSPACE_KEY
   const split = layout !== 'single'
-  const [library, setLibrary] = useState<'Favorites' | 'History' | 'Log' | null>(null)
+  const [adminOpen, setAdminOpen] = useState(false)
+  const [library, setLibrary] = useState<'Log' | null>(null)
   const [started, setStarted] = useState(0)
   const [progress, setProgress] = useState('')
 
@@ -416,6 +431,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   }
 
   const updateActive = (patch: Partial<DbConnection>) => {
+    schemaCache.invalidate(active.id)
     if (['driver', 'database', 'host', 'port', 'sqlitePath', 'dsn'].some(field => field in patch)) {
       schemaVersion.current++
       setSchemaLoading(false)
@@ -551,6 +567,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     void persistConnections(next)
     void api('/database/disconnect', { connectionId: id }).catch(() => undefined)
     clearDatabaseConnectionSecrets(id)
+    schemaCache.invalidate(id)
     if (activeId === id) selectConnection(next[0].id)
     setPreferences(current => {
       const updated = { ...current }
@@ -659,6 +676,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     try {
       await saveQueue.current
       const status = await api(disconnect ? '/database/disconnect' : '/database/connect', { connectionId: active.id, variables: vars })
+      schemaCache.invalidate(active.id)
       setStatuses((previous) => ({ ...previous, [active.id]: status }))
       if (!disconnect) setMongoReload(n => n + 1)
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setRunning(false) }
@@ -703,12 +721,22 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     return lines.join('\n')
   }
 
+  /** The connection, database and environment an operation is about to touch. */
+  const confirmTarget = (database = '') => targetDetails({ ...active, database: substituteVars(active.database, vars), sqlitePath: substituteVars(active.sqlitePath, vars) }, environment, database)
+
+  /** Drops the cached catalog; the pane showing that connection reads it again. */
+  const schemaChanged = (...ids: string[]) => {
+    ids.forEach((id) => schemaCache.invalidate(id))
+    setSchemaToken((token) => token + 1)
+  }
+
   /** Asks before a destructive run; false when the user declines. */
   const confirmRun = async (kind: DbKind | null, text: string, interp: QueryInterpretation | null, estimate = true): Promise<boolean> => {
     const count = estimate && kind ? await estimateImpact(kind, text) : null
     return confirm({
       title: isMongo || isRedis ? 'Confirm write operation' : 'Confirm dangerous query',
       message: confirmationMessage(interp, count, text),
+      details: confirmTarget(isMongo ? mongoDatabase(text) : ''),
       confirmLabel: 'Run query',
       variant: 'danger',
     })
@@ -768,6 +796,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       runAbort.current = null
       setRunning(false)
     }
+    // After a failure too: a batch may have changed something before it stopped.
+    if ((!explain || analyze) && changesSchema(active.driver, text)) schemaChanged(active.id)
   }
 
   /** Runs part of a SQL script: one statement/selection, or every statement in turn, stopping at the first error. */
@@ -828,6 +858,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       runAbort.current = null
       setRunning(false)
     }
+    if (statements.some((statement) => changesSchema(active.driver, statement))) schemaChanged(active.id)
   }
 
   const editing = useTableEditing({
@@ -835,6 +866,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     result: resultSetIndex === 0 ? result : null,
     sourceQuery: resultQuery,
     connection: () => queryConnection(active),
+    target: confirmTarget(),
     api: (path, body) => api(path, body),
     timeoutMs,
     limit,
@@ -876,13 +908,17 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   // A restored pool is already connected. Load its catalog without counting every table.
   useEffect(() => {
     if (connected && hydrated && port && !documents) void refreshSchema(active, namespace, false)
-    // Only on context changes. Refresh and the schema selector explicitly request the catalog.
+    // Only on context changes and after a DDL. Refresh and the schema selector explicitly request the catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active.id, connected, hydrated, port, documents])
+  }, [active.id, connected, hydrated, port, documents, schemaToken])
 
+  /** Reads the catalog. Automatic loads (no counts) reuse the cache; an explicit refresh always goes to the server. */
   const refreshSchema = async (target = active, schema = namespace, includeCounts = true) => {
     const version = ++schemaVersion.current
     setSchemaLoading(false)
+    if (includeCounts) schemaCache.invalidate(target.id)
+    const cacheKey = schemaCache.key(target.id, schema, vars)
+    const databaseName = target.database || (target.driver === 'sqlite' ? target.sqlitePath.split(/[\\/]/).pop() || 'SQLite' : DRIVER_META[target.driver].short)
     const connectionError = validateConnection(target)
     if (connectionError) { setSchemaError(connectionError); setSchemaItems([]); return }
     const introspection = introspectionQuery(target.driver, schema)
@@ -893,6 +929,14 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         .then(r => { if (version === schemaVersion.current) setNamespaces(extractNames(r as DbResult)) }).catch(() => undefined)
     }
     if (!introspection) { setSchemaItems([]); return }
+    const cached = schemaCache.get(cacheKey)
+    if (cached) {
+      setSchemaError('')
+      setSchemaItems(cached.items)
+      setSchemaColumns(cached.columns)
+      setSchemaDb(databaseName)
+      return
+    }
     setSchemaLoading(true)
     setSchemaError('')
     try {
@@ -906,10 +950,14 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       // Column names only feed editor completion: a failure here must not hide the table list.
       if (colQuery) {
         api('/database/query', { ...runtimeConnection, query: colQuery, limit: 20000, timeoutMs, explain: false, confirm: false })
-          .then(r => { if (version === schemaVersion.current) setSchemaColumns(extractColumns(r as DbResult)) })
+          .then(r => {
+            const columns = extractColumns(r as DbResult)
+            schemaCache.set(cacheKey, target.id, { items: baseItems, columns })
+            if (version === schemaVersion.current) setSchemaColumns(columns)
+          })
           .catch(() => { if (version === schemaVersion.current) setSchemaColumns({}) })
-      }
-      setSchemaDb(target.database || (target.driver === 'sqlite' ? target.sqlitePath.split(/[\\/]/).pop() || 'SQLite' : DRIVER_META[target.driver].short))
+      } else schemaCache.set(cacheKey, target.id, { items: baseItems, columns: {} })
+      setSchemaDb(databaseName)
       if (!includeCounts || target.driver === 'redis') return
       const capped = names.slice(0, 30)
       const counts = await Promise.allSettled(
@@ -940,12 +988,13 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     })
     const text = await res.text()
     if (!res.ok && !options?.confirm && text.trim().endsWith('requires confirmation') &&
-      await confirm({ title: 'Confirm write operation', message: `${text.trim()}.\nContinue?`, confirmLabel: 'Run', variant: 'danger' })) {
+      await confirm({ title: 'Confirm write operation', message: `${text.trim()}.\nContinue?`, details: confirmTarget(typeof command.database === 'string' ? command.database : ''), confirmLabel: 'Run', variant: 'danger' })) {
       return runMongoRef.current(command, { confirm: true })
     }
     if (!res.ok) throw new Error(text.trim() || res.statusText)
+    if (changesSchema('mongodb', JSON.stringify(command))) schemaChanged(active.id)
     return JSON.parse(text) as DbResult
-  }, [active, port, timeoutMs])
+  }, [active, environment, port, timeoutMs])
   runMongoRef.current = runMongo
 
   const backupSQLite = async () => {
@@ -997,7 +1046,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     const connectionError = validateConnection(active)
     if (connectionError) { setCreateObjectError(connectionError); return }
     if (isRedis) {
-      const ok = await confirm({ title: 'Create Redis key', message: `SET will create or overwrite ${createObjectName} with an empty value. Continue?`, confirmLabel: 'Create key', variant: 'danger' })
+      const ok = await confirm({ title: 'Create Redis key', details: confirmTarget(), message: `SET will create or overwrite ${createObjectName} with an empty value. Continue?`, confirmLabel: 'Create key', variant: 'danger' })
       if (!ok) return
     }
     setRunning(true)
@@ -1033,12 +1082,6 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setMessage('Query saved to favorites')
   }
 
-  const toggleFavorite = () => {
-    const existing = visibleSaved.find((q) => q.query === query && !q.personal)
-    if (existing) persistSaved(removeSavedQuery(saved, existing.id))
-    else if (query.trim()) persistSaved(addSavedQuery(saved, createSavedQuery({ query, driver: active.driver, connectionId: active.id })))
-  }
-
   const exportSaved = () => {
     download('adomnia-saved-queries.json', exportSavedQueries(saved), 'application/json')
     setMessage('Saved queries exported (secret-looking values redacted)')
@@ -1055,8 +1098,9 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   }
 
   const clearHistory = () => {
-    replaceHistory([])
-    saveHistory([])
+    const remaining = latestHistory.current.filter(h => h.connectionId && h.connectionId !== active.id)
+    replaceHistory(remaining)
+    saveHistory(remaining)
   }
 
   const protectConnectionSecrets = async (passphrase: string) => {
@@ -1083,14 +1127,6 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     if (!result) return
     const lines = [result.columns.map(csvEscape).join(','), ...result.rows.map((row) => result.columns.map((col) => csvEscape(row[col])).join(','))]
     download('database-result.csv', lines.join('\n'), 'text/csv')
-  }
-
-  const pickQuery = (value: string) => {
-    setQuery(value)
-    setResult(null)
-    setError('')
-    setLogs([])
-    setFocusToken((token) => token + 1)
   }
 
   // ── render ──────────────────────────────────────────────────────────────
@@ -1176,27 +1212,28 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       ]} />}
       {transfer?.mode === 'backup' && (
         <BackupDialog connection={{ id: active.id, name: active.name, environment }} driver={active.driver} sqlEngine={canTransfer}
-          call={(path, body) => api(path, { variables: vars, ...body })} onClose={() => setTransfer(null)} />
+          call={(path, body) => api(path, { variables: vars, ...body })} onClose={() => { setTransfer(null); schemaChanged(active.id) }} />
       )}
       {transfer?.mode === 'sync' && (
         <SyncDialog
-          source={{ id: active.id, name: active.name, environment }}
-          targets={connections.filter((c) => c.id !== active.id && c.driver === active.driver).map((c) => ({ id: c.id, name: c.name, environment: environmentOf(c, preferences[c.id]) }))}
+          source={{ id: active.id, name: active.name, database: databaseLabel(active), environment }}
+          targets={connections.filter((c) => c.id !== active.id && c.driver === active.driver).map((c) => ({ id: c.id, name: c.name, database: databaseLabel(c), environment: environmentOf(c, preferences[c.id]) }))}
           tables={schemaItems.filter((item) => !item.view).map((item) => item.name)}
           defaultSchema={active.driver === 'postgres' ? namespace : ''}
           connectionBody={async (id) => queryConnection(connections.find((c) => c.id === id) ?? active)}
           post={postRaw}
-          onClose={() => setTransfer(null)}
+          onClose={() => { setTransfer(null); schemaChanged(...connections.map((c) => c.id)) }}
         />
       )}
       {transfer?.mode === 'export' && <ExportDialog source={transfer.source} post={postJob} onClose={() => setTransfer(null)} />}
       {transfer?.mode === 'import' && (
         <ImportDialog
+          target={confirmTarget().map((detail) => detail.value).join(' / ')}
           tables={schemaItems.filter((item) => !item.view).map((item) => item.name)}
           initialTable={transfer.table}
           schema={active.driver === 'postgres' ? namespace : undefined}
           post={postJob}
-          onClose={() => setTransfer(null)}
+          onClose={() => { setTransfer(null); schemaChanged(active.id) }}
           onImported={() => { if (editing.table) void editing.runBrowse(editing.browse) }}
         />
       )}
@@ -1213,7 +1250,13 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           onClose={() => setValueSearch(false)}
         />
       )}
+      {adminOpen && reports[active.driver] && <Administration key={active.id} connection={active} environment={environment}
+        close={() => setAdminOpen(false)}
+        execute={async (query, confirmed) => api('/database/query', {
+          ...await queryConnection(active), query, confirm: confirmed, limit: 500, timeoutMs,
+        }) as Promise<DbResult>} />}
       <header className="db-bar">
+        {reports[active.driver] && <button disabled={running || !hydrated} onClick={() => setAdminOpen(true)}>Administration</button>}
         <button disabled={running || !hydrated} className="db-open-anything" title={'Open Anything · ' + bindings.open} aria-label="Open Anything" onClick={actions.open}><Search size={14} /><span>Open Anything</span></button>
         {!split && <button disabled={running || !hydrated} onClick={() => setChoosing(true)}>+ New</button>}
         {!secondary && <div className="db-layout">
@@ -1225,6 +1268,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           setShowExplorer(!explorer)
         }}>Explorer</button>}
         <EnvironmentBadge name={environment} />
+        {active.readOnly && <span className="db-environment" title="Every write on this connection is blocked"><Lock size={12} aria-hidden="true" /> Read-only</span>}
+        {safeModeOf(active, preferences[active.id]) && <span className="db-environment" title="Every write on this connection asks for confirmation"><ShieldCheck size={12} aria-hidden="true" /> Safe Mode</span>}
         <div className="db-location" data-live={connected}>
           <DbDriverIcon driver={active.driver} size={16} />
           <span>{DRIVER_META[active.driver].label}　/　{active.name}{active.database && '　/　' + active.database}　/　{documents ? 'Documents' : activeTab?.name}</span>
@@ -1275,8 +1320,6 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         width={Math.min(rightPane.size, Math.max(210, size.width * 0.23))}
         isMongo={isMongo}
         isRedis={isRedis}
-        favorites={visibleSaved.filter((q) => !q.personal).map((q) => q.query)}
-        history={history}
         offline={!connected}
         onConnect={() => void connectActive()}
         schemaItems={schemaItems}
@@ -1286,10 +1329,6 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         schemaSearch={schemaSearch}
         schemaColumns={schemaColumns}
         queryTables={queryTables}
-        currentQuery={query}
-        onAddFavorite={toggleFavorite}
-        onPickQuery={pickQuery}
-        onClearHistory={clearHistory}
         onRefreshSchema={() => void refreshSchema()}
         onSchemaSearch={setSchemaSearch}
         onPickCollection={openObject}
@@ -1298,14 +1337,14 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         onSync={canTransfer ? () => setTransfer({ mode: 'sync' }) : undefined}
         onBackup={() => setTransfer({ mode: 'backup' })}
       />
-      <ResizeHandle label="Drag to resize favorites, history and schema" onMouseDown={rightPane.startResize} />
+      <ResizeHandle label="Drag to resize schema explorer" onMouseDown={rightPane.startResize} />
       </>}
       {documents ? (
-        <MongoWorkspace connection={active} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
+        <MongoWorkspace connection={active} environment={environment} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
       ) : (<>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!split && isMongo && <div className="@container flex h-9 items-center justify-end border-b border-border-1 bg-surface-1 px-3">{mongoModeSwitch}</div>}
-        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(150, size.height * (layout === 'horizontal' ? 0.50 : 0.55))) }}>
+        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(150, layout === 'horizontal' ? size.height * 0.5 : Math.min(size.height * 0.55, size.height - 290))) }}>
         {consoleOpen && (
           <QueryConsole
             driver={active.driver}
@@ -1314,7 +1353,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
             onTarget={setConsoleTarget}
             columns={consoleColumns}
             database={isMongo ? active.database : ''}
-            recent={history.map((h) => h.query)}
+            recent={history.filter(h => !h.connectionId || h.connectionId === active.id).map(h => h.query)}
+            onClearHistory={clearHistory}
             saved={visibleSaved}
             currentQuery={query}
             onSaveCurrent={(name, personal) => {
@@ -1329,7 +1369,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
             onImportSaved={importSaved}
             onInsert={insertTemplate}
             onRun={(text) => void runQuery(false, false, false, text)}
-            onPickQuery={pickQuery}
+            onPickQuery={value => { insertTemplate(literalBody(value), true); setConsoleOpen(false) }}
             onClose={() => setConsoleOpen(false)}
           />
         )}
@@ -1345,14 +1385,6 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           />
         )}
         {library === 'Log' && port && <OperationLog port={port} connectionId={active.id} onClose={() => setLibrary(null)} />}
-        {library && library !== 'Log' && <aside className="db-query-library">
-          <header>{library === 'History' ? <History size={14} /> : <Star size={14} />}{library}<button aria-label="Close query library" onClick={() => setLibrary(null)}><X size={14} /></button></header>
-          {(library === 'History' ? history.filter(h => !h.connectionId || h.connectionId === active.id) : visibleSaved.filter(q => !q.personal)).map(item =>
-            <button key={item.id} title={item.query} disabled={running} onClick={() => { insertTemplate(item.query, true); setLibrary(null) }}>
-              <strong>{item.name || 'Query'}</strong><code>{item.query}</code>
-            </button>)}
-          <p>Open in a new tab</p>
-        </aside>}
         <QueryEditor
           connectionId={active.id}
           onSelectConnection={selectConnection}

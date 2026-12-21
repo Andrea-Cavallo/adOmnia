@@ -3,6 +3,7 @@
 package process
 
 import (
+	"fmt"
 	"os/exec"
 	"syscall"
 )
@@ -15,6 +16,13 @@ func ConfigureInterruptible(command *exec.Cmd) {
 const InterruptHelperSource = ""
 
 // Interrupt manda SIGINT al processo (il helper serve solo su Windows).
-func Interrupt(pid int, _ string) error { return syscall.Kill(pid, syscall.SIGINT) }
+//
+// A pid <= 0 is refused: kill(0) would signal adOmnia's own process group.
+func Interrupt(pid int, _ string) error {
+	if pid <= 0 {
+		return fmt.Errorf("invalid process id %d", pid)
+	}
+	return syscall.Kill(pid, syscall.SIGINT)
+}
 
 func InterruptHelperPath() string { return "" }

@@ -129,9 +129,8 @@ func generateSchemaArray(schema map[string]any, depth int) (any, error) {
 	if minItems > maxItems {
 		minItems, maxItems = maxItems, minItems
 	}
-	if maxItems < 0 {
-		maxItems = 0
-	}
+	// A schema with negative bounds must not produce a negative count: make would panic.
+	minItems, maxItems = max(minItems, 0), max(maxItems, 0)
 	count := minItems
 	if maxItems > minItems {
 		count += fakerR.Intn(maxItems - minItems + 1)

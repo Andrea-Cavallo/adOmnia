@@ -22,6 +22,7 @@ interface QueryConsoleProps {
   /** Mongo database name for the `db` stop. */
   database: string
   recent: string[]
+  onClearHistory?: () => void
   /** Saved queries valid for the active connection (already filtered by family and connection). */
   saved: SavedQuery[]
   currentQuery: string
@@ -161,7 +162,7 @@ export function QueryConsole(props: QueryConsoleProps) {
           </button>
         ))}
         <button role="tab" aria-selected={view === 'saved'} onClick={() => setView('saved')} className={tabClass(view === 'saved')}>
-          <Star size={10} /> Saved
+          <Star size={10} /> Saved &amp; History
         </button>
       </div>
 
@@ -241,10 +242,12 @@ export function QueryConsole(props: QueryConsoleProps) {
             </section>
 
             <section>
-              <h4 className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-text-4"><History size={11} /> Recent</h4>
+              <h4 className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-text-4"><History size={11} /> History
+                {props.onClearHistory && recent.length > 0 && <button className="ml-auto px-2 py-1 text-text-2 hover:text-error" onClick={props.onClearHistory}>Clear history</button>}
+              </h4>
               {recentShown.length === 0 ? (
                 <p className="px-1 text-[11px] text-text-4">Nothing here yet.</p>
-              ) : withContentKeys(recentShown.slice(0, 20), (query) => query).map(({ key, item: q }) => (
+              ) : withContentKeys(recentShown, (query) => query).map(({ key, item: q }) => (
                 <button
                   key={`recent-${key}`}
                   onClick={() => onPickQuery(q)}
