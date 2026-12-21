@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://mcpservers.org/servers/andrea-cavallo/adomnia"><img alt="Listed on mcpservers.org" src="https://mcpservers.org/badge.svg"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia"></a>
   <a href="https://pkg.go.dev/github.com/Andrea-Cavallo/adOmnia"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/Andrea-Cavallo/adOmnia.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
