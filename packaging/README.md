@@ -49,19 +49,14 @@ The placeholders map to per-asset SHA-256 checksums:
 
 ## Homebrew
 
-1. Create the tap repo `Andrea-Cavallo/homebrew-tap` (a tap is a git repo
-   named `homebrew-<name>` containing `Casks/` and/or `Formula/`).
-2. macOS users install the cask, Linux users the formula:
+The tap is [`Andrea-Cavallo/homebrew-tap`](https://github.com/Andrea-Cavallo/homebrew-tap) (`Casks/adomnia.rb`):
 
-   ```bash
-   brew tap Andrea-Cavallo/homebrew-tap
-   brew install --cask adomnia   # macOS
-   brew install adomnia          # Linuxbrew
-   ```
+```bash
+brew install --cask andrea-cavallo/tap/adomnia
+```
 
-   The cask/formula are unsigned for now, so Gatekeeper / Linux packaging may
-   warn. Bump a release with `brew bump-cask-pr adomnia --version <ver>` or let
-   the CI workflow push the updated manifest.
+Every stable release updates it (see Automation). The app is not notarized yet, so Gatekeeper may warn.
+The Linux formula template is not published: it depends on `webkit2gtk@4.1`, which Homebrew does not have.
 
 ## Snap
 
@@ -131,11 +126,12 @@ and replace `__VERSION__`, `__SHA256_WINDOWS__` (`sha256:<hex>` for Scoop),
 
 ## Automation
 
-`.github/workflows/packaging.yml` runs when a GitHub Release is published: it
+`.github/workflows/packaging.yml` is called by the release build once the files are up
+(or by hand: `gh workflow run packaging.yml -f tag=v1.2.3`): it
 downloads the three assets, computes their checksums, renders the Scoop and
 Homebrew manifests from these templates, and pushes them to the configured
-bucket/tap repos. Set the repository secrets `SCOOP_BUCKET_REPO`,
-`HOMEBREW_TAP_REPO` and `PACKAGING_PAT` (a fine-grained token with write access
-to those repos) to enable it. Snap and Flatpak are not auto-published: Snap
+bucket/tap repos. Set the repository secret `PACKAGING_PAT` (a fine-grained token
+with Contents read/write on `homebrew-tap`) to enable it; `SCOOP_BUCKET_REPO` also
+publishes the Scoop bucket. Snap and Flatpak are not auto-published: Snap
 needs `snapcraft upload` from a machine logged into the store, and Flatpak/Flathub
 needs a source build and review.

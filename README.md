@@ -176,13 +176,18 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 
 ### Package managers
 
-Every stable release also attaches a WinGet manifest, a Homebrew cask and a Flatpak bundle.
+**macOS, with Homebrew:**
 
-| Channel | How to install |
-| --- | --- |
-| **WinGet** (Windows) | Download `AndreaCavallo.adOmnia.yaml`, then `winget settings --enable LocalManifestFiles` (once, as admin) and `winget install --manifest AndreaCavallo.adOmnia.yaml`. Listing in the public WinGet repository is pending. |
-| **Homebrew Cask** (macOS) | The cask `adomnia.rb` is attached to the release; `brew install --cask adomnia` works once the `Andrea-Cavallo/homebrew-tap` tap is published. |
-| **Flatpak** (Linux) | Download `adomnia-<version>-x86_64.flatpak`, then `flatpak install --user adomnia-<version>-x86_64.flatpak` and `flatpak run com.adomnia.app`. The GNOME runtime comes from Flathub. |
+```bash
+brew install --cask andrea-cavallo/tap/adomnia
+```
+
+**Linux, with Flatpak:** from v1.0.38, download `adomnia-<version>-x86_64.flatpak` from the release page (the GNOME runtime comes from Flathub), then:
+
+```bash
+flatpak install --user ./adomnia-<version>-x86_64.flatpak
+flatpak run com.adomnia.app
+```
 
 **First launch.** Binaries are not OS code-signed yet:
 - **Windows:** SmartScreen shows "Windows protected your PC" → choose **More info → Run anyway**.

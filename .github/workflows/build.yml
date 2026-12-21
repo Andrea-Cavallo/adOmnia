@@ -434,6 +434,20 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
 
+  # Homebrew tap (and Scoop bucket when configured), stable releases only.
+  package-managers:
+    name: Package managers
+    needs: [bundle]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && !(contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packaging.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      PACKAGING_PAT: ${{ secrets.PACKAGING_PAT }}
+      SCOOP_BUCKET_REPO: ${{ secrets.SCOOP_BUCKET_REPO }}
+
   # SLSA build provenance of every release asset, attached as adomnia.intoto.jsonl
   # (OpenSSF Signed-Releases scores 10 with provenance). Subjects are the hashes this run
   # just published in SHA256SUMS.txt.
