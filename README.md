@@ -22,6 +22,17 @@
   <a href="https://github.com/sponsors/Andrea-Cavallo"><img alt="Sponsor Andrea-Cavallo" src="https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86"></a>
 </p>
 
+<table align="center">
+  <tr>
+    <td><a href="https://www.producthunt.com/products/adomnia?embed=true&amp;utm_source=embed&amp;utm_medium=post_embed"><img alt="adOmnia" width="64" height="64" src="assets/images/icon.png"></a></td>
+    <td>
+      <strong>adOmnia</strong><br>
+      Open-source IDE, API and database tools in one workspace<br>
+      <a href="https://www.producthunt.com/products/adomnia?embed=true&amp;utm_source=embed&amp;utm_medium=post_embed"><img alt="Check it out on Product Hunt" src="https://img.shields.io/badge/Check_it_out_on_Product_Hunt_%E2%86%92-FF6154?style=for-the-badge&amp;logo=producthunt&amp;logoColor=white"></a>
+    </td>
+  </tr>
+</table>
+
 <p align="center">
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><strong>Download for Windows</strong></a> ·
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><strong>Download for macOS (.dmg)</strong></a> ·
