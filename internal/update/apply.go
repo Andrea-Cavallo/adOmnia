@@ -330,6 +330,9 @@ func clearStaleBackup(p applyPlan) error {
 			return fmt.Errorf("cannot restore the previous installation backup: %w", err)
 		}
 		return nil
+	} else if targetErr != nil {
+		// The app may be missing or unreadable: the backup could be the only good copy.
+		return fmt.Errorf("cannot check the installed app, keeping its backup: %w", targetErr)
 	}
 	if err := removeWithRetry(p.Backup, fileReleaseTimeout); err != nil {
 		return fmt.Errorf("cannot clear a stale update backup: %w", err)
