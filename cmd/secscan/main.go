@@ -10,6 +10,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,26 +21,30 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-func run() int {
-	root := flag.String("root", ".", "project folder")
-	failOn := flag.String("fail-on", "high", "lowest severity that fails the build: critical, high, medium, low, informational or none")
-	format := flag.String("format", "", "write a report: json, sarif, html, cyclonedx, spdx or vex")
-	out := flag.String("out", "", "report file (default: secscan<ext> in the current folder)")
-	deep := flag.Bool("deep", false, "authorize govulncheck and mvn to analyze reachability and the effective dependency graph")
-	offline := flag.Bool("offline", false, "use only the local advisory cache")
-	ecosystems := flag.String("ecosystems", "", "comma-separated subset of: Go, Maven")
-	flag.Parse()
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("secscan", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "project folder")
+	failOn := flags.String("fail-on", "high", "lowest severity that fails the build: critical, high, medium, low, informational or none")
+	format := flags.String("format", "", "write a report: json, sarif, html, cyclonedx, spdx or vex")
+	out := flags.String("out", "", "report file (default: secscan<ext> in the current folder)")
+	deep := flags.Bool("deep", false, "authorize govulncheck and mvn to analyze reachability and the effective dependency graph")
+	offline := flags.Bool("offline", false, "use only the local advisory cache")
+	ecosystems := flags.String("ecosystems", "", "comma-separated subset of: Go, Maven")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
 
 	absolute, err := filepath.Abs(*root)
 	if err != nil {
-		return fail(err)
+		return fail(stderr, err)
 	}
 	settings, err := securityintel.LoadWorkspaceSettings(absolute)
 	if err != nil {
-		return fail(err)
+		return fail(stderr, err)
 	}
 	cacheDirectory, err := os.UserCacheDir()
 	if err != nil {
@@ -60,41 +65,41 @@ func run() int {
 	defer cancel()
 	report, err := engine.Scan(ctx, request)
 	if err != nil {
-		return fail(err)
+		return fail(stderr, err)
 	}
 	if *format != "" {
 		payload, err := securityintel.Export(report, *format)
 		if err != nil {
-			return fail(err)
+			return fail(stderr, err)
 		}
 		target := *out
 		if target == "" {
 			target = "secscan" + securityintel.FileExtension(*format)
 		}
 		if err := os.WriteFile(target, payload, 0o644); err != nil {
-			return fail(err)
+			return fail(stderr, err)
 		}
-		fmt.Fprintln(os.Stderr, "report written to", target)
+		fmt.Fprintln(stderr, "report written to", target)
 	}
 	failures, err := securityintel.GateFailures(report, *failOn)
 	if err != nil {
-		return fail(err)
+		return fail(stderr, err)
 	}
 	for _, finding := range failures {
-		fmt.Printf("%s  %s  %s %s", strings.ToUpper(finding.Risk.Band), securityintel.CanonicalAdvisoryID(finding.Advisory), finding.Component.Name, finding.Component.Version)
+		fmt.Fprintf(stdout, "%s  %s  %s %s", strings.ToUpper(finding.Risk.Band), securityintel.CanonicalAdvisoryID(finding.Advisory), finding.Component.Name, finding.Component.Version)
 		if finding.Remediation.FixedVersion != "" {
-			fmt.Printf("  -> fixed in %s", finding.Remediation.FixedVersion)
+			fmt.Fprintf(stdout, "  -> fixed in %s", finding.Remediation.FixedVersion)
 		}
-		fmt.Println()
+		fmt.Fprintln(stdout)
 	}
-	fmt.Printf("%d findings, %d at or above %q\n", len(report.Findings), len(failures), *failOn)
+	fmt.Fprintf(stdout, "%d findings, %d at or above %q\n", len(report.Findings), len(failures), *failOn)
 	if len(failures) > 0 {
 		return 1
 	}
 	return 0
 }
 
-func fail(err error) int {
-	fmt.Fprintln(os.Stderr, "secscan:", err)
+func fail(stderr io.Writer, err error) int {
+	fmt.Fprintln(stderr, "secscan:", err)
 	return 2
 }

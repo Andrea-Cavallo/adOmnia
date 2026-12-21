@@ -20,16 +20,20 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(os.Args[1:], os.Getenv("ADOMNIA_UPDATE_SIGNING_KEY")); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
-func run() error {
-	keydir := flag.String("keygen", "", "private directory for a new publisher key")
-	dir := flag.String("dir", "dist", "artifact directory")
-	version := flag.String("version", "", "release tag")
-	flag.Parse()
+
+func run(args []string, signingKey string) error {
+	flags := flag.NewFlagSet("update-manifest", flag.ContinueOnError)
+	keydir := flags.String("keygen", "", "private directory for a new publisher key")
+	dir := flags.String("dir", "dist", "artifact directory")
+	version := flags.String("version", "", "release tag")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
 	if *keydir != "" {
 		if err := os.MkdirAll(*keydir, 0700); err != nil {
 			return err
@@ -49,7 +53,7 @@ func run() error {
 		}
 		return os.WriteFile(filepath.Join(*keydir, "update-public-key.txt"), []byte(base64.StdEncoding.EncodeToString(pub)), 0600)
 	}
-	key, e := base64.StdEncoding.DecodeString(strings.TrimSpace(os.Getenv("ADOMNIA_UPDATE_SIGNING_KEY")))
+	key, e := base64.StdEncoding.DecodeString(strings.TrimSpace(signingKey))
 	if e != nil || len(key) != ed25519.PrivateKeySize {
 		return fmt.Errorf("ADOMNIA_UPDATE_SIGNING_KEY must be an Ed25519 private key")
 	}
