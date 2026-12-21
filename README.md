@@ -9,6 +9,9 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/wailsapp/awesome-wails"><img alt="Listed on Awesome Wails" src="https://img.shields.io/badge/Awesome-Wails-FF3E00?logo=go&logoColor=white"></a>
+  <a href="https://github.com/mrmykey/awesome-http-clients/tree/main"><img alt="Listed on Awesome HTTP Clients" src="https://img.shields.io/badge/Awesome-HTTP_Clients-4285F4?logo=googlechrome&logoColor=white"></a>
+  <a href="https://mcpservers.org/servers/andrea-cavallo/adomnia"><img alt="Listed on mcpservers.org" src="https://mcpservers.org/badge.svg"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia"></a>
   <a href="https://pkg.go.dev/github.com/Andrea-Cavallo/adOmnia"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/Andrea-Cavallo/adOmnia.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
@@ -146,13 +149,13 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.37
+## What's new in v1.0.38
 
-- **Four new database engines.** [Database Studio](#database-studio) adds SQL Server, Oracle, Apache Cassandra and Elasticsearch next to PostgreSQL, MySQL/MariaDB, MongoDB, Redis and SQLite.
-- **Safer connections.** SSH tunnels, TLS certificate files, read-only and Safe Mode enforced by the backend, and a local log of every operation.
-- **A better query editor.** Every result set of a batch, formatting that respects T-SQL and Postgres, and completion for schemas and functions.
+- **Kafka Studio** now filters user and internal topics, shows partition health and keeps the selected broker, topic and TLS/SASL settings visible. Selecting another topic loads its own partitions. Inspect and Publish open directly from the explorer.
+- **Database Studio** preserves the saved connection when you choose a different database engine.
+- **Distribution** adds a WinGet manifest, a Homebrew cask and an x86-64 Flatpak bundle to stable release downloads. The release workflow also generates build provenance.
 
-[Read the full v1.0.37 release notes](docs/releases/v1.0.37.md).
+[Read the full v1.0.38 release notes](docs/releases/v1.0.38.md).
 
 ## Install
 
@@ -170,6 +173,21 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 | `adomnia-<version>-windows-amd64.exe` | Portable: single executable, run from any writable folder |
 | `adomnia-<version>-macos-universal.dmg` | Drag the app to Applications |
 | `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz` | Requires GTK 3 and WebKitGTK 4.1 |
+
+### Package managers
+
+**macOS, with Homebrew:**
+
+```bash
+brew install --cask andrea-cavallo/tap/adomnia
+```
+
+**Linux, with Flatpak:** from v1.0.38, download `adomnia-<version>-x86_64.flatpak` from the release page (the GNOME runtime comes from Flathub), then:
+
+```bash
+flatpak install --user ./adomnia-<version>-x86_64.flatpak
+flatpak run com.adomnia.app
+```
 
 **First launch.** Binaries are not OS code-signed yet:
 - **Windows:** SmartScreen shows "Windows protected your PC" → choose **More info → Run anyway**.
@@ -275,7 +293,7 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
 | [App performance measurements](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, and MCP measurements of adOmnia itself |
-| [Release notes](docs/releases/v1.0.37.md) | What changed, support scope and known limits per release |
+| [Release notes](docs/releases/v1.0.38.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
 

@@ -1,7 +1,8 @@
+import './kafkaStudio.css'
 import { KafkaLoadDashboard, type KafkaLoadResult, type ProducerPlan } from './KafkaLoadDashboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { formatBytes } from '@/components/database/mongo/ui'
-import { Activity, AlertTriangle, CheckCircle2, Database, Eye, Gauge, HardDrive, ListTree, Lock, Pencil, Plus, Radio, RefreshCcw, Search, Send, Settings, Split, Timer, Trash2, Upload, Users } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Database, Layers, Gauge, HardDrive, ListTree, Lock, Pencil, Plus, Radio, RefreshCcw, Search, Send, Settings, Split, Timer, Trash2, Upload, Users } from 'lucide-react'
 import { useServerPort, serverUrl, sidecarFetch } from '@/lib/useServerPort'
 import { confirm } from '@/lib/confirmDialog'
 import { cn } from '@/lib/utils'
@@ -222,10 +223,15 @@ export function KafkaPanel({
     headers: headerPayload,
     partition: partition === '' ? undefined : Number(partition),
   }), [configPayload, headerPayload, key, partition, value])
-  const filteredTopics = useMemo(() => (topicsResult?.topics ?? overview?.topics ?? []).filter((topic) => topic.toLowerCase().includes(topicFilter.toLowerCase())), [overview?.topics, topicFilter, topicsResult?.topics])
+  const [scope, setScope] = useState<'All' | 'User' | 'Internal'>('All')
+  const inventory = topicsResult?.topics ?? overview?.topics
+  const filteredTopics = useMemo(() => (inventory ?? []).filter(name =>
+    (scope === 'All' || name.startsWith('__') === (scope === 'Internal')) &&
+    name.toLowerCase().includes(topicFilter.trim().toLowerCase())
+  ), [inventory, scope, topicFilter])
   const selectedGroupInfo = useMemo(() => groupResult?.groups?.find((group) => group.groupId === selectedGroup) ?? groupResult?.groups?.[0], [groupResult?.groups, selectedGroup])
 
-  const post = async <T extends KafkaBaseResult>(path: string, body: unknown, label: string): Promise<T | null> => {
+  const post = async <T extends KafkaBaseResult>(path: string, body: unknown, label: string, expectedTopic = cfg.topic): Promise<T | null> => {
     const url = serverUrl(port, path)
     if (!url) {
       setError('Backend not ready')
@@ -241,7 +247,7 @@ export function KafkaPanel({
         body: JSON.stringify(await resolveBrokerPayload(body)),
       })
       const data = await response.json() as T
-      if (!mounted.current || currentConnection.current !== connectionKey || currentTopic.current !== cfg.topic && label !== 'overview') return null
+      if (!mounted.current || currentConnection.current !== connectionKey || currentTopic.current !== expectedTopic && label !== 'overview') return null
       setActionResult(data)
       if (!response.ok || data.ok === false) {
         setError(data.error || (label === 'load' ? 'Some messages failed. Check the producer report.' : 'Request failed'))
@@ -283,8 +289,10 @@ export function KafkaPanel({
 
   const loadTopicDetail = async (topic = cfg.topic) => {
     if (!topic) return
+    currentTopic.current = topic
+    setTopicDetail(null)
     setCfg((current) => ({ ...current, topic }))
-    const data = await post<TopicDetail>('/kafka/topic-detail', { config: configPayload, topic }, 'topic-detail')
+    const data = await post<TopicDetail>('/kafka/topic-detail', { config: configPayload, topic }, 'topic-detail', topic)
     if (data?.ok) setTopicDetail(data)
   }
 
@@ -430,7 +438,7 @@ export function KafkaPanel({
   return (
     <div className={cn('flex-1 min-h-0 bg-surface-0', embedded ? '' : 'overflow-auto')}>
       <div className={cn('grid min-h-full', !embedded && 'grid-cols-[minmax(760px,1fr)_360px]')}>
-        <section className={cn('min-w-0', !embedded && 'p-5')}>
+        <section className={cn('ks min-w-0', !embedded && 'p-5')}>
           {!embedded && (
             <div className="mb-5 flex items-center justify-between border-b border-border-1 pb-4">
               <div>
@@ -454,10 +462,18 @@ export function KafkaPanel({
             <button aria-pressed={tab === 'overview'} className={tabClass('overview')} onClick={() => setTab('overview')}><Gauge size={14} /> Cluster</button>
             <button aria-pressed={tab === 'load'} className={tabClass('load')} onClick={() => setTab('load')}><Activity size={14} /> Load test</button>
             <button type="button" className="kafka-settings" title="Connection settings" aria-label="Connection settings" aria-expanded={connectionEditorOpen} onClick={() => setConnectionEditorOpen(open => !open)}>
-              <Settings size={14} /><span>{brokers.join(', ') || 'Connection settings'}</span>
+              <Settings size={14} /><span>Settings</span>
             </button>
           </nav>
-          {connectionEditorOpen && <div className="mb-3 rounded-lg border border-border-1 bg-surface-1 p-3"><ConnectionCard cfg={cfg} setCfg={setCfg} compact /></div>}
+          <div className="ks-context">
+            <Database size={14} className="text-info" /><strong title={brokers.join(', ')}>{brokers[0] || 'No broker configured'}</strong>
+            {brokers.length > 1 && <span>+{brokers.length - 1}</span>}
+            <button onClick={() => setTab('topics')} title={cfg.topic || 'Topic Explorer'}><Layers size={13} />{cfg.topic || 'Choose topic'}</button>
+            <button className="ks-security" onClick={() => setConnectionEditorOpen(v => !v)} data-warn={!cfg.tls || cfg.insecureSkipVerify}>
+              <Lock size={12} />{!cfg.tls ? 'Plaintext' : cfg.insecureSkipVerify ? 'TLS · unverified' : 'TLS'} · {cfg.saslEnabled ? cfg.saslMechanism : 'SASL off'}
+            </button>
+          </div>
+          {connectionEditorOpen && <div className="ks-options mb-3 rounded-lg border border-border-1 bg-surface-1 p-3"><ConnectionCard cfg={cfg} setCfg={setCfg} compact /></div>}
 
           {tab === 'overview' && (
             <section className="space-y-4">
@@ -487,32 +503,32 @@ export function KafkaPanel({
           )}
 
           {tab === 'topics' && (
-            <section className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)] gap-4">
-              <div className="border-b border-border-1 py-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-text-1">Topic Explorer</h3>
-                  <button onClick={listTopics} disabled={!!loading || brokers.length === 0} title="List topics" className="grid h-8 w-8 place-items-center rounded bg-surface-2 text-text-3 hover:text-accent disabled:opacity-50">
-                    <RefreshCcw size={14} className={busy('topics') ? 'animate-spin' : ''} />
-                  </button>
+            <section className="ks-browser">
+              <aside>
+                <header><ListTree size={15} /> Topic Explorer <small>{filteredTopics.length} / {inventory?.length ?? '—'}</small>
+                  <button onClick={listTopics} disabled={!!loading || !brokers.length} title="List topics" aria-label="List topics"><RefreshCcw size={14} className={busy('topics') ? 'animate-spin' : ''} /></button>
+                </header>
+                <input aria-label="Filter topics" value={topicFilter} onChange={event => setTopicFilter(event.target.value)} className={inputClass} placeholder="Filter topics" />
+                <div className="ks-scope">{(['All', 'User', 'Internal'] as const).map(item =>
+                  <button key={item} aria-pressed={scope === item} onClick={() => setScope(item)}>{item}</button>)}</div>
+                <div className="ks-list">
+                  {!filteredTopics.length && <div className="ks-empty">{inventory ? inventory.length ? 'No matching topics' : 'No topics found' :
+                    <button disabled={!!loading || !brokers.length} onClick={listTopics}>{busy('topics') ? 'Loading…' : 'Load topics'}</button>}</div>}
+                  {filteredTopics.map(topic => <button key={topic} disabled={!!loading} aria-pressed={cfg.topic === topic} title={topic}
+                    data-system={topic.startsWith('__')} onClick={() => void loadTopicDetail(topic)}>
+                    {topic.startsWith('__') ? <Settings size={14} /> : <Layers size={14} />}
+                    <span>{topic}</span>
+                    {overview?.topicSizes?.[topic] != null && <small>{formatBytes(overview.topicSizes[topic])}</small>}
+                  </button>)}
                 </div>
-                <input value={topicFilter} onChange={(event) => setTopicFilter(event.target.value)} className={cn(inputClass, 'mb-2 w-full')} placeholder="Filter topics" />
-                <div className="max-h-[420px] overflow-auto rounded border border-border-1 bg-surface-0">
-                  {filteredTopics.length === 0 ? (
-                    <p className="px-3 py-4 text-xs text-text-4">No topics loaded.</p>
-                  ) : filteredTopics.map((topic) => (
-                    <button key={topic} onClick={() => void loadTopicDetail(topic)} className={cn('flex w-full items-center justify-between gap-2 border-b border-border-1/50 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-surface-2', cfg.topic === topic && 'bg-accent/10 text-accent')}>
-                      <span className="truncate font-mono">{topic}</span>
-                      {overview?.topicSizes?.[topic] != null
-                        ? <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-text-4" title="Size on disk (largest replica of each partition)">{formatBytes(overview.topicSizes[topic])}</span>
-                        : <Eye size={12} />}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="border-b border-border-1 py-4">
-                  <h3 className="text-sm font-semibold text-text-1">Create / edit topic</h3>
+              </aside>
+              <div className="min-w-0">
+                <header className="ks-actions">
+                  <button disabled={!cfg.topic} onClick={() => { setReadMode('inspect'); setTab('messages') }}><Search size={13} /> Inspect</button>
+                  <button disabled={!cfg.topic} onClick={() => setTab('produce')}><Send size={13} /> Publish</button>
+                </header>
+                <details className="ks-edit">
+                  <summary> Create / edit topic</summary>
                   <div className="mt-3 grid grid-cols-[1fr_110px_110px] gap-3">
                     <Field label="New topic"><input value={newTopic} onChange={(event) => setNewTopic(event.target.value)} className={inputClass} placeholder="payments.events" /></Field>
                     <Field label="Partitions"><input type="number" min={1} value={newPartitions} onChange={(event) => setNewPartitions(Number(event.target.value))} className={inputClass} /></Field>
@@ -528,15 +544,16 @@ export function KafkaPanel({
                     <button onClick={updateTopic} disabled={!!loading || !cfg.topic} className="inline-flex items-center gap-2 rounded border border-border-2 px-3 py-2 text-xs font-semibold text-text-2 hover:text-accent disabled:opacity-50"><Pencil size={14} /> Update</button>
                     <button onClick={deleteTopic} disabled={!!loading || !cfg.topic} className="inline-flex items-center gap-2 rounded border border-error/40 px-3 py-2 text-xs font-semibold text-error disabled:opacity-50"><Trash2 size={14} /> Delete</button>
                   </div>
-                </div>
+                </details>
 
-                <TopicDetailView detail={topicDetail} onRefresh={() => void loadTopicDetail(cfg.topic)} />
+                {busy('topic-detail') && <p role="status" className="py-3 text-xs text-text-3">Loading partitions…</p>}
+                <TopicDetailView detail={topicDetail?.topic === cfg.topic ? topicDetail : null} onRefresh={() => void loadTopicDetail(cfg.topic)} />
               </div>
             </section>
           )}
 
           {tab === 'groups' && (
-            <section className="grid grid-cols-1 xl:grid-cols-[260px_minmax(0,1fr)] gap-4">
+            <section className="ks-browser">
               <div className="border-b border-border-1 py-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-text-1">Consumer Groups</h3>

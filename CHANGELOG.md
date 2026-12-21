@@ -6,6 +6,12 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.38] — 2026-12-21
+
+- **Kafka Studio** now filters user and internal topics, shows partition health and keeps the selected broker, topic and TLS/SASL settings visible. Selecting another topic loads its own partitions. Inspect and Publish open directly from the explorer.
+- **Database Studio** preserves the saved connection when you choose a different database engine.
+- **Distribution** adds a WinGet manifest, a Homebrew cask and an x86-64 Flatpak bundle to stable release downloads. The release workflow also generates build provenance.
+
 ## [1.0.37] — 2026-12-20
 
 - Documentation: add a `docs/README.md` hub, a Performance Lab how-to, refreshed user guides, and link/metadata fixes so install, versions, and localized READMEs match the current product.

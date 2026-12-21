@@ -222,6 +222,15 @@ export function defaultConnectionName(driver: DbDriver): string {
   return driver === 'sqlite' ? 'Local SQLite' : `${DRIVER_META[driver].short} Connection`
 }
 
+/** True while a connection still has only its defaults: switching its type cannot lose anything the user saved. */
+export function isPristineConnection(c: DbConnection): boolean {
+  const automaticName = c.name === 'Local SQLite' || c.name.replace(/ \d+$/, '') === defaultConnectionName(c.driver)
+  const localHost = ['', '127.0.0.1', 'localhost'].includes(c.host)
+  return automaticName && localHost && (c.database === '' || c.database === '0')
+    && !c.dsn && !c.user && !c.password && !c.sqlitePath && !c.collection && !c.options
+    && !c.ssh?.enabled && !c.tlsCaFile && !c.tlsCertFile && !c.tlsKeyFile && !c.savedInVault
+}
+
 export function normalizeConnection(value: Partial<DbConnection>): DbConnection {
   const fallback = blankConnection()
   const driver = value.driver && DRIVER_META[value.driver] ? value.driver : fallback.driver

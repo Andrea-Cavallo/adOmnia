@@ -1,0 +1,56 @@
+.ks { container: kafka / inline-size; --ks-line: 1px solid var(--color-border-1); --ks-tint: color-mix(in srgb,var(--color-accent) 12%,var(--color-surface-1)); }
+.ks .kafka-nav { margin: 0; gap: 3px; }
+.ks .kafka-nav button { font-size: 12px; padding: 9px 11px; }
+.ks .kafka-nav button svg, .ks-actions svg { color: var(--color-info); }
+.ks .kafka-nav button:nth-child(2) svg, .ks-actions button:last-child svg { color: var(--color-warning); }
+.ks .kafka-nav button:nth-child(3) svg, .ks-browser header > svg { color: var(--color-accent); }
+.ks .kafka-nav button:nth-child(4) svg { color: #aa86ed; }
+.ks .kafka-nav button:nth-child(5) svg { color: var(--color-success); }
+.ks .kafka-nav button:nth-child(6) svg { color: var(--color-error); }
+.ks .kafka-nav button[aria-pressed=true] { background: var(--ks-tint); color: var(--color-text-1); box-shadow: inset 0 -2px var(--color-accent); }
+.ks-context, .ks-actions, .ks-browser header, .ks-list button, .ks-context button, .ks-actions button { display:flex; align-items:center; gap:8px; }
+.ks-context { background:var(--color-surface-1); border-bottom:var(--ks-line); padding:7px 10px; margin-bottom:12px; flex-wrap:wrap; color:var(--color-text-3); font-size:11px; }
+.ks-context strong, .ks-context button, .ks-list span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ks-context strong { max-width:32%; color:var(--color-text-2); font-family:monospace; }
+.ks-context button { max-width:45%; color:var(--color-accent); }
+.ks-context .ks-security { margin-left:auto; color:var(--color-success); }
+.ks-context .ks-security[data-warn=true] { color:var(--color-warning); }
+.ks-context button:hover { text-decoration:underline; }
+.ks-options { border-left:3px solid var(--color-info); }
+.ks-options > div { padding:0; border:0; }
+.ks-options label:has(input:checked) { color:var(--color-text-1); border-color:var(--color-accent); background:var(--ks-tint); }
+.ks-browser { display:grid; grid-template-columns:clamp(235px,28%,340px) minmax(0,1fr); gap:16px; align-items:start; }
+.ks-browser > :first-child { min-width:0; background:var(--color-surface-1); padding:12px; border:var(--ks-line); border-radius:7px; }
+.ks-browser header { color:var(--color-text-1); font-size:12px; font-weight:600; margin-bottom:10px; }
+.ks-browser small { font:11px monospace; color:var(--color-text-3); margin-left:auto; }
+.ks-browser aside > input { width:100%; }
+.ks-scope { display:flex; gap:4px; padding:8px 0; }
+.ks-scope button, .ks-actions button, .ks-empty button { font-size:11px; padding:5px 9px; color:var(--color-text-2); border-radius:4px; }
+.ks-scope button { flex:1; }
+.ks-actions button, .ks-empty button { border:var(--ks-line); background:var(--color-surface-1); }
+.ks-browser button:hover { background:var(--color-surface-3); }
+.ks-browser button:disabled { opacity:.55; }
+.ks-list { overflow:auto; max-height:58vh; margin:0 -6px; }
+.ks-list button { width:100%; padding:9px 7px; font:12px monospace; color:var(--color-text-2); border-radius:4px; }
+.ks-list svg { color:var(--color-info); flex:none; }
+.ks-list [data-system=true] svg { color:var(--color-warning); }
+.ks-browser button[aria-pressed=true] { background:var(--ks-tint); color:var(--color-text-1); }
+.ks-list button[aria-pressed=true] { box-shadow:inset 3px 0 var(--color-accent); }
+.ks-empty { text-align:center; padding:24px 0; font-size:12px; color:var(--color-text-3); }
+.ks-edit { background:var(--color-surface-1); border:var(--ks-line); padding:10px; border-radius:6px; margin-bottom:12px; }
+.ks-edit summary { cursor:pointer; font-size:12px; color:var(--color-text-2); }
+.ks-edit[open] summary { color:var(--color-accent); }
+.ks-partitions { display:grid; grid-template-columns:65px 65px 1fr 1fr 135px 80px; gap:10px; min-width:550px; padding:8px 10px; border-bottom:var(--ks-line); font-size:11px; }
+.ks-partitions:first-child { position:sticky; top:0; background:var(--color-surface-2); color:var(--color-text-2); font-weight:600; }
+.ks-partitions span:last-child { text-align:right; }
+.ks-partitions[data-state=offline] span:nth-child(2) { color:var(--color-error); }
+.ks-partitions[data-state=lag] span:nth-child(4) { color:var(--color-warning); }
+.ks-partitions[data-state=ok] span:nth-child(4) { color:var(--color-success); }
+.ks-partitions[data-state]:hover { background:var(--color-surface-2); }
+@container kafka (max-width:760px) {
+  .ks-browser { grid-template-columns:minmax(0,1fr); }
+  .ks-list { max-height:210px; }
+  .ks-options .grid, .ks-edit > .grid { grid-template-columns:minmax(0,1fr); }
+  .ks-options .col-span-3 { grid-column:auto; }
+  .ks-context button { max-width:100%; }
+}

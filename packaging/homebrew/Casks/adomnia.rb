@@ -7,6 +7,8 @@ cask "adomnia" do
   desc "Local-first Go/Wails Multi-IDE with built-in MCP server"
   homepage "https://github.com/Andrea-Cavallo/adOmnia"
 
+  depends_on :macos
+
   app "adomnia.app"
 
   # macOS artifacts are currently unsigned/not notarized. Gatekeeper may warn on

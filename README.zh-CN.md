@@ -182,7 +182,7 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 
 可以在 **Settings** 中检查更新。更新包会校验发布者签名和校验和；安装时会请求确认。操作系统的代码签名与更新程序的包签名是两回事。
 
-[安装与更新](docs/INSTALL.md) · [发行说明与支持范围](docs/releases/v1.0.37.md)
+[安装与更新](docs/INSTALL.md) · [发行说明与支持范围](docs/releases/v1.0.38.md)
 
 ## 实验性功能
 

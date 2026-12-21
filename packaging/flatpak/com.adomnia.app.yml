@@ -1,6 +1,6 @@
 app-id: com.adomnia.app
 runtime: org.gnome.Platform
-runtime-version: '46'
+runtime-version: '49'
 sdk: org.gnome.Sdk
 command: adomnia
 finish-args:
@@ -23,6 +23,8 @@ modules:
     build-commands:
       - tar -xzf adomnia-__VERSION__-linux-amd64-gtk3-webkitgtk-4.1.tar.gz
       - install -Dm755 adomnia /app/bin/adomnia
+      - install -Dm755 rg /app/bin/rg
+      - install -Dm644 licenses/* -t /app/share/licenses/adomnia/
       - install -Dm644 adomnia.desktop /app/share/applications/com.adomnia.app.desktop
       - |
         for sz in 16 24 32 48 64 128 256 512; do

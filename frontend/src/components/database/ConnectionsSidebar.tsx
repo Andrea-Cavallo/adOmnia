@@ -26,7 +26,7 @@ interface ConnectionsSidebarProps {
   onDelete: (id: string) => void
   onRename: (id: string, name: string) => void
   onUpdate: (patch: Partial<DbConnection>) => void
-  onSetDriver: (driver: DbDriver) => void
+  onSetDriver: (driver: SelectableDbDriver) => void
   onTest: () => void
   onConnect: () => void
   onDisconnect: () => void

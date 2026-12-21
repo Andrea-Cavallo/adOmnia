@@ -396,6 +396,14 @@ jobs:
           jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
           npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
 
+      # WinGet manifest, Homebrew cask and Flatpak bundle, stable releases only.
+      - name: Package stable desktop downloads
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends flatpak ruby
+          bash packaging/desktop.sh "${GITHUB_REF_NAME#v}" dist
+
       - name: Generate checksums
         run: |
           cd dist
@@ -433,6 +441,59 @@ jobs:
     uses: ./.github/workflows/sign-release.yml
     with:
       tag: ${{ github.ref_name }}
+
+  # Homebrew tap (and Scoop bucket when configured), stable releases only.
+  package-managers:
+    name: Package managers
+    needs: [bundle]
+    if: ${{ startsWith(github.ref, 'refs/tags/v') && !(contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha')) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/packaging.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      PACKAGING_PAT: ${{ secrets.PACKAGING_PAT }}
+      SCOOP_BUCKET_REPO: ${{ secrets.SCOOP_BUCKET_REPO }}
+
+  # SLSA build provenance of every release asset, attached as adomnia.intoto.jsonl
+  # (OpenSSF Signed-Releases scores 10 with provenance). Subjects are the hashes this run
+  # just published in SHA256SUMS.txt.
+  provenance-subjects:
+    name: Provenance subjects
+    needs: [bundle]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      subjects: ${{ steps.hash.outputs.subjects }}
+    steps:
+      - id: hash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+          echo "subjects=$(base64 -w0 SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
+
+  provenance:
+    name: SLSA provenance
+    needs: [provenance-subjects]
+    permissions:
+      actions: read # read the workflow run
+      id-token: write # sign the provenance (Sigstore keyless)
+      contents: write # attach it to the release
+    # Reusable workflows of slsa-github-generator must be referenced by tag: the builder
+    # verifies its own ref (Scorecard exempts it from SHA pinning).
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: ${{ needs.provenance-subjects.outputs.subjects }}
+      provenance-name: adomnia.intoto.jsonl
+      upload-assets: true
+      upload-tag-name: ${{ github.ref_name }}
 
 # ─────────────────────────────────────────────────────────────────────────────
 # MCP REGISTRY · io.github.Andrea-Cavallo/adomnia

@@ -61,9 +61,9 @@ import {
   CONNECTIONS_KEY, DRIVER_META, FAVORITES_KEY, HISTORY_KEY, MONGO_DEFAULT_QUERY,
   SQL_DEFAULT_QUERY, REDIS_DEFAULT_QUERY, ELASTIC_DEFAULT_QUERY, isDangerousRedis, STORAGE_BUCKET, WORKSPACE_KEY,
   blankConnection, blankTab, browseQuery, columnsQuery, countQuery, csvEscape, download,
-  createObjectQuery, defaultConnectionName, SCRIPT_DRIVERS, extractColumns, extractCount, extractNames, introspectionQuery, namespacesQuery,
+  createObjectQuery, defaultConnectionName, isPristineConnection, SCRIPT_DRIVERS, extractColumns, extractCount, extractNames, introspectionQuery, namespacesQuery,
   isDangerous, isDangerousMongo, nextQueryName, normalizeConnection, parseQueryWorkspace, substituteVars, validateConnection,
-  type DbConnection, type DbDriver, type DbResult, type HistoryItem, type QueryTab, type QueryWorkspaceState, type SchemaColumn, type SchemaItem,
+  type DbConnection, type DbResult, type HistoryItem, type QueryTab, type QueryWorkspaceState, type SchemaColumn, type SchemaItem,
   upsertConnectionFromRef,
 } from './dbShared'
 import { connectionForDatasource } from './datasourceMatch'
@@ -435,9 +435,11 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setTabs((prev) => prev.map((t) => t.id === activeTabId ? { ...t, query: q } : t))
   }
 
-  const setDriver = (driver: DbDriver) => {
-    const automaticName = active.name === 'Local SQLite' || /^(SQLite|PostgreSQL|MySQL|MongoDB|Redis) Connection$/i.test(active.name)
-    updateActive({ driver, port: DRIVER_META[driver].port, ...(driver === 'redis' ? { database: '0' } : {}), ...(automaticName ? { name: defaultConnectionName(driver) } : {}) })
+  const setDriver = (driver: SelectableDbDriver) => {
+    if (driver === active.driver) return
+    // A configured connection is never rewritten into another engine: the type buttons open a new one instead.
+    if (!isPristineConnection(active)) { addConnection(driver); return }
+    updateActive({ driver, port: DRIVER_META[driver].port, database: driver === 'redis' ? '0' : '', name: defaultConnectionName(driver) })
     setResult(null)
     setError('')
     setSchemaError('')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browseQuery, countQuery, extractColumns, introspectionQuery, namespacesQuery, quoteIdent, upsertConnectionFromRef, type DbResult } from './dbShared'
+import { browseQuery, countQuery, isPristineConnection, extractColumns, introspectionQuery, namespacesQuery, quoteIdent, upsertConnectionFromRef, type DbResult } from './dbShared'
 import type { EntityRef } from '@/lib/entities/types'
 import {
   blankConnection,
@@ -122,5 +122,18 @@ describe('Oracle and Cassandra helpers', () => {
     expect(namespacesQuery('cassandra')).toContain('system_schema.keyspaces')
     const columns = extractColumns({ columns: [], rows: [{ table_name: 'orders', column_name: 'customer', data_type: 'text', kind: 'partition_key' }, { table_name: 'orders', column_name: 'note', data_type: 'text', kind: 'regular' }] } as unknown as DbResult)
     expect(columns.orders).toEqual([{ name: 'customer', type: 'text · partition key' }, { name: 'note', type: 'text' }])
+  })
+})
+
+describe('isPristineConnection', () => {
+  it('treats a fresh connection as pristine, a configured one as saved work', () => {
+    const fresh = { ...blankConnection(), driver: 'mongodb' as const, name: 'MongoDB Connection 2', port: 27017 }
+    expect(isPristineConnection(blankConnection())).toBe(true)
+    expect(isPristineConnection(fresh)).toBe(true)
+    expect(isPristineConnection({ ...fresh, host: 'mongo.internal' })).toBe(false)
+    expect(isPristineConnection({ ...fresh, database: 'orders' })).toBe(false)
+    expect(isPristineConnection({ ...fresh, name: 'Orders Mongo' })).toBe(false)
+    expect(isPristineConnection({ ...fresh, user: 'app' })).toBe(false)
+    expect(isPristineConnection({ ...fresh, dsn: 'mongodb://x' })).toBe(false)
   })
 })

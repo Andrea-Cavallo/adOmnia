@@ -5,6 +5,7 @@ package main
 import (
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -46,19 +47,23 @@ type state struct {
 }
 
 func main() {
-	if len(os.Args) < 3 {
-		fmt.Fprintln(os.Stderr, "usage: benchseed <dataDir> <projectPath>")
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 2 {
+		fmt.Fprintln(stderr, "usage: benchseed <dataDir> <projectPath>")
+		return 2
 	}
-	dataDir := os.Args[1]
-	root := os.Args[2]
+	dataDir := args[0]
+	root := args[1]
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		real = root
 	}
 	if err := storage.Open(dataDir); err != nil {
-		fmt.Fprintln(os.Stderr, "open storage:", err)
-		os.Exit(1)
+		fmt.Fprintln(stderr, "open storage:", err)
+		return 1
 	}
 	defer storage.Close()
 
@@ -77,15 +82,16 @@ func main() {
 	}
 	data, err := json.Marshal(snapshot)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "marshal:", err)
-		os.Exit(1)
+		fmt.Fprintln(stderr, "marshal:", err)
+		return 1
 	}
 	if _, err := storage.Get("goide", "state"); err == nil {
-		fmt.Println("note: replacing existing state")
+		fmt.Fprintln(stdout, "note: replacing existing state")
 	}
 	if err := storage.Put("goide", "state", data); err != nil {
-		fmt.Fprintln(os.Stderr, "put:", err)
-		os.Exit(1)
+		fmt.Fprintln(stderr, "put:", err)
+		return 1
 	}
-	fmt.Printf("seeded %d bytes for %s\n", len(data), real)
+	fmt.Fprintf(stdout, "seeded %d bytes for %s\n", len(data), real)
+	return 0
 }
