@@ -1,6 +1,7 @@
 package database
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 )
@@ -16,13 +17,13 @@ func TestAdministrationPolicy(t *testing.T) {
 		{"redis", `{"command":"ACL","args":["SETUSER","alice","off"]}`},
 	} {
 		req := dbQueryRequest{Connection: dbConnectionRequest{Driver: test.driver, ReadOnly: true}, Query: test.query, Confirm: true}
-		if enforcePolicy(req) != errReadOnly {
+		if !errors.Is(enforcePolicy(req), errReadOnly) {
 			t.Errorf("read-only allowed %s", test.query)
 		}
 		req.Connection.ReadOnly = false
 		req.Connection.Environment = "Production"
 		req.Confirm = false
-		if enforcePolicy(req) != errSafeModeEdit {
+		if !errors.Is(enforcePolicy(req), errSafeModeEdit) {
 			t.Errorf("safe mode allowed %s", test.query)
 		}
 	}
