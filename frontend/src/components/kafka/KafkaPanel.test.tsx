@@ -60,3 +60,26 @@ it('restores a checked cluster without opening settings or consuming records on 
     vi.unstubAllGlobals()
   }
 })
+
+it('filters internal topics and loads the newly selected partition list without reading messages', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const el = document.createElement('div')
+  const root = createRoot(el)
+  const post = vi.mocked(sidecarFetch)
+  post.mockClear()
+  post.mockImplementation(async url => new Response(JSON.stringify(String(url).includes('topic-detail')
+    ? { ok: true, topic: 'payments', partitions: [{ id: 2, leader: 1, replicas: [1, 2], isr: [1], messages: 7 }] }
+    : { ok: true, topics: ['orders', 'payments', '__consumer_offsets'] })))
+  try {
+    await act(async () => root.render(<KafkaPanel embedded requestedTab="topics" initial={{ brokers: 'localhost:9092', topic: 'orders' }} />))
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="List topics"]')!.click())
+    await act(async () => el.querySelector<HTMLButtonElement>('.ks-scope button:nth-child(2)')!.click())
+    expect(el.querySelector('.ks-list')?.textContent).not.toContain('__consumer_offsets')
+    await act(async () => el.querySelector<HTMLButtonElement>('[title="payments"]')!.click())
+    expect(el.querySelector('.ks-partitions[data-state="lag"]')?.textContent).toContain('p2')
+    expect(post).toHaveBeenCalledTimes(2)
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

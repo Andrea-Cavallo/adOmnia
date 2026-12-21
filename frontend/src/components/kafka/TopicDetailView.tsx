@@ -50,15 +50,16 @@ export function TopicDetailView({ detail, onRefresh }: { detail: TopicDetail | n
               <TopicStat label={detail.partitions?.length === 1 ? 'partition' : 'partitions'} value={String(detail.partitions?.length ?? 0)} />
             </div>
           </div>
-          <button onClick={onRefresh} className="grid h-8 w-8 place-items-center rounded bg-surface-2 text-text-3 hover:text-accent"><RefreshCcw size={14} /></button>
+          <button aria-label="Refresh topic" onClick={onRefresh} className="grid h-8 w-8 place-items-center rounded bg-surface-2 text-text-3 hover:text-accent"><RefreshCcw size={14} /></button>
         </div>
         <div className="max-h-64 overflow-auto rounded border border-border-1 bg-surface-0">
+          <div className="ks-partitions"><span>Partition</span><span>Leader</span><span>Replicas</span><span>In sync</span><span>Offsets</span><span>Storage</span></div>
           {(detail.partitions ?? []).map((partition) => (
-            <div key={partition.id} className="grid grid-cols-[56px_70px_1fr_1fr_110px_72px] gap-3 border-b border-border-1/50 px-3 py-2 text-xs last:border-b-0">
+            <div key={partition.id} className="ks-partitions" data-state={partition.leader < 0 ? "offline" : partition.isr.length < partition.replicas.length ? "lag" : "ok"}>
               <span className="font-mono text-accent">p{partition.id}</span>
-              <span className="font-mono text-text-3">L{partition.leader}</span>
-              <span className="truncate text-text-3">replicas {partition.replicas.join(', ')}</span>
-              <span className="truncate text-text-3">ISR {partition.isr.join(', ')}</span>
+              <span className="font-mono text-text-3">{partition.leader < 0 ? 'Offline' : partition.leader}</span>
+              <span className="truncate text-text-3">{partition.replicas.join(', ')}</span>
+              <span className="truncate text-text-3">{partition.isr.join(', ')}</span>
               <span className="font-mono text-text-2">{partition.oldestOffset} - {partition.latestOffset}</span>
               <span className="text-right font-mono tabular-nums text-text-3">{partition.sizeBytes != null ? formatBytes(partition.sizeBytes) : '—'}</span>
             </div>
