@@ -13,7 +13,7 @@ func TestExtraMQTTClientDefaults(t *testing.T) {
 	if code != http.StatusOK || out["topic"] != "defaults/t" {
 		t.Fatalf("publish defaults = %d %v", code, out)
 	}
-	if got := broker.messages(); len(got) != 1 || got[0] != "defaults/t=p" {
+	if got := broker.waitMessages(1); len(got) != 1 || got[0] != "defaults/t=p" {
 		t.Fatalf("messages = %v", got)
 	}
 	// Redis client default address constructor is pure; check non-nil without dialing.

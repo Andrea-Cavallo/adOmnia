@@ -487,7 +487,7 @@ jobs:
       id-token: write # sign the provenance (Sigstore keyless)
       contents: write # attach it to the release
     # Reusable workflows of slsa-github-generator must be referenced by tag: the builder
-    # verifies its own ref (Scorecard exempts it from SHA pinning).
+    # rejects a SHA ref. Scorecard still reports it (PinnedDependenciesID): dismiss as "won't fix".
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
       base64-subjects: ${{ needs.provenance-subjects.outputs.subjects }}
