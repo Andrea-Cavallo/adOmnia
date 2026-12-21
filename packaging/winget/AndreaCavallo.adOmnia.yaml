@@ -1,0 +1,18 @@
+PackageIdentifier: AndreaCavallo.adOmnia
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: Andrea Cavallo
+PackageName: adOmnia
+License: MIT
+LicenseUrl: https://github.com/Andrea-Cavallo/adOmnia/blob/v__VERSION__/LICENSE
+PackageUrl: https://github.com/Andrea-Cavallo/adOmnia
+ShortDescription: Local-first developer toolbox for APIs, databases and message brokers
+InstallerType: nullsoft
+Scope: user
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Andrea-Cavallo/adOmnia/releases/download/v__VERSION__/adomnia-__VERSION__-windows-amd64-setup.exe
+    InstallerSha256: __SHA256_SETUP__
+ManifestType: singleton
+ManifestVersion: 1.9.0
