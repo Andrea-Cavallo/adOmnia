@@ -45,11 +45,12 @@ func TestPrettyJSONAndAbsoluteTLSFiles(t *testing.T) {
 
 	workspace := t.TempDir()
 	server := &mcpServer{workspace: workspace}
-	resolved := server.absoluteTLSFiles(kafka.TLSFiles{CAFile: "certs/ca.pem", CertFile: "/abs/cert.pem"})
+	absoluteCert := filepath.Join(t.TempDir(), "cert.pem")
+	resolved := server.absoluteTLSFiles(kafka.TLSFiles{CAFile: "certs/ca.pem", CertFile: absoluteCert})
 	if resolved.CAFile != filepath.Join(workspace, "certs/ca.pem") {
 		t.Fatalf("relative CA = %q", resolved.CAFile)
 	}
-	if resolved.CertFile != "/abs/cert.pem" {
+	if resolved.CertFile != absoluteCert {
 		t.Fatalf("absolute cert = %q", resolved.CertFile)
 	}
 	if server.absoluteTLSFiles(kafka.TLSFiles{}).CAFile != "" {
