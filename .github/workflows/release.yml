@@ -313,6 +313,15 @@ jobs:
             fi
           done
 
+      - name: Package stable desktop downloads
+        if: ${{ !contains(steps.ver.outputs.version, '-') }}
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends flatpak ruby
+          bash packaging/desktop.sh "$VERSION" dist
+
       - name: Generate checksums
         run: |
           cd dist
