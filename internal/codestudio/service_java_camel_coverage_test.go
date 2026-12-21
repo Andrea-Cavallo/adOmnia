@@ -115,7 +115,7 @@ func TestCamelDebugStatusPreviewInstallAndSetup(t *testing.T) {
 		t.Fatal("missing session must fail")
 	}
 
-	// Isolate the machine JDKs/PATH so CamelDebugJava and ListJVMs deterministically fail.
+	// Isolate the machine JDKs/PATH so ListJVMs deterministically fails.
 	empty := t.TempDir()
 	t.Setenv("JAVA_HOME", "")
 	t.Setenv("ProgramFiles", empty)
@@ -127,8 +127,10 @@ func TestCamelDebugStatusPreviewInstallAndSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Installed || status.JavaError == "" || status.JVMError == "" {
-		t.Fatalf("isolated status = %+v", status)
+	// JDKs in system folders such as /usr/lib/jvm cannot be hidden, so the Java check follows the lookup itself.
+	_, javaErr := java.CamelDebugJava("")
+	if status.Installed || (status.JavaError == "") != (javaErr == nil) || status.JVMError == "" {
+		t.Fatalf("isolated status = %+v, Java lookup = %v", status, javaErr)
 	}
 	if len(status.Modules) != 1 || len(status.Modules[0].Missing) != 1 {
 		t.Fatalf("modules = %+v", status.Modules)
