@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.39 — Camel route diagrams and database fixes
+
+[Release notes](releases/v1.0.39.md). Camel route diagrams and topology map, Database Studio administration view, MongoDB read-only listing no longer asks for confirmation, handler navigation keeps the active project, updater/process/mock fixes, Scorecard workflow.
+
 ## v1.0.38 — Kafka Studio and safer connection switching
 
 [Release notes](releases/v1.0.38.md). Topic filtering, partition status, database connection fixes and desktop packaging.
