@@ -161,13 +161,14 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.38
+## What's new in v1.0.39
 
-- **Kafka Studio** now filters user and internal topics, shows partition health and keeps the selected broker, topic and TLS/SASL settings visible. Selecting another topic loads its own partitions. Inspect and Publish open directly from the explorer.
-- **Database Studio** preserves the saved connection when you choose a different database engine.
-- **Distribution** adds a WinGet manifest, a Homebrew cask and an x86-64 Flatpak bundle to stable release downloads. The release workflow also generates build provenance.
+- **Camel route diagrams and topology map.** In Code Studio's Camel Routes explorer a route opens as a diagram read from the sources (choice, filter, split, doTry, multicast), with a simulated message you can play step by step. The Topology and Overview tabs show the whole project as one producer → consumer map.
+- **Database Studio** adds an administration view and a schema cache. Selecting a MongoDB collection no longer asks to confirm a write: listing indexes, collections and databases is read-only.
+- **Fixes.** Opening a request's handler keeps the active Code Studio project and offers the other matching projects in a chooser. The updater keeps its backup when the installed app cannot be checked. Stopping a run tolerates child processes that already exited. The mock server no longer panics on array schemas with negative bounds.
+- **Security posture.** The OpenSSF Scorecard runs in its own workflow and fails loudly if publishing is rejected, so the README badge stays current.
 
-[Read the full v1.0.38 release notes](docs/releases/v1.0.38.md).
+[Read the full v1.0.39 release notes](docs/releases/v1.0.39.md).
 
 ## Install
 
@@ -305,7 +306,7 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
 | [App performance measurements](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, and MCP measurements of adOmnia itself |
-| [Release notes](docs/releases/v1.0.38.md) | What changed, support scope and known limits per release |
+| [Release notes](docs/releases/v1.0.39.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
 

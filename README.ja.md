@@ -182,7 +182,7 @@ adOmnia は **[GitHub Releases](https://github.com/Andrea-Cavallo/adOmnia/releas
 
 更新の確認は **Settings** から行えます。更新パッケージは発行元の署名とチェックサムを検証し、インストール時には確認を求めます。OS のコード署名は、アップデータのパッケージ署名とは別のものです。
 
-[インストールと更新](docs/INSTALL.md) · [リリースノートとサポートの制限](docs/releases/v1.0.38.md)
+[インストールと更新](docs/INSTALL.md) · [リリースノートとサポートの制限](docs/releases/v1.0.39.md)
 
 ## 実験的な機能
 

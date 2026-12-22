@@ -6,6 +6,15 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.39] — 2026-12-22
+
+- **Camel route diagrams and topology map.** In Code Studio's Camel Routes explorer a route opens as a diagram read from the sources (choice, filter, split, doTry, multicast), with a simulated message you can play step by step. The Topology and Overview tabs show the whole project as one producer → consumer map.
+- **Database Studio** adds an administration view and a schema cache. Selecting a MongoDB collection no longer asks to confirm a write: listing indexes, collections and databases is read-only.
+- **Fixes.** Opening a request's handler keeps the active Code Studio project and offers the other matching projects in a chooser. The updater keeps its backup when the installed app cannot be checked. Stopping a run tolerates child processes that already exited. The mock server no longer panics on array schemas with negative bounds.
+- **Security posture.** The OpenSSF Scorecard runs in its own workflow and fails loudly if publishing is rejected, so the README badge stays current.
+
+### Camel diagrams in detail
+
 - **Camel route diagrams**: in the Camel Routes explorer a route opens as a diagram, read from the sources with no build or running app. The step list is still available under *Steps*, and the choice is remembered.
   - **Blocks**: `choice` opens into its branches, labeled with the condition, and shows the implicit *otherwise* when it is missing. `filter` has *match* and *no match* paths. `split`/`loop` loop over their body with a back edge, then *after split*. `doTry` draws `doCatch` as a red dashed error branch, with `doFinally` joining both paths. `multicast` fans out to every destination.
   - **Cards**: each card shows the EIP and component (`TO · KAFKA`), the argument and the source line. Cards are colored by what they talk to: HTTP/REST blue, Kafka/JMS/AMQP violet, SQL/Redis/Mongo green, file/FTP/S3 amber, timer red. `choice` and `doTry` cards summarize their branches (*3 branches*, *1 catch + finally*).
