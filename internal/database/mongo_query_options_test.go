@@ -53,6 +53,7 @@ func TestMongoReadOnlyCommand(t *testing.T) {
 		`{"explain":{"find":"c"},"verbosity":"executionStats"}`: true,
 		`{"serverStatus":1}`:                          true,
 		`{"currentOp":1,"active":true}`:               true,
+		`{"listIndexes":"c"}`:                         true,
 		`{"dropDatabase":1}`:                          false,
 		`{"killOp":1,"op":5}`:                         false,
 		`{"aggregate":"c","pipeline":[{"$out":"x"}]}`: false,

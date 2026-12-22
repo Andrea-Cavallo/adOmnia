@@ -81,6 +81,7 @@ func mongoReadOptions(cmd mongoQueryCommand) (*options.Collation, any, error) {
 var mongoReadOnlyCommands = map[string]bool{
 	"explain": true, "serverstatus": true, "currentop": true, "dbstats": true, "collstats": true,
 	"buildinfo": true, "hostinfo": true, "ping": true, "connectionstatus": true, "top": true,
+	"listindexes": true, "listcollections": true, "listdatabases": true,
 }
 
 func mongoReadOnlyCommand(raw jsonv1.RawMessage) bool {

@@ -1,17 +1,12 @@
 name: Supply chain
 
 # Sicurezza della catena di fornitura: revisione dei cambiamenti di dipendenza nelle PR
-# e punteggio OSSF Scorecard del repository (come su ossf-scorecard.dev).
+# (il punteggio OSSF Scorecard vive in scorecard.yml: il servizio pubblico accetta i risultati solo
+# da un workflow che rispetta le sue restrizioni).
 
 on:
   pull_request:
     branches: [main, develop]
-  # Scorecard pubblica il punteggio (e il badge) solo da un run sul branch predefinito.
-  push:
-    branches: [main]
-  schedule:
-    - cron: '45 4 * * 2'
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,25 +33,3 @@ jobs:
           # adOmnia uses it under EPL-2.0, so the GPL branch of the SPDX expression must not fail the
           # license gate; deny-licenses still blocks any dependency licensed GPL-3.0 alone.
           allow-dependencies-licenses: pkg:npm/elkjs
-
-  scorecard:
-    name: OSSF Scorecard
-    runs-on: ubuntu-22.04
-    permissions:
-      security-events: write
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
-        with:
-          results_file: results.sarif
-          results_format: sarif
-          publish_results: true
-
-      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: results.sarif
