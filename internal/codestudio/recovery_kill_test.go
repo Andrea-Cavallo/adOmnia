@@ -151,6 +151,28 @@ func TestRecoveryLatencyWithTenDirtyFiles(t *testing.T) {
 		snapshotBudget = 500 * time.Millisecond
 		restoreBudget  = 500 * time.Millisecond
 	)
+	// Una raffica di fsync lenti può occupare più del 5% di una singola serie.
+	// Usiamo la mediana dei p95 su tre store nuovi, separatamente per letture
+	// e scritture. Ogni serie deve recuperare tutti i buffer integri.
+	var writes, reads [3]time.Duration
+	for i := range writes {
+		writes[i], reads[i] = measureRecoveryLatency(t)
+	}
+	if measured := medianRecoveryP95(writes); measured > snapshotBudget {
+		t.Errorf("snapshot: mediana p95 %v oltre %v (serie %v)", measured, snapshotBudget, writes)
+	}
+	if measured := medianRecoveryP95(reads); measured > restoreBudget {
+		t.Errorf("ripristino: mediana p95 %v oltre %v (serie %v)", measured, restoreBudget, reads)
+	}
+}
+
+func medianRecoveryP95(series [3]time.Duration) time.Duration {
+	slices.Sort(series[:])
+	return series[1]
+}
+
+func measureRecoveryLatency(t *testing.T) (time.Duration, time.Duration) {
+	t.Helper()
 	if err := storage.Open(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +194,6 @@ func TestRecoveryLatencyWithTenDirtyFiles(t *testing.T) {
 			snapshots = append(snapshots, elapsed)
 		}
 	}
-	if measured := recoveryLatencyP95(snapshots); measured > snapshotBudget {
-		t.Fatalf("snapshot p95 %v oltre %v (massimo %v)", measured, snapshotBudget, slowest)
-	}
-
 	var restores []time.Duration
 	for range 20 {
 		start := time.Now()
@@ -194,10 +212,9 @@ func TestRecoveryLatencyWithTenDirtyFiles(t *testing.T) {
 			}
 		}
 	}
-	if measured := recoveryLatencyP95(restores); measured > restoreBudget {
-		t.Fatalf("ripristino p95 %v oltre %v", measured, restoreBudget)
-	}
-	t.Logf("snapshot p95 %v (massimo %v), ripristino p95 %v", recoveryLatencyP95(snapshots), slowest, recoveryLatencyP95(restores))
+	write, read := recoveryLatencyP95(snapshots), recoveryLatencyP95(restores)
+	t.Logf("snapshot p95 %v (massimo %v), ripristino p95 %v", write, slowest, read)
+	return write, read
 }
 
 // Nearest-rank p95: 50 snapshot e 20 ripristini, mantenendo il budget originale.
@@ -219,5 +236,16 @@ func TestRecoveryLatencyP95DistinguishesOutliersFromSustainedSlowdown(t *testing
 	samples[1], samples[2] = time.Second, time.Second
 	if got := recoveryLatencyP95(samples); got <= 500*time.Millisecond {
 		t.Fatalf("rallentamento persistente non rilevato: %v", got)
+	}
+}
+
+func TestRecoveryLatencyRejectsRepeatedSlowSeries(t *testing.T) {
+	const spike = 823408600 * time.Nanosecond
+	const normal = 20 * time.Millisecond
+	if medianRecoveryP95([3]time.Duration{spike, normal, normal}) != normal {
+		t.Fatal("una sola serie lenta altera la mediana")
+	}
+	if medianRecoveryP95([3]time.Duration{spike, normal, spike}) != spike {
+		t.Fatal("due serie lente devono superare il budget")
 	}
 }

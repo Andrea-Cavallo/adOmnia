@@ -26,12 +26,12 @@ describe('routeMatch', () => {
         route('PUT', '/users/{rest...}'),
       ]),
     }
-    const match = findRoute(snapshots, 'put', 'http://localhost:8080/users/123?active=true')
+    const match = findRoute(snapshots, 'put', 'http://localhost:8080/users/123?active=true', 'go-1')
     expect(match?.route.attrs.path).toBe('/users/{id}')
     expect(match?.file).toBe('internal/api/user_handler.go')
     expect(match?.line).toBe(71)
     expect(match?.name).toBe('UserHandler.UpdateUser')
-    expect(findRoute(snapshots, 'DELETE', 'http://localhost:8080/orders')).toBeNull()
+    expect(findRoute(snapshots, 'DELETE', 'http://localhost:8080/orders', 'go-1')).toBeNull()
   })
 
   it('finds routes from a handler line', () => {

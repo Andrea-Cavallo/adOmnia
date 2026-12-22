@@ -20,7 +20,8 @@ export const DEFAULT_LAYOUT: LayoutOptions = { direction: 'RIGHT', spacing: 60 }
 type ElkInstance = { layout: (graph: ElkNode) => Promise<ElkNode> }
 let elkInstance: Promise<ElkInstance> | null = null
 
-function elk(): Promise<ElkInstance> {
+/** The shared ELK engine, loaded on first use (also used by the Camel route diagrams). */
+export function elk(): Promise<ElkInstance> {
   elkInstance ??= import('elkjs/lib/elk.bundled.js').then((module) => {
     const Elk = (module as unknown as { default: new () => ElkInstance }).default
     return new Elk()

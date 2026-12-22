@@ -136,7 +136,8 @@ export function RequestContextView({ run }: { run: RequestRun }) {
   const tab = useTabsStore((state) => state.tabs.find((item) => item.id === run.tabId))
   const getResolvedVars = useEnvironmentsStore((state) => state.getResolvedVars)
   const vars = liveVars(getResolvedVars())
-  const route = useRouteForRequest(run.method, run.url)
+  const goSessionId = useDevSessionStore((state) => state.sessions[run.sessionId]?.goSessionId)
+  const route = useRouteForRequest(run.method, run.url, goSessionId)
   const pathname = requestPath(run.url) ?? ''
   let query: Array<[string, string]> = []
   try { query = [...new URL(run.url).searchParams.entries()] } catch { /* relative URL: no query */ }

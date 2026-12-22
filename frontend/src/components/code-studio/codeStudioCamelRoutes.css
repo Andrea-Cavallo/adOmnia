@@ -18,6 +18,9 @@
   background: radial-gradient(color-mix(in srgb,var(--color-text-3) 14%,transparent) 1px, transparent 1px) 0 0 / 19px 19px;
 }
 .camel-flow, .camel-map { padding: 0 clamp(14px, 3cqw, 36px) 28px; overflow-wrap: anywhere; }
+/* The diagram fills the pane: it pans and zooms itself, the section does not scroll. */
+.camel-flow[data-view=diagram] { display: flex; flex-direction: column; height: 100%; padding-bottom: 16px; }
+.camel-flow[data-view=diagram] .camel-heading { margin-bottom: 10px; }
 .camel-heading { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 0; margin-bottom: 14px; background: var(--color-surface-1); border-bottom: 1px solid var(--color-border-1); }
 .camel-heading h3 { font-weight: 600; font-size: 16px; }
 .camel-heading span { color: var(--color-text-3); font-size: 12px; }

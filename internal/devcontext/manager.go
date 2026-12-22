@@ -127,6 +127,25 @@ func (m *Manager) Rescan(sessionID string) (Snapshot, error) {
 	return m.rescanLocked(sessionID, st)
 }
 
+// ScanRoutes returns the HTTP routes of a folder that is not open as a session.
+// The source is only parsed; nothing is cached and no change is notified.
+func (m *Manager) ScanRoutes(root string) (Snapshot, error) {
+	oneShot := NewManager(func(string) (string, error) { return root, nil }, nil)
+	oneShot.hints = m.currentHints()
+	snapshot, err := oneShot.Rescan(root)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	routes := make([]Entity, 0)
+	for _, entity := range snapshot.Entities {
+		if entity.Kind == "route" {
+			routes = append(routes, entity)
+		}
+	}
+	snapshot.Entities = routes
+	return snapshot, nil
+}
+
 // rescanLocked runs a full scan; the caller holds st.scan.
 func (m *Manager) rescanLocked(sessionID string, st *sessionState) (Snapshot, error) {
 	root, err := m.resolveRoot(sessionID)

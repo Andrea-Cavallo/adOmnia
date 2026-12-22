@@ -7,7 +7,6 @@ import { useSettingsStore } from '@/stores/settings'
 import { useCollectionsStore, findParentInfo } from '@/stores/collections'
 import { useTabsStore } from '@/stores/tabs'
 import { CollectionTree } from '@/components/collections/CollectionTree'
-import { EndpointBrowser } from '@/components/collections/EndpointBrowser'
 import { blankRequest, uid } from '@/lib/types'
 import type { HttpMethod, RequestItem } from '@/lib/types'
 import { Prompt } from '@/components/ui/prompt'
@@ -137,8 +136,6 @@ export function Sidebar() {
           onDelete={() => setShowDeleteWorkspace(true)}
         />
       </div>
-
-      {!protocolModule && <EndpointBrowser />}
 
       <CollectionTree
         key={activeWorkspaceId}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devcontext"
 
@@ -10,11 +12,13 @@ import (
 // DevContext exposes the project context of gO sessions to the frontend.
 type DevContext struct {
 	manager *devcontext.Manager
+	recent  func() ([]codestudio.RecentProject, error)
 	desktop *application.App
 }
 
 func NewDevContext(goIDE *GoIDE) *DevContext {
 	d := newDevContext(goIDE.sessionRoot)
+	d.recent = goIDE.ListRecentProjects
 	goIDE.onServiceEvent(d.handleGoIDEEvent)
 	return d
 }
@@ -72,6 +76,24 @@ func (d *DevContext) CheckStale(sessionID string) (bool, error) {
 		d.manager.SetAdapters(globalPluginManager.GetContributions())
 	}
 	return d.manager.CheckStale(sessionID)
+}
+
+// ScanRecentProject returns the HTTP routes of a recent project without opening
+// it. Only folders the user already opened in Code Studio are accepted.
+func (d *DevContext) ScanRecentProject(root string) (devcontext.Snapshot, error) {
+	if d.recent == nil {
+		return devcontext.Snapshot{}, errors.New("recent projects are not available")
+	}
+	projects, err := d.recent()
+	if err != nil {
+		return devcontext.Snapshot{}, err
+	}
+	for _, project := range projects {
+		if project.RootPath == root && project.Available {
+			return d.manager.ScanRoutes(project.RealPath)
+		}
+	}
+	return devcontext.Snapshot{}, errors.New("the folder is not an available recent project")
 }
 
 // ReadContextFile returns an OpenAPI, proto or WSDL document of the session.

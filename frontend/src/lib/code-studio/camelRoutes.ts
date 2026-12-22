@@ -173,3 +173,22 @@ export function camelTopology(index: CamelIndex): CamelTopology {
   }
   return { items: [...items.values()], links: [...links.values()] }
 }
+
+/**
+ * What stays lit when a route is selected on the topology map: the route, the endpoints and routes it
+ * talks to, and one hop further, so the routes across a shared Kafka topic or direct endpoint show up too.
+ */
+export function camelTopologyFocus(topology: CamelTopology, key: string, hops = 2): Set<string> {
+  const neighbours = new Map<string, string[]>()
+  for (const { from, to } of topology.links) {
+    neighbours.set(from, [...neighbours.get(from) ?? [], to])
+    neighbours.set(to, [...neighbours.get(to) ?? [], from])
+  }
+  const seen = new Set([key])
+  let frontier = [key]
+  for (let hop = 0; hop < hops; hop++) {
+    frontier = frontier.flatMap((id) => neighbours.get(id) ?? []).filter((id) => !seen.has(id))
+    for (const id of frontier) seen.add(id)
+  }
+  return seen
+}

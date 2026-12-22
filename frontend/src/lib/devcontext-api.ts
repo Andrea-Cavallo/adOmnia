@@ -26,6 +26,8 @@ export interface DevSnapshot {
 export const getDevContext = (sessionId: string) => DevContextBindings.GetContext(sessionId) as Promise<DevSnapshot>
 export const rescanDevContext = (sessionId: string) => DevContextBindings.RescanContext(sessionId) as Promise<DevSnapshot>
 export const checkDevContextStale = (sessionId: string) => DevContextBindings.CheckStale(sessionId) as Promise<boolean>
+/** HTTP routes of a recent project that is not open; the source is only parsed. */
+export const scanRecentProjectRoutes = (rootPath: string) => DevContextBindings.ScanRecentProject(rootPath) as Promise<DevSnapshot>
 export const readDevContextFile = (sessionId: string, relPath: string) => DevContextBindings.ReadContextFile(sessionId, relPath) as Promise<string>
 
 export function entityRefFrom(entity: DevEntity, sessionId: string): EntityRef {

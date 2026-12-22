@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useDevSessionStore } from '@/stores/devSession'
 import { findRoute, type RouteMatch } from './routeMatch'
 
 /**
- * The Go handler that serves a request, from the Developer Context of the
- * open gO projects. Loaded lazily: the API workspace never pulls Code Studio
+ * The handler that serves a request, from the Developer Context of one project:
+ * the one of the live service when known, otherwise the project active in Code
+ * Studio. Other open projects are never searched. Loaded lazily: the API workspace never pulls Code Studio
  * into its own bundle.
  */
-export function useRouteForRequest(method: string, resolvedUrl: string, preferGoSessionId?: string): RouteMatch | null {
+export function useRouteForRequest(method: string, resolvedUrl: string, liveSessionId?: string): RouteMatch | null {
   const [match, setMatch] = useState<RouteMatch | null>(null)
   useEffect(() => {
     if (!resolvedUrl) return
@@ -15,17 +15,27 @@ export function useRouteForRequest(method: string, resolvedUrl: string, preferGo
     let unsubscribe = () => {}
     void Promise.all([import('@/stores/devcontext'), import('@/stores/codeStudio')]).then(([{ useDevContextStore }, { useCodeStudioStore }]) => {
       if (cancelled) return
-      const live = Object.values(useDevSessionStore.getState().sessions).map((session) => session.goSessionId)
-      const open = useCodeStudioStore.getState().sessions.map((session) => session.id)
-      for (const id of new Set([...open, ...live])) void useDevContextStore.getState().ensure(id)
-      const compute = () => { if (!cancelled) setMatch(findRoute(useDevContextStore.getState().snapshots, method, resolvedUrl, preferGoSessionId)) }
-      compute()
-      unsubscribe = useDevContextStore.subscribe(compute)
+      const scope = () => liveSessionId || useCodeStudioStore.getState().activeSessionId
+      const compute = () => {
+        const sessionId = scope()
+        setMatch(sessionId ? findRoute(useDevContextStore.getState().snapshots, method, resolvedUrl, sessionId) : null)
+      }
+      const load = () => {
+        const sessionId = scope()
+        if (sessionId) void useDevContextStore.getState().ensure(sessionId)
+        compute()
+      }
+      const offContext = useDevContextStore.subscribe(compute)
+      const offStudio = useCodeStudioStore.subscribe((state, previous) => {
+        if (state.activeSessionId !== previous.activeSessionId) load()
+      })
+      unsubscribe = () => { offContext(); offStudio() }
+      load()
     }).catch(() => undefined)
     return () => {
       cancelled = true
       unsubscribe()
     }
-  }, [method, resolvedUrl, preferGoSessionId])
+  }, [method, resolvedUrl, liveSessionId])
   return resolvedUrl ? match : null
 }

@@ -87,9 +87,12 @@ export function findRouteCandidates(snapshots: Record<string, DevSnapshot>, meth
   return candidates.sort((a, b) => b.score - a.score || a.projectName.localeCompare(b.projectName) || a.route.id.localeCompare(b.route.id))
 }
 
-/** Best route of the known projects for a request: exact method first, then the most literal pattern. */
-export function findRoute(snapshots: Record<string, DevSnapshot>, method: string, resolvedUrl: string, preferGoSessionId?: string): RouteMatch | null {
-  return findRouteCandidates(snapshots, method, resolvedUrl, { preferGoSessionId })[0] ?? null
+/**
+ * Best route of one project for a request: exact method first, then the most literal pattern.
+ * The project is required: common paths (`/health`) exist in many projects and must not link across them.
+ */
+export function findRoute(snapshots: Record<string, DevSnapshot>, method: string, resolvedUrl: string, sessionId: string): RouteMatch | null {
+  return findRouteCandidates(snapshots, method, resolvedUrl, { sessionId })[0] ?? null
 }
 
 /** Routes whose handler is declared at a file line: the Code → API direction. */

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './codeStudioCamelRoutes.css'
-import { GitBranch, Play, Send, Workflow, AlertTriangle, ArrowRight, BookOpen, Loader2, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
+import { GitBranch, Play, Send, Workflow, AlertTriangle, ArrowRight, BookOpen, List, Loader2, Network, Route as RouteIcon, Search, Shuffle } from 'lucide-react'
 import { CodeStudioModal } from './CodeStudioModal'
-import { CodeStudioCamelTopology } from './CodeStudioCamelTopology'
 import { runVisibleInstall } from './codeStudioVisibleInstall'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { getCamelIndex, installCamelCatalog, listGoIDERunConfigurations, previewCamelCatalogInstall, saveGoIDERunConfiguration } from '@/lib/code-studio-api'
@@ -26,6 +25,10 @@ export function openCamelRoutes(sessionId: string, routeKey?: string): void {
 }
 
 const BRANCH_KINDS = new Set(['when', 'otherwise', 'doCatch', 'doFinally', 'onFallback'])
+/** The diagram brings React Flow and ELK: loaded only when a route is shown as a diagram. */
+const CamelFlowDiagram = lazy(() => import('./CamelFlowDiagram').then((module) => ({ default: module.CamelFlowDiagram })))
+const CodeStudioCamelTopology = lazy(() => import('./CodeStudioCamelTopology').then((module) => ({ default: module.CodeStudioCamelTopology })))
+const FLOW_VIEW_KEY = 'adomnia.codestudio.camelFlowView'
 
 interface State {
   sessionId: string
@@ -180,9 +183,11 @@ export function CodeStudioCamelRoutes() {
             </div>
           )}
         </aside>
-        <section key={selected?.key + view}>
+        <section key={view === 'routes' ? `${selected?.key}:routes` : 'map'}>
           {selected && index && relations && (view !== 'routes'
-            ? <CodeStudioCamelTopology overview={view === 'overview' ? routes : undefined} index={index} route={selected} onSelect={navigate} onOpen={() => setView('routes')} />
+            ? <Suspense fallback={<p className="flex items-center gap-2 p-4 text-[12px] text-text-3"><Loader2 size={14} className="animate-spin" />Loading map…</p>}>
+                <CodeStudioCamelTopology overview={view === 'overview' ? routes : undefined} index={index} route={selected} onSelect={navigate} onOpen={() => setView('routes')} />
+              </Suspense>
             : <CamelRouteFlow route={selected} relations={relations} onSelect={navigate} onReveal={reveal} />)}
         </section>
       </div>
@@ -198,14 +203,20 @@ interface FlowProps {
 }
 
 function CamelRouteFlow({ route, relations, onSelect, onReveal }: FlowProps) {
+  const [mode, setMode] = useState<'diagram' | 'list'>(() => (localStorage.getItem(FLOW_VIEW_KEY) === 'list' ? 'list' : 'diagram'))
+  const changeMode = (next: 'diagram' | 'list') => { localStorage.setItem(FLOW_VIEW_KEY, next); setMode(next) }
   return (
-    <div className="camel-flow">
+    <div className="camel-flow" data-view={mode}>
       <header className="camel-heading">
         <h3 className="text-[16px] font-semibold text-text-1">{route.id}</h3>
         {route.generatedId && <span className="text-[10.5px] text-text-4" title="No routeId() in the source: Camel generates one at startup">generated id</span>}
         <span>{route.steps.length} steps</span>
         {route.template && <span className="gs-badge">template</span>}
         <button type="button" onClick={() => onReveal(route.file, route.line, route.column)} title={route.file} className="ml-auto truncate font-mono text-[12px] text-text-3 hover:text-accent">{route.file.split(/[\\/]/).pop()}:{route.line}</button>
+        <span className="camel-tabs" role="tablist" aria-label="Route view">
+          <button type="button" role="tab" aria-selected={mode === 'diagram'} onClick={() => changeMode('diagram')} className="flex items-center gap-1.5"><Network size={13} />Diagram</button>
+          <button type="button" role="tab" aria-selected={mode === 'list'} onClick={() => changeMode('list')} className="flex items-center gap-1.5"><List size={13} />Steps</button>
+        </span>
       </header>
 
       {relations.callers.length > 0 && (
@@ -217,7 +228,11 @@ function CamelRouteFlow({ route, relations, onSelect, onReveal }: FlowProps) {
         </p>
       )}
 
-      <ol className="camel-steps">
+      {mode === 'diagram' ? (
+        <Suspense fallback={<p className="flex items-center gap-2 text-[12px] text-text-3"><Loader2 size={14} className="animate-spin" />Loading diagram…</p>}>
+          <CamelFlowDiagram route={route} calleesByStep={relations.calleesByStep} onSelect={onSelect} onReveal={onReveal} />
+        </Suspense>
+      ) : <ol className="camel-steps">
         <li data-tone="start">
           <button type="button" onClick={() => onReveal(route.file, route.line, route.column)}>
             <Play size={16} /><strong>from</strong><code>{route.from}</code>
@@ -245,7 +260,7 @@ function CamelRouteFlow({ route, relations, onSelect, onReveal }: FlowProps) {
             </li>
           )
         })}
-      </ol>
+      </ol>}
 
       {relations.diagnostics.length > 0 && (
         <ul className="mt-3 space-y-1 border-t border-border-1 pt-2">
