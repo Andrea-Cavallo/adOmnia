@@ -1,0 +1,239 @@
+/* Camel route diagram: tokens only, so every theme (Dark, White, Anthracite, Custom) gets it for free. */
+.camel-diagram {
+  --camel-edge: color-mix(in srgb, var(--color-text-3) 55%, transparent);
+  --camel-hot: var(--color-accent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 420px;
+  border: 1px solid var(--color-border-1);
+  border-radius: 12px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 60%),
+    var(--color-surface-0);
+}
+.camel-diagram .react-flow { flex: 1; background: transparent; }
+.camel-diagram-bg { color: color-mix(in srgb, var(--color-text-3) 22%, transparent); }
+.camel-flow-markers { position: absolute; width: 0; height: 0; }
+.camel-arrow-base { fill: var(--camel-edge); }
+.camel-arrow-hot { fill: var(--camel-hot); }
+.camel-arrow-error { fill: var(--color-danger); }
+
+/* ── toolbar ─────────────────────────────────────────────── */
+.camel-diagram-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--color-border-1);
+  background: color-mix(in srgb, var(--color-surface-1) 88%, transparent);
+  backdrop-filter: blur(6px);
+  z-index: 5;
+}
+.camel-tool {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px;
+  border-radius: 6px;
+  font-size: 11.5px; font-weight: 500;
+  color: var(--color-text-2);
+  transition: background 120ms, color 120ms;
+}
+.camel-tool:hover:not(:disabled) { background: var(--color-surface-3); color: var(--color-text-1); }
+.camel-tool:disabled { opacity: 0.4; }
+.camel-tool:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.camel-tool-primary { background: var(--color-accent); color: var(--color-on-accent); padding: 0 12px; font-weight: 600; }
+.camel-tool-primary:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-accent); }
+.camel-tool-group { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--color-surface-2); }
+.camel-tool-group .camel-tool { height: 22px; padding: 0 7px; }
+.camel-tool-group [aria-checked=true] { background: var(--color-surface-4); color: var(--color-text-1); }
+.camel-tool-progress { font: 11px var(--font-mono, monospace); color: var(--color-text-4); margin-left: 4px; }
+.camel-diagram-status { display: flex; align-items: center; gap: 8px; margin: auto; font-size: 12px; color: var(--color-text-3); }
+
+/* ── nodes ───────────────────────────────────────────────── */
+.camel-node {
+  --tone: var(--color-text-3);
+  position: relative;
+  width: 232px; height: 66px;
+  border-radius: 11px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-surface-2) 92%, var(--tone) 8%), var(--color-surface-1));
+  border: 1px solid color-mix(in srgb, var(--tone) 34%, var(--color-border-2));
+  box-shadow: 0 1px 0 color-mix(in srgb, white 4%, transparent) inset, 0 6px 18px -10px rgb(0 0 0 / 0.55);
+  transition: border-color 200ms, box-shadow 260ms, opacity 260ms, transform 200ms;
+}
+.camel-node[data-tone=http] { --tone: var(--color-info); }
+.camel-node[data-tone=messaging] { --tone: var(--color-method-patch); }
+.camel-node[data-tone=data] { --tone: var(--color-success); }
+.camel-node[data-tone=internal] { --tone: var(--color-text-2); }
+.camel-node[data-tone=file] { --tone: var(--color-warning); }
+.camel-node[data-tone=timer] { --tone: var(--color-method-delete); }
+.camel-node[data-tone=logic] { --tone: var(--color-text-3); }
+.camel-node[data-tone=decision] { --tone: var(--color-warning); }
+.camel-node[data-tone=loop] { --tone: var(--color-method-patch); }
+.camel-node[data-kind=start] { border-radius: 33px; border-width: 1.5px; }
+.camel-node[data-kind=decision] { border-style: dashed; }
+.camel-node:hover { border-color: var(--tone); transform: translateY(-1px); }
+
+.camel-node-body { display: flex; align-items: center; gap: 10px; width: 100%; height: 100%; padding: 0 12px 0 10px; text-align: left; border-radius: inherit; }
+.camel-node-body:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+.camel-node-icon {
+  display: grid; place-items: center; flex: none;
+  width: 36px; height: 36px; border-radius: 9px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 28%, transparent) inset;
+}
+.camel-node[data-kind=start] .camel-node-icon { border-radius: 50%; }
+.camel-node[data-kind=decision] .camel-node-icon svg { transform: rotate(90deg); }
+.camel-node-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.camel-node-kicker {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--tone);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.camel-node-dynamic { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--color-text-4); }
+.camel-node-detail { font-size: 12px; color: var(--color-text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camel-node-line { align-self: flex-start; margin-top: 9px; font: 10px var(--font-mono, monospace); color: var(--color-text-4); }
+.camel-node-callee {
+  position: absolute; right: 10px; bottom: -10px;
+  display: inline-flex; align-items: center; gap: 3px;
+  max-width: 170px; height: 20px; padding: 0 8px;
+  border-radius: 10px;
+  font-size: 10.5px; font-weight: 600;
+  color: var(--color-info);
+  background: var(--color-surface-1);
+  border: 1px solid color-mix(in srgb, var(--color-info) 45%, var(--color-border-2));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.camel-node-callee:hover { background: color-mix(in srgb, var(--color-info) 14%, var(--color-surface-1)); }
+
+.camel-node-end {
+  display: grid; place-items: center;
+  width: 44px; height: 44px; border-radius: 50%;
+  color: var(--color-text-3);
+  background: var(--color-surface-2);
+  border: 1.5px solid var(--color-border-3);
+  transition: box-shadow 260ms, border-color 200ms, color 200ms;
+}
+
+/* simulation states */
+.camel-node[data-state=idle], .camel-node-end[data-state=idle] { opacity: 0.45; }
+.camel-node[data-state=visited] { border-color: color-mix(in srgb, var(--camel-hot) 60%, var(--tone)); }
+.camel-node[data-state=active] {
+  border-color: var(--camel-hot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--camel-hot) 25%, transparent), 0 0 28px -4px color-mix(in srgb, var(--camel-hot) 55%, transparent);
+  animation: camel-node-arrive 420ms ease-out;
+}
+.camel-node-end[data-state=active], .camel-node-end[data-state=visited] { color: var(--camel-hot); border-color: var(--camel-hot); box-shadow: 0 0 0 4px color-mix(in srgb, var(--camel-hot) 22%, transparent); }
+@keyframes camel-node-arrive { 0% { transform: scale(0.97); } 55% { transform: scale(1.025); } 100% { transform: scale(1); } }
+
+/* ── edges ───────────────────────────────────────────────── */
+.camel-edge-base { fill: none; stroke: var(--camel-edge); stroke-width: 1.6; transition: stroke 240ms, opacity 240ms; }
+.camel-edge-flow {
+  fill: none;
+  stroke: color-mix(in srgb, var(--camel-hot) 70%, transparent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 2 14;
+  animation: camel-edge-flow 1.1s linear infinite;
+  opacity: 0.75;
+}
+.camel-edge[data-role=branch] .camel-edge-base { stroke: color-mix(in srgb, var(--color-warning) 55%, transparent); }
+.camel-edge[data-role=error] .camel-edge-base { stroke: color-mix(in srgb, var(--color-danger) 70%, transparent); stroke-dasharray: 5 4; }
+.camel-edge[data-role=error] .camel-edge-flow { stroke: var(--color-danger); }
+.camel-edge[data-role=bypass] .camel-edge-base { stroke-dasharray: 3 5; }
+.camel-edge[data-role=bypass] .camel-edge-flow, .camel-edge[data-role=back] .camel-edge-flow { opacity: 0.35; }
+.camel-edge[data-role=back] .camel-edge-base { stroke: color-mix(in srgb, var(--color-method-patch) 60%, transparent); stroke-dasharray: 6 4; }
+.camel-edge[data-crossed] .camel-edge-base { stroke: var(--camel-hot); stroke-width: 2.2; stroke-dasharray: none; }
+.camel-edge[data-dimmed] { opacity: 0.32; }
+.camel-diagram[data-playing] .camel-edge:not([data-crossed]) .camel-edge-flow { animation-play-state: paused; opacity: 0.15; }
+@keyframes camel-edge-flow { to { stroke-dashoffset: -16; } }
+
+.camel-message-halo { fill: color-mix(in srgb, var(--camel-hot) 28%, transparent); }
+.camel-message-core { fill: var(--camel-hot); stroke: var(--color-surface-0); stroke-width: 1.5; }
+
+.camel-edge-label {
+  position: absolute;
+  max-width: 180px; padding: 2px 8px;
+  border-radius: 9px;
+  font: 600 10.5px var(--font-mono, monospace);
+  color: var(--color-text-2);
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: all;
+  transition: border-color 140ms, color 140ms, background 140ms;
+}
+.camel-edge-label[data-role=branch] { border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border-2)); }
+.camel-edge-label[data-role=error] { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border-2)); }
+.camel-edge-label:not(:disabled):hover { color: var(--color-text-1); border-color: var(--camel-hot); cursor: pointer; }
+.camel-edge-label[data-chosen] { color: var(--color-on-accent); background: var(--camel-hot); border-color: var(--camel-hot); }
+
+/* ── controls & minimap ──────────────────────────────────── */
+.camel-diagram-controls { box-shadow: none; border: 1px solid var(--color-border-2); border-radius: 8px; overflow: hidden; }
+.camel-diagram-controls button { background: var(--color-surface-1); border-bottom: 1px solid var(--color-border-1); color: var(--color-text-2); fill: currentColor; width: 26px; height: 26px; }
+.camel-diagram-controls button:hover { background: var(--color-surface-3); }
+.camel-diagram-minimap { background: var(--color-surface-1); border: 1px solid var(--color-border-2); border-radius: 8px; }
+.camel-diagram-minimap .react-flow__minimap-node { fill: var(--color-surface-4); }
+.camel-diagram-minimap .react-flow__minimap-mask { fill: color-mix(in srgb, var(--color-surface-0) 70%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .camel-edge-flow { animation: none; opacity: 0; }
+  .camel-node, .camel-node[data-state=active] { animation: none; transition: none; }
+}
+
+/* ── topology map ────────────────────────────────────────── */
+.camel-topology { display: flex; flex-direction: column; height: 100%; padding-bottom: 16px; }
+.camel-topology .camel-heading { margin-bottom: 10px; }
+.camel-topo-route { width: 244px; height: 70px; }
+.camel-topo-sub { font-size: 10.5px; color: var(--color-text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camel-topo-pill {
+  --tone: var(--color-text-3);
+  position: relative;
+  display: flex; align-items: center; gap: 9px;
+  width: 214px; height: 46px; padding: 0 14px 0 6px;
+  border-radius: 23px;
+  background: color-mix(in srgb, var(--tone) 7%, var(--color-surface-1));
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--color-border-2));
+  transition: opacity 260ms, border-color 200ms, box-shadow 260ms;
+}
+.camel-topo-pill[data-tone=http] { --tone: var(--color-info); }
+.camel-topo-pill[data-tone=messaging] { --tone: var(--color-method-patch); }
+.camel-topo-pill[data-tone=data] { --tone: var(--color-success); }
+.camel-topo-pill[data-tone=file] { --tone: var(--color-warning); }
+.camel-topo-pill[data-tone=timer] { --tone: var(--color-method-delete); }
+.camel-topo-pill[data-tone=internal] { --tone: var(--color-text-2); }
+.camel-topo-pill-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.camel-topo-shared { position: absolute; top: -7px; right: 12px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--color-warning); background: var(--color-surface-1); border: 1px solid color-mix(in srgb, var(--color-warning) 50%, var(--color-border-2)); }
+
+.camel-topo-route[data-focus=far], .camel-topo-pill[data-focus=far] { opacity: 0.28; }
+.camel-topo-route[data-focus=selected] {
+  border-color: var(--camel-hot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--camel-hot) 25%, transparent), 0 0 30px -4px color-mix(in srgb, var(--camel-hot) 50%, transparent);
+}
+.camel-topo-route[data-focus=near], .camel-topo-pill[data-focus=near] { border-color: color-mix(in srgb, var(--camel-hot) 55%, var(--tone)); }
+
+.camel-topo-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 10.5px; color: var(--color-text-3); text-transform: capitalize; }
+.camel-topo-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.camel-topo-legend [data-tone=http] svg { color: var(--color-info); }
+.camel-topo-legend [data-tone=messaging] svg { color: var(--color-method-patch); }
+.camel-topo-legend [data-tone=data] svg { color: var(--color-success); }
+.camel-topo-legend [data-tone=file] svg { color: var(--color-warning); }
+.camel-topo-legend [data-tone=internal] svg { color: var(--color-text-2); }
+.camel-diagram-minimap svg { width: 150px; height: 96px; }
+
+/* React Flow disables pointer events on non-selectable nodes. The controls inside are interactive. */
+.camel-diagram .react-flow__node-camel .camel-node { pointer-events: auto; }
+.camel-node-body, .camel-node-callee { cursor: pointer; }
+.camel-node-body[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--color-accent); }
+.camel-reading, .camel-inspector header, .camel-inspector > div {
+  display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  color: var(--color-text-3); font-size: 11.5px;
+}
+.camel-reading { flex-wrap: wrap; border-bottom: 1px solid var(--color-border-1); }
+.camel-reading button[aria-pressed=true] { color: var(--color-text-1); background: var(--color-surface-3); }
+.camel-inspector { flex: none; max-height: 34%; overflow: auto; border-top: 1px solid var(--color-border-2); background: var(--color-surface-1); }
+.camel-inspector header { position: sticky; top: 0; background: var(--color-surface-2); }
+.camel-inspector strong, .camel-inspector code { color: var(--color-text-1); }
+.camel-inspector code, .camel-inspector > div span { overflow-wrap: anywhere; user-select: text; }
+.camel-inspector > div button { margin-left: auto; flex: none; color: var(--color-accent); }

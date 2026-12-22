@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { camelConsumerOf, camelDiagnosticCounts, camelEndpointKey, camelRouteRelations, camelRoutesOfFile, camelRuntimeSummary, camelTopology, camelUriAt, filterCamelRoutes } from './camelRoutes'
+import { camelConsumerOf, camelDiagnosticCounts, camelEndpointKey, camelRouteRelations, camelRoutesOfFile, camelRuntimeSummary, camelTopology, camelTopologyFocus, camelUriAt, filterCamelRoutes } from './camelRoutes'
 import type { CamelIndex, CamelRoute } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 
 const route = (key: string, from: string, steps: CamelRoute['steps'] = []): CamelRoute =>
@@ -71,5 +71,25 @@ describe('camel editor helpers', () => {
     expect(items.map((item) => item.id)).toContain('endpoint:kafka:funding-requests')
     expect(links).toContainEqual({ from: '.#funding', to: '.#save', value: 1 })
     expect(links).toContainEqual({ from: '.#save', to: 'endpoint:kafka:funding-requests', value: 1 })
+  })
+})
+
+describe('camelTopologyFocus', () => {
+  const topology = {
+    items: ['a', 'b', 'c', 'd', 'endpoint:kafka:x'].map((id) => ({ id, weight: 1, data: { kind: 'route' as const, label: id, detail: '' } })),
+    links: [
+      { from: 'a', to: 'endpoint:kafka:x', value: 1 },
+      { from: 'endpoint:kafka:x', to: 'b', value: 1 },
+      { from: 'b', to: 'c', value: 1 },
+      { from: 'c', to: 'd', value: 1 },
+    ],
+  }
+
+  it('keeps the route, what it talks to, and the routes across a shared endpoint', () => {
+    expect([...camelTopologyFocus(topology, 'a')].sort((x, y) => x.localeCompare(y))).toEqual(['a', 'b', 'endpoint:kafka:x'])
+  })
+
+  it('walks both directions', () => {
+    expect([...camelTopologyFocus(topology, 'c')].sort((x, y) => x.localeCompare(y))).toEqual(['b', 'c', 'd', 'endpoint:kafka:x'])
   })
 })

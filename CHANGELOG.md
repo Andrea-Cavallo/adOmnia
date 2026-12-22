@@ -6,6 +6,25 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **Camel route diagrams**: in the Camel Routes explorer a route opens as a diagram, read from the sources with no build or running app. The step list is still available under *Steps*, and the choice is remembered.
+  - **Blocks**: `choice` opens into its branches, labeled with the condition, and shows the implicit *otherwise* when it is missing. `filter` has *match* and *no match* paths. `split`/`loop` loop over their body with a back edge, then *after split*. `doTry` draws `doCatch` as a red dashed error branch, with `doFinally` joining both paths. `multicast` fans out to every destination.
+  - **Cards**: each card shows the EIP and component (`TO · KAFKA`), the argument and the source line. Cards are colored by what they talk to: HTTP/REST blue, Kafka/JMS/AMQP violet, SQL/Redis/Mongo green, file/FTP/S3 amber, timer red. `choice` and `doTry` cards summarize their branches (*3 branches*, *1 catch + finally*).
+  - **Play**: edges flow continuously in the route's direction. **Play** sends a simulated message along the route: the crossed path lights up, the rest fades, and the camera follows it. Clicking a branch label sends the next message down that branch. There are also step, reset and 0.5×/1×/2× speed controls, and motion respects *reduce motion*.
+  - **Navigation**: clicking a step opens its line, and the chip under a `to direct:…` opens the called route. The diagram also has zoom, a minimap on long routes and a top-to-bottom (default) or left-to-right layout. A route too long to read whole opens on its first steps.
+- **Camel topology map**: the *Topology* and *Overview* tabs replace the columns of cards with one map of the project.
+  - **Map**: route cards, and endpoint and REST DSL pills colored by component, laid out producer → consumer, with a legend and animated edges. Edges carry `×N` when the same link is repeated.
+  - **Shared endpoints**: an endpoint used by several routes, such as a Kafka topic, carries a *shared* badge, as a reminder that the link depends on broker and environment.
+  - **Overview** shows the whole project. Clicking a route focuses it.
+  - **Topology** flies to the selected route and lights its neighbourhood: what it calls, who calls it, and the routes across the same topic or `direct` endpoint. The rest fades. Switching route moves the camera without a new layout. *Open … flow*, or a second click on the route, opens its diagram.
+- Under the hood: the route graph (`lib/code-studio/camelFlowGraph.ts`) and the topology focus (`camelTopologyFocus`) are pure and tested. Both diagrams reuse Diagram Studio's ELK engine and add no new dependency. They load only when opened, so app startup is unchanged.
+- **Camel diagrams — still missing**:
+  - **Real traffic**: messages from the running app (Camel backlog tracer over JMX, where the route debugger already connects), with per-step timings and a latency waterfall. The simulation only follows the source today.
+  - **Desktop check**: the diagrams have not yet been tried inside the app on a real Camel project; they were verified in a preview with sample routes. A manual check in `mds/MANUAL-CHECK.md` and a section in `docs/CODE-STUDIO.md` are still to write.
+  - **Search**: the explorer search does not filter the Overview map, which always shows the whole project.
+  - **Large projects**: there is no clustering by module, and a project with hundreds of routes waits for the layout (*Laying out N nodes…*).
+  - **Dynamic endpoints**: `toD`, `recipientList` and `dynamicRouter` destinations are drawn as one *dynamic* step, since the target is only known at runtime.
+  - **Simulated message contents**: the simulated message has no body or headers, so `choice` conditions are not evaluated; the user picks the branch.
+
 ## [1.0.38] — 2026-12-21
 
 - **Kafka Studio** now filters user and internal topics, shows partition health and keeps the selected broker, topic and TLS/SASL settings visible. Selecting another topic loads its own partitions. Inspect and Publish open directly from the explorer.
