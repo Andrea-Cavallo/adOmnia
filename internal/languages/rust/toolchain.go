@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -82,7 +81,7 @@ func ancestorRoots(boundary, start string) []string {
 
 // pathCargo è il cargo trovato nel PATH ("" se assente). Sostituibile nei test.
 var pathCargo = func() string {
-	path, err := exec.LookPath(sdk.ExecutableName("cargo"))
+	path, err := lookPathOrCargoHome(sdk.ExecutableName("cargo"))
 	if err != nil {
 		return ""
 	}
@@ -130,7 +129,7 @@ func ResolveToolchain(root, unitRoot, explicit string) (Toolchain, error) {
 			return candidate, nil
 		}
 	}
-	return Toolchain{}, fmt.Errorf("no Rust toolchain was found: install Rust (rustup or cargo) or select a cargo executable for this project")
+	return Toolchain{}, fmt.Errorf("no Rust toolchain was found: install Rust from https://rustup.rs (Windows: winget install Rustlang.Rustup) or select a cargo executable for this project")
 }
 
 // isCargoExecutable è il controllo statico di un eseguibile cargo: file regolare.

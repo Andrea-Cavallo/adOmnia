@@ -212,3 +212,27 @@ func (s *Service) InstallRustToolchain(sessionID, channel string, confirmed bool
 	}
 	return s.runInstallPlan(session, plan)
 }
+
+// PreviewRustInstall dice come verrebbe installato Rust quando sulla macchina manca del tutto.
+func (s *Service) PreviewRustInstall(sessionID string) (ServerInstallPreview, error) {
+	if _, err := s.session(sessionID); err != nil {
+		return ServerInstallPreview{}, err
+	}
+	return rust.New().RustInstallPlan()
+}
+
+// InstallRust installa rustup e la toolchain stable, solo dopo conferma esplicita, nella console Run.
+func (s *Service) InstallRust(sessionID string, confirmed bool) (Execution, error) {
+	if !confirmed {
+		return Execution{}, fmt.Errorf("explicit confirmation required before installing tools")
+	}
+	session, err := s.session(sessionID)
+	if err != nil {
+		return Execution{}, err
+	}
+	plan, err := rust.New().RustInstallPlan()
+	if err != nil {
+		return Execution{}, err
+	}
+	return s.runInstallPlan(session, plan)
+}

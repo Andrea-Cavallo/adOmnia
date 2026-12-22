@@ -67,3 +67,13 @@ func (g *GoIDE) RustEnvironment(sessionID string) (codestudio.RustEnvironmentRep
 func (g *GoIDE) CleanRustAnalyzerCache(sessionID string, confirmed bool) (codestudio.RustCacheCleanReport, error) {
 	return g.service.CleanRustAnalyzerCache(sessionID, confirmed)
 }
+
+// PreviewRustInstall mostra il comando che installerebbe Rust (rustup) sulla macchina.
+func (g *GoIDE) PreviewRustInstall(sessionID string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewRustInstall(sessionID)
+}
+
+// InstallRust installa rustup e la toolchain stable dopo conferma.
+func (g *GoIDE) InstallRust(sessionID string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallRust(sessionID, confirmed)
+}

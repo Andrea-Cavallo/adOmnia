@@ -453,10 +453,30 @@ func (s *Service) filesChanged(sessionID SessionID, batch FilesChanged) {
 		// The VCS bar caches the Git status for a second: a save must show up now.
 		git.InvalidateRepository(session.Project.RealPath)
 	}
+	if changesFileList(batch) {
+		s.scheduleUnitRedetect(sessionID)
+	}
 	s.noteGraphChanges(sessionID, batch)
 	s.lsp.NotifyWatchedFiles(sessionID, batch.Changes)
 	s.notifyPreviews(sessionID, batch)
 	s.emit("files.changed", sessionID, string(sessionID), batch)
+}
+
+// unitRedetectDelay raggruppa i file di un `cargo new` o di una copia in una sola scansione.
+var unitRedetectDelay = time.Second
+
+// scheduleUnitRedetect rileva di nuovo le unità quando file o cartelle compaiono o spariscono: un
+// Cargo.toml, go.mod o pom.xml creato a progetto aperto diventa subito un'unità (badge, Run, LSP).
+// La scansione è statica e session.updated parte solo se le unità cambiano.
+func (s *Service) scheduleUnitRedetect(id SessionID) {
+	timer := time.AfterFunc(unitRedetectDelay, func() {
+		if s.workspace.RedetectUnits(context.Background(), id) {
+			s.unitsDetected(id)
+		}
+	})
+	if previous, loaded := s.unitRedetect.Swap(id, timer); loaded {
+		previous.(*time.Timer).Stop()
+	}
 }
 
 // changesFileList è vero se il batch crea o elimina file: le sole modifiche non cambiano l'elenco.

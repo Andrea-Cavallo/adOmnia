@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GoIDERunConfiguration } from '@/lib/code-studio-api'
 import type { Suggestion } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/run/models'
-import { savedStartConfiguration, startSuggestion } from './codeStudioUnitRun'
+import { isComposeFile, runningComposeUps, runningUnitExecutions, savedStartConfiguration, startSuggestion } from './codeStudioUnitRun'
 import { buildTreeMenu } from './codeStudioTreeMenu'
 
 // Le proposte che GetRunSuggestions restituisce davvero per adomnia-logistics (Go + Maven + FastAPI + compose).
@@ -39,5 +39,20 @@ describe('unit run from the project tree', () => {
     const ids = (unitLanguage?: string) => buildTreeMenu(folder, { ...base, unitLanguage }).map((item) => item.id)
     expect(ids('Python')).toEqual(expect.arrayContaining(['runUnit', 'debugUnit']))
     expect(ids()).not.toContain('runUnit')
+  })
+})
+
+describe('tree stop buttons', () => {
+  const run = (id: string, workingDirectory: string, status = 'running', kind = 'command', command = '') => ({ id, sessionId: 's', kind, status, command, workingDirectory })
+  it('finds the live runs of a unit by its absolute folder, ignoring case and separators', () => {
+    const executions = [run('a', 'C:\\Logistics\\ops-analytics'), run('b', 'C:/logistics/ops-analytics', 'exited'), run('c', 'C:/logistics/x/ops-analytics')]
+    expect(runningUnitExecutions(executions, 's', ['C:/Logistics', ''], 'ops-analytics')).toEqual(['a'])
+  })
+  it('recognises Compose files and their running up', () => {
+    expect(isComposeFile('docker-compose.yml')).toBe(true)
+    expect(isComposeFile('compose.dev.yaml')).toBe(true)
+    expect(isComposeFile('config.yml')).toBe(false)
+    const executions = [run('up', '/p', 'running', 'docker-compose', 'docker compose -f docker-compose.yml up'), run('down', '/p', 'running', 'docker-compose', 'docker compose -f docker-compose.yml down')]
+    expect(runningComposeUps(executions, 's', 'docker-compose.yml')).toEqual(['up'])
   })
 })

@@ -21,6 +21,8 @@ import (
 type Service struct {
 	// serviceTaps raccoglie l'output dei servizi avviati dalle verifiche dei task (SessionID → *serviceTap).
 	serviceTaps sync.Map
+	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).
+	unitRedetect sync.Map
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.
 	agentWorktrees atomic.Value

@@ -235,3 +235,12 @@
   .hub-copy { max-width: 100%; }
   .hub-start-actions, .hub-stats { grid-template-columns: 1fr; }
 }
+
+/* Team workspace: export/import of everything a colleague needs */
+.hub-team { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 18px; border-radius: 16px; background: var(--hub-surface); }
+.hub-team > div { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.hub-team small { font-size: 12px; color: var(--hub-muted); }
+.hub-team small[data-error] { color: var(--color-danger, #e5484d); }
+.hub-team button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 10px; background: var(--hub-surface-hover); font-size: 13px; font-weight: 500; transition: background-color 180ms ease; }
+.hub-team button:hover:not(:disabled) { color: var(--hub-signal); }
+.hub-team button:disabled { opacity: .5; }
