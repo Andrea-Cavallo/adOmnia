@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://news.ycombinator.com/item?id=51019822"><img alt="Discuss adOmnia on Hacker News" src="https://img.shields.io/badge/Hacker%20News-Discussion-FF6600?logo=ycombinator&logoColor=white"></a>
   <a href="https://github.com/avelino/awesome-go"><img alt="Listed on Awesome Go" src="https://img.shields.io/badge/Awesome-Go-00ADD8?logo=go&logoColor=white"></a>
   <a href="https://github.com/wailsapp/awesome-wails"><img alt="Listed on Awesome Wails" src="https://img.shields.io/badge/Awesome-Wails-FF3E00?logo=go&logoColor=white"></a>
   <a href="https://github.com/mrmykey/awesome-http-clients/tree/main"><img alt="Listed on Awesome HTTP Clients" src="https://img.shields.io/badge/Awesome-HTTP_Clients-4285F4?logo=googlechrome&logoColor=white"></a>
