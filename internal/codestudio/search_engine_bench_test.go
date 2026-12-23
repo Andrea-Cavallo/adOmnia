@@ -43,7 +43,7 @@ func BenchmarkSearchEngines(b *testing.B) {
 	}
 	b.Run("go-engine", func(b *testing.B) {
 		for range b.N {
-			if _, err := service.searchProjectWalk(context.Background(), session, query, matcher); err != nil {
+			if _, err := service.searchProjectWalk(context.Background(), session, query, matcher, nil); err != nil {
 				b.Fatal(err)
 			}
 		}

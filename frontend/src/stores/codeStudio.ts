@@ -64,6 +64,7 @@ import { studioToast } from './codeStudioToast'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 import { cancelBufferRecovery, scheduleBufferRecovery } from '@/lib/code-studio/codeStudioRecovery'
 import { scheduleAutoSave } from '@/lib/code-studio/codeStudioAutoSave'
+import { applyDiskState, SAVE_UNCONFIRMED } from '@/lib/code-studio/codeStudioSaveReconcile'
 import { directoriesToRefresh, documentsToCheck, wasDeleted, type GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import { recordRecentFile } from '@/lib/recentFiles'
 import { useWorkspaceHistory } from './codeStudioWorkspaceHistory'
@@ -803,10 +804,22 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!current) return true
     if (current.saving) return false
     if (!current.dirty) return true
+    if (current.unconfirmedSave !== undefined) {
+      try {
+        const settled = await checkOnDisk(current.document.sessionId, current.document.id)
+        // Already on disk, or a conflict to resolve first: nothing to send now.
+        if (!settled?.dirty) return true
+        if (settled.externalState) return false
+      } catch (error) {
+        set({ error: errorMessage(error) })
+        return false
+      }
+      return get().saveDocument(current.document.id, force)
+    }
+    // go.mod: un replace locale spegne quello "vero" dello stesso modulo, toglierlo lo riattiva.
+    const buffer = isGoModPath(current.document.relativePath) ? syncLocalReplaces(current.buffer) : current.buffer
     set((state) => ({ documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: true, saveError: null } : item) }))
     try {
-      // go.mod: un replace locale spegne quello "vero" dello stesso modulo, toglierlo lo riattiva.
-      const buffer = isGoModPath(current.document.relativePath) ? syncLocalReplaces(current.buffer) : current.buffer
       const saved = await saveGoIDEDocument(current.document.sessionId, current.document.id, buffer, current.diskToken, force)
       cancelBufferRecovery(current.document.sessionId, current.document.relativePath)
       set((state) => ({ documents: state.documents.map((item) => {
@@ -826,10 +839,20 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       const message = errorMessage(error)
       set((state) => ({
         error: message,
-        documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: false, saveError: message } : item),
+        documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: false, saveError: message, unconfirmedSave: buffer } : item),
       }))
-      await get().checkActiveDocument()
-      return false
+      try {
+        const settled = await checkOnDisk(current.document.sessionId, current.document.id, true)
+        if (!settled || settled.saveError || settled.externalState) return false
+        // The answer was lost but the text is on disk.
+        if (!settled.dirty) cancelBufferRecovery(current.document.sessionId, current.document.relativePath)
+        set({ error: null })
+        return true
+      } catch {
+        // The disk cannot be read now (connection lost): settled by the next check.
+        set((state) => ({ documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saveError: SAVE_UNCONFIRMED } : item) }))
+        return false
+      }
     }
   },
 
@@ -1242,6 +1265,16 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
 // ponytail: in memoria, non persistito; dopo un riavvio "ripristina" riapre tutti i pannelli.
 let toolWindowsBeforeMaximize: Pick<GoIDELayout, 'projectOpen' | 'structureOpen' | 'bottomOpen'> | null = null
 
+/** Compares one open document with the disk and records the outcome; throws when the disk cannot be read. */
+async function checkOnDisk(sessionId: string, documentId: string, keepError = false): Promise<GoIDEEditorDocument | undefined> {
+  const find = () => useCodeStudioStore.getState().documents.find((item) => item.document.id === documentId)
+  const token = find()?.diskToken
+  if (token === undefined) return undefined
+  const disk = await checkGoIDEDocument(sessionId, documentId, token)
+  useCodeStudioStore.setState((state) => ({ documents: state.documents.map((item) => item.document.id === documentId ? applyDiskState(item, token, disk, keepError) : item) }))
+  return find()
+}
+
 /**
  * Ricontrolla i documenti su disco: un buffer pulito si ricarica in silenzio, uno modificato riceve
  * l'avviso Reload/Keep/Compare. Nessuna modifica dell'utente viene mai scartata.
@@ -1253,11 +1286,8 @@ async function refreshFromDisk(sessionId: string, documentIds: string[]): Promis
     if (!current) continue
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- documents are re-checked in order; each step reads the latest store state
-      const externalState = await checkGoIDEDocument(sessionId, documentId, current.diskToken)
-      if (!externalState.changed) continue
-      useCodeStudioStore.setState((state) => ({ documents: state.documents.map((item) => item.document.id === documentId ? { ...item, externalState } : item) }))
-      const latest = useCodeStudioStore.getState().documents.find((item) => item.document.id === documentId)
-      if (latest && !latest.dirty) store.resolveExternalChange(documentId, 'reload')
+      const latest = await checkOnDisk(sessionId, documentId)
+      if (latest?.externalState && !latest.dirty) store.resolveExternalChange(documentId, 'reload')
     } catch (error) {
       useCodeStudioStore.setState({ error: errorMessage(error) })
     }

@@ -233,6 +233,7 @@ func (s *Service) CloseSession(id string) error {
 	if !s.workspace.CloseSession(sessionID) {
 		return nil
 	}
+	s.cancelSearches(func(_ string, job searchJob) bool { return job.sessionID == sessionID })
 	s.warmer.stop(sessionID)
 	s.depGraph.invalidateSession(sessionID)
 	s.analysis.forget(id)

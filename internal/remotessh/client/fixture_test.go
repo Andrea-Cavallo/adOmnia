@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -459,6 +460,227 @@ func TestFixtureExplorerOpsStayInsideRootFS03(t *testing.T) {
 	t.Logf("race: %d creates inside the root, %d refused while the folder was an external symlink, 0 outside", created, refusedCount)
 
 	dockerExec(t, targetA, "rm -rf ~/project/fs03 /tmp/outside /tmp/outside2")
+	m.Disconnect(id)
+	waitNoHelper(t, targetA)
+}
+
+// remoteEvents opens root on a trusted connection and returns its session id and event stream.
+func remoteEvents(t *testing.T, m *Manager, root string) (string, chan map[string]any) {
+	t.Helper()
+	events := make(chan map[string]any, 4096)
+	m.emit = func(name string, payload any) {
+		if event, ok := payload.(map[string]any); ok && name == "code-studio:event" {
+			events <- event
+		}
+	}
+	session, err := m.OpenFolder(t.Context(), m.Statuses()[0].ConnectionID, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session["id"].(string), events
+}
+
+func waitEvent(t *testing.T, events chan map[string]any, match func(map[string]any) bool) map[string]any {
+	t.Helper()
+	timeout := time.After(15 * time.Second)
+	for {
+		select {
+		case event := <-events:
+			if match(event) {
+				return event
+			}
+		case <-timeout:
+			t.Fatal("event not received")
+		}
+	}
+}
+
+// FS-02: external edits are reported and never overwritten, a connection cut during a save leaves
+// the old or the new file (never a mix) and the desktop can tell which, a full disk changes nothing.
+func TestFixtureExternalChangesCutAndFullDiskFS02(t *testing.T) {
+	key, helpers := fixture(t)
+	m := trusted(t, key, helpers, targetA)
+	ctx, id := t.Context(), m.Statuses()[0].ConnectionID
+	defer m.Disconnect(id)
+	dockerExec(t, targetA, `rm -rf ~/fs02 /dev/shm/fs02 && mkdir -p ~/fs02/sub /dev/shm/fs02 && echo one > ~/fs02/a.txt && echo small > /dev/shm/fs02/a.txt`)
+	sid, events := remoteEvents(t, m, "/home/dev/fs02")
+	invoke := func(method string, args ...any) (map[string]any, error) {
+		result, err := m.Invoke(ctx, method, append([]any{sid}, args...))
+		out, _ := result.(map[string]any)
+		return out, err
+	}
+	open := func() (string, string) {
+		t.Helper()
+		doc, err := invoke("OpenDocument", "a.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc["document"].(map[string]any)["id"].(string), doc["diskToken"].(string)
+	}
+	docID, token := open()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if status, err := invoke("WatcherStatus"); err == nil && status["directories"].(float64) >= 2 {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("watcher not ready: %v %v", status, err)
+		}
+	}
+
+	// External edit: debounced event, then the check returns the server text.
+	dockerExec(t, targetA, `cd ~/fs02 && echo two > a.txt && echo three >> a.txt`)
+	waitEvent(t, events, func(e map[string]any) bool {
+		return e["type"] == "files.changed" && e["sessionId"] == sid && strings.Contains(fmt.Sprint(e["payload"]), "relativePath:a.txt")
+	})
+	if state, err := invoke("CheckDocument", docID, token); err != nil || state["changed"] != true || state["content"] != "two\nthree\n" {
+		t.Fatalf("check = %v, %v", state, err)
+	}
+	if _, err := invoke("SaveDocument", docID, "mine", token, false); err == nil {
+		t.Fatal("stale save accepted")
+	}
+	// A burst beyond the batch limit arrives as an overflow: the desktop re-checks everything.
+	dockerExec(t, targetA, `cd ~/fs02/sub && seq 1 3000 | xargs touch`)
+	waitEvent(t, events, func(e map[string]any) bool {
+		payload, _ := e["payload"].(map[string]any)
+		return e["type"] == "files.changed" && payload["overflow"] == true
+	})
+
+	// Connection cut at growing delays into a 4 MiB save, spread over twice the time of a whole one.
+	landed, lost := 0, 0
+	_, token = open()
+	previous := strings.Repeat("measure\n", 512<<10)
+	begin := time.Now()
+	uncut, err := invoke("SaveDocument", docID, previous, token, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := time.Since(begin) * 2 / 11
+	token = uncut["diskToken"].(string)
+	for i := range 12 {
+		content := strings.Repeat(fmt.Sprintf("%07d\n", i), 512<<10)
+		m.mu.Lock()
+		conn := m.conns[id].conn
+		m.mu.Unlock()
+		time.AfterFunc(time.Duration(i)*step, conn.kill)
+		_, saveErr := invoke("SaveDocument", docID, content, token, false)
+		<-conn.Done()
+		for deadline := time.Now().Add(5 * time.Second); m.status(id).State != StateFailed && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		waitNoHelper(t, targetA)
+		if _, err := m.Reconnect(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		state, err := invoke("CheckDocument", docID, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case state["changed"] == true && state["content"] == content:
+			landed++
+			previous = content
+		case state["changed"] == false && saveErr != nil:
+			lost++
+		default:
+			t.Fatalf("cut %d: save err %v, changed %v, %d bytes on the server", i, saveErr, state["changed"], len(fmt.Sprint(state["content"])))
+		}
+		token = state["diskToken"].(string)
+	}
+	if got := dockerExec(t, targetA, "wc -c < ~/fs02/a.txt"); got != fmt.Sprint(len(previous)) {
+		t.Fatalf("server has %s bytes, want %d", got, len(previous))
+	}
+	if landed == 0 || lost == 0 {
+		t.Fatalf("cut not exercised on both sides: %d landed, %d lost", landed, lost)
+	}
+	t.Logf("cut during save: %d landed, %d not delivered, 0 partial", landed, lost)
+
+	// Full disk (/dev/shm is a 64 MiB tmpfs).
+	sid, _ = remoteEvents(t, m, "/dev/shm/fs02")
+	docID, token = open()
+	dockerExec(t, targetA, `dd if=/dev/zero of=/dev/shm/fill bs=64k 2>/dev/null; true`)
+	defer dockerExec(t, targetA, `rm -rf /dev/shm/fill /dev/shm/fs02 ~/fs02`)
+	if _, err := invoke("SaveDocument", docID, strings.Repeat("x", 1<<20), token, false); err == nil || !strings.Contains(err.Error(), "disk is full") {
+		t.Fatalf("full disk: %v", err)
+	}
+	if got := dockerExec(t, targetA, "cat /dev/shm/fs02/a.txt; ls -A /dev/shm/fs02"); got != "small\na.txt" {
+		t.Fatalf("full disk changed the folder: %q", got)
+	}
+	dockerExec(t, targetA, "rm /dev/shm/fill")
+	if _, err := invoke("SaveDocument", docID, "after\n", token, false); err != nil {
+		t.Fatalf("save after freeing space: %v", err)
+	}
+	m.Disconnect(id)
+	waitNoHelper(t, targetA)
+}
+
+// P2.3: Find in Files on 10,000 files, measured from the desktop side of the connection.
+func TestFixtureSearch10kFiles(t *testing.T) {
+	key, helpers := fixture(t)
+	m := trusted(t, key, helpers, targetA)
+	id := m.Statuses()[0].ConnectionID
+	defer m.Disconnect(id)
+	dockerExec(t, targetA, `rm -rf ~/big10k && mkdir -p ~/big10k/ignored && cd ~/big10k && echo '/ignored/' > .gitignore && echo rare-needle > ignored/x.txt &&
+awk 'BEGIN { for (i = 0; i < 10000; i++) { d = sprintf("d%02d", i % 100); if (i < 100) system("mkdir -p " d); f = sprintf("%s/f%05d.txt", d, i); for (l = 0; l < 60; l++) print "line " l " of some ordinary project text in file " i > f; if (i % 100 == 0) print "rare-needle" > f; close(f) } }'`)
+	defer dockerExec(t, targetA, "rm -rf ~/big10k")
+	sid, events := remoteEvents(t, m, "/home/dev/big10k")
+	start := func(pattern string) string {
+		t.Helper()
+		job, err := m.Invoke(t.Context(), "StartProjectSearch", []any{map[string]any{"sessionId": sid, "pattern": pattern, "regex": true, "include": []any{}, "exclude": []any{}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job.(map[string]any)["id"].(string)
+	}
+	of := func(job string, kinds ...string) func(map[string]any) bool {
+		return func(e map[string]any) bool {
+			return e["resourceId"] == job && e["sessionId"] == sid && slices.Contains(kinds, e["type"].(string))
+		}
+	}
+	const runs = 20
+	var first, total, cancelled, listing []time.Duration
+	for range runs {
+		begin := time.Now()
+		job := start("rare-needle")
+		waitEvent(t, events, of(job, "search.matches"))
+		first = append(first, time.Since(begin))
+		done := waitEvent(t, events, of(job, "search.done"))["payload"].(map[string]any)
+		total = append(total, time.Since(begin))
+		if done["matches"] != float64(100) || done["truncated"] != false {
+			t.Fatalf("done = %v (the ignored folder must not match)", done)
+		}
+
+		job = start("(o[a-z ]+)+zzz") // reads every file, finds nothing
+		begin = time.Now()
+		if _, err := m.Invoke(t.Context(), "ListDirectory", []any{sid, "d00", false}); err != nil {
+			t.Fatal(err)
+		}
+		listing = append(listing, time.Since(begin))
+		begin = time.Now()
+		if _, err := m.Invoke(t.Context(), "CancelProjectSearch", []any{sid, job}); err != nil {
+			t.Fatal(err)
+		}
+		cancelled = append(cancelled, time.Since(begin))
+		quiet := time.After(100 * time.Millisecond)
+	drain:
+		for {
+			select {
+			case event := <-events:
+				if of(job, "search.done", "search.error")(event) {
+					t.Fatalf("cancelled search finished: %v", event)
+				}
+			case <-quiet:
+				break drain
+			}
+		}
+	}
+	// The result cap holds.
+	job := start("ordinary")
+	if done := waitEvent(t, events, of(job, "search.done"))["payload"].(map[string]any); done["matches"] != float64(2000) || done["truncated"] != true {
+		t.Fatalf("capped search = %v", done)
+	}
+	for name, samples := range map[string][]time.Duration{"first result": first, "complete": total, "cancel": cancelled, "listing during a search": listing} {
+		slices.Sort(samples)
+		t.Logf("%-24s median %v  p95 %v", name, samples[runs/2].Round(100*time.Microsecond), samples[runs*95/100-1].Round(100*time.Microsecond))
+	}
 	m.Disconnect(id)
 	waitNoHelper(t, targetA)
 }

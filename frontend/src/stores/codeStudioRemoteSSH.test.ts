@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { Disconnect } = vi.hoisted(() => ({ Disconnect: vi.fn(async () => undefined) }))
-vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ Disconnect }))
+const { Disconnect, Reconnect } = vi.hoisted(() => ({ Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
+vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ Disconnect, Reconnect }))
 
 import { useCodeStudioStore } from './codeStudio'
 import { useRemoteSSHStore } from './codeStudioRemoteSSH'
@@ -29,6 +29,14 @@ describe('Remote SSH disconnect with unsaved files', () => {
     expect(saveDocument).not.toHaveBeenCalled()
     expect(closeActiveSession).toHaveBeenCalledWith(true)
     expect(Disconnect).toHaveBeenCalledWith('c1')
+  })
+
+  it('reconnect clears the stale error and re-checks only the sessions of that connection', async () => {
+    const handleFilesChanged = vi.fn(async () => undefined)
+    useCodeStudioStore.setState({ error: 'not active', handleFilesChanged, sessions: [{ id: 'ssh~c1~s1' }, { id: 'ssh~c2~s1' }, { id: 'local' }] } as never)
+    await useRemoteSSHStore.getState().reconnect('c1')
+    expect(useCodeStudioStore.getState().error).toBeNull()
+    expect(handleFilesChanged).toHaveBeenCalledExactlyOnceWith('ssh~c1~s1', { changes: [], overflow: true, limited: false })
   })
 
   it('a refused save keeps the connection and the buffer', async () => {

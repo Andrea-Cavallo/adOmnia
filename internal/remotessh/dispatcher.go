@@ -42,6 +42,8 @@ var SessionMethods = []string{
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
 	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
+	// Find in Files (P2.3): the job runs on the server and streams search.* events.
+	"StartProjectSearch", "CancelProjectSearch", "SearchProject",
 }
 
 // helperMethods are called by the desktop itself, outside a session.
@@ -65,7 +67,8 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 }
 
 // Invoke validates positional arguments before invoking a permitted method.
-// Cancellation suppresses results; synchronous Service file operations finish normally.
+// Cancellation suppresses results; it stops methods that take a context, while synchronous
+// Service file operations finish normally.
 func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext.Value) (jsontext.Value, error) {
 	fn, ok := d.methods[method]
 	if !ok {
@@ -78,16 +81,19 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	if err := json.Unmarshal(payload, &call); err != nil {
 		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "invalid call payload"}
 	}
-	if len(call.Args) != fn.Type().NumIn() {
+	var args []reflect.Value
+	if fn.Type().NumIn() > 0 && fn.Type().In(0) == reflect.TypeFor[context.Context]() {
+		args = append(args, reflect.ValueOf(ctx)) // a cancel frame stops the work itself
+	}
+	if len(args)+len(call.Args) != fn.Type().NumIn() {
 		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "incorrect argument count"}
 	}
-	args := make([]reflect.Value, len(call.Args))
-	for i, raw := range call.Args {
-		value := reflect.New(fn.Type().In(i))
+	for _, raw := range call.Args {
+		value := reflect.New(fn.Type().In(len(args)))
 		if err := json.Unmarshal(raw, value.Interface()); err != nil {
 			return nil, &protocol.Failure{Code: "invalid_arguments", Message: "argument type mismatch"}
 		}
-		args[i] = value.Elem()
+		args = append(args, value.Elem())
 	}
 	result := fn.Call(args)
 	if err := ctx.Err(); err != nil {

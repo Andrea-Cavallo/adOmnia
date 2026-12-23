@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -279,6 +281,9 @@ func (m *DocumentManager) SaveDocument(session Session, documentID DocumentID, c
 		return OpenDocument{}, fmt.Errorf("the file was modified externally; reload it, compare it or confirm the overwrite")
 	}
 	if err := atomicWriteFile(path, []byte(content), info.Mode().Perm()); err != nil {
+		if errors.Is(err, syscall.ENOSPC) {
+			return OpenDocument{}, fmt.Errorf("the disk is full: %s was not changed and your edits are still in the editor: %w", record.document.Name, err)
+		}
 		return OpenDocument{}, err
 	}
 	savedContent, savedInfo, token, err := readTextFile(path)

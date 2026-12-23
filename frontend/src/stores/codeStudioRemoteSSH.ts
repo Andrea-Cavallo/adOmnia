@@ -45,6 +45,14 @@ export function connectionOfSession(sessionId: string | null | undefined): strin
   return sessionId.split('~')[1] || null
 }
 
+/** Changes made while the connection was down sent no events: re-check open files and loaded folders. */
+async function resyncConnection(connectionId: string): Promise<void> {
+  const studio = useCodeStudioStore.getState()
+  studio.clearError() // "not active, reconnect" is no longer true
+  const sessions = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
+  await Promise.all(sessions.map((session) => studio.handleFilesChanged(session.id, { changes: [], overflow: true, limited: false })))
+}
+
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
   statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null,
@@ -123,6 +131,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     try {
       const result = await RemoteSSH.Reconnect(connectionId)
       if (result.hostKeyPrompt && result.promptToken) set({ open: true, step: 'hostkey', prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label } })
+      else await resyncConnection(connectionId)
     } catch (error) { set({ error: message(error), open: true, step: 'manage' }) }
     finally { set({ busy: false }) }
   },

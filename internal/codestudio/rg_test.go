@@ -129,7 +129,7 @@ func TestCancelProjectSearchStopsTheJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.CancelProjectSearch(job.ID)
+	service.CancelProjectSearch(string(session.ID), job.ID)
 	// A cancelled job must not report a done event: the next search owns the UI.
 	timeout := time.After(2 * time.Second)
 	for {

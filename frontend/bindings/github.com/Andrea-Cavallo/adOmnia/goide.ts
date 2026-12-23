@@ -268,8 +268,8 @@ export function CancelJavaOsgiP2(sessionID: string): $CancellablePromise<void> {
 /**
  * CancelProjectSearch ferma la ricerca progressiva precedente.
  */
-export function CancelProjectSearch(id: string): $CancellablePromise<void> {
-    return $Call.ByID(1260456777, id);
+export function CancelProjectSearch(sessionID: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(1260456777, sessionID, id);
 }
 
 /**

@@ -2,7 +2,6 @@
 package codestudio
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -78,7 +77,7 @@ type Service struct {
 	watcher       *WatchManager
 	// searches are the streaming Find in Files jobs (search_stream.go).
 	searchesMu sync.Mutex
-	searches   map[string]context.CancelFunc
+	searches   map[string]searchJob
 	// previews è il Live Server: server statici e dev server dei progetti web, uno per anteprima e sessione.
 	previews       *preview.Manager
 	previewConfigs previewConfigStore
@@ -226,6 +225,7 @@ func (s *Service) languageInfos() []language.Info {
 
 // Shutdown arresta le risorse possedute dal dominio in ordine sicuro.
 func (s *Service) Shutdown() {
+	s.cancelSearches(func(string, searchJob) bool { return true })
 	s.workspace.CancelDetections()
 	s.warmer.stopAll()
 	s.previews.Shutdown()

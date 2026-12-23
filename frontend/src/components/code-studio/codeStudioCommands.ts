@@ -468,14 +468,14 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, the connection). */
+/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, the connection). */
 const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.']
 export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
 
 function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean): true | string | null {
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
-  return REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  return id === 'nav.findInFiles' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {

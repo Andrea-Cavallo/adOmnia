@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
@@ -157,8 +158,13 @@ func (w *sessionWatch) addTree(root string) {
 			w.limited.Store(true)
 			return filepath.SkipAll
 		}
-		if w.watcher.Add(path) == nil {
+		switch err := w.watcher.Add(path); {
+		case err == nil:
 			w.watched.Add(1)
+		case errors.Is(err, syscall.ENOSPC):
+			// Linux: fs.inotify.max_user_watches is exhausted, the rest of the tree is not observed.
+			w.limited.Store(true)
+			return filepath.SkipAll
 		}
 		return nil
 	})
@@ -194,6 +200,9 @@ func (m *WatchManager) run(sessionID SessionID, state *sessionWatch) {
 			}
 			if errors.Is(err, fsnotify.ErrEventOverflow) {
 				state.overflow = true
+				// The lost events may include new folders: walk again so they are observed too.
+				state.watched.Store(0)
+				state.addTree(state.root)
 				debounce = time.After(watchDebounce)
 			}
 		case <-debounce:

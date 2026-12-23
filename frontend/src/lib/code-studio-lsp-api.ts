@@ -231,8 +231,8 @@ export function startProjectSearch(query: SearchQuery): Promise<GoIDESearchStrea
 }
 
 /** Ferma la ricerca progressiva precedente (cambio query, chiusura del pannello). */
-export function cancelProjectSearch(id: string): Promise<void> {
-  return GoIDEBindings.CancelProjectSearch(id)
+export function cancelProjectSearch(sessionId: string, id: string): Promise<void> {
+  return GoIDEBindings.CancelProjectSearch(sessionId, id)
 }
 
 /** Dice se Find in Files usa ripgrep (veloce) o il motore Go di fallback. */
