@@ -1,4 +1,5 @@
 import { ensureAIConfigured } from '@/lib/aiEngine'
+import { createAIRedactor, redactUrlForAI } from '@/lib/aiRedaction'
 import { flattenApiCatalog } from '@/lib/apiCatalog'
 import { layoutFlow } from '@/lib/flowLayout'
 import {
@@ -103,7 +104,7 @@ export interface AiAssertion {
 }
 
 const SECRET_NAME = /(token|secret|password|passwd|pwd|api[-_ ]?key|apikey|authorization|cookie|client[-_ ]?secret|refresh)/i
-const SECRET_VALUE = /(bearer\s+[a-z0-9._~+/=-]{12,}|[a-z0-9_]{20,})/i
+const SECRET_VALUE = /(bearer\s+[a-z0-9._~+/=-]{12,}|[a-z0-9_]{20,})/gi
 const HTTP_METHODS: HttpMethod[] = ['GET', 'QUERY', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 const TEMPLATE_REFERENCE = /\{\{\s*([\w.-]+)\s*\}\}/g
 function stripFence(value: string) {
@@ -165,18 +166,22 @@ export function sanitizeAiFlowText(value: string): { text: string; replacements:
 }
 
 export function buildAiFlowPrompt(options: AiFlowGenerateOptions): { system: string; user: string; sanitizedContext: string[] } {
+  const redactor = createAIRedactor()
   const catalog = flattenApiCatalog(options.context.collections).slice(0, 80).map((item) => ({
     label: item.label,
     source: item.source,
     method: item.request.method,
-    url: item.request.url,
+    url: redactUrlForAI(item.request.url),
     headers: item.request.headers.filter((header) => header.enabled && header.key && !SECRET_NAME.test(header.key)).map((header) => header.key),
   }))
   const env = options.context.environments.map((environment) => ({
     name: environment.name,
     variables: environment.variables
       .filter((variable) => variable.enabled)
-      .map((variable) => SECRET_NAME.test(variable.key) || variable.type === 'secret' ? `${variable.key}={{SECRET}}` : `${variable.key}=${variable.value}`),
+      .map((variable) => {
+        if (SECRET_NAME.test(variable.key) || variable.type === 'secret') return `${variable.key}={{SECRET}}`
+        return `${variable.key}=${redactor.redact(redactUrlForAI(variable.value))}`
+      }),
   }))
   const sanitized = sanitizeAiFlowText(options.instructions)
   return {
