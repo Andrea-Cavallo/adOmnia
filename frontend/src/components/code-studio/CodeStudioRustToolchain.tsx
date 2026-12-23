@@ -11,6 +11,7 @@ import {
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { rustToolchainProblemBadge } from '@/lib/code-studio/rustToolchainProblem'
+import { installRustGuided } from './codeStudioErrorGuidance'
 import type { RustToolchainReport } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 
 let openRequest: ((sessionId: string) => void) | null = null
@@ -154,7 +155,7 @@ export function CodeStudioRustToolchain() {
             </div>
           )
         })}
-        {report && report.installed.length === 0 && <p className="px-3 py-3 text-[11px] text-text-4">No Rust toolchain found. Install Rust (rustup) or set the PATH.</p>}
+        {report && report.installed.length === 0 && sessionId && <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-text-4"><span className="flex-1">No Rust toolchain found on this machine.</span><CodeStudioButton small onClick={() => { setSessionId(null); void installRustGuided(sessionId) }}>Install Rust…</CodeStudioButton></div>}
       </div>
       <div className="border-t border-border-1 px-3 py-2">
         <div className="flex items-center gap-2">

@@ -20,7 +20,22 @@ const (
 )
 
 // lookPath è sostituibile nei test.
-var lookPath = exec.LookPath
+var lookPath = lookPathOrCargoHome
+
+// lookPathOrCargoHome cerca nel PATH e poi nella cartella bin di rustup ($CARGO_HOME/bin o
+// ~/.cargo/bin): Rust installato con adOmnia già aperto non è nel PATH del processo, ma c'è.
+func lookPathOrCargoHome(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err == nil {
+		return path, nil
+	}
+	if home := cargoHome(); home != "" {
+		if candidate := filepath.Join(home, "bin", name); hasFile(candidate) {
+			return candidate, nil
+		}
+	}
+	return "", err
+}
 
 // LocateServer implementa lsp.ServerProvider: il rust-analyzer della toolchain/PATH. Un server
 // mancante non è fatale: l'editor continua con le funzioni di Monaco, e la UI offre "Install…".

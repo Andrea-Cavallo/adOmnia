@@ -3,6 +3,7 @@ package rust
 import (
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
@@ -52,4 +53,40 @@ func rustupInstallPlan(task, title, label string, arguments []string) (lsp.Insta
 		Arguments:  arguments,
 		Languages:  []string{ID},
 	}, nil
+}
+
+// RustupURL è la pagina ufficiale di installazione, mostrata quando non c'è un comando da proporre.
+const RustupURL = "https://rustup.rs"
+
+// RustInstallPlan installa Rust (rustup + toolchain stable) quando sulla macchina non c'è nulla:
+// winget su Windows, lo script ufficiale di rustup.rs altrove. Comando visibile e confermato, come
+// ogni installazione di tool; dopo, cargo viene trovato in ~/.cargo/bin senza riavviare adOmnia.
+func (*Language) RustInstallPlan() (lsp.InstallPlan, error) {
+	plan := lsp.InstallPlan{
+		Task:      "install-rust",
+		Title:     "Install Rust?",
+		Label:     "Installing Rust",
+		Note:      "Installs rustup and the stable toolchain for your user. Needs network access now; afterwards it works offline.",
+		Languages: []string{ID},
+	}
+	if runtime.GOOS == "windows" {
+		winget, err := lookPath("winget.exe")
+		if err != nil {
+			return lsp.InstallPlan{}, fmt.Errorf("winget is not available: download the Rust installer from %s", RustupURL)
+		}
+		plan.Executable = winget
+		plan.Arguments = []string{"install", "--id", "Rustlang.Rustup", "-e", "--accept-source-agreements", "--accept-package-agreements"}
+		plan.Command = "winget " + strings.Join(plan.Arguments, " ")
+		plan.Note += " Building on Windows also needs the Visual Studio C++ Build Tools."
+		return plan, nil
+	}
+	sh, err := lookPath("sh")
+	if err != nil {
+		return lsp.InstallPlan{}, fmt.Errorf("no shell found: install Rust from %s", RustupURL)
+	}
+	script := "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y"
+	plan.Executable = sh
+	plan.Arguments = []string{"-c", script}
+	plan.Command = script
+	return plan, nil
 }

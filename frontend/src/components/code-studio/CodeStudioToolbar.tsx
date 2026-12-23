@@ -281,7 +281,9 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
         </button>
       </div>
 
-      <div className={`code-studio-run-group ${running ? 'is-running' : loading ? 'is-starting' : failed ? 'is-failed' : ''}`} role="group" aria-label="Run">
+      <div className={`code-studio-run-group ${running ? 'is-running' : loading ? 'is-starting' : failed ? 'is-failed' : ''}`} role="group" aria-label="Run" data-a11y-click-exempt
+        // Tasto destro sul Run (anche disabilitato: il bottone non riceve eventi, il gruppo sì) = scegli, aggiungi o modifica la configurazione.
+        onContextMenu={(event) => { event.preventDefault(); setMenu({ kind: 'config', x: event.clientX, y: event.clientY }) }}>
         <span className="mx-0.5 h-4 w-px bg-border-1" aria-hidden="true" />
         <button type="button" onClick={props.onRun} disabled={!toolsReady || loading || running || (!!activeConfig && templateFor(activeConfig).run === false)} aria-label="Run" title={(!!activeConfig && templateFor(activeConfig).run === false) ? 'Attach configurations use Debug' : `Run ${activeConfig?.name ?? 'project'} · Ctrl/Cmd+F5`} className="code-studio-icon-button code-studio-run-action h-[28px] px-2">
           {loading ? <Loader2 size={15} className="animate-spin" /> : running ? <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" /> : failed ? <AlertCircle size={15} /> : <Play size={15} fill="currentColor" />}

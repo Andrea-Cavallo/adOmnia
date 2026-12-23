@@ -935,6 +935,16 @@ export async function previewRustComponentInstall(sessionId: string, component: 
   return GoIDEBindings.PreviewRustComponentInstall(sessionId, component)
 }
 
+/** Comando esatto che installerebbe Rust (rustup) su una macchina che non lo ha. */
+export async function previewRustInstall(sessionId: string): Promise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewRustInstall(sessionId)
+}
+
+/** Installa rustup e la toolchain stable: solo su conferma. */
+export async function installRust(sessionId: string, confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.InstallRust(sessionId, confirmed)
+}
+
 /** Comando esatto che installerebbe un canale rustup. */
 export async function previewRustToolchainInstall(sessionId: string, channel: string): Promise<ServerInstallPreview> {
   return GoIDEBindings.PreviewRustToolchainInstall(sessionId, channel)

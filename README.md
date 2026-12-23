@@ -29,7 +29,8 @@
     <td>
       <strong>adOmnia</strong><br>
       Open-source IDE, API and database tools in one workspace<br>
-      <a href="https://www.producthunt.com/products/adomnia?embed=true&amp;utm_source=embed&amp;utm_medium=post_embed"><img alt="Check it out on Product Hunt" src="https://img.shields.io/badge/Check_it_out_on_Product_Hunt_%E2%86%92-FF6154?style=for-the-badge&amp;logo=producthunt&amp;logoColor=white"></a>
+      <a href="https://www.producthunt.com/products/adomnia?embed=true&amp;utm_source=embed&amp;utm_medium=post_embed"><img alt="Check it out on Product Hunt" src="https://img.shields.io/badge/Check_it_out_on_Product_Hunt_%E2%86%92-FF6154?style=for-the-badge&amp;logo=producthunt&amp;logoColor=white"></a><br>
+      <a href="https://www.saashub.com/adomnia?utm_source=badge&utm_campaign=badge&utm_content=adomnia&badge_variant=color&badge_kind=approved" target="_blank"><img src="https://cdn-b.saashub.com/img/badges/approved-color.png?v=1" alt="adOmnia badge" width="150"/></a>
     </td>
   </tr>
 </table>

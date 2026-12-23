@@ -1463,6 +1463,15 @@ export function InstallRipgrep(): $CancellablePromise<codestudio$0.RipgrepInfo> 
 }
 
 /**
+ * InstallRust installa rustup e la toolchain stable dopo conferma.
+ */
+export function InstallRust(sessionID: string, confirmed: boolean): $CancellablePromise<codestudio$0.Execution> {
+    return $Call.ByID(2555607427, sessionID, confirmed).then(($result: any) => {
+        return $$createType30($result);
+    });
+}
+
+/**
  * InstallRustComponent installa un componente rustup (es. rust-src, clippy) dopo conferma.
  */
 export function InstallRustComponent(sessionID: string, component: string, confirmed: boolean): $CancellablePromise<codestudio$0.Execution> {
@@ -2288,6 +2297,15 @@ export function PreviewRustComponentInstall(sessionID: string, component: string
  */
 export function PreviewRustDebuggerInstall(sessionID: string): $CancellablePromise<codestudio$0.ServerInstallPreview> {
     return $Call.ByID(1862267458, sessionID).then(($result: any) => {
+        return $$createType214($result);
+    });
+}
+
+/**
+ * PreviewRustInstall mostra il comando che installerebbe Rust (rustup) sulla macchina.
+ */
+export function PreviewRustInstall(sessionID: string): $CancellablePromise<codestudio$0.ServerInstallPreview> {
+    return $Call.ByID(1757842055, sessionID).then(($result: any) => {
         return $$createType214($result);
     });
 }

@@ -5,7 +5,7 @@ import { unitBadges } from '@/lib/code-studio/projectUnits'
 import { activeDirectoryOf, isActiveDirectoryTrail } from '@/lib/code-studio/activeDirectory'
 import { IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
-import { Eye, EyeOff, Loader2, Minus, Pin, Play, RefreshCw } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Minus, Pin, Play, RefreshCw, Square } from 'lucide-react'
 import { CodeStudioExplorerToolbar } from './CodeStudioExplorerToolbar'
 import { CodeStudioProjectNavigation } from './CodeStudioProjectNavigation'
 import { CodeStudioFolderIcon } from './CodeStudioFolderIcon'
@@ -16,7 +16,7 @@ import type { GoIDEFileEntry, GoIDESession } from '@/lib/code-studio-api'
 import { isJavaOsgiProject } from '@/lib/code-studio-api'
 import { openJavaOsgi, openJavaOsgiImport, runOsgiBuild, runOsgiFramework } from './CodeStudioJavaOsgi'
 import { installPythonDependenciesForManifest } from './codeStudioPythonInstall'
-import { runUnitFromTree, startUnit } from './codeStudioUnitRun'
+import { isComposeFile, runCompose, runningComposeUps, runningUnitExecutions, runUnitFromTree, startUnit, stopUnitRuns } from './codeStudioUnitRun'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { buildTreeMarks, sameTreeMark, type CodeStudioTreeMark } from './codeStudioTreeMarks'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
@@ -174,6 +174,14 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
   const loadDirectory = useCodeStudioStore((state) => state.loadDirectory)
   const openDocument = useCodeStudioStore((state) => state.openDocument)
   const isCut = useCodeStudioTreeClipboard((state) => state.clipboard?.mode === 'cut' && state.clipboard.sessionId === sessionId && state.clipboard.relativePath === entry.relativePath)
+  const composeFile = !entry.directory && isComposeFile(entry.name)
+  // Id separati da virgola: una stringa stabile, la riga si ridisegna solo quando cambiano.
+  const liveRuns = useCodeStudioStore((state) => {
+    if (composeFile) return runningComposeUps(state.executions, sessionId, entry.relativePath).join(',')
+    if (!unitLanguage) return ''
+    const project = state.sessions.find((item) => item.id === sessionId)?.project
+    return runningUnitExecutions(state.executions, sessionId, [project?.rootPath ?? '', project?.realPath ?? ''], entry.relativePath).join(',')
+  })
 
   // Ricarica i figli anche quando la cache viene svuotata (es. toggle delle cartelle ignorate).
   useEffect(() => {
@@ -234,7 +242,9 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
             righe non si somigliano tutte (6.5). */}
         {unitLanguage && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3" title={`Build unit: ${unitLanguage}`}>{unitLanguage}</span>}
         {/* ▶ avvia l'unità con un click (la riga è già un <button>: niente button annidato). */}
-        {unitLanguage && <span role="button" tabIndex={-1} aria-label={`Run ${entry.name}`} title={`Run ${entry.name}`} onClick={(event) => { event.stopPropagation(); runUnitFromTree(sessionId, entry.relativePath) }} className="code-studio-tree-unit-run grid h-5 w-5 shrink-0 place-items-center rounded text-success opacity-0 hover:bg-surface-3 group-hover:opacity-100 focus-visible:opacity-100"><Play size={11} fill="currentColor" /></span>}
+        {(unitLanguage || composeFile) && <span role="button" tabIndex={-1} aria-label={composeFile ? `Start ${entry.name} services` : `Run ${entry.name}`} title={composeFile ? 'docker compose up' : `Run ${entry.name}`} onClick={(event) => { event.stopPropagation(); if (composeFile) runCompose(sessionId, entry.relativePath, 'up'); else runUnitFromTree(sessionId, entry.relativePath) }} className="code-studio-tree-unit-run grid h-5 w-5 shrink-0 place-items-center rounded text-success opacity-0 hover:bg-surface-3 group-hover:opacity-100 focus-visible:opacity-100"><Play size={11} fill="currentColor" /></span>}
+        {/* ■ resta visibile mentre l'unità gira; sui file Compose compare anche al passaggio (lo stack può girare da terminale). */}
+        {(liveRuns || composeFile) && <span role="button" tabIndex={-1} aria-label={`Stop ${entry.name}`} title={composeFile ? (liveRuns ? 'Stop the Compose services' : 'docker compose down') : `Stop ${entry.name}`} onClick={(event) => { event.stopPropagation(); if (composeFile) runCompose(sessionId, entry.relativePath, 'down'); else stopUnitRuns(liveRuns.split(',')) }} className={`code-studio-tree-unit-stop grid h-5 w-5 shrink-0 place-items-center rounded text-danger hover:bg-surface-3 focus-visible:opacity-100 ${liveRuns ? '' : 'opacity-0 group-hover:opacity-100'}`}><Square size={10} fill="currentColor" /></span>}
         {directoryMark && <span className={`shrink-0 text-[10px] ${directoryMark === 'excluded' ? 'text-warning' : 'text-text-4'}`}>{directoryMarkLabel(directoryMark)}</span>}
         {(mark?.vcs || entry.ignored) && <span className={`grid h-5 w-5 shrink-0 place-items-center font-mono text-[11px] leading-none ${mark?.vcs ? VCS_CLASS[mark.vcs] : 'text-text-3'}`} title={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined} aria-label={mark?.vcs ? `Git: ${mark.vcs}` : entry.ignored ? 'Git: ignored' : undefined}>
           {mark?.vcs ? ({ modified: 'M', added: 'A', untracked: '?', deleted: 'D', conflicted: '!' } as const)[mark.vcs] : entry.ignored ? 'I' : ''}
@@ -393,6 +403,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
       case 'debugCurrent': onCommand('debug.debug'); break
       case 'runUnit': void startUnit(session.id, path, 'run.run', onCommand); break
       case 'debugUnit': void startUnit(session.id, path, 'debug.debug', onCommand); break
+      case 'editRunConfigurations': onCommand('run.configure'); break
       case 'installPythonDependencies': void installPythonDependenciesForManifest(session.id, path); break
       case 'reveal': revealPath(session.id, path); break
       case 'terminal': openTerminalIn(folder); break
