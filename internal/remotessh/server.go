@@ -55,7 +55,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 		}
 	}
 	service := codestudio.NewService(&MemoryStore{}, func(event codestudio.EventEnvelope) {
-		payload, err := json.Marshal(event)
+		payload, err := json.Marshal(event, jsontext.AllowInvalidUTF8(true)) // a terminal may print any byte
 		if err != nil {
 			return
 		}
@@ -63,8 +63,8 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 			send(protocol.Frame{Version: protocol.Version, Kind: protocol.Event, SessionID: string(event.SessionID), Method: event.Type, Generation: generation, Payload: payload})
 		}
 	})
-	defer service.Shutdown()
-	defer func() { cancel(); workers.Wait() }()
+	// Shutdown first: it also releases a call blocked on a terminal that reads no input.
+	defer func() { cancel(); service.Shutdown(); workers.Wait() }()
 	invoke := bind(service)
 	payload, err := json.Marshal(protocol.Hello{Version: version, Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, MaxPending: protocol.MaxPending})
 	if err != nil {

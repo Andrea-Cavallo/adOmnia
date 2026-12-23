@@ -1,5 +1,6 @@
 import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
+import { createTerminalOutbox } from '@/lib/code-studio/terminalOutbox'
 import type { EnvironmentPlan } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/python/models'
 import type { CamelComponent, CamelIndex, JVMHeapSample, JVMProcess, MainClassInfo, MyBatisIndex, PomDependency, SpringEndpoint, TreeNode, SpringIndex, SpringMetadataReport, VersionInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 import type { CargoTreeNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/rust/models'
@@ -645,8 +646,8 @@ export async function clearGoIDESonarBaseline(sessionId: string): Promise<void> 
 
 export type GoIDETerminalProfile = TerminalProfile
 
-export async function listGoIDETerminalProfiles(): Promise<GoIDETerminalProfile[]> {
-  return GoIDEBindings.ListTerminalProfiles()
+export async function listGoIDETerminalProfiles(sessionId: string): Promise<GoIDETerminalProfile[]> {
+  return GoIDEBindings.ListTerminalProfiles(sessionId)
 }
 
 /** Ambiente in cui eseguire run e test: distro WSL, host SSH o container. */
@@ -665,12 +666,17 @@ export async function openGoIDETerminal(request: GoIDETerminalRequest): Promise<
   return GoIDEBindings.OpenTerminal(request)
 }
 
+const terminalOutbox = createTerminalOutbox({
+  write: async (terminalId, data) => { await GoIDEBindings.WriteTerminal(terminalId, data) },
+  resize: async (terminalId, columns, rows) => { await GoIDEBindings.ResizeTerminal(terminalId, columns, rows) },
+})
+
 export async function writeGoIDETerminal(terminalId: string, data: string): Promise<void> {
-  await GoIDEBindings.WriteTerminal(terminalId, data)
+  await terminalOutbox.write(terminalId, data)
 }
 
 export async function resizeGoIDETerminal(terminalId: string, columns: number, rows: number): Promise<void> {
-  await GoIDEBindings.ResizeTerminal(terminalId, columns, rows)
+  await terminalOutbox.resize(terminalId, columns, rows)
 }
 
 export async function closeGoIDETerminal(terminalId: string): Promise<void> {

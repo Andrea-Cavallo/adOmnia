@@ -174,6 +174,31 @@ func (s *Store) AddRecent(r Recent) error {
 	return s.write("recents.json", recents)
 }
 
+// Trusted reports whether the user allowed tools in root on that connection. The connection id covers
+// user, host, port and verified host key, so another server at the same address starts untrusted.
+func (s *Store) Trusted(connectionID, root string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	trusted := map[string][]string{}
+	return s.read("trusted.json", &trusted) == nil && slices.Contains(trusted[connectionID], root)
+}
+
+// SetTrusted records or revokes that decision.
+func (s *Store) SetTrusted(connectionID, root string, allowed bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	trusted := map[string][]string{}
+	if err := s.read("trusted.json", &trusted); err != nil {
+		return err
+	}
+	roots := slices.DeleteFunc(trusted[connectionID], func(x string) bool { return x == root })
+	if allowed {
+		roots = append(roots, root)
+	}
+	trusted[connectionID] = roots
+	return s.write("trusted.json", trusted)
+}
+
 func (s *Store) read(name string, target any) error {
 	data, err := os.ReadFile(filepath.Join(s.dir, name))
 	if errors.Is(err, os.ErrNotExist) {

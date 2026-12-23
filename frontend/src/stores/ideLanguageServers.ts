@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { create } from 'zustand'
 import { subscribeGoIDEEvents, type GoIDEEvent } from '@/lib/code-studio-api'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
@@ -93,7 +94,7 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
       const current = serverEntry(get(), sessionId, languageId)
       if (current.state === 'ready' || current.state === 'starting' || current.state === 'missing' || current.state === 'crashed' || current.userStopped) return
       const session = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)
-      if (session?.project.authorization !== 'tooling-permitted') return
+      if (isRemoteSessionId(sessionId) || session?.project.authorization !== 'tooling-permitted') return
       setEntry(sessionId, languageId, { state: 'starting', error: undefined })
       try {
         const known = await languageServers(sessionId)

@@ -44,6 +44,10 @@ var SessionMethods = []string{
 	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
 	// Find in Files (P2.3): the job runs on the server and streams search.* events.
 	"StartProjectSearch", "CancelProjectSearch", "SearchProject",
+	// Terminals (P2.4): PTYs on the server, only in a project the user trusted on the desktop. The calls
+	// that name a terminal carry its desktop id, <session>~<helper terminal id>, as first argument.
+	"SetToolAuthorization", "ListTerminalProfiles", "OpenTerminal", "ListTerminals", "HasActiveTerminals",
+	"WriteTerminal", "ResizeTerminal", "RenameTerminal", "CloseTerminal",
 }
 
 // helperMethods are called by the desktop itself, outside a session.
@@ -110,5 +114,6 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 		return jsontext.Value("null"), nil
 	}
 	// JSON v2 encodes nil slices as [], including nested result fields.
-	return json.Marshal(result[0].Interface())
+	// Linux file names and program output need not be UTF-8: invalid bytes become U+FFFD.
+	return json.Marshal(result[0].Interface(), jsontext.AllowInvalidUTF8(true))
 }

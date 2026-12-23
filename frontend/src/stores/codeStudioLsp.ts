@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { diagnosticEventBatch } from '@/lib/code-studio/diagnosticEvents'
 import { patchToolView, toolKey, useStudioTools } from '@/components/code-studio/studioToolState'
 import type { CodeStudioResourceMode } from '@/components/code-studio/codeStudioResourceMode'
@@ -249,6 +250,7 @@ export function isGoplsInstall(execution: Pick<GoIDEExecution, 'kind' | 'command
 }
 
 function isTrusted(sessionId: string): boolean {
+  if (isRemoteSessionId(sessionId)) return false // gopls and linters do not run on the server yet: never start them here
   const session = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)
   return session?.project.authorization === 'tooling-permitted'
 }

@@ -745,10 +745,16 @@ export function CodeStudioPanel() {
   // un "no" vale per la sessione, poi si autorizza da Go → Trust Project Tools.
   const trustAsked = useRef(new Set<string>())
   useEffect(() => {
-    // Remote SSH: nessuno strumento gira ancora sul server, quindi non c'è nulla da autorizzare.
-    if (!activeSession || activeSessionTrusted || isRemoteSessionId(activeSession.id) || trustAsked.current.has(activeSession.id)) return
+    if (!activeSession || activeSessionTrusted || trustAsked.current.has(activeSession.id)) return
     trustAsked.current.add(activeSession.id)
-    void confirm({
+    const connectionId = connectionOfSession(activeSession.id)
+    const host = connectionId ? useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId : null
+    void confirm(host ? {
+      title: 'Trust this remote folder?',
+      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
+      confirmLabel: 'Trust Folder',
+      cancelLabel: 'Browse Only',
+    } : {
       title: 'Trust this folder?',
       message: `${activeSession.project.rootPath}
 

@@ -24,8 +24,10 @@ const (
 	terminalFlushInterval = 25 * time.Millisecond
 	// terminalDrainTimeout limita l'attesa dell'ultimo output dopo l'uscita.
 	terminalDrainTimeout = 2 * time.Second
-	defaultTerminalCols  = 80
-	defaultTerminalRows  = 24
+	// terminalHangupGrace is how long a shell may take to leave after a hangup before it is killed.
+	terminalHangupGrace = time.Second
+	defaultTerminalCols = 80
+	defaultTerminalRows = 24
 )
 
 // TerminalSession descrive un terminale interattivo dal punto di vista dell'interfaccia.
@@ -65,6 +67,8 @@ type TerminalRequest struct {
 
 type managedTerminal struct {
 	pty       pty.Pty
+	stream    io.ReadWriter // input and output; release ends pending reads and writes on it
+	release   func()
 	command   *pty.Cmd
 	session   TerminalSession
 	closing   atomic.Bool
@@ -80,7 +84,10 @@ type managedTerminal struct {
 // seconda chiusura corrompe l'heap del processo (STATUS_HEAP_CORRUPTION), quindi
 // proprietario della chiusura è soltanto la goroutine di wait.
 func (t *managedTerminal) closePTY() {
-	t.closeOnce.Do(func() { _ = t.pty.Close() })
+	t.closeOnce.Do(func() {
+		t.release()
+		_ = t.pty.Close()
+	})
 }
 
 // TerminalManager possiede i terminali PTY, isolati per sessione IDE.
@@ -155,10 +162,16 @@ func (m *TerminalManager) Open(request TerminalRequest, environment []string) (T
 		return TerminalSession{}, fmt.Errorf("sizing the terminal failed: %w", err)
 	}
 
+	stream, release, err := terminalStream(terminal)
+	if err != nil {
+		_ = terminal.Close()
+		return TerminalSession{}, fmt.Errorf("opening the terminal stream failed: %w", err)
+	}
 	command := terminal.Command(shell, arguments...)
 	command.Dir = request.WorkingDirectory
 	command.Env = environment
 	if err := command.Start(); err != nil {
+		release()
 		_ = terminal.Close()
 		return TerminalSession{}, fmt.Errorf("starting the shell failed: %w", err)
 	}
@@ -170,6 +183,8 @@ func (m *TerminalManager) Open(request TerminalRequest, environment []string) (T
 	}
 	managed := &managedTerminal{
 		pty:     terminal,
+		stream:  stream,
+		release: release,
 		command: command,
 		done:    make(chan struct{}),
 		pumped:  make(chan struct{}),
@@ -204,7 +219,7 @@ func (m *TerminalManager) Write(id TerminalID, data string) error {
 	}
 	managed.writeMu.Lock()
 	defer managed.writeMu.Unlock()
-	if _, err := io.WriteString(managed.pty, data); err != nil {
+	if _, err := io.WriteString(managed.stream, data); err != nil {
 		return fmt.Errorf("scrittura sul terminale fallita: %w", err)
 	}
 	return nil
@@ -320,7 +335,7 @@ func (m *TerminalManager) pump(managed *managedTerminal) {
 		defer close(chunks)
 		buffer := make([]byte, terminalReadChunkBytes)
 		for {
-			count, err := managed.pty.Read(buffer)
+			count, err := managed.stream.Read(buffer)
 			if count > 0 {
 				chunks <- append([]byte(nil), buffer[:count]...)
 			}
@@ -411,12 +426,18 @@ func (m *TerminalManager) wait(managed *managedTerminal) {
 	snapshot := managed.session
 	managed.sessionMu.Unlock()
 
-	managed.closePTY()
-	// L'ultimo output deve arrivare alla UI prima dell'evento di uscita.
+	// L'ultimo output deve arrivare alla UI prima dell'evento di uscita. On Unix closing the master
+	// discards what was not read yet: release our end of the slave first, read to the end, then close.
+	if unix, ok := managed.pty.(pty.UnixPty); ok {
+		_ = unix.Slave().Close() // closePTY closes it again and ignores the error
+	} else {
+		managed.closePTY()
+	}
 	select {
 	case <-managed.pumped:
-	case <-time.After(terminalDrainTimeout):
+	case <-time.After(terminalDrainTimeout): // a background job still holds the terminal
 	}
+	managed.closePTY()
 	m.emit("terminal.exited", snapshot, nil)
 }
 
@@ -431,6 +452,14 @@ func (m *TerminalManager) terminate(managed *managedTerminal) {
 		return
 	}
 	if managed.command.Process != nil {
+		if process.HangupTree(managed.command.Process.Pid) == nil {
+			for deadline := time.Now().Add(terminalHangupGrace); !managed.exited.Load() && time.Now().Before(deadline); {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if managed.exited.Load() {
+				return
+			}
+		}
 		if err := process.TerminateTreeByPID(managed.command.Process.Pid); err != nil {
 			// Se l'arresto dell'albero fallisce resta il kill diretto: meglio
 			// una shell chiusa a metà che un processo orfano invisibile.

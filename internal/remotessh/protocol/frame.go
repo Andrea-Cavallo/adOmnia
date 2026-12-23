@@ -20,8 +20,9 @@ const MaxFrameSize = 48 << 20
 // ErrFrameTooLarge is returned by Write before any byte is sent: the stream stays usable.
 var ErrFrameTooLarge = fmt.Errorf("frame exceeds %d bytes", MaxFrameSize)
 
-// MaxPending bounds concurrent requests; no unbounded request queue is used.
-const MaxPending = 8
+// MaxPending bounds the requests a helper runs at once; more are refused, never queued. The desktop
+// stays below it (client.maxInFlight), so eight busy terminals cannot starve the editor.
+const MaxPending = 64
 
 // Kind identifies a frame's typed payload.
 type Kind string

@@ -1,7 +1,7 @@
 # Remote SSH fixture target: sshd + unprivileged user + seeded Go project (no Go toolchain needed in P1).
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-server git ca-certificates procps \
+ && apt-get install -y --no-install-recommends openssh-server git ca-certificates procps vim-tiny htop \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --shell /bin/bash dev \
  && mkdir -p /run/sshd \

@@ -1,3 +1,4 @@
+import { isRemoteSessionId, projectStorageKey } from '@/lib/code-studio/remoteSession'
 import './codeStudioTerminal.css'
 import { CodeStudioTerminalAppearance } from './CodeStudioTerminalAppearance'
 import { codeStudioTerminalTheme, TERMINAL_THEMES } from './codeStudioTerminalTheme'
@@ -36,12 +37,17 @@ interface CodeStudioTerminalPanelProps {
 const PROFILE_KEY = 'adomnia.codestudio.terminalProfile'
 const HISTORY_KEY = 'adomnia.codestudio.terminalHistory:'
 
-function readPreferredProfile(): string {
-  try { return localStorage.getItem(PROFILE_KEY) ?? '' } catch { return '' }
+/** Shell ids are per machine: the choice made on a server must not replace the local one. */
+function profileKey(sessionId: string): string {
+  return isRemoteSessionId(sessionId) ? `${PROFILE_KEY}:${projectStorageKey(sessionId, '')}` : PROFILE_KEY
 }
 
-function writePreferredProfile(id: string): void {
-  try { localStorage.setItem(PROFILE_KEY, id) } catch { /* preferenza solo locale */ }
+function readPreferredProfile(sessionId: string): string {
+  try { return localStorage.getItem(profileKey(sessionId)) ?? '' } catch { return '' }
+}
+
+function writePreferredProfile(sessionId: string, id: string): void {
+  try { localStorage.setItem(profileKey(sessionId), id) } catch { /* preferenza solo locale */ }
 }
 
 function readHistory(projectPath: string): string[] {
@@ -97,11 +103,16 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   const [busy, setBusy] = useState(false)
   const authorized = session.project.authorization === 'tooling-permitted'
   const [profiles, setProfiles] = useState<GoIDETerminalProfile[]>([])
-  const [preferredProfile, setPreferredProfile] = useState(readPreferredProfile)
-  const [profilesLoaded, setProfilesLoaded] = useState(false)
+  const [preferredProfile, setPreferredProfile] = useState(() => readPreferredProfile(session.id))
+  // The machine whose shells are listed: this computer, or one Remote SSH connection.
+  const machine = profileKey(session.id)
+  const [profilesOf, setProfilesOf] = useState<string | null>(null)
+  const profilesLoaded = profilesOf === machine
+  const remote = isRemoteSessionId(session.id)
+  const storageKey = projectStorageKey(session.id, session.project.realPath)
   const [profileMenu, setProfileMenu] = useState<{ x: number; y: number } | null>(null)
   const [historyMenu, setHistoryMenu] = useState<{ x: number; y: number } | null>(null)
-  const [history, setHistory] = useState<string[]>(() => readHistory(session.project.realPath))
+  const [history, setHistory] = useState<string[]>(() => readHistory(storageKey))
   const [detected, setDetected] = useState<DetectedTest | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useToolView(session.id, 'terminal', 'query', '')
@@ -116,12 +127,19 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
 
   // Profiles probe docker, WSL and ssh (child processes): only once the terminal is first shown,
   // never at startup while the panel is mounted but hidden.
-  const profilesRequested = useRef(false)
   useEffect(() => {
-    if (!visible || profilesRequested.current) return
-    profilesRequested.current = true
-    listGoIDETerminalProfiles().then(setProfiles).catch((reason) => setError(errorText(reason))).finally(() => setProfilesLoaded(true))
-  }, [visible])
+    if (!visible || !authorized || profilesOf === machine) return
+    let cancelled = false
+    void listGoIDETerminalProfiles(session.id)
+      .catch((reason): GoIDETerminalProfile[] => { if (!cancelled) setError(errorText(reason)); return [] })
+      .then((found) => {
+        if (cancelled) return
+        setProfiles(found)
+        setPreferredProfile(readPreferredProfile(session.id))
+        setProfilesOf(machine)
+      })
+    return () => { cancelled = true }
+  }, [authorized, machine, profilesOf, session.id, visible])
 
   // Il campo di rinomina compare al doppio clic sul nome del terminale: il focus lo diamo qui.
   useEffect(() => {
@@ -133,7 +151,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
     // Il pannello resta montato passando fra progetti: lo stato del progetto precedente non va riusato.
     setTerminals([])
     setDetected(null)
-    setHistory(readHistory(session.project.realPath))
+    setHistory(readHistory(storageKey))
     void listGoIDETerminals(session.id)
       .then((existing) => {
         if (cancelled) return
@@ -147,7 +165,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
       setLoaded(false)
       autoOpened.current = false
     }
-  }, [session.id, session.project.realPath, setActiveId])
+  }, [session.id, storageKey, setActiveId])
 
   const open = useCallback(async (profile?: string, workingDirectory = '', asSplit = false, name = '') => {
     setBusy(true)
@@ -194,7 +212,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   useEffect(() => {
     if (!visible || !loaded || !profilesLoaded || !authorized || busy || terminals.length > 0 || autoOpened.current) return
     autoOpened.current = true
-    const saved = readSavedTerminals(session.project.realPath)
+    const saved = readSavedTerminals(storageKey)
     if (saved.length === 0) return void open()
     void (async () => {
       for (const item of saved) {
@@ -203,15 +221,15 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
         if (!(await open(profile, item.workingDirectory, false, item.name)) && item.workingDirectory) await open(profile, '', false, item.name)
       }
     })()
-  }, [authorized, busy, loaded, open, profiles, profilesLoaded, session.project.realPath, terminals.length, visible])
+  }, [authorized, busy, loaded, open, profiles, profilesLoaded, storageKey, terminals.length, visible])
 
   // Salva solo dopo il caricamento e il primo ripristino, così una lista vuota iniziale non cancella quella salvata.
   useEffect(() => {
     if (!loaded || (!autoOpened.current && terminals.length === 0)) return
     const projectPath = session.project.realPath
     const roots = [session.project.rootPath, projectPath]
-    writeSavedTerminals(projectPath, snapshotTerminals(terminals, openedProfiles.current, readSavedTerminals(projectPath), roots))
-  }, [loaded, session.project.realPath, session.project.rootPath, terminals])
+    writeSavedTerminals(storageKey, snapshotTerminals(terminals, openedProfiles.current, readSavedTerminals(storageKey), roots))
+  }, [loaded, session.project.realPath, session.project.rootPath, storageKey, terminals])
 
   const close = useCallback(async (terminalId: string) => {
     try {
@@ -259,18 +277,20 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
     const workingDirectory = terminals.find((item) => item.id === terminalId)?.workingDirectory ?? session.project.realPath
     const target = terminalLinkTarget(link.path, workingDirectory, [session.project.rootPath, session.project.realPath])
     if (target.kind === 'project') void openLocation(target.relativePath, link.line, link.column)
+    // Never resolve a server path on this computer.
+    else if (remote) setError(`${target.path} is outside the remote folder: open its folder on the server to edit it.`)
     else void openExternalLocation(target.path, link.line, link.column)
-  }, [openExternalLocation, openLocation, session.project.realPath, session.project.rootPath, terminals])
+  }, [openExternalLocation, openLocation, remote, session.project.realPath, session.project.rootPath, terminals])
 
   const recordCommand = useCallback((terminalId: string, command: string) => {
     setHistory((current) => {
       const next = pushHistory(current, command)
-      writeHistory(session.project.realPath, next)
+      writeHistory(storageKey, next)
       return next
     })
     const goCommand = detectGoCommand(command)
-    setDetected(goCommand?.test ? { terminalId, command, test: goCommand.test } : null)
-  }, [session.project.realPath])
+    setDetected(goCommand?.test && !remote ? { terminalId, command, test: goCommand.test } : null)
+  }, [remote, storageKey])
 
   const runDetectedTest = () => {
     if (!detected) return
@@ -441,7 +461,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
               setProfileMenu(null)
               // La shell scelta diventa quella del +.
               setPreferredProfile(id)
-              writePreferredProfile(id)
+              writePreferredProfile(session.id, id)
               void open(id)
             }}
             onClose={() => setProfileMenu(null)}
@@ -462,7 +482,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
               setHistoryMenu(null)
               if (id === 'clear') {
                 setHistory([])
-                writeHistory(session.project.realPath, [])
+                writeHistory(storageKey, [])
                 return
               }
               const command = history[Number(id.slice(4))]

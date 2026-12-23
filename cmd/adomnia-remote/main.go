@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
@@ -22,6 +24,9 @@ func main() {
 		return
 	}
 	log.SetOutput(os.Stderr)
+	// A dropped connection must reach Serve as a write error, so it stops its processes, instead of
+	// killing the helper with SIGPIPE. Notify, not Ignore: children would inherit an ignored signal.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	if err := remotessh.Serve(os.Stdin, os.Stdout, Version); err != nil {
 		log.Print(err)
 		os.Exit(1)

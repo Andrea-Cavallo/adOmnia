@@ -31,10 +31,14 @@ type Conn struct {
 
 	seq     atomic.Uint64
 	mu      sync.Mutex
+	slots   chan struct{} // bounds requests in flight
 	pending map[string]chan protocol.Frame
 	closed  bool
 	done    chan struct{}
 }
+
+// maxInFlight leaves room for cancelled requests the helper is still finishing.
+const maxInFlight = protocol.MaxPending / 2
 
 // handshakeTimeout bounds the wait for the helper's first frame.
 const handshakeTimeout = 20 * time.Second
@@ -67,7 +71,7 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 			logs.Add("helper: " + scanner.Text())
 		}
 	}()
-	c := &Conn{generation: generation, cmd: cmd, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReaderSize(stdout, 64<<10), Writer: stdin}, logs: logs, onEvent: onEvent, pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
+	c := &Conn{generation: generation, cmd: cmd, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReaderSize(stdout, 64<<10), Writer: stdin}, logs: logs, onEvent: onEvent, slots: make(chan struct{}, maxInFlight), pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
 	hello, err := c.handshake()
 	if err != nil {
 		c.kill()
@@ -155,6 +159,14 @@ func (c *Conn) Call(ctx context.Context, method string, args []jsontext.Value) (
 	payload, err := json.Marshal(protocol.Call{Args: args})
 	if err != nil {
 		return nil, err
+	}
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	case <-c.done:
+		return nil, &Error{Code: CodeDisconnected, Message: "The remote connection is closed. Reconnect to continue."}
+	case <-ctx.Done():
+		return nil, &Error{Code: CodeCancelled, Message: "Cancelled."}
 	}
 	id := strconv.FormatUint(c.seq.Add(1), 10)
 	reply := make(chan protocol.Frame, 1)

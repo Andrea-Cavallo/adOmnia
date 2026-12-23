@@ -1,11 +1,7 @@
 import { Invoke } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh'
+import { isRemoteSessionId } from './remoteSession'
 
-/** Desktop ids of Remote SSH sessions start with this prefix (internal/remotessh/client). */
-export const REMOTE_SESSION_PREFIX = 'ssh~'
-
-export function isRemoteSessionId(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith(REMOTE_SESSION_PREFIX)
-}
+export { REMOTE_SESSION_PREFIX, isRemoteSessionId } from './remoteSession'
 
 /** The session a GoIDE call targets: its first argument, or that argument's `sessionId` field. */
 export function sessionOfCall(args: readonly unknown[]): string | null {

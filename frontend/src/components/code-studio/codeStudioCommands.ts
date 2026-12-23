@@ -475,7 +475,7 @@ export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: thi
 function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean): true | string | null {
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
-  return id === 'nav.findInFiles' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  return id === 'nav.findInFiles' || id === 'go.trust' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {

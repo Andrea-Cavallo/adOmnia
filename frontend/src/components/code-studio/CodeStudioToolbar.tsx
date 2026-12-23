@@ -1,3 +1,5 @@
+import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { FEATURE_REGISTRY, RAIL_CATEGORIES, getFeatureLabel } from '@/lib/featureRegistry'
 import { canDetachPanel } from '@/lib/panel-windows-api'
 import { codeStudioWindowContext } from '@/lib/code-studio-window-api'
@@ -108,7 +110,10 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const detachedStudios = usePanelWindowsStore((state) => state.detached)
   const startPanelWindows = usePanelWindowsStore((state) => state.start)
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
-  const authorized = activeSession.project.authorization === 'tooling-permitted'
+  // Build, run, test and debug do not run on a Remote SSH server yet, trusted or not.
+  const remote = isRemoteSessionId(activeSession.id)
+  const authorized = !remote && activeSession.project.authorization === 'tooling-permitted'
+  const untrustedReason = remote ? REMOTE_UNAVAILABLE : 'Trust the project first'
   const running = activeExecution?.status === 'running'
   const executions = useCodeStudioStore(state => state.executions)
   const liveSessions = useDevSessionStore(state => state.sessions)
@@ -129,8 +134,8 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const capabilities = useCodeStudioStore(state => state.capabilities)
   const language = activeConfig?.language || (activeConfig ? unitOfConfiguration(activeConfig, activeSession.project)?.language : null) || activeSession.project.units?.[0]?.language
   const provider = capabilities?.languages?.find(item => item.id === language)
-  const debugReason = !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
-  const testReason = !authorized ? 'Trust the project first' : !configurationTestTarget(activeSession.project, activeConfig) ? 'No structured test target for this configuration' : ''
+  const debugReason = remote ? REMOTE_UNAVAILABLE : !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
+  const testReason = !authorized ? untrustedReason : !configurationTestTarget(activeSession.project, activeConfig) ? 'No structured test target for this configuration' : ''
 
   const openMenu = (kind: ToolbarMenu, target: HTMLElement) => {
     if (menu?.kind === kind) return setMenu(null)
@@ -206,12 +211,12 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
     return [
       { id: 'active-configuration', label: `Configuration: ${activeConfig?.name ?? (profile.hasGo ? 'go run .' : 'Choose…')}`, icon: Terminal, submenu: menuItems('config') },
       { id: 'debug', label: 'Debug', icon: Bug, disabled: !!debugReason || loading, disabledReason: debugReason || 'An operation is in progress', separatorBefore: true },
-      { id: 'build', label: 'Build', icon: Hammer, disabled: !toolsReady || loading, disabledReason: !authorized ? 'Trust the project first' : loading ? 'An operation is in progress' : 'Configure the toolchain first' },
+      { id: 'build', label: 'Build', icon: Hammer, disabled: !toolsReady || loading, disabledReason: !authorized ? untrustedReason : loading ? 'An operation is in progress' : 'Configure the toolchain first' },
       { id: 'test', label: 'Test project unit', icon: Check, disabled: !!testReason || loading, disabledReason: testReason || 'An operation is in progress' },
       { id: 'studios', label: 'Open studio in a window', icon: LayoutGrid, submenu: menuItems('studios'), separatorBefore: true },
       ...(showGoTools ? [{ id: 'go-tools', label: 'Go tools', icon: Settings2, submenu: [
-        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: !authorized, disabledReason: 'Trust the project first' },
-        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: !authorized, disabledReason: 'Trust the project first' },
+        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: !authorized, disabledReason: untrustedReason },
+        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: !authorized, disabledReason: untrustedReason },
         { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch },
         { id: 'tidy', label: 'go mod tidy…', icon: PackageCheck, disabled: !toolsReady || running, disabledReason: running ? 'A process is running' : 'Go tools are not ready' },
       ] }] : []),
