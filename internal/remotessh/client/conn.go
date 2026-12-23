@@ -37,6 +37,9 @@ type Conn struct {
 	done    chan struct{}
 }
 
+// errLost answers a request that was sent, or partly sent: the server may have completed it.
+var errLost = &Error{Code: CodeDisconnected, Message: "The remote connection was lost. Reconnect to continue."}
+
 // maxInFlight leaves room for cancelled requests the helper is still finishing.
 const maxInFlight = protocol.MaxPending / 2
 
@@ -183,12 +186,12 @@ func (c *Conn) Call(ctx context.Context, method string, args []jsontext.Value) (
 		if errors.Is(err, protocol.ErrFrameTooLarge) {
 			return nil, &Error{Code: "too_large", Message: "The request is too large to send over the remote connection."}
 		}
-		return nil, &Error{Code: CodeDisconnected, Message: "The remote connection was lost. Reconnect to continue."}
+		return nil, errLost
 	}
 	select {
 	case got, ok := <-reply:
 		if !ok {
-			return nil, &Error{Code: CodeDisconnected, Message: "The remote connection was lost. Reconnect to continue."}
+			return nil, errLost
 		}
 		if got.Kind == protocol.Error {
 			var failure protocol.Failure

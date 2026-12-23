@@ -26,6 +26,8 @@ type Transport struct {
 func (t *Transport) commonArgs(p Profile) []string {
 	args := []string{
 		"-T",
+		// The server works with its own keys: never lend it the local agent, whatever ssh_config says.
+		"-o", "ForwardAgent=no",
 		"-o", "BatchMode=yes",
 		"-o", "ConnectTimeout=15",
 		"-o", "ServerAliveInterval=15",

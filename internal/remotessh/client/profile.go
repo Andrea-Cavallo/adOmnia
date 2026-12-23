@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json/v2"
@@ -114,16 +115,17 @@ func (s *Store) Profiles() ([]Profile, error) {
 	return profiles, s.read("profiles.json", &profiles)
 }
 
-// SaveProfile validates and inserts or replaces by ID (a new ID is assigned when empty).
+// sameTarget reports whether both profiles reach the same account on the same server. The identity file
+// is how to sign in, not where, so typing a host again with another key updates the saved profile.
+func (p Profile) sameTarget(o Profile) bool {
+	return p.Alias == o.Alias && strings.EqualFold(p.Host, o.Host) && p.User == o.User && p.Port == o.Port
+}
+
+// SaveProfile validates and inserts or replaces by ID. Without an ID it reuses the saved profile of the
+// same target, so connecting twice to a typed host keeps one entry.
 func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	if err := p.Validate(); err != nil {
 		return Profile{}, err
-	}
-	if p.ID == "" {
-		p.ID = newID()
-	}
-	if p.Name == "" {
-		p.Name = p.Label()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -131,7 +133,14 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	if err := s.read("profiles.json", &profiles); err != nil {
 		return Profile{}, err
 	}
-	if i := slices.IndexFunc(profiles, func(x Profile) bool { return x.ID == p.ID }); i >= 0 {
+	i := slices.IndexFunc(profiles, func(x Profile) bool { return x.ID == p.ID || (p.ID == "" && x.sameTarget(p)) })
+	if p.ID == "" && i >= 0 {
+		p.ID = profiles[i].ID
+		p.Name = cmp.Or(p.Name, profiles[i].Name)
+	}
+	p.ID = cmp.Or(p.ID, newID())
+	p.Name = cmp.Or(p.Name, p.Label())
+	if i >= 0 {
 		profiles[i] = p
 	} else {
 		profiles = append(profiles, p)

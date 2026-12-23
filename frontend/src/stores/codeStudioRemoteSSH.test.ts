@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { AcceptHostKey, Browse, Disconnect, Reconnect } = vi.hoisted(() => ({ AcceptHostKey: vi.fn(), Browse: vi.fn(async () => ({ path: '/home/dev', entries: [] })), Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
-vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ AcceptHostKey, Browse, Disconnect, Reconnect }))
+const { AcceptHostKey, Browse, Connect, DeleteProfile, Disconnect, Reconnect, SaveProfile } = vi.hoisted(() => ({ Connect: vi.fn(async () => ({ status: { connectionId: 'c1' } })), DeleteProfile: vi.fn(async () => undefined), SaveProfile: vi.fn(), AcceptHostKey: vi.fn(), Browse: vi.fn(async () => ({ path: '/home/dev', entries: [] })), Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
+vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ AcceptHostKey, Browse, Connect, DeleteProfile, Disconnect, Reconnect, SaveProfile }))
 
 import { useCodeStudioStore } from './codeStudio'
 import { useRemoteSSHStore } from './codeStudioRemoteSSH'
@@ -45,6 +45,28 @@ describe('Remote SSH disconnect with unsaved files', () => {
     await useRemoteSSHStore.getState().settleUnsaved(true)
     expect(closeActiveSession).not.toHaveBeenCalled()
     expect(Disconnect).not.toHaveBeenCalled()
+  })
+})
+
+describe('Remote SSH saved hosts', () => {
+  const saved = { id: 'p1', name: 'dev@h', host: 'h', user: 'dev' }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useRemoteSSHStore.setState({ error: null, profiles: [saved] } as never)
+  })
+
+  it('typing a saved host again keeps one entry', async () => {
+    SaveProfile.mockResolvedValueOnce({ ...saved, identityFile: '/new' })
+    await useRemoteSSHStore.getState().connect({ id: '', name: '', host: 'h', user: 'dev' })
+    expect(useRemoteSSHStore.getState().profiles).toEqual([{ ...saved, identityFile: '/new' }])
+  })
+
+  it('removes the entry only when the backend did', async () => {
+    DeleteProfile.mockRejectedValueOnce(new Error('disk full'))
+    await useRemoteSSHStore.getState().deleteProfile('p1')
+    expect(useRemoteSSHStore.getState()).toMatchObject({ error: 'disk full', profiles: [saved] })
+    await useRemoteSSHStore.getState().deleteProfile('p1')
+    expect(useRemoteSSHStore.getState()).toMatchObject({ error: null, profiles: [] })
   })
 })
 

@@ -17,10 +17,12 @@ interface CodeStudioBranchWidgetProps {
 /** Branch corrente nella toolbar: cambio branch, Commit e apertura del Git workbench del progetto. */
 export function CodeStudioBranchWidget({ sessionId, onCommit }: CodeStudioBranchWidgetProps) {
   const status = useCodeStudioVCSStore((state) => state.status[sessionId] ?? null)
+  // A remote folder shows its repository only once trusted: read it again when that changes.
+  const authorization = useCodeStudioStore((state) => state.sessions.find((session) => session.id === sessionId)?.project.authorization)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
     void useCodeStudioVCSStore.getState().refreshStatus(sessionId)
-  }, [sessionId])
+  }, [sessionId, authorization])
   if (!status?.available) return null
 
   const changes = status.changes.length

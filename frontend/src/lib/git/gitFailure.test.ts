@@ -21,3 +21,16 @@ describe('explainGitFailure', () => {
     expect(unknown.details[0].value).toBe('boom')
   })
 })
+
+describe('git on a server', () => {
+  const denied = 'git push origin main: exit status 128\ngit@host: Permission denied (publickey).'
+  it('names the credentials of the server only there', () => {
+    expect(explainGitFailure(denied, 'push', true).message).toMatch(/credentials of the server/)
+    expect(explainGitFailure(denied, 'push').message).not.toMatch(/server:/)
+  })
+  it('never offers to repeat a change cut by a lost connection', () => {
+    const lost = explainGitFailure('The connection was lost while Git was working on the server. It may have finished: …', 'push', true)
+    expect(lost.title).toMatch(/Connection lost/)
+    expect(lost.recovery).toBeNull()
+  })
+})

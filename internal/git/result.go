@@ -70,6 +70,7 @@ func runFull(dir string, args ...string) (stdout, stderr, command string, err er
 	defer cancel()
 	cmd := procutil.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
+	cmd.Env = gitEnviron()
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf

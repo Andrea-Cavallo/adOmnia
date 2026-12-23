@@ -2,19 +2,26 @@ import * as GoIDEBindings from '../../bindings/github.com/Andrea-Cavallo/adOmnia
 import type { VCSBlameLine, VCSChangedSymbol, VCSCommit, VCSFileChange, VCSStatus } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import type { CommitResult } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/git/models'
 
+import { sessionRepoPath, splitRepoPath } from '@/lib/code-studio/remoteSession'
+
 export type GoIDEVCSStatus = VCSStatus
 export type GoIDEVCSFileChange = VCSFileChange
 export type GoIDEVCSCommit = VCSCommit
 export type GoIDEVCSBlameLine = VCSBlameLine
 export type GoIDEVCSChangedSymbol = VCSChangedSymbol
 
-/** Branch e modifiche del repository del progetto; nessuna operazione di rete. */
-export function getGoIDEVCSStatus(sessionId: string): Promise<VCSStatus> {
-  return GoIDEBindings.VCSStatus(sessionId)
+/** The repositories of a remote session carry it, so the Git API runs on that server. */
+function withSession(sessionId: string, status: VCSStatus): VCSStatus {
+  return { ...status, repoRoot: sessionRepoPath(sessionId, status.repoRoot ?? ''), repositories: (status.repositories ?? []).map((root) => sessionRepoPath(sessionId, root)) }
 }
 
-export function selectGoIDERepository(sessionId: string, root: string): Promise<VCSStatus> {
-  return GoIDEBindings.VCSSelectRepository(sessionId, root)
+/** Branch e modifiche del repository del progetto; nessuna operazione di rete. */
+export async function getGoIDEVCSStatus(sessionId: string): Promise<VCSStatus> {
+  return withSession(sessionId, await GoIDEBindings.VCSStatus(sessionId))
+}
+
+export async function selectGoIDERepository(sessionId: string, root: string): Promise<VCSStatus> {
+  return withSession(sessionId, await GoIDEBindings.VCSSelectRepository(sessionId, splitRepoPath(root).root))
 }
 
 export function getGoIDEFileAtRevision(sessionId: string, relativePath: string, revision: string): Promise<string> {

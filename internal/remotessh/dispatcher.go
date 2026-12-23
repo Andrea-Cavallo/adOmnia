@@ -56,31 +56,44 @@ var SessionMethods = []string{
 	"StartConfiguredRun", "StartConfiguredBuild", "SaveRunConfiguration", "DuplicateRunConfiguration",
 	"RenameRunConfiguration", "ReorderRunConfigurations", "DeleteRunConfiguration",
 	"StartTests", "GetTestRun", "GetTestOutput", "ListTestRuns", "AffectedTestPackages",
+	// Git (P2.7): runs on the server with its credentials, only in a trusted folder. RepoGit carries the
+	// repository operations of the Git panel (RepoGitMethods).
+	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",
+	"VCSBlame", "VCSChangedSymbols", "VCSPatchLines", "VCSCommitFiles", "VCSCheckout", "VCSStage", "VCSRevert",
+	"VCSPull", "VCSPush", "RepoGit",
 }
 
 // helperMethods are called by the desktop itself, outside a session.
 var helperMethods = []string{"GetCapabilities", "ListSessions", "OpenProject", "RestoreRunConfigurations"}
 
 // Dispatcher exposes a fixed allowlist, looked up by name; never the whole exported method set.
-type Dispatcher struct{ methods map[string]reflect.Value }
+type Dispatcher struct {
+	methods map[string]reflect.Value
+	tools   *toolbox
+}
 
 // NewDispatcher binds exactly SessionMethods, helperMethods, BrowseDirectory and the toolbox methods.
 func NewDispatcher(service *codestudio.Service) *Dispatcher {
 	service.RefuseRunTargets()
 	methods := map[string]reflect.Value{"BrowseDirectory": reflect.ValueOf(BrowseDirectory)}
+	tools := &toolbox{service: service, basePath: os.Getenv("PATH")}
+	methods["RepoGit"] = reflect.ValueOf(tools.RepoGit)
 	value := reflect.ValueOf(service)
 	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
+		if methods[name].IsValid() {
+			continue // not a Service method
+		}
 		method := value.MethodByName(name)
 		if !method.IsValid() {
 			panic("remotessh: allowlisted method missing on codestudio.Service: " + name)
 		}
 		methods[name] = method
 	}
-	tools := &toolbox{service: service, basePath: os.Getenv("PATH")}
+	methods["VCSStatus"] = reflect.ValueOf(tools.VCSStatus)
 	methods["SetToolAuthorization"] = reflect.ValueOf(tools.SetToolAuthorization)
 	methods["ConfigureServerTools"] = reflect.ValueOf(tools.ConfigureServerTools)
 	methods["DetectServerTools"] = reflect.ValueOf(tools.DetectServerTools)
-	return &Dispatcher{methods: methods}
+	return &Dispatcher{methods: methods, tools: tools}
 }
 
 // Invoke validates positional arguments before invoking a permitted method.
@@ -98,17 +111,38 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	if err := json.Unmarshal(payload, &call); err != nil {
 		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "invalid call payload"}
 	}
+	if err := d.tools.trustedGit(method, call.Args); err != nil {
+		return nil, err
+	}
+	result, err := callMethod(ctx, fn, call.Args)
+	if err != nil {
+		return nil, err
+	}
+	// JSON v2 encodes nil slices as [], including nested result fields.
+	// Linux file names and program output need not be UTF-8: invalid bytes become U+FFFD.
+	return json.Marshal(result, jsontext.AllowInvalidUTF8(true))
+}
+
+func unmarshalArg(raw jsontext.Value, target any) error {
+	if err := json.Unmarshal(raw, target); err != nil {
+		return &protocol.Failure{Code: "invalid_arguments", Message: "argument type mismatch"}
+	}
+	return nil
+}
+
+// callMethod decodes positional arguments into the types of fn and returns its result, nil when it has none.
+func callMethod(ctx context.Context, fn reflect.Value, raws []jsontext.Value) (any, error) {
 	var args []reflect.Value
 	if fn.Type().NumIn() > 0 && fn.Type().In(0) == reflect.TypeFor[context.Context]() {
 		args = append(args, reflect.ValueOf(ctx)) // a cancel frame stops the work itself
 	}
-	if len(args)+len(call.Args) != fn.Type().NumIn() {
+	if len(args)+len(raws) != fn.Type().NumIn() {
 		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "incorrect argument count"}
 	}
-	for _, raw := range call.Args {
+	for _, raw := range raws {
 		value := reflect.New(fn.Type().In(len(args)))
-		if err := json.Unmarshal(raw, value.Interface()); err != nil {
-			return nil, &protocol.Failure{Code: "invalid_arguments", Message: "argument type mismatch"}
+		if err := unmarshalArg(raw, value.Interface()); err != nil {
+			return nil, err
 		}
 		args = append(args, value.Elem())
 	}
@@ -124,9 +158,7 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 		result = result[:len(result)-1]
 	}
 	if len(result) == 0 {
-		return jsontext.Value("null"), nil
+		return nil, nil
 	}
-	// JSON v2 encodes nil slices as [], including nested result fields.
-	// Linux file names and program output need not be UTF-8: invalid bytes become U+FFFD.
-	return json.Marshal(result[0].Interface(), jsontext.AllowInvalidUTF8(true))
+	return result[0].Interface(), nil
 }

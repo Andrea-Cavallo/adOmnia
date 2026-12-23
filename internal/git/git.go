@@ -99,8 +99,11 @@ type WorkingTreeFileSnapshot struct {
 // (git status) di riscrivere .git/index per aggiornarne la cache: quella scrittura cambiava la cartella
 // .git, il watcher del progetto la segnalava e il pannello Git rilanciava lo stato in un ciclo continuo.
 // I comandi che scrivono davvero prendono comunque i loro lock.
+//
+// Nobody can answer a prompt here: GIT_TERMINAL_PROMPT=0 makes missing credentials an error at once
+// instead of a wait. LC_ALL keeps messages in English: the frontend explains failures by their text.
 func gitEnviron() []string {
-	return append(netpolicy.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	return append(netpolicy.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C.UTF-8")
 }
 
 func runGit(dir string, args ...string) (string, error) {
@@ -118,7 +121,8 @@ func runGit(dir string, args ...string) (string, error) {
 		if timedOut(ctx) {
 			return "", gitTimeoutError(args)
 		}
-		return "", fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, errBuf.String())
+		// A stopped merge names its conflicts on stdout only.
+		return "", fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, firstNonEmpty(errBuf.String(), out.String()))
 	}
 	return strings.TrimSpace(out.String()), nil
 }

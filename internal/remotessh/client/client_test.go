@@ -147,6 +147,31 @@ func TestStoreKeepsProfilesAndRecentsApart(t *testing.T) {
 	}
 }
 
+func TestSaveProfileReusesTheSameTarget(t *testing.T) {
+	s := NewStore(t.TempDir())
+	save := func(p Profile) Profile {
+		t.Helper()
+		saved, err := s.SaveProfile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	first := save(Profile{Host: "h", User: "u", Port: 2222, IdentityFile: "/old"})
+	again := save(Profile{Host: "H", User: "u", Port: 2222, IdentityFile: "/new"})
+	if again.ID != first.ID || again.IdentityFile != "/new" {
+		t.Fatalf("second save = %+v, want id %s with the new key", again, first.ID)
+	}
+	for _, other := range []Profile{{Host: "h", User: "u", Port: 2223}, {Host: "h", User: "root", Port: 2222}, {Alias: "h"}} {
+		if save(other).ID == first.ID {
+			t.Errorf("%+v replaced a different target", other)
+		}
+	}
+	if profiles, err := s.Profiles(); err != nil || len(profiles) != 4 {
+		t.Fatalf("profiles = %+v, %v", profiles, err)
+	}
+}
+
 func TestParseSSHGKnownHostsWithSpaces(t *testing.T) {
 	for value, want := range map[string]string{
 		`C:\Users\Mario Rossi/.ssh/known_hosts C:\Users\Mario Rossi/.ssh/known_hosts2`: `C:\Users\Mario Rossi/.ssh/known_hosts`,

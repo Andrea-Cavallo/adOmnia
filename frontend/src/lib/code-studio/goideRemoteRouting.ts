@@ -1,5 +1,5 @@
 import { Invoke } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh'
-import { isRemoteSessionId } from './remoteSession'
+import { isRemoteSessionId, splitRepoPath } from './remoteSession'
 
 export { REMOTE_SESSION_PREFIX, isRemoteSessionId } from './remoteSession'
 
@@ -21,4 +21,12 @@ export function sessionOfCall(args: readonly unknown[]): string | null {
 export function routeGoIDE<F extends (...args: never[]) => unknown>(method: string, local: F, args: Parameters<F>): ReturnType<F> {
   if (!isRemoteSessionId(sessionOfCall(args))) return local(...args) as ReturnType<F>
   return Invoke(method, args as unknown as unknown[]) as ReturnType<F>
+}
+
+/** GitSync calls name a repository, not a session: one on a server runs there, never on this computer. */
+export function routeGitSync<F extends (...args: never[]) => unknown>(method: string, local: F, args: Parameters<F>): ReturnType<F> {
+  const [repository, ...rest] = args as unknown as unknown[]
+  const { sessionId, root } = typeof repository === 'string' ? splitRepoPath(repository) : { sessionId: null, root: '' }
+  if (!sessionId) return local(...args) as ReturnType<F>
+  return Invoke('RepoGit', [sessionId, root, method, rest]) as ReturnType<F>
 }

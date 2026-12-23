@@ -469,18 +469,19 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, run and test, the connection). */
-const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.']
-/** Run commands that read the project from this computer (Compose detection, Git changes, snapshots). */
+/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, run and test, Git, the connection). */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.']
+/** Run commands that read the project from this computer (Compose detection, snapshots). */
 const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
-  'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup', 'run.testChanged',
+  'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup',
 ])
 export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
 
-function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean): true | string | null {
+function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, authorized: boolean): true | string | null {
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
+  if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
   return id === 'nav.findInFiles' || id === 'go.trust' || id === 'go.tidy' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
@@ -496,7 +497,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'remote.connect' || id === 'remote.openFolder') return true
   // Files, actions and panels need no language server (Shift Shift already opens it without one).
   if (id === 'nav.searchEverywhere') return context.hasSession ? true : NO_PROJECT
-  const remote = remoteAvailability(id, !!context.remoteSession)
+  const remote = remoteAvailability(id, !!context.remoteSession, context.authorized)
   if (remote !== null) return remote
   if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'

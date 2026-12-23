@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Folder, FolderOpen, Home, KeyRound, Server, ShieldAlert } from 'lucide-react'
+import { AlertCircle, Folder, FolderOpen, Home, KeyRound, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
 import { UnsavedChangesDialog } from './CodeStudioDialogs'
 import { confirm } from '@/lib/confirmDialog'
@@ -60,13 +60,27 @@ function ConnectForm() {
     const profile = alias ? new Profile({ alias, name: alias }) : new Profile({ host: host.trim(), user: user.trim(), port: Number(port) || 0, identityFile: identityFile.trim() })
     void store.connect(profile)
   }
+  const forget = async (profile: Profile) => {
+    const approved = await confirm({
+      title: 'Remove this saved host?',
+      message: `${profile.name}\n\nOnly the saved entry is removed. Files on the server, open connections and known_hosts are not changed.`,
+      confirmLabel: 'Remove',
+      variant: 'danger',
+    })
+    if (approved) await store.deleteProfile(profile.id)
+  }
   return (
     <form id="remote-ssh-connect" className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (!store.busy) submit() }}>
-      {store.profiles.length > 0 && <CodeStudioField label="Saved hosts">
+      {/* Not a CodeStudioField: its <label> would send a click on the empty space to the first host. */}
+      {store.profiles.length > 0 && <div className="gs-field" role="group" aria-label="Saved hosts">
+        <span className="gs-label">Saved hosts</span>
         <div className="flex flex-wrap gap-2">{store.profiles.map((profile) => (
-          <CodeStudioButton key={profile.id} small icon={Server} disabled={store.busy} onClick={() => void store.connect(profile)}>{profile.name}</CodeStudioButton>
+          <span key={profile.id} className="inline-flex items-center gap-0.5">
+            <CodeStudioButton small icon={Server} disabled={store.busy} onClick={() => void store.connect(profile)}>{profile.name}</CodeStudioButton>
+            <CodeStudioButton small variant="danger-ghost" icon={Trash2} className="gs-btn-icon" disabled={store.busy} title="Remove saved host" aria-label={`Remove saved host ${profile.name}`} onClick={() => void forget(profile)} />
+          </span>
         ))}</div>
-      </CodeStudioField>}
+      </div>}
       {store.aliases.length > 0 && <CodeStudioField label="~/.ssh/config host">
         <select value={alias} onChange={(event) => setAlias(event.target.value)} className="gs-input gs-mono">
           <option value="">— enter a host below —</option>

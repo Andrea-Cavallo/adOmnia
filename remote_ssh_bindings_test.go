@@ -13,6 +13,9 @@ import (
 func TestRemoteSessionMethodsExistOnGoIDE(t *testing.T) {
 	goide, service := reflect.TypeFor[*GoIDE](), reflect.TypeFor[*codestudio.Service]()
 	for _, name := range remotessh.SessionMethods {
+		if name == "RepoGit" {
+			continue // the GitSync calls of the Git panel, routed by repository path and not by GoIDE name
+		}
 		binding, ok := goide.MethodByName(name)
 		if !ok {
 			t.Errorf("GoIDE has no binding %s", name)

@@ -5,6 +5,7 @@ import type { Profile, Status, HostKey, Recent } from '../../bindings/github.com
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
+import { useCodeStudioVCSStore } from './codeStudioVcs'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 
 export type RemoteStep = 'connect' | 'hostkey' | 'browse' | 'manage'
@@ -27,6 +28,8 @@ interface RemoteSSHState {
   show: (step?: RemoteStep, connectionId?: string | null) => Promise<void>
   close: () => void
   connect: (profile: Profile) => Promise<void>
+  /** Forgets a saved host. Open connections, recents and known_hosts are not touched. */
+  deleteProfile: (id: string) => Promise<void>
   acceptHostKey: () => Promise<void>
   cancel: () => void
   browse: (path: string, append?: boolean) => Promise<void>
@@ -51,6 +54,8 @@ async function resyncConnection(connectionId: string): Promise<void> {
   studio.clearError() // "not active, reconnect" is no longer true
   const sessions = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
   await Promise.all(sessions.map((session) => studio.handleFilesChanged(session.id, { changes: [], overflow: true, limited: false })))
+  // A commit or push cut by the lost connection may have finished: show the real branch state.
+  await Promise.all(sessions.map((session) => useCodeStudioVCSStore.getState().refreshStatus(session.id)))
 }
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
@@ -74,6 +79,8 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     set({ busy: true, error: null })
     try {
       const saved = profile.id ? profile : await RemoteSSH.SaveProfile(profile)
+      // The backend reuses the entry of the same host: replace it here too.
+      set((state) => ({ profiles: state.profiles.some((item) => item.id === saved.id) ? state.profiles.map((item) => item.id === saved.id ? saved : item) : [...state.profiles, saved] }))
       const result = await RemoteSSH.Connect(saved)
       set({ connectionId: result.status.connectionId })
       if (result.hostKeyPrompt && result.promptToken) {
@@ -84,6 +91,13 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
       }
     } catch (error) { set({ error: message(error) }) }
     finally { set({ busy: false }) }
+  },
+
+  deleteProfile: async (id) => {
+    try {
+      await RemoteSSH.DeleteProfile(id)
+      set((state) => ({ error: null, profiles: state.profiles.filter((profile) => profile.id !== id) }))
+    } catch (error) { set({ error: message(error) }) }
   },
 
   acceptHostKey: async () => {

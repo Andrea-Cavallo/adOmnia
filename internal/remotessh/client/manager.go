@@ -741,6 +741,9 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	if !slices.Contains(remotessh.SessionMethods, method) {
 		return nil, &Error{Code: CodeUnsupported, Message: method + " is not available in remote sessions yet."}
 	}
+	if operation := repoGitOperation(method, args); operation != "" && !slices.Contains(remotessh.RepoGitMethods, operation) {
+		return nil, &Error{Code: CodeUnsupported, Message: operation + " is not available in remote sessions yet."}
+	}
 	m.mu.Lock()
 	current := m.conns[id]
 	var session *remoteSession
@@ -765,7 +768,7 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	remoteArgs, _ := rewrite(args, id, toRemote, false).([]any)
 	raw, err := m.call(ctx, id, method, remoteArgs...)
 	if err != nil {
-		return nil, err
+		return nil, gitOutcome(method, args, err)
 	}
 	if method == "CloseSession" {
 		m.mu.Lock()

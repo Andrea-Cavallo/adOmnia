@@ -1,4 +1,5 @@
 import './codeStudioNothingDialogs.css'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { AlertCircle, AlertTriangle, FlaskConical, GitCommitHorizontal, Sparkles } from 'lucide-react'
@@ -109,7 +110,8 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
   const [fetchedReplaces, setLocalReplaces] = useState<(GoModReplace & { file: string })[]>([])
   const [aiBusy, setAiBusy] = useState(false)
   const [commitFormat, setCommitFormat] = useState<CommitFormatPreference>(loadCommitFormat)
-  const aiAvailable = useSettingsStore((state) => isAICompanionAvailable(state.settings.ai))
+  // Server content is not sent to AI providers.
+  const aiAvailable = useSettingsStore((state) => isAICompanionAvailable(state.settings.ai)) && !isRemoteSessionId(sessionId)
   const messageRef = useRef<HTMLTextAreaElement>(null)
   const [formHeight, setFormHeight] = useState(300)
   const changes = status?.changes ?? []

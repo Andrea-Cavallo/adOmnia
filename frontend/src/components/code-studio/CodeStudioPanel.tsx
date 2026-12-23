@@ -338,7 +338,8 @@ export function CodeStudioPanel() {
       }
       if (command.passThroughWhenUnavailable && availabilityRef.current(command.id) !== true) return
       event.preventDefault()
-      if (command.editorOwned || command.id.startsWith('debug.')) event.stopPropagation()
+      // The key is ours: Monaco must not also run its own default (Ctrl+Shift+K would delete the line).
+      event.stopPropagation()
       if (event.repeat && command.id.startsWith('debug.')) return
       runCommandRef.current(command.id)
     }
@@ -754,7 +755,7 @@ export function CodeStudioPanel() {
     const host = connectionId ? useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId : null
     void confirm(host ? {
       title: 'Trust this remote folder?',
-      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run and test the project, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
+      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run and test the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
     } : {

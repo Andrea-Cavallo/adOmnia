@@ -88,7 +88,7 @@ func (r *RemoteSSH) OpenFolder(ctx context.Context, connectionID, path string) (
 
 // Invoke runs one allowlisted GoIDE method of a remote session (called by the generated proxy).
 func (r *RemoteSSH) Invoke(ctx context.Context, method string, args []any) (any, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, client.InvokeTimeout(method))
 	defer cancel()
 	return r.manager.Invoke(ctx, method, args)
 }
