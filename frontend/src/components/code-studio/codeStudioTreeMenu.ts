@@ -1,5 +1,5 @@
 import {
-  Bug, ClipboardPaste, Copy, CopyPlus, Download, Ellipsis, FileCode2, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCompare, KeyRound, Package, Pencil, Play, Radio, Scissors, Search, Send, Trash2, Undo2, Wand2,
+  Bug, ClipboardPaste, Copy, CopyPlus, Download, Ellipsis, FileCode2, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCompare, KeyRound, Package, Pencil, Play, Radio, Scissors, Search, Send, Settings2, Trash2, Undo2, Wand2,
 } from 'lucide-react'
 import type { ContextMenuItem } from '@/components/ui/ContextMenu'
 import type { GoIDEFileEntry } from '@/lib/code-studio-api'
@@ -143,6 +143,7 @@ function unitItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   return [
     { id: 'runUnit', label: `Run '${entry.name}'`, icon: Play, iconClassName: 'text-success', separatorBefore: true },
     { id: 'debugUnit', label: `Debug '${entry.name}'`, icon: Bug },
+    { id: 'editRunConfigurations', label: 'Edit Run Configurations…', icon: Settings2 },
   ]
 }
 

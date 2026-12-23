@@ -44,10 +44,16 @@ func finalizeSuggestions(projectRoot string, suggestions []run.Suggestion, saved
 	seen := make(map[string]bool, len(suggestions))
 	result := make([]run.Suggestion, 0, len(suggestions))
 	for _, suggestion := range suggestions {
-		if seen[suggestion.ID] {
+		// Gli ID dei provider sono unici nell'unità ("bin:app", "build"): due crate con lo stesso
+		// target non devono cancellarsi a vicenda.
+		key := suggestion.UnitRoot + "|" + suggestion.ID
+		if seen[key] {
 			continue
 		}
-		seen[suggestion.ID] = true
+		seen[key] = true
+		if suggestion.Configuration.Name == "" {
+			suggestion.Configuration.Name = suggestion.Title
+		}
 		relative, err := filepath.Rel(projectRoot, suggestion.UnitRoot)
 		if err != nil || strings.HasPrefix(relative, "..") {
 			continue

@@ -403,6 +403,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
       case 'debugCurrent': onCommand('debug.debug'); break
       case 'runUnit': void startUnit(session.id, path, 'run.run', onCommand); break
       case 'debugUnit': void startUnit(session.id, path, 'debug.debug', onCommand); break
+      case 'editRunConfigurations': onCommand('run.configure'); break
       case 'installPythonDependencies': void installPythonDependenciesForManifest(session.id, path); break
       case 'reveal': revealPath(session.id, path); break
       case 'terminal': openTerminalIn(folder); break

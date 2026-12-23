@@ -43,7 +43,9 @@ export async function startUnit(sessionId: string, unitDir: string, command: Ext
   try {
     const config = await startConfigurationFor(sessionId, unitDir)
     if (!config) {
-      studioToast(`Nothing to start was detected in ${unitDir || 'the project root'}. Add a configuration from Run › Edit Configurations.`, 'info')
+      // L'IDE non lascia l'utente col messaggio: apre subito l'editor delle configurazioni.
+      studioToast(`Nothing to start was detected in ${unitDir || 'the project root'}: add a configuration for it.`, 'info')
+      onCommand('run.configure')
       return
     }
     useCodeStudioStore.getState().selectRunConfiguration(config.id)
