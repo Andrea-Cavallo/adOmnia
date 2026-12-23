@@ -3,8 +3,10 @@ package declared
 import (
 	"encoding/json"
 	"encoding/xml"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -172,8 +174,11 @@ func simpleCovCoverage(data []byte, root string) *idetesting.CoverageReport {
 	}
 	report := &idetesting.CoverageReport{Mode: "simplecov"}
 	seen := map[string]bool{}
-	for _, suite := range suites {
-		for path, file := range suite.Coverage {
+	// Sorted keys: a file in several suites keeps the first suite's lines, the same on every run.
+	for _, name := range slices.Sorted(maps.Keys(suites)) {
+		suite := suites[name]
+		for _, path := range slices.Sorted(maps.Keys(suite.Coverage)) {
+			file := suite.Coverage[path]
 			relative := coveragePath(path, root)
 			if seen[relative] {
 				continue
