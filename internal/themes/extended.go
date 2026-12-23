@@ -376,6 +376,10 @@ func (tm *ThemeManager) SaveSkinToDirectory(theme Theme) (string, error) {
 	if theme.ID == "" {
 		theme.ID = generateThemeID()
 	}
+	// L'ID diventa il nome del file: non deve poter uscire dalla cartella skins.
+	if theme.ID == "." || theme.ID == ".." || strings.ContainsAny(theme.ID, `/\`+"\x00") {
+		return "", fmt.Errorf("invalid theme id: %q", theme.ID)
+	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	if theme.CreatedAt == "" {

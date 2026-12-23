@@ -46,7 +46,7 @@ func TestBodyTemplateAndAuthHeaderCov(t *testing.T) {
 	}
 	props = map[string]map[string]string{}
 	has, tmpl = bodyTemplateFromRequest(RawRequest{Body: RawBody{Raw: `{"b":2,"a":1}`}}, props)
-	if !has || tmpl != `{ "a": a.a, "b": a.b }` || props["a"] == nil || props["b"] == nil {
+	if !has || tmpl != `{ "a": a["a"], "b": a["b"] }` || props["a"] == nil || props["b"] == nil {
 		t.Fatalf("json body = %v %q props=%v", has, tmpl, props)
 	}
 
@@ -133,7 +133,7 @@ func TestGenerateCovIncludesEnvExampleAndBody(t *testing.T) {
 		t.Fatalf(".env.example = %s", env)
 	}
 	indexRaw, _ := os.ReadFile(filepath.Join(dir, "index.ts"))
-	if !strings.Contains(string(indexRaw), "a.name") || !strings.Contains(string(indexRaw), "X-Key") {
+	if !strings.Contains(string(indexRaw), `a["name"]`) || !strings.Contains(string(indexRaw), "X-Key") {
 		t.Fatalf("index.ts = %s", indexRaw)
 	}
 	// Input decoding of RawRequest must keep auth key and body.
