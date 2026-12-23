@@ -1,0 +1,2 @@
+# Files copied into Linux containers: keep LF on every platform.
+* text=auto eol=lf
