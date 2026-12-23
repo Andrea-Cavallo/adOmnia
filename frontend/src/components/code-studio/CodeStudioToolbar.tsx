@@ -281,7 +281,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
         </button>
       </div>
 
-      <div className={`code-studio-run-group ${running ? 'is-running' : loading ? 'is-starting' : failed ? 'is-failed' : ''}`} role="group" aria-label="Run"
+      <div className={`code-studio-run-group ${running ? 'is-running' : loading ? 'is-starting' : failed ? 'is-failed' : ''}`} role="group" aria-label="Run" data-a11y-click-exempt
         // Tasto destro sul Run (anche disabilitato: il bottone non riceve eventi, il gruppo sì) = scegli, aggiungi o modifica la configurazione.
         onContextMenu={(event) => { event.preventDefault(); setMenu({ kind: 'config', x: event.clientX, y: event.clientY }) }}>
         <span className="mx-0.5 h-4 w-px bg-border-1" aria-hidden="true" />
