@@ -1,4 +1,5 @@
 import { isGoModPath, syncLocalReplaces } from '@/lib/goModLocalReplaces'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { fuzzTargetOfCommand, parseFuzzSession, recordFuzzSession } from '@/lib/code-studio/codeStudioFuzzSessions'
 import { recordRunHistory } from '@/lib/code-studio/codeStudioRunHistory'
 import { caretsFor, restoreCarets } from '@/lib/code-studio/codeStudioCaretMemory'
@@ -1029,7 +1030,8 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
 
   detectToolchain: async () => {
     const sessionId = get().activeSessionId
-    if (!sessionId) return
+    // Remote SSH: nessuna toolchain sul server finché l'esecuzione remota non esiste; ogni chiamante passa da qui.
+    if (!sessionId || isRemoteSessionId(sessionId)) return
     set({ loading: true, error: null })
     try {
       const info = await detectGoIDEToolchain(sessionId)

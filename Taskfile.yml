@@ -50,6 +50,9 @@ tasks:
       - test -f keys/id_ed25519
     cmds:
       - ssh-keygen -q -t ed25519 -N "" -C adomnia-fixture -f keys/id_ed25519
+      # Windows OpenSSH refuses a key others can read ("bad permissions"): keep only the current user.
+      - cmd: icacls keys\id_ed25519 /inheritance:r /grant:r "%USERNAME%:(R)"
+        platforms: [windows]
 
   remote-ssh:fixture-up:
     summary: Start the two Remote SSH fixture targets (127.0.0.1:2222 and :2223, user dev).

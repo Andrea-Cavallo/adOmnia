@@ -39,7 +39,7 @@ func (s *MemoryStore) Save(data []byte) error {
 // Each name is the same method on codestudio.Service.
 var SessionMethods = []string{
 	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
-	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "ListRunConfigurations", "WatcherStatus",
+	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
 	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
 }

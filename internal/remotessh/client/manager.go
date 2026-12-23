@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,6 +98,47 @@ type entry struct {
 type remoteSession struct {
 	root     string
 	remoteID string
+	docs     map[string]remoteDocument // desktop document id → current helper document
+}
+
+// remoteDocument survives a reconnect: the helper derives document ids from its own session id,
+// so the desktop keeps the first id it saw and maps it to the current one.
+type remoteDocument struct {
+	path     string
+	remoteID string
+}
+
+// ids maps the session and its open documents, desktop → helper or the reverse.
+func (s *remoteSession) ids(desktopID string, toDesktop bool) map[string]string {
+	out := make(map[string]string, len(s.docs)+1)
+	add := func(desktop, remote string) {
+		if toDesktop {
+			desktop, remote = remote, desktop
+		}
+		out[desktop] = remote
+	}
+	add(desktopID, s.remoteID)
+	for id, doc := range s.docs {
+		add(id, doc.remoteID)
+	}
+	return out
+}
+
+// remember records a document returned by the helper; a known document keeps its desktop id.
+func (s *remoteSession) remember(opened any) {
+	result, _ := opened.(map[string]any)
+	document, _ := result["document"].(map[string]any)
+	remoteID, _ := document["id"].(string)
+	path, _ := document["relativePath"].(string)
+	if remoteID == "" || path == "" {
+		return
+	}
+	for _, doc := range s.docs {
+		if doc.remoteID == remoteID {
+			return
+		}
+	}
+	s.docs[remoteID] = remoteDocument{path: path, remoteID: remoteID}
 }
 
 // NewManager creates a manager; emit may be nil.
@@ -463,6 +505,31 @@ func (m *Manager) Browse(ctx context.Context, id, path string, offset, limit int
 }
 
 // OpenFolder opens a Code Studio session on the server rooted at the canonical path.
+// reopenDocuments registers the open tabs with a new helper session. The desktop keeps its buffers
+// and revisions, so a file changed meanwhile is still a conflict; one that is gone fails when saved.
+func (m *Manager) reopenDocuments(ctx context.Context, id string, session *remoteSession) {
+	m.mu.Lock()
+	docs := maps.Clone(session.docs)
+	m.mu.Unlock()
+	for docID, doc := range docs {
+		raw, err := m.call(ctx, id, "OpenDocument", session.remoteID, doc.path)
+		if err != nil {
+			continue
+		}
+		var opened struct {
+			Document struct {
+				ID string `json:"id"`
+			} `json:"document"`
+		}
+		if json.Unmarshal(raw, &opened) != nil || opened.Document.ID == "" {
+			continue
+		}
+		m.mu.Lock()
+		session.docs[docID] = remoteDocument{path: doc.path, remoteID: opened.Document.ID}
+		m.mu.Unlock()
+	}
+}
+
 func (m *Manager) OpenFolder(ctx context.Context, id, path string) (map[string]any, error) {
 	session, err := m.openRemote(ctx, id, path, "")
 	if err != nil {
@@ -510,8 +577,16 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 	if desktopID == "" {
 		desktopID = SessionPrefix + id + "~" + newID()
 	}
-	current.sessions[desktopID] = &remoteSession{root: root, remoteID: remoteID}
+	previous := current.sessions[desktopID]
+	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}}
+	if previous != nil {
+		maps.Copy(opened.docs, previous.docs)
+	}
+	current.sessions[desktopID] = opened
 	m.mu.Unlock()
+	if previous != nil && previous.remoteID != remoteID {
+		m.reopenDocuments(ctx, id, opened)
+	}
 	rewritten := rewrite(session, id, map[string]string{remoteID: desktopID}, true)
 	out, _ := rewritten.(map[string]any)
 	return out, nil
@@ -544,11 +619,14 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	if current != nil {
 		session = current.sessions[sessionID]
 	}
+	var toRemote map[string]string
+	if session != nil {
+		toRemote = session.ids(sessionID, false)
+	}
 	m.mu.Unlock()
 	if session == nil {
 		return nil, &Error{Code: CodeDisconnected, Message: "This remote session is closed. Reopen the folder."}
 	}
-	toRemote := map[string]string{sessionID: session.remoteID}
 	remoteArgs, _ := rewrite(args, id, toRemote, false).([]any)
 	raw, err := m.call(ctx, id, method, remoteArgs...)
 	if err != nil {
@@ -564,7 +642,19 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
-	return rewrite(result, id, map[string]string{session.remoteID: sessionID}, true), nil
+	m.mu.Lock()
+	switch method {
+	case "OpenDocument":
+		session.remember(result)
+	case "CloseDocument":
+		if len(args) > 1 {
+			docID, _ := args[1].(string)
+			delete(session.docs, docID)
+		}
+	}
+	toDesktop := session.ids(sessionID, true)
+	m.mu.Unlock()
+	return rewrite(result, id, toDesktop, true), nil
 }
 
 func sessionArg(args []any) string {
@@ -590,7 +680,7 @@ func (m *Manager) forwardEvent(id string, generation uint64, frame protocol.Fram
 	}
 	ids := map[string]string{}
 	for desktopID, s := range current.sessions {
-		ids[s.remoteID] = desktopID
+		maps.Copy(ids, s.ids(desktopID, true))
 	}
 	m.mu.Unlock()
 	var event map[string]any
@@ -603,7 +693,7 @@ func (m *Manager) forwardEvent(id string, generation uint64, frame protocol.Fram
 	m.emit("code-studio:event", rewrite(event, id, ids, true))
 }
 
-// rewrite maps session ids by exact match anywhere, and URIs only in fields whose key ends in
+// rewrite maps session and document ids by exact match anywhere, and URIs only in fields whose key ends in
 // "uri": file contents are never touched. toDesktop picks file:// → adomnia-ssh://<id>.
 func rewrite(value any, id string, ids map[string]string, toDesktop bool) any {
 	switch v := value.(type) {

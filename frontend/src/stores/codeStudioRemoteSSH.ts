@@ -4,7 +4,7 @@ import * as RemoteSSH from '../../bindings/github.com/Andrea-Cavallo/adOmnia/rem
 import type { Profile, Status, HostKey, Recent } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
-import { useCodeStudioStore } from './codeStudio'
+import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 
 export type RemoteStep = 'connect' | 'hostkey' | 'browse' | 'manage'
@@ -22,6 +22,8 @@ interface RemoteSSHState {
   connectionId: string | null
   listing: Listing | null
   logs: string
+  /** Disconnect waiting for Save/Discard: the dirty documents of that connection. */
+  unsaved: { connectionId: string; documents: GoIDEEditorDocument[] } | null
   show: (step?: RemoteStep, connectionId?: string | null) => Promise<void>
   close: () => void
   connect: (profile: Profile) => Promise<void>
@@ -30,7 +32,8 @@ interface RemoteSSHState {
   browse: (path: string, append?: boolean) => Promise<void>
   openFolder: (path: string) => Promise<void>
   reconnect: (connectionId: string) => Promise<void>
-  disconnect: (connectionId: string) => Promise<void>
+  disconnect: (connectionId: string, discardDocuments?: boolean) => Promise<void>
+  settleUnsaved: (save: boolean) => Promise<void>
   loadLogs: (connectionId: string) => Promise<void>
 }
 
@@ -44,7 +47,7 @@ export function connectionOfSession(sessionId: string | null | undefined): strin
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
-  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '',
+  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null,
 
   show: async (step = 'connect', connectionId = null) => {
     const ready = Object.values(get().statuses).find((status) => status.state === 'ready')
@@ -124,16 +127,30 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     finally { set({ busy: false }) }
   },
 
-  disconnect: async (connectionId) => {
+  disconnect: async (connectionId, discardDocuments = false) => {
     const studio = useCodeStudioStore.getState()
+    const documents = studio.documents.filter((item) => item.dirty && connectionOfSession(item.document.sessionId) === connectionId)
+    if (documents.length && !discardDocuments) return set({ unsaved: { connectionId, documents } })
     const remote = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
     for (const session of remote) {
       await studio.selectSession(session.id)
-      // closeActiveSession keeps dirty buffers: if the user keeps them, the connection stays up.
-      if (!await useCodeStudioStore.getState().closeActiveSession()) return
+      if (!await useCodeStudioStore.getState().closeActiveSession(discardDocuments)) return
     }
     await RemoteSSH.Disconnect(connectionId)
     set({ open: false })
+  },
+
+  settleUnsaved: async (save) => {
+    const pending = get().unsaved
+    if (!pending) return
+    set({ unsaved: null })
+    if (save) {
+      for (const item of pending.documents) {
+        // A refused save (conflict) keeps the connection up and shows the editor, where the banner explains it.
+        if (!await useCodeStudioStore.getState().saveDocument(item.document.id)) return set({ open: false })
+      }
+    }
+    await get().disconnect(pending.connectionId, true)
   },
 
   loadLogs: async (connectionId) => {

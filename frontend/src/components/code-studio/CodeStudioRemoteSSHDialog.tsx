@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, Folder, FolderOpen, Home, KeyRound, Server, ShieldAlert } from 'lucide-react'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
+import { UnsavedChangesDialog } from './CodeStudioDialogs'
+import { confirm } from '@/lib/confirmDialog'
 import { subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { Profile } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 
@@ -13,6 +15,7 @@ const STATE_LABEL: Record<string, string> = {
 export function CodeStudioRemoteSSHDialog() {
   const store = useRemoteSSHStore()
   useEffect(() => { subscribeRemoteSSHEvents() }, [])
+  if (store.unsaved) return <UnsavedChangesDialog open documents={store.unsaved.documents} onSave={() => store.settleUnsaved(true)} onDiscard={() => store.settleUnsaved(false)} onCancel={() => useRemoteSSHStore.setState({ unsaved: null })} />
   if (!store.open) return null
   const status = store.connectionId ? store.statuses[store.connectionId] : undefined
   const progress = store.busy && status ? STATE_LABEL[status.state] : null
@@ -156,9 +159,11 @@ function Manage() {
         <CodeStudioButton small onClick={() => void store.reconnect(id)} loading={store.busy}>Reconnect</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.show('browse', id)} disabled={status.state !== 'ready'}>Open Remote Folder…</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.loadLogs(id)}>Refresh logs</CodeStudioButton>
-        <CodeStudioButton small variant="danger" onClick={() => {
-          if (window.confirm(`Disconnect from ${status.label}?\nRemote folders: ${status.roots?.join(', ') || 'none'}\nUnsaved edits are kept: you will be asked first.`)) void store.disconnect(id)
-        }}>Disconnect</CodeStudioButton>
+        <CodeStudioButton small variant="danger" onClick={() => void confirm({
+          title: 'Disconnect from the server?', message: 'The remote folders close and the helper stops. You are asked first about unsaved files.',
+          details: [{ label: 'Host', value: status.label, mono: true }, { label: 'Remote folders', value: status.roots?.join(', ') || 'none', mono: true }],
+          confirmLabel: 'Disconnect', variant: 'danger',
+        }).then((ok) => { if (ok) void store.disconnect(id) })}>Disconnect</CodeStudioButton>
       </div>
       <CodeStudioField label="Remote logs (ssh and helper diagnostics, this connection only)">
         <pre className="gs-mono max-h-56 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] p-2 text-[11px]">{store.logs || 'No log lines yet.'}</pre>

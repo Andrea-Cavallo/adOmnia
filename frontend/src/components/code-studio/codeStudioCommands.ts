@@ -488,9 +488,11 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'view.zenMode') return context.detached ? 'Available in the main window' : true
   if (id === 'file.openProject' || id === 'file.newProject' || id === 'file.clone' || id === 'help.shortcuts') return true
   if (id === 'remote.connect' || id === 'remote.openFolder') return true
-  if (!context.hasSession) return NO_PROJECT
+  // Files, actions and panels need no language server (Shift Shift already opens it without one).
+  if (id === 'nav.searchEverywhere') return context.hasSession ? true : NO_PROJECT
   const remote = remoteAvailability(id, !!context.remoteSession)
   if (remote !== null) return remote
+  if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED

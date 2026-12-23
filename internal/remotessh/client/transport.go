@@ -30,7 +30,8 @@ func (t *Transport) commonArgs(p Profile) []string {
 		"-o", "ConnectTimeout=15",
 		"-o", "ServerAliveInterval=15",
 		"-o", "ServerAliveCountMax=3",
-		"-o", "LogLevel=ERROR",
+		// INFO, not ERROR: with ConnectTimeout, Windows OpenSSH reports a refused connection only at INFO.
+		"-o", "LogLevel=INFO",
 	}
 	if t.KnownHostsFile != "" {
 		args = append(args, "-o", "UserKnownHostsFile="+t.KnownHostsFile)
@@ -41,8 +42,7 @@ func (t *Transport) commonArgs(p Profile) []string {
 // command builds `ssh <opts> -- <dest> <remote command>` with strict host key checking.
 func (t *Transport) command(ctx context.Context, p Profile, remote string) *exec.Cmd {
 	args := append(t.commonArgs(p), "-o", "StrictHostKeyChecking=yes", "--", p.Destination(), remote)
-	cmd := exec.CommandContext(ctx, t.OpenSSH.SSH, args...)
-	procutil.Hide(cmd)
+	cmd := procutil.CommandContext(ctx, t.OpenSSH.SSH, args...)
 	cmd.WaitDelay = 3 * time.Second
 	return cmd
 }
@@ -98,7 +98,7 @@ func (t *Transport) ProbeHostKey(ctx context.Context, p Profile, e Effective) (H
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	args := []string{
-		"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "LogLevel=ERROR",
+		"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "LogLevel=INFO",
 		"-o", "UserKnownHostsFile=" + knownHosts, "-o", "GlobalKnownHostsFile=" + global,
 		"-o", "StrictHostKeyChecking=accept-new", "-o", "UpdateHostKeys=no",
 		"-o", "PubkeyAuthentication=no", "-o", "PasswordAuthentication=no",

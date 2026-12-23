@@ -321,6 +321,17 @@ func TestFixtureTwoTargetsSamePathAreDistinctAndSaveFS01(t *testing.T) {
 	if got := dockerExec(t, targetA, "cat ~/project/run.sh | tr -d '\\r'"); got != "#!/bin/sh\necho two file:///kept" {
 		t.Fatalf("server content = %q", got)
 	}
+	// Reconnect: the new helper assigns new document ids, but open tabs keep theirs and still save.
+	if _, err := m.Reconnect(ctx, byPort[2222]); err != nil {
+		t.Fatal(err)
+	}
+	saved, err = m.Invoke(ctx, "SaveDocument", []any{sessions[2222], docID, edited + "# after\r\n", saved.(map[string]any)["diskToken"].(string), false})
+	if err != nil {
+		t.Fatalf("save after reconnect: %v", err)
+	}
+	if got := saved.(map[string]any)["document"].(map[string]any)["id"]; got != docID {
+		t.Fatalf("document id changed after reconnect: %v", got)
+	}
 	// External change → stale revision is refused, never silently overwritten.
 	dockerExec(t, targetA, "echo external >> ~/project/run.sh")
 	_, err = m.Invoke(ctx, "SaveDocument", []any{sessions[2222], docID, "lost", saved.(map[string]any)["diskToken"].(string), false})
@@ -336,6 +347,13 @@ func TestFixtureTwoTargetsSamePathAreDistinctAndSaveFS01(t *testing.T) {
 	dockerExec(t, targetA, "rm -f ~/project/run.sh")
 	if _, err := m.Invoke(ctx, "StartRun", []any{map[string]any{"sessionId": sessions[2222]}}); err == nil {
 		t.Fatal("unlisted method ran")
+	}
+	// The desktop asks for active runs before it closes a project: a refusal here blocks Disconnect.
+	if active, err := m.Invoke(ctx, "HasActiveRuns", []any{sessions[2222]}); err != nil || active != false {
+		t.Fatalf("HasActiveRuns = %v, %v", active, err)
+	}
+	if _, err := m.Invoke(ctx, "CloseSession", []any{sessions[2222]}); err != nil {
+		t.Fatal(err)
 	}
 	for _, id := range byPort {
 		m.Disconnect(id)

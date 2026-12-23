@@ -298,7 +298,8 @@ export function CodeStudioPanel() {
   const activeSessionTrusted = activeSession?.project.authorization === 'tooling-permitted'
   const activeSessionHasGo = activeSession ? projectHasGo(activeSession.project) : false
   useEffect(() => {
-    if (!activeSessionId || !activeSessionTrusted || !activeSessionHasGo) return
+    // Le sessioni Remote SSH non hanno ancora toolchain né gopls sul server: niente rilevamento automatico.
+    if (!activeSessionId || !activeSessionTrusted || !activeSessionHasGo || isRemoteSessionId(activeSessionId)) return
     void (async () => {
       if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
       await useCodeStudioLspStore.getState().ensureStarted(activeSessionId)
@@ -735,7 +736,7 @@ export function CodeStudioPanel() {
 
   const authorize = async (allowed: boolean) => {
     await store.setToolAuthorization(allowed)
-    if (!allowed || !store.activeSessionId) return
+    if (!allowed || !store.activeSessionId || isRemoteSessionId(store.activeSessionId)) return
     await store.detectToolchain()
     await useCodeStudioLspStore.getState().ensureStarted(store.activeSessionId)
   }
@@ -744,7 +745,8 @@ export function CodeStudioPanel() {
   // un "no" vale per la sessione, poi si autorizza da Go → Trust Project Tools.
   const trustAsked = useRef(new Set<string>())
   useEffect(() => {
-    if (!activeSession || activeSessionTrusted || trustAsked.current.has(activeSession.id)) return
+    // Remote SSH: nessuno strumento gira ancora sul server, quindi non c'è nulla da autorizzare.
+    if (!activeSession || activeSessionTrusted || isRemoteSessionId(activeSession.id) || trustAsked.current.has(activeSession.id)) return
     trustAsked.current.add(activeSession.id)
     void confirm({
       title: 'Trust this folder?',

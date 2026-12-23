@@ -76,6 +76,8 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('debug.debug', remote)).toMatch(/Remote SSH/)
     expect(commandAvailability('file.save', remote)).toBe(true)
     expect(commandAvailability('remote.disconnect', remote)).toBe(true)
+    expect(commandAvailability('nav.searchEverywhere', { ...remote, lspState: 'stopped' })).toBe(true)
+    expect(commandAvailability('remote.disconnect', { ...ready, hasSession: false })).toMatch(/remote folder/)
     expect(commandAvailability('remote.disconnect', ready)).toMatch(/remote folder/)
     expect(commandAvailability('remote.connect', { ...ready, hasSession: false })).toBe(true)
     expect(commandAvailability('run.run', ready)).toBe(commandAvailability('run.run', { ...ready, remoteSession: false }))

@@ -1,4 +1,5 @@
 import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import type { EnvironmentPlan } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/python/models'
 import type { CamelComponent, CamelIndex, JVMHeapSample, JVMProcess, MainClassInfo, MyBatisIndex, PomDependency, SpringEndpoint, TreeNode, SpringIndex, SpringMetadataReport, VersionInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
 import type { CargoTreeNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/rust/models'
@@ -699,10 +700,13 @@ export async function saveGoIDESessionView(sessionId: string, view: GoIDESession
 }
 
 export async function rememberGoIDEBuffer(sessionId: string, relativePath: string, content: string, diskToken: string): Promise<void> {
+  // ponytail: Remote SSH has no crash recovery yet (desktop-side store keyed by remote identity is P5.4).
+  if (isRemoteSessionId(sessionId)) return
   await GoIDEBindings.RememberBuffer(sessionId, relativePath, content, diskToken)
 }
 
 export async function forgetGoIDEBuffer(sessionId: string, relativePath: string): Promise<void> {
+  if (isRemoteSessionId(sessionId)) return
   await GoIDEBindings.ForgetBuffer(sessionId, relativePath)
 }
 

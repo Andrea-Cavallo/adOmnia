@@ -73,6 +73,7 @@ func TestClassifySSH(t *testing.T) {
 		"ssh: Could not resolve hostname nope: No such host is known.":           CodeDNS,
 		"ssh: connect to host h port 22: Connection timed out":                   CodeTimeout,
 		"ssh: connect to host h port 22: Connection refused":                     CodeRefused,
+		"banner exchange: Connection to UNKNOWN port -1: Connection refused":     CodeRefused, // Windows OpenSSH with ConnectTimeout
 		"dev@h: Permission denied (publickey).":                                  CodeAuth,
 	}
 	for stderr, want := range cases {
