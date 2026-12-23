@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"sync"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
@@ -16,8 +17,16 @@ import (
 // Serve runs one negotiated connection. EOF and close cancel all outstanding calls.
 // input must unblock Read when closed; the transport owner must also unblock output
 // on disconnect. Writes apply backpressure directly: there is no event/chunk queue.
-func Serve(input io.ReadCloser, output io.Writer, version string) error {
-	return serve(input, output, version, func(s *codestudio.Service) invokeFunc { return NewDispatcher(s).Invoke })
+// toolchains is where Go versions are installed (tools go in its sibling "tools"); empty disables installs.
+func Serve(input io.ReadCloser, output io.Writer, version, toolchains string) error {
+	return serve(input, output, version, func(s *codestudio.Service) invokeFunc {
+		if toolchains != "" {
+			if err := s.ConfigureToolchainStorage(toolchains); err != nil {
+				log.Print(err) // installs will say the folder is not configured; everything else works
+			}
+		}
+		return NewDispatcher(s).Invoke
+	})
 }
 
 type invokeFunc func(context.Context, string, jsontext.Value) (jsontext.Value, error)

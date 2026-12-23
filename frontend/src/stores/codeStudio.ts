@@ -477,6 +477,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDEConfiguredBuild(sessionId, configId)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -492,6 +493,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDEConfiguredRun(sessionId, configId, secrets)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -1053,7 +1055,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
 
   detectToolchain: async () => {
     const sessionId = get().activeSessionId
-    // Remote SSH: nessuna toolchain sul server finché l'esecuzione remota non esiste; ogni chiamante passa da qui.
+    // Remote SSH: la rileva useRemoteToolsStore.detect; il risultato arriva con l'evento toolchain.detected.
     if (!sessionId || isRemoteSessionId(sessionId)) return
     set({ loading: true, error: null })
     try {
@@ -1084,6 +1086,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDERun({
         language: partial.language,
         sessionId,
@@ -1143,6 +1146,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     const runId = providedId ?? (sessionId ? get().activeRunBySession[sessionId] : null)
     if (!runId || !sessionId) return
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await restartGoIDERun(runId)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -1261,6 +1265,17 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 }))
+
+/**
+ * Remote SSH: the server builds what is on its own disk, so unsaved edits are saved before a run or a test.
+ * A refused save (conflict, connection lost) throws: the task must not start on the old text.
+ */
+export async function saveBeforeRemoteRun(sessionId: string): Promise<void> {
+  if (!isRemoteSessionId(sessionId) || await useCodeStudioStore.getState().saveAllDocuments(sessionId)) return
+  const { documents, error } = useCodeStudioStore.getState()
+  const failed = documents.find((item) => item.document.sessionId === sessionId && item.dirty)
+  throw new Error(`Not started: ${failed?.document.relativePath ?? 'a file'} could not be saved on the server.${error ? ` ${error}` : ''}`)
+}
 
 // ponytail: in memoria, non persistito; dopo un riavvio "ripristina" riapre tutti i pannelli.
 let toolWindowsBeforeMaximize: Pick<GoIDELayout, 'projectOpen' | 'structureOpen' | 'bottomOpen'> | null = null

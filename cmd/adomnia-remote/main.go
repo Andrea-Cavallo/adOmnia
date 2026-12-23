@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
@@ -27,7 +28,11 @@ func main() {
 	// A dropped connection must reach Serve as a write error, so it stops its processes, instead of
 	// killing the helper with SIGPIPE. Notify, not Ignore: children would inherit an ignored signal.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	if err := remotessh.Serve(os.Stdin, os.Stdout, Version); err != nil {
+	toolchains := ""
+	if home, err := os.UserHomeDir(); err == nil {
+		toolchains = filepath.Join(home, ".adomnia-server", "toolchains")
+	}
+	if err := remotessh.Serve(os.Stdin, os.Stdout, Version, toolchains); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}

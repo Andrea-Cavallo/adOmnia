@@ -102,6 +102,16 @@ type remoteSession struct {
 	// terminals of the current helper process: they end with it and never survive a reconnect.
 	terminals map[string]remoteTerminal // desktop terminal id → helper terminal
 	trusted   bool                      // the user allowed tools: pushed again to every new helper
+	// runs are the runs and test runs of the current helper process, finished ones too.
+	runs map[string]string // desktop run id → helper run id
+	// work are the runs and downloads in progress on the helper, by id: they end with it too.
+	work map[string]remoteWork
+}
+
+type remoteWork struct {
+	kind     string // the event that reported it
+	remoteID string
+	state    map[string]any // its last payload
 }
 
 type remoteTerminal struct {
@@ -145,6 +155,9 @@ func (s *remoteSession) ids(desktopID string, toDesktop bool) map[string]string 
 	}
 	for id, terminal := range s.terminals {
 		add(id, terminal.remoteID)
+	}
+	for id, remoteID := range s.runs {
+		add(id, remoteID)
 	}
 	return out
 }
@@ -371,15 +384,16 @@ func (m *Manager) watch(id string, conn *Conn) {
 	}
 	m.mu.Unlock()
 	if ours {
-		m.endTerminals(id)
+		m.endServerWork(id)
 	}
 	if ours && !closing {
 		m.setState(id, StateFailed, &Error{Code: CodeDisconnected, Message: "The connection to the server was lost. Reconnect to continue; unsaved edits stay in the editor."})
 	}
 }
 
-// endTerminals reports the shells that went away with the helper: its own exit events cannot arrive.
-func (m *Manager) endTerminals(id string) {
+// endServerWork reports the shells, runs and downloads that went away with the helper: its own exit events
+// cannot arrive.
+func (m *Manager) endServerWork(id string) {
 	m.mu.Lock()
 	var events []map[string]any
 	if current := m.conns[id]; current != nil {
@@ -395,6 +409,8 @@ func (m *Manager) endTerminals(id string) {
 				event("terminal.exited", map[string]any{"id": terminalID, "sessionId": sessionID, "status": "closed"})
 			}
 			clear(session.terminals)
+			clear(session.runs)
+			events = append(events, session.endWork(sessionID)...)
 		}
 	}
 	m.mu.Unlock()
@@ -439,7 +455,7 @@ func (m *Manager) Cancel(id string) {
 // Disconnect closes the connection and forgets its sessions; other connections are untouched.
 func (m *Manager) Disconnect(id string) {
 	m.Cancel(id)
-	m.endTerminals(id)
+	m.endServerWork(id)
 	m.mu.Lock()
 	current := m.conns[id]
 	if current != nil {
@@ -468,7 +484,7 @@ func (m *Manager) Reconnect(ctx context.Context, id string) (ConnectResult, erro
 	if conn != nil {
 		conn.Close()
 	}
-	m.endTerminals(id)
+	m.endServerWork(id)
 	m.setState(id, StateReconnecting, nil)
 	result, err := m.Connect(ctx, profile)
 	if err != nil || result.HostKeyPrompt != nil {
@@ -624,6 +640,9 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 	if err != nil {
 		return nil, err
 	}
+	if err := m.restoreRunConfigurations(ctx, id, root, remoteID); err != nil {
+		m.log(id, "run configurations not restored: "+err.Error())
+	}
 	m.mu.Lock()
 	current := m.conns[id]
 	if desktopID == "" {
@@ -637,11 +656,11 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 		desktopID = SessionPrefix + id + "~" + newID()
 	}
 	previous := current.sessions[desktopID]
-	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, terminals: map[string]remoteTerminal{}, trusted: trusted}
+	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, terminals: map[string]remoteTerminal{}, trusted: trusted, runs: map[string]string{}, work: map[string]remoteWork{}}
 	if previous != nil {
 		maps.Copy(opened.docs, previous.docs)
 		if previous.remoteID == remoteID {
-			opened.terminals = previous.terminals // the same helper session, reopened
+			opened.terminals, opened.runs, opened.work = previous.terminals, previous.runs, previous.work // the same helper session, reopened
 		}
 	}
 	current.sessions[desktopID] = opened
@@ -679,11 +698,20 @@ func (m *Manager) pushTrust(ctx context.Context, id, root, remoteID string, proj
 		return false, err
 	}
 	project["authorization"] = session.Project.Authorization
-	return true, nil
+	return true, m.pushTools(ctx, id, remoteID)
 }
 
-// terminalArg splits a desktop terminal id (ssh~<connection>~<session>~<helper terminal id>).
-func terminalArg(arg string) (sessionID string, ok bool) {
+func (m *Manager) log(id, line string) {
+	m.mu.Lock()
+	current := m.conns[id]
+	m.mu.Unlock()
+	if current != nil {
+		current.logs.Add(line)
+	}
+}
+
+// resourceArg splits a desktop terminal or run id (ssh~<connection>~<session>~<helper id>).
+func resourceArg(arg string) (sessionID string, ok bool) {
 	if strings.HasPrefix(arg, SessionPrefix) && strings.Count(arg, "~") == 3 {
 		return arg[:strings.LastIndexByte(arg, '~')], true
 	}
@@ -704,7 +732,7 @@ func ConnectionOf(sessionID string) (string, bool) {
 // are refused here with a reason the UI shows, never run locally.
 func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, error) {
 	target := sessionArg(args)
-	sessionID, isTerminal := terminalArg(target)
+	sessionID, isResource := resourceArg(target)
 	id, ok := ConnectionOf(sessionID)
 	if !ok {
 		return nil, &Error{Code: CodeUnsupported, Message: "Not a remote session."}
@@ -719,17 +747,16 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		session = current.sessions[sessionID]
 	}
 	var toRemote map[string]string
-	terminalAlive := false
+	alive := false
 	if session != nil {
 		toRemote = session.ids(sessionID, false)
-		_, terminalAlive = session.terminals[target]
+		_, isTerminal := session.terminals[target]
+		_, isRun := session.runs[target]
+		alive = isTerminal || isRun
 	}
 	m.mu.Unlock()
-	if isTerminal && !terminalAlive {
-		if method == "CloseTerminal" {
-			return nil, nil // it ended with its connection: only the tab is left to close
-		}
-		return nil, &Error{Code: CodeDisconnected, Message: "This terminal ended with its connection. Open a new one."}
+	if isResource && !alive {
+		return nil, deadResource(method)
 	}
 	if session == nil {
 		return nil, &Error{Code: CodeDisconnected, Message: "This remote session is closed. Reopen the folder."}
@@ -754,9 +781,22 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		if err := m.Store.SetTrusted(id, session.root, allowed); err != nil {
 			return nil, err
 		}
+		if allowed {
+			if err := m.pushTools(ctx, id, session.remoteID); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if runConfigurationChanges[method] {
+		if err := m.saveRunConfigurations(ctx, id, session); err != nil {
+			return nil, err
+		}
 	}
 	m.mu.Lock()
+	session.noteStarted(sessionID, method, result)
 	switch method {
+	case "ForgetRun":
+		delete(session.runs, target)
 	case "SetToolAuthorization":
 		if len(args) > 1 {
 			session.trusted, _ = args[1].(bool)
@@ -808,6 +848,10 @@ func (m *Manager) forwardEvent(id string, generation uint64, frame protocol.Fram
 	for desktopID, s := range current.sessions {
 		if s.remoteID == event["sessionId"] {
 			s.noteTerminal(desktopID, kind, remoteID)
+			if strings.HasPrefix(kind, "run.") || kind == "tests.updated" {
+				s.noteRun(desktopID, remoteID)
+			}
+			s.noteWork(kind, remoteID, event["payload"])
 		}
 		maps.Copy(ids, s.ids(desktopID, true))
 	}

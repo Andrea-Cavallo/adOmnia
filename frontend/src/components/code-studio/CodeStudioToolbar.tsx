@@ -110,10 +110,11 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const detachedStudios = usePanelWindowsStore((state) => state.detached)
   const startPanelWindows = usePanelWindowsStore((state) => state.start)
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
-  // Build, run, test and debug do not run on a Remote SSH server yet, trusted or not.
+  // Debug and the desktop toolchain settings do not reach a Remote SSH server yet, trusted or not.
   const remote = isRemoteSessionId(activeSession.id)
-  const authorized = !remote && activeSession.project.authorization === 'tooling-permitted'
-  const untrustedReason = remote ? REMOTE_UNAVAILABLE : 'Trust the project first'
+  const authorized = activeSession.project.authorization === 'tooling-permitted'
+  const untrustedReason = 'Trust the project first'
+  const localToolsReason = remote ? 'Click the SSH indicator in the status bar to manage the tools of the server' : untrustedReason
   const running = activeExecution?.status === 'running'
   const executions = useCodeStudioStore(state => state.executions)
   const liveSessions = useDevSessionStore(state => state.sessions)
@@ -215,9 +216,9 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
       { id: 'test', label: 'Test project unit', icon: Check, disabled: !!testReason || loading, disabledReason: testReason || 'An operation is in progress' },
       { id: 'studios', label: 'Open studio in a window', icon: LayoutGrid, submenu: menuItems('studios'), separatorBefore: true },
       ...(showGoTools ? [{ id: 'go-tools', label: 'Go tools', icon: Settings2, submenu: [
-        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: !authorized, disabledReason: untrustedReason },
-        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: !authorized, disabledReason: untrustedReason },
-        { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch },
+        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: remote || !authorized, disabledReason: localToolsReason },
+        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: remote || !authorized, disabledReason: localToolsReason },
+        { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch, disabled: remote, disabledReason: REMOTE_UNAVAILABLE },
         { id: 'tidy', label: 'go mod tidy…', icon: PackageCheck, disabled: !toolsReady || running, disabledReason: running ? 'A process is running' : 'Go tools are not ready' },
       ] }] : []),
       { id: 'close', label: 'Close Project', icon: FolderX, separatorBefore: true, disabled: loading, disabledReason: 'An operation is in progress' },

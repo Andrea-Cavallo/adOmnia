@@ -3,7 +3,9 @@ import { AlertCircle, Folder, FolderOpen, Home, KeyRound, Server, ShieldAlert } 
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
 import { UnsavedChangesDialog } from './CodeStudioDialogs'
 import { confirm } from '@/lib/confirmDialog'
-import { subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
+import { connectionOfSession, subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
+import { useCodeStudioStore } from '@/stores/codeStudio'
+import { CodeStudioRemoteTools } from './CodeStudioRemoteTools'
 import { Profile } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 
 const STATE_LABEL: Record<string, string> = {
@@ -146,6 +148,10 @@ function Manage() {
   const store = useRemoteSSHStore()
   const id = store.connectionId
   const status = id ? store.statuses[id] : undefined
+  const sessions = useCodeStudioStore((state) => state.sessions)
+  const activeId = useCodeStudioStore((state) => state.activeSessionId)
+  const folders = sessions.filter((item) => connectionOfSession(item.id) === id)
+  const session = folders.find((item) => item.id === activeId) ?? folders[0]
   if (!id || !status) return <p className="text-[12px]">No connection selected.</p>
   return (
     <>
@@ -165,6 +171,7 @@ function Manage() {
           confirmLabel: 'Disconnect', variant: 'danger',
         }).then((ok) => { if (ok) void store.disconnect(id) })}>Disconnect</CodeStudioButton>
       </div>
+      {status.state === 'ready' && session && <CodeStudioRemoteTools sessionId={session.id} host={status.label} trusted={session.project.authorization === 'tooling-permitted'} />}
       <CodeStudioField label="Remote logs (ssh and helper diagnostics, this connection only)">
         <pre className="gs-mono max-h-56 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] p-2 text-[11px]">{store.logs || 'No log lines yet.'}</pre>
       </CodeStudioField>

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"os"
 	"reflect"
 	"slices"
 	"sync"
@@ -48,16 +49,24 @@ var SessionMethods = []string{
 	// that name a terminal carry its desktop id, <session>~<helper terminal id>, as first argument.
 	"SetToolAuthorization", "ListTerminalProfiles", "OpenTerminal", "ListTerminals", "HasActiveTerminals",
 	"WriteTerminal", "ResizeTerminal", "RenameTerminal", "CloseTerminal",
+	// Tools (P2.5): installs run on the server, in ~/.adomnia-server, after the user confirmed the command.
+	"InstallGopls", "InstallDelve", "ListToolchainReleases", "InstallToolchain",
+	// Build, run and test (P2.6): processes on the server. A run id carries its session like a terminal id.
+	"StartRun", "StopRun", "RestartRun", "WriteRunInput", "ForgetRun", "ListRunTargets", "GetRunSuggestions",
+	"StartConfiguredRun", "StartConfiguredBuild", "SaveRunConfiguration", "DuplicateRunConfiguration",
+	"RenameRunConfiguration", "ReorderRunConfigurations", "DeleteRunConfiguration",
+	"StartTests", "GetTestRun", "GetTestOutput", "ListTestRuns", "AffectedTestPackages",
 }
 
 // helperMethods are called by the desktop itself, outside a session.
-var helperMethods = []string{"GetCapabilities", "ListSessions", "OpenProject"}
+var helperMethods = []string{"GetCapabilities", "ListSessions", "OpenProject", "RestoreRunConfigurations"}
 
 // Dispatcher exposes a fixed allowlist, looked up by name; never the whole exported method set.
 type Dispatcher struct{ methods map[string]reflect.Value }
 
-// NewDispatcher binds exactly SessionMethods, helperMethods and BrowseDirectory.
+// NewDispatcher binds exactly SessionMethods, helperMethods, BrowseDirectory and the toolbox methods.
 func NewDispatcher(service *codestudio.Service) *Dispatcher {
+	service.RefuseRunTargets()
 	methods := map[string]reflect.Value{"BrowseDirectory": reflect.ValueOf(BrowseDirectory)}
 	value := reflect.ValueOf(service)
 	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
@@ -67,6 +76,10 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 		}
 		methods[name] = method
 	}
+	tools := &toolbox{service: service, basePath: os.Getenv("PATH")}
+	methods["SetToolAuthorization"] = reflect.ValueOf(tools.SetToolAuthorization)
+	methods["ConfigureServerTools"] = reflect.ValueOf(tools.ConfigureServerTools)
+	methods["DetectServerTools"] = reflect.ValueOf(tools.DetectServerTools)
 	return &Dispatcher{methods: methods}
 }
 

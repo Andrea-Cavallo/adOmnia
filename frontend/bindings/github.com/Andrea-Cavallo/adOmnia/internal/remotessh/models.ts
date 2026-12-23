@@ -92,6 +92,86 @@ export class Listing {
     }
 }
 
+/**
+ * ServerTool is one tool as the helper finds it on the server. The desktop's own copy never counts.
+ */
+export class ServerTool {
+    "name": string;
+    "available": boolean;
+    "binary"?: string;
+    "version"?: string;
+    "source"?: string;
+
+    /**
+     * path chosen by the user for this host
+     */
+    "override"?: string;
+    "error"?: string;
+
+    /**
+     * Searched lists where a missing tool was looked for, in order.
+     */
+    "searched": string[];
+
+    /** Creates a new ServerTool instance. */
+    constructor($$source: Partial<ServerTool> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("available" in $$source)) {
+            this["available"] = false;
+        }
+        if (!("searched" in $$source)) {
+            this["searched"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerTool instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ServerTool {
+        const $$createField7_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("searched" in $$parsedSource) {
+            $$parsedSource["searched"] = $$createField7_0($$parsedSource["searched"]);
+        }
+        return new ServerTool($$parsedSource as Partial<ServerTool>);
+    }
+}
+
+/**
+ * ServerTools is the result of one detection.
+ */
+export class ServerTools {
+    "tools": ServerTool[];
+
+    /** Creates a new ServerTools instance. */
+    constructor($$source: Partial<ServerTools> = {}) {
+        if (!("tools" in $$source)) {
+            this["tools"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerTools instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ServerTools {
+        const $$createField0_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tools" in $$parsedSource) {
+            $$parsedSource["tools"] = $$createField0_0($$parsedSource["tools"]);
+        }
+        return new ServerTools($$parsedSource as Partial<ServerTools>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = BrowseItem.createFrom;
 const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = ServerTool.createFrom;
+const $$createType4 = $Create.Array($$createType3);

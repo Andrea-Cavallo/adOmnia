@@ -104,6 +104,16 @@ func (m *ToolchainManager[K]) Configure(sessionID K, config ToolchainConfigurati
 	return nil
 }
 
+// RestoreBinary sets the Go binary of the session without validating it, keeping its environment: a path that
+// is gone makes Detect and GoBinary fail instead of falling back to PATH.
+func (m *ToolchainManager[K]) RestoreBinary(sessionID K, binary string) {
+	config := m.Configuration(sessionID)
+	config.GoBinary = binary
+	m.mu.Lock()
+	m.configs[sessionID] = config
+	m.mu.Unlock()
+}
+
 // ConfigureGlobal imposta la toolchain predefinita dei progetti senza configurazione propria.
 func (m *ToolchainManager[K]) ConfigureGlobal(config ToolchainConfiguration) error {
 	config, err := validateToolchainConfiguration(config)

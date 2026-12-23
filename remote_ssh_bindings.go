@@ -93,5 +93,19 @@ func (r *RemoteSSH) Invoke(ctx context.Context, method string, args []any) (any,
 	return r.manager.Invoke(ctx, method, args)
 }
 
+// ServerTools detects go, git, gopls and dlv on the server of a trusted remote session.
+func (r *RemoteSSH) ServerTools(ctx context.Context, sessionID string) (remotessh.ServerTools, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	return r.manager.ServerTools(ctx, sessionID)
+}
+
+// SetServerTool chooses the path of a tool on that server ("" = automatic search).
+func (r *RemoteSSH) SetServerTool(ctx context.Context, sessionID, tool, path string) (remotessh.ServerTools, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	return r.manager.SetServerTool(ctx, sessionID, tool, path)
+}
+
 // SessionMethods lets the frontend disable what remote sessions cannot do, with a reason.
 func (r *RemoteSSH) SessionMethods() []string { return remotessh.SessionMethods }

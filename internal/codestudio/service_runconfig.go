@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
@@ -17,6 +18,22 @@ func (s *Service) ListRunConfigurations(sessionID string) ([]RunConfiguration, e
 		_ = s.saveState()
 	}
 	return s.runConfigs.List(session.ID), nil
+}
+
+// RestoreRunConfigurations replaces the configurations of a session with saved ones, keeping their ids. Paths
+// are checked when a configuration starts: one whose folder is gone must not hide the others.
+func (s *Service) RestoreRunConfigurations(sessionID string, configs []RunConfiguration) error {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return err
+	}
+	all := slices.DeleteFunc(s.runConfigs.Snapshot(), func(config RunConfiguration) bool { return config.SessionID == session.ID })
+	for _, config := range configs {
+		config.SessionID = session.ID
+		all = append(all, config)
+	}
+	s.runConfigs.Replace(all)
+	return nil
 }
 
 // SaveRunConfiguration crea o aggiorna una configurazione dopo averla validata.

@@ -72,7 +72,10 @@ describe('Code Studio command availability', () => {
 
   it('disables server-side commands in Remote SSH sessions with a reason, and keeps local sessions unchanged', () => {
     const remote = { ...ready, remoteSession: true }
-    expect(commandAvailability('run.run', remote)).toMatch(/Remote SSH/)
+    expect(commandAvailability('run.run', remote)).toBe(true)
+    expect(commandAvailability('run.testAll', remote)).toBe(true)
+    expect(commandAvailability('run.run', { ...remote, toolchainReady: false })).toMatch(/on the server/)
+    expect(commandAvailability('run.startWorkspace', remote)).toMatch(/Remote SSH/)
     expect(commandAvailability('debug.debug', remote)).toMatch(/Remote SSH/)
     expect(commandAvailability('file.save', remote)).toBe(true)
     expect(commandAvailability('nav.findInFiles', remote)).toBe(true)

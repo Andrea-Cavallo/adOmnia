@@ -32,6 +32,20 @@ func (s *Service) ConfigureToolchain(sessionID string, config ToolchainConfigura
 	return s.saveState()
 }
 
+// RestoreToolBinaries applies the tool paths saved for a remote host without validating them: detection reports
+// one that is gone, and nothing falls back to another binary. Empty means automatic search.
+func (s *Service) RestoreToolBinaries(sessionID, goBinary, gopls, dlv string) error {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return err
+	}
+	s.toolchain.RestoreBinary(session.ID, goBinary)
+	s.goplsMu.Lock()
+	s.goplsBinaries[session.ID], s.delveBinaries[session.ID] = gopls, dlv
+	s.goplsMu.Unlock()
+	return nil
+}
+
 // ToolchainSettings restituisce la configurazione del progetto e quella globale per l'editor della toolchain.
 func (s *Service) ToolchainSettings(sessionID string) (ToolchainSettings, error) {
 	if _, err := s.session(sessionID); err != nil {

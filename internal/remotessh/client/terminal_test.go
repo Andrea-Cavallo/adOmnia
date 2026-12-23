@@ -21,13 +21,13 @@ func TestLostConnectionEndsTerminalsOnce(t *testing.T) {
 	const session = "ssh~conn~sess"
 	var events []map[string]any
 	m := NewManager(nil, Helpers{}, func(_ string, payload any) { events = append(events, payload.(map[string]any)) })
-	remote := &remoteSession{remoteID: "r1", docs: map[string]remoteDocument{}, terminals: map[string]remoteTerminal{}}
+	remote := &remoteSession{remoteID: "r1", docs: map[string]remoteDocument{}, terminals: map[string]remoteTerminal{}, runs: map[string]string{}}
 	remote.noteTerminal(session, "terminal.opened", "term-1")
 	remote.noteTerminal(session, "terminal.opened", "term-2")
 	remote.noteTerminal(session, "terminal.exited", "term-2")
 	m.conns["conn"] = &entry{logs: &LogRing{}, sessions: map[string]*remoteSession{session: remote}}
-	m.endTerminals("conn")
-	m.endTerminals("conn")
+	m.endServerWork("conn")
+	m.endServerWork("conn")
 	if len(events) != 2 || events[1]["type"] != "terminal.exited" || events[1]["resourceId"] != session+"~term-1" {
 		t.Fatalf("events = %v", events)
 	}

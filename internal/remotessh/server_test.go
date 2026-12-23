@@ -70,7 +70,7 @@ func TestHelperHandshakeDispatchAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { defer server.Close(); done <- Serve(server, server, "test-build") }()
+	go func() { defer server.Close(); done <- Serve(server, server, "test-build", "") }()
 	stream := protocol.Stream{Reader: client, Writer: client}
 	write := func(kind protocol.Kind, id, method string, payload jsontext.Value) {
 		t.Helper()

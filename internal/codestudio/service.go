@@ -18,6 +18,8 @@ import (
 )
 
 type Service struct {
+	// refuseRunTargets is set in the Remote SSH helper (RefuseRunTargets).
+	refuseRunTargets atomic.Bool
 	// serviceTaps raccoglie l'output dei servizi avviati dalle verifiche dei task (SessionID → *serviceTap).
 	serviceTaps sync.Map
 	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).

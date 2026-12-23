@@ -199,6 +199,60 @@ func (s *Store) SetTrusted(connectionID, root string, allowed bool) error {
 	return s.write("trusted.json", trusted)
 }
 
+// ToolOverrides are the tool paths the user chose on that server (tool name → absolute remote path).
+func (s *Store) ToolOverrides(connectionID string) (map[string]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string]string{}
+	if err := s.read("tools.json", &hosts); err != nil {
+		return nil, err
+	}
+	if hosts[connectionID] == nil {
+		return map[string]string{}, nil
+	}
+	return hosts[connectionID], nil
+}
+
+// SetToolOverrides replaces the choices of one server.
+func (s *Store) SetToolOverrides(connectionID string, overrides map[string]string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string]string{}
+	if err := s.read("tools.json", &hosts); err != nil {
+		return err
+	}
+	if len(overrides) == 0 {
+		delete(hosts, connectionID)
+	} else {
+		hosts[connectionID] = overrides
+	}
+	return s.write("tools.json", hosts)
+}
+
+// RunConfigurations are the run configurations saved for a folder of that connection.
+func (s *Store) RunConfigurations(connectionID, root string) ([]map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string][]map[string]any{}
+	err := s.read("run-configurations.json", &hosts)
+	return hosts[connectionID][root], err
+}
+
+// SetRunConfigurations replaces them; the caller removes secret values first.
+func (s *Store) SetRunConfigurations(connectionID, root string, configs []map[string]any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string][]map[string]any{}
+	if err := s.read("run-configurations.json", &hosts); err != nil {
+		return err
+	}
+	if hosts[connectionID] == nil {
+		hosts[connectionID] = map[string][]map[string]any{}
+	}
+	hosts[connectionID][root] = configs
+	return s.write("run-configurations.json", hosts)
+}
+
 func (s *Store) read(name string, target any) error {
 	data, err := os.ReadFile(filepath.Join(s.dir, name))
 	if errors.Is(err, os.ErrNotExist) {

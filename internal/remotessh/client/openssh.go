@@ -58,6 +58,7 @@ func runCapture(ctx context.Context, name string, stdin []byte, args ...string) 
 const (
 	CodeNoOpenSSH         = "openssh_missing"
 	CodeInvalidProfile    = "invalid_profile"
+	CodeInvalidTool       = "invalid_tool"
 	CodeHostKeyUnknown    = "host_key_unknown"
 	CodeHostKeyChanged    = "host_key_changed"
 	CodeDNS               = "dns"

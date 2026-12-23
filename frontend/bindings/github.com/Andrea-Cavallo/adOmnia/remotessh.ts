@@ -105,17 +105,35 @@ export function SaveProfile(profile: client$0.Profile): $CancellablePromise<clie
 }
 
 /**
+ * ServerTools detects go, git, gopls and dlv on the server of a trusted remote session.
+ */
+export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.ServerTools> {
+    return $Call.ByID(1765538270, sessionID).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+/**
  * SessionMethods lets the frontend disable what remote sessions cannot do, with a reason.
  */
 export function SessionMethods(): $CancellablePromise<string[]> {
     return $Call.ByID(3038226414).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
+/**
+ * SetServerTool chooses the path of a tool on that server ("" = automatic search).
+ */
+export function SetServerTool(sessionID: string, tool: string, path: string): $CancellablePromise<remotessh$0.ServerTools> {
+    return $Call.ByID(3702179969, sessionID, tool, path).then(($result: any) => {
         return $$createType8($result);
     });
 }
 
 export function Statuses(): $CancellablePromise<client$0.Status[]> {
     return $Call.ByID(2290316030).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -128,6 +146,7 @@ const $$createType4 = client$0.Recent.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $Create.Map($Create.Any, $Create.Any);
 const $$createType7 = client$0.Profile.createFrom;
-const $$createType8 = $Create.Array($Create.Any);
-const $$createType9 = client$0.Status.createFrom;
-const $$createType10 = $Create.Array($$createType9);
+const $$createType8 = remotessh$0.ServerTools.createFrom;
+const $$createType9 = $Create.Array($Create.Any);
+const $$createType10 = client$0.Status.createFrom;
+const $$createType11 = $Create.Array($$createType10);

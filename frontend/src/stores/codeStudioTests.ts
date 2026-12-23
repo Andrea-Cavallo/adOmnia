@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { subscribeGoIDEEvents, type GoIDEEvent } from '@/lib/code-studio-api'
 import { startGoIDETests, listGoIDETestRuns, type GoIDETestResult, type GoIDETestRun, type GoIDETestRunRequest } from '@/lib/code-studio-tests-api'
 import { mergeTestRun, requestForNode, rerunFailedRequest } from '@/lib/code-studio/codeStudioTestTree'
-import { useCodeStudioStore } from './codeStudio'
+import { saveBeforeRemoteRun, useCodeStudioStore } from './codeStudio'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 
 // Una run per suite: con 12+ moduli in "Run All" le meno recenti non devono sparire dalla dashboard.
@@ -78,6 +78,7 @@ export const useCodeStudioTestsStore = create<GoIDETestsState>((set, get) => ({
     if (!unsubscribe) unsubscribe = subscribeGoIDEEvents((event) => get().handleEvent(event))
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(request.sessionId)
       const run = await startGoIDETests(request)
       set((state) => ({
         runs: { ...state.runs, [run.sessionId]: upsert(state.runs[run.sessionId] ?? [], run) },

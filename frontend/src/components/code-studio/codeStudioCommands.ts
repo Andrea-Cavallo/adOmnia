@@ -445,6 +445,7 @@ function semanticAvailability(context: CodeStudioCommandContext): true | string 
 function runAvailability(context: CodeStudioCommandContext): true | string {
   if (!context.hasSession) return NO_PROJECT
   if (!context.authorized) return NOT_TRUSTED
+  if (context.remoteSession && !context.toolchainReady) return 'Go is not available on the server: click the SSH indicator in the status bar to install it or set its path'
   return context.toolchainReady ? true : 'Detect or install a Go SDK first'
 }
 
@@ -468,14 +469,19 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, the connection). */
-const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.']
+/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, run and test, the connection). */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.']
+/** Run commands that read the project from this computer (Compose detection, Git changes, snapshots). */
+const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
+  'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup', 'run.testChanged',
+])
 export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
 
 function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean): true | string | null {
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
-  return id === 'nav.findInFiles' || id === 'go.trust' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
+  return id === 'nav.findInFiles' || id === 'go.trust' || id === 'go.tidy' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {
@@ -494,6 +500,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (remote !== null) return remote
   if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
+  if (id === 'run.run' && context.webOnly && context.remoteSession) return REMOTE_UNAVAILABLE // Live Preview
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installer') return true

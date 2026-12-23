@@ -37,6 +37,7 @@ import { CodeStudioGoWorkDialog } from './CodeStudioGoWorkDialog'
 import { CodeStudioCloneDialog } from './CodeStudioCloneDialog'
 import { CodeStudioRemoteSSHDialog } from './CodeStudioRemoteSSHDialog'
 import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
+import { useRemoteToolsStore } from '@/stores/codeStudioRemoteTools'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { CodeStudioGenerateMenu } from './CodeStudioGenerateMenu'
 import { useAppStore } from '@/stores/app'
@@ -298,8 +299,10 @@ export function CodeStudioPanel() {
   const activeSessionTrusted = activeSession?.project.authorization === 'tooling-permitted'
   const activeSessionHasGo = activeSession ? projectHasGo(activeSession.project) : false
   useEffect(() => {
-    // Le sessioni Remote SSH non hanno ancora toolchain né gopls sul server: niente rilevamento automatico.
-    if (!activeSessionId || !activeSessionTrusted || !activeSessionHasGo || isRemoteSessionId(activeSessionId)) return
+    if (!activeSessionId || !activeSessionTrusted) return
+    // Remote SSH: si cercano gli strumenti sul server; gopls remoto non parte ancora.
+    if (isRemoteSessionId(activeSessionId)) return void useRemoteToolsStore.getState().detect(activeSessionId)
+    if (!activeSessionHasGo) return
     void (async () => {
       if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
       await useCodeStudioLspStore.getState().ensureStarted(activeSessionId)
@@ -751,7 +754,7 @@ export function CodeStudioPanel() {
     const host = connectionId ? useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId : null
     void confirm(host ? {
       title: 'Trust this remote folder?',
-      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
+      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run and test the project, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
     } : {

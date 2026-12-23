@@ -9,6 +9,8 @@ import { CodeStudioEntryList } from './CodeStudioEntryList'
 import { RunTaskList } from './CodeStudioRunParameters'
 import { CodeStudioRunTarget, supportsRemoteTarget } from './CodeStudioRunTarget'
 import { confirm } from '@/lib/confirmDialog'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { CodeStudioButton } from './CodeStudioModal'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 
 interface Props {
@@ -90,7 +92,7 @@ export function RunConfigForm({ draft, configs, patch, onReady }: Props) {
         <RunTaskList draft={draft} configs={configs} patch={patch} field="preRun" title="Before launch" hint="Run configurations in order. A failure stops the launch." exclude={draft.compound ?? []} />
         <RunTaskList draft={draft} configs={configs} patch={patch} field="postRun" title="After it finishes" hint="Cleanup and reports after execution." />
       </div>
-      {section === 'target' && <div className="grid grid-cols-2 gap-3">{supportsRemoteTarget(draft.kind) ? <CodeStudioRunTarget draft={draft} patch={patch} /> : <p className="gs-hint col-span-2">This configuration uses the local runtime. For compound runs, set the target on each member.</p>}</div>}
+      {section === 'target' && <div className="grid grid-cols-2 gap-3">{isRemoteSessionId(draft.sessionId) ? <RunsOnThisServer draft={draft} patch={patch} /> : supportsRemoteTarget(draft.kind) ? <CodeStudioRunTarget draft={draft} patch={patch} /> : <p className="gs-hint col-span-2">This configuration uses the local runtime. For compound runs, set the target on each member.</p>}</div>}
       <div data-run-section="restart" hidden={section !== 'restart'} className="space-y-4">
         <label className="gs-field-label">After an unexpected shutdown<select value={draft.restartPolicy ?? ''} onChange={event => patch({ restartPolicy: event.target.value })} className="gs-input"><option value="">Ask before relaunching</option><option value="never">Never relaunch</option><option value="always">Relaunch automatically</option></select></label>
         {!isCompound && <label className="gs-check"><input type="checkbox" checked={!!draft.restartOnSave} onChange={event => patch({ restartOnSave: event.target.checked })} />Restart on save within this configuration’s language and working directory</label>}
@@ -107,4 +109,13 @@ function DockerFields({ draft, patch }: Pick<Props, 'draft' | 'patch'>) {
     ]} values={docker as unknown as Record<string, unknown>} set={(key, value) => patch({ docker: { ...docker, [key]: value } })} />
     <CodeStudioEntryList label="Build args" empty="No build args." entries={docker.buildArgs ?? []} onChange={buildArgs => patch({ docker: { ...docker, buildArgs } })} />
   </div></details>
+}
+
+/** Remote SSH: the configuration always runs on the connected server; a target from another setup can only be removed. */
+function RunsOnThisServer({ draft, patch }: { draft: GoIDERunConfiguration; patch: (change: Partial<GoIDERunConfiguration>) => void }) {
+  if (!draft.remote) return <p className="gs-hint col-span-2">Runs on this server, in the open remote folder.</p>
+  return <div className="col-span-2 flex items-center gap-2">
+    <p className="gs-hint">This configuration targets {draft.remote.name}, which is not reachable from a Remote SSH session.</p>
+    <CodeStudioButton small onClick={() => patch({ remote: null })}>This server</CodeStudioButton>
+  </div>
 }
