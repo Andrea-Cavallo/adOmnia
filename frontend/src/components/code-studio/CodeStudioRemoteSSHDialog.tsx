@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, Folder, FolderOpen, Home, KeyRound, Server, ShieldAlert, Trash2 } from 'lucide-react'
+import '@fontsource/doto/latin-800.css'
+import { AlertCircle, Folder, FolderOpen, Home, ShieldAlert, Trash2 } from 'lucide-react'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
+import './codeStudioNothingDialogs.css'
 import { UnsavedChangesDialog } from './CodeStudioDialogs'
 import { confirm } from '@/lib/confirmDialog'
 import { connectionOfSession, subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
@@ -21,13 +23,13 @@ export function CodeStudioRemoteSSHDialog() {
   if (!store.open) return null
   const status = store.connectionId ? store.statuses[store.connectionId] : undefined
   const progress = store.busy && status ? STATE_LABEL[status.state] : null
-  const titles = { connect: 'Remote SSH: Connect to Host', hostkey: 'Verify the host key', browse: 'Open Remote Folder', manage: 'Remote SSH connection' }
+  const titles = { connect: 'Connect to Host', hostkey: 'Verify the host key', browse: 'Open Remote Folder', manage: 'Remote SSH connection' }
   return (
-    <CodeStudioModal open onClose={store.close} size="md" tall={store.step === 'browse'} icon={store.step === 'hostkey' ? KeyRound : Server}
+    <CodeStudioModal open onClose={store.close} size="md" tall={store.step === 'browse'} className="gs-nothing-soft"
       title={titles[store.step]} subtitle={status ? <span className="gs-mono">SSH · {status.label}{status.platform?.arch ? ` · linux/${status.platform.arch}` : ''}</span> : 'Uses the OpenSSH client, keys and ~/.ssh/config already on this machine.'}
       footerStart={progress ?? (store.step === 'browse' ? 'Files stay on the server: nothing is mounted, synced or copied.' : undefined)}
       footer={<Footer />}>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {store.step === 'connect' && <ConnectForm />}
         {store.step === 'hostkey' && <HostKeyPrompt />}
         {store.step === 'browse' && <FolderPicker />}
@@ -70,14 +72,14 @@ function ConnectForm() {
     if (approved) await store.deleteProfile(profile.id)
   }
   return (
-    <form id="remote-ssh-connect" className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); if (!store.busy) submit() }}>
+    <form id="remote-ssh-connect" className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); if (!store.busy) submit() }}>
       {/* Not a CodeStudioField: its <label> would send a click on the empty space to the first host. */}
       {store.profiles.length > 0 && <div className="gs-field" role="group" aria-label="Saved hosts">
         <span className="gs-label">Saved hosts</span>
         <div className="flex flex-wrap gap-2">{store.profiles.map((profile) => (
-          <span key={profile.id} className="inline-flex items-center gap-0.5">
-            <CodeStudioButton small icon={Server} disabled={store.busy} onClick={() => void store.connect(profile)}>{profile.name}</CodeStudioButton>
-            <CodeStudioButton small variant="danger-ghost" icon={Trash2} className="gs-btn-icon" disabled={store.busy} title="Remove saved host" aria-label={`Remove saved host ${profile.name}`} onClick={() => void forget(profile)} />
+          <span key={profile.id} className="gs-chip-group inline-flex items-center gap-1">
+            <CodeStudioButton small className="gs-chip" disabled={store.busy} onClick={() => void store.connect(profile)}>{profile.name}</CodeStudioButton>
+            <CodeStudioButton small variant="danger-ghost" icon={Trash2} className="gs-btn-icon gs-chip-remove" disabled={store.busy} title="Remove saved host" aria-label={`Remove saved host ${profile.name}`} onClick={() => void forget(profile)} />
           </span>
         ))}</div>
       </div>}
@@ -88,7 +90,7 @@ function ConnectForm() {
         </select>
       </CodeStudioField>}
       {!alias && <>
-        <div className="grid grid-cols-[1fr_8rem_6rem] gap-2">
+        <div className="grid grid-cols-[1fr_8rem_6rem] gap-3">
           <CodeStudioField label="Host"><input data-autofocus value={host} onChange={(event) => setHost(event.target.value)} placeholder="raspberrypi.local" className="gs-input gs-mono" /></CodeStudioField>
           <CodeStudioField label="User"><input value={user} onChange={(event) => setUser(event.target.value)} placeholder="pi" className="gs-input gs-mono" /></CodeStudioField>
           <CodeStudioField label="Port"><input value={port} onChange={(event) => setPort(event.target.value.replace(/\D/g, ''))} placeholder="22" inputMode="numeric" className="gs-input gs-mono" /></CodeStudioField>
@@ -132,9 +134,9 @@ function FolderPicker() {
         <CodeStudioButton small type="submit">Go</CodeStudioButton>
       </form>
       {recents.length > 0 && <div className="flex flex-wrap gap-2">{recents.map((recent) => (
-        <CodeStudioButton key={recent.root} small icon={FolderOpen} onClick={() => void store.openFolder(recent.root)}>{recent.root}</CodeStudioButton>
+        <CodeStudioButton key={recent.root} small icon={FolderOpen} className="gs-chip" onClick={() => void store.openFolder(recent.root)}>{recent.root}</CodeStudioButton>
       ))}</div>}
-      {listing && <nav aria-label="Remote path" className="gs-mono flex flex-wrap items-center gap-1 text-[12px]">
+      {listing && <nav aria-label="Remote path" className="gs-ssh-crumbs gs-mono flex flex-wrap items-center gap-1 text-[12px]">
         <button type="button" className="hover:underline" onClick={() => void store.browse('/')}>/</button>
         {crumbs.map((part, index) => (
           <span key={index} className="flex items-center gap-1">
@@ -143,16 +145,16 @@ function FolderPicker() {
           </span>
         ))}
       </nav>}
-      <ul className="min-h-0 flex-1 overflow-auto rounded border border-[var(--color-border)]" role="listbox" aria-label="Remote folders">
+      <ul className="gs-ssh-list" role="listbox" aria-label="Remote folders">
         {listing?.entries.filter((entry) => entry.dir).map((entry) => (
           <li key={entry.name}>
             <button type="button" onDoubleClick={() => void store.openFolder(listing.path.replace(/\/$/, '') + '/' + entry.name)} onClick={() => void store.browse(listing.path.replace(/\/$/, '') + '/' + entry.name)}
-              className={`flex w-full items-center gap-2 px-3 py-1 text-left text-[12px] hover:bg-[var(--color-surface-hover)] ${entry.hidden ? 'text-[var(--color-text-muted)]' : ''}`}>
+              className={`gs-ssh-list-row ${entry.hidden ? 'is-hidden' : ''}`}>
               <Folder size={13} /> <span className="gs-mono truncate">{entry.name}</span>
             </button>
           </li>
         ))}
-        {listing && listing.nextOffset > 0 && <li><button type="button" className="w-full px-3 py-1 text-left text-[12px] text-[var(--color-accent)] hover:underline" onClick={() => void store.browse(listing.path, true)}>Load more ({listing.total - listing.entries.length} left)</button></li>}
+        {listing && listing.nextOffset > 0 && <li><button type="button" className="gs-ssh-load-more" onClick={() => void store.browse(listing.path, true)}>Load more ({listing.total - listing.entries.length} left)</button></li>}
       </ul>
     </>
   )
