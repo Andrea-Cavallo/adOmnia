@@ -69,18 +69,24 @@ func (m *DocumentManager) CreateFiles(project Project, files []NewFile) error {
 		}
 		paths = append(paths, path)
 	}
+	pfs, err := openProjectFS(project)
+	if err != nil {
+		return err
+	}
+	defer pfs.Close()
 	written := make([]string, 0, len(paths))
 	rollback := func(cause error) error {
 		for _, path := range written {
-			_ = os.Remove(path)
+			_ = pfs.root.Remove(path)
 		}
 		return cause
 	}
 	for index, path := range paths {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		path = pfs.rel(path)
+		if err := pfs.root.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return rollback(fmt.Errorf("could not create the folder: %w", err))
 		}
-		handle, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		handle, err := pfs.root.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err != nil {
 			if errors.Is(err, os.ErrExist) {
 				return rollback(fmt.Errorf("%s already exists", files[index].RelativePath))

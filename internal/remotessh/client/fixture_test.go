@@ -6,6 +6,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -341,4 +342,105 @@ func TestFixtureTwoTargetsSamePathAreDistinctAndSaveFS01(t *testing.T) {
 	}
 	waitNoHelper(t, targetA)
 	waitNoHelper(t, targetB)
+}
+
+// FS-03: explorer ops run on the server and never write outside the root: traversal, external
+// symlinks (live and dangling) and a folder swapped for an external symlink while creates run.
+func TestFixtureExplorerOpsStayInsideRootFS03(t *testing.T) {
+	key, helpers := fixture(t)
+	m := trusted(t, key, helpers, targetA)
+	ctx := t.Context()
+	id := m.Statuses()[0].ConnectionID
+	dockerExec(t, targetA, `rm -rf /tmp/outside /tmp/outside2 ~/project/fs03 && mkdir -p /tmp/outside /tmp/outside2 ~/project/fs03 && echo keep > /tmp/outside/keep.txt`)
+	session, err := m.OpenFolder(ctx, id, "/home/dev/project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := session["id"].(string)
+	call := func(method string, args ...any) error {
+		_, err := m.Invoke(ctx, method, append([]any{sid}, args...))
+		return err
+	}
+	ok := func(method string, args ...any) {
+		t.Helper()
+		if err := call(method, args...); err != nil {
+			t.Fatalf("%s %v: %v", method, args, err)
+		}
+	}
+	refused := func(method string, args ...any) {
+		t.Helper()
+		if err := call(method, args...); err == nil {
+			t.Fatalf("%s %v escaped the root", method, args)
+		}
+	}
+
+	// Everyday ops, verified on the server.
+	ok("CreateDirectory", "fs03/pkg/sub")
+	ok("CreateFiles", []map[string]any{{"relativePath": "fs03/pkg/a.txt", "content": "hello"}})
+	ok("MovePath", "fs03/pkg/a.txt", "fs03/pkg/sub/b.txt")
+	ok("DuplicatePath", "fs03/pkg/sub", "fs03/pkg/copy")
+	ok("DeletePath", "fs03/pkg/sub")
+	if got := dockerExec(t, targetA, "cd ~/project/fs03 && find pkg | sort | tr '\\n' ' '; cat pkg/copy/b.txt"); got != "pkg pkg/copy pkg/copy/b.txt hello" {
+		t.Fatalf("server tree = %q", got)
+	}
+	// Binary and large files are told apart from text.
+	dockerExec(t, targetA, `cd ~/project/fs03 && printf '\377\376\000' > bin.dat && head -c 17000000 /dev/zero | tr '\0' a > big.txt`)
+	for path, want := range map[string]string{"fs03/bin.dat": "not a UTF-8", "fs03/big.txt": "too large"} {
+		if _, err := m.Invoke(ctx, "OpenDocument", []any{sid, path}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("open %s: %v", path, err)
+		}
+	}
+
+	// Traversal and absolute paths.
+	refused("CreateFiles", []map[string]any{{"relativePath": "../escape.txt", "content": "x"}})
+	refused("CreateDirectory", "/tmp/outside/abs")
+	refused("MovePath", "fs03/pkg/copy/b.txt", "../../escape.txt")
+	refused("DeletePath", "../../../tmp/outside/keep.txt")
+	refused("DeletePath", "")
+
+	// External symlinks: live folder and dangling target.
+	dockerExec(t, targetA, `cd ~/project/fs03 && ln -s /tmp/outside ext && ln -s /tmp/missing dang`)
+	refused("CreateFiles", []map[string]any{{"relativePath": "fs03/ext/f.txt", "content": "x"}})
+	refused("MovePath", "fs03/pkg/copy/b.txt", "fs03/ext/b.txt")
+	refused("DuplicatePath", "fs03/pkg/copy", "fs03/ext/copy")
+	refused("CreateDirectory", "fs03/dang/x")
+	refused("CreateFiles", []map[string]any{{"relativePath": "fs03/dang/f.txt", "content": "x"}})
+	ok("DeletePath", "fs03/ext") // removes the link, never the target
+
+	// Concurrent rename: "race" is atomically retargeted (rename of a symlink over a symlink, never
+	// absent) between a folder inside the root and /tmp/outside2, while creates run through it.
+	dockerExec(t, targetA, `cd ~/project/fs03 && mkdir race.real && ln -s race.real race`)
+	swap := exec.Command("docker", "exec", "-u", "dev", targetA.container, "sh", "-c",
+		`cd ~/project/fs03 && in=race.real && end=$(($(date +%s)+6)); while [ $(date +%s) -lt $end ]; do ln -sfn /tmp/outside2 race.tmp && mv -T race.tmp race; ln -sfn "$in" race.tmp && mv -T race.tmp race; done`)
+	if err := swap.Start(); err != nil {
+		t.Fatal(err)
+	}
+	swapped := make(chan struct{})
+	go func() { _ = swap.Wait(); close(swapped) }()
+	created, refusedCount := 0, 0
+	for i := 0; ; i++ {
+		select {
+		case <-swapped:
+		default:
+			if call("CreateFiles", []map[string]any{{"relativePath": fmt.Sprintf("fs03/race/f%d.txt", i), "content": "x"}}) == nil {
+				created++
+			} else {
+				refusedCount++
+			}
+			_ = call("CreateDirectory", fmt.Sprintf("fs03/race/d%d", i))
+			continue
+		}
+		break
+	}
+	if got := dockerExec(t, targetA, "ls -A /tmp/outside2 /tmp/missing 2>/dev/null | tr '\\n' ' '; cat /tmp/outside/keep.txt"); got != "/tmp/outside2: keep" {
+		t.Fatalf("write escaped the root during the race: %q", got)
+	}
+	if created == 0 || refusedCount == 0 {
+		t.Fatalf("race not exercised: %d created, %d refused", created, refusedCount)
+	}
+	t.Logf("race: %d creates inside the root, %d refused while the folder was an external symlink, 0 outside", created, refusedCount)
+
+	dockerExec(t, targetA, "rm -rf ~/project/fs03 /tmp/outside /tmp/outside2")
+	m.Disconnect(id)
+	waitNoHelper(t, targetA)
 }

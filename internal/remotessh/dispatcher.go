@@ -40,6 +40,8 @@ func (s *MemoryStore) Save(data []byte) error {
 var SessionMethods = []string{
 	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "ListRunConfigurations", "WatcherStatus",
+	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
+	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
 }
 
 // helperMethods are called by the desktop itself, outside a session.

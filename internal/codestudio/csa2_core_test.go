@@ -315,7 +315,12 @@ func TestCSA2FileOpsMoveRewritesImportsAndDuplicate(t *testing.T) {
 		}
 	}
 	// copyFileExclusive fails when destination already exists.
-	if err := copyFileExclusive(filepath.Join(root, "main.go"), filepath.Join(root, "main-copy.go")); err == nil {
+	pfs, err := openProjectFS(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pfs.Close()
+	if err := copyFileExclusive(pfs, "main.go", "main-copy.go"); err == nil {
 		t.Fatal("copyFileExclusive overwrote existing destination")
 	}
 	// MovePath onto existing destination is refused.

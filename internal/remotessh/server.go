@@ -38,7 +38,18 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 	var mu sync.Mutex
 	pending := map[string]context.CancelFunc{}
 	send := func(frame protocol.Frame) {
-		if err := stream.Write(frame); err != nil {
+		err := stream.Write(frame)
+		if errors.Is(err, protocol.ErrFrameTooLarge) {
+			// Nothing was written: answer the request with an error, drop an oversized event.
+			if frame.Kind == protocol.Response {
+				frame.Kind = protocol.Error
+				frame.Payload, _ = json.Marshal(protocol.Failure{Code: "too_large", Message: "The result is too large to send over the remote connection."})
+				err = stream.Write(frame)
+			} else {
+				err = nil
+			}
+		}
+		if err != nil {
 			cancel()
 			_ = input.Close()
 		}

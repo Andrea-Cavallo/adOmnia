@@ -13,8 +13,12 @@ import (
 // Version is the incompatible wire protocol version.
 const Version = 1
 
-// MaxFrameSize bounds allocation before decoding (8 MiB, excluding the prefix).
-const MaxFrameSize = 8 << 20
+// MaxFrameSize bounds allocation before decoding (48 MiB, excluding the prefix): room for the largest
+// editor document (16 MiB) after JSON escaping, so remote sessions open what local ones open.
+const MaxFrameSize = 48 << 20
+
+// ErrFrameTooLarge is returned by Write before any byte is sent: the stream stays usable.
+var ErrFrameTooLarge = fmt.Errorf("frame exceeds %d bytes", MaxFrameSize)
 
 // MaxPending bounds concurrent requests; no unbounded request queue is used.
 const MaxPending = 8
@@ -117,7 +121,7 @@ func (s *Stream) Write(f Frame) error {
 		return err
 	}
 	if len(data) > MaxFrameSize {
-		return fmt.Errorf("frame exceeds %d bytes", MaxFrameSize)
+		return ErrFrameTooLarge
 	}
 	var header [4]byte
 	binary.BigEndian.PutUint32(header[:], uint32(len(data)))

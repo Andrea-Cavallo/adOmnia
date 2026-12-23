@@ -44,13 +44,45 @@ func resolveExistingEntry(project Project, relativePath string) (string, os.File
 	return path, info, nil
 }
 
+// projectFS writes through os.Root: the syscall itself refuses to leave the project, so a folder swapped
+// for an external symlink between the path check and the write (concurrent rename) cannot be followed.
+// The checks above stay for clear messages; this is the guarantee. Remote SSH helpers rely on it.
+type projectFS struct {
+	root *os.Root
+	base string
+}
+
+func openProjectFS(project Project) (projectFS, error) {
+	root, err := os.OpenRoot(project.RealPath)
+	if err != nil {
+		return projectFS{}, fmt.Errorf("could not open the project folder: %w", err)
+	}
+	return projectFS{root: root, base: project.RealPath}, nil
+}
+
+// rel turns a path resolved under the project into the root-relative name os.Root expects.
+func (p projectFS) rel(path string) string {
+	relative, err := filepath.Rel(p.base, path)
+	if err != nil {
+		return path // ponytail: os.Root rejects it as an escape, never acted on
+	}
+	return relative
+}
+
+func (p projectFS) Close() { _ = p.root.Close() } // read-only handle on the folder
+
 // CreateDirectory crea una cartella (e le intermedie) nel progetto.
 func (m *DocumentManager) CreateDirectory(project Project, relativePath string) error {
 	path, err := resolveNewFilePath(project, relativePath)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(path, 0o755); err != nil {
+	pfs, err := openProjectFS(project)
+	if err != nil {
+		return err
+	}
+	defer pfs.Close()
+	if err := pfs.root.MkdirAll(pfs.rel(path), 0o755); err != nil {
 		return fmt.Errorf("could not create the folder: %w", err)
 	}
 	return nil
@@ -69,14 +101,19 @@ func (m *DocumentManager) MovePath(project Project, from, to string) error {
 	if info.IsDir() && ensureWithinRoot(source, target) == nil {
 		return fmt.Errorf("cannot move a folder into itself")
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	pfs, err := openProjectFS(project)
+	if err != nil {
+		return err
+	}
+	defer pfs.Close()
+	if err := pfs.root.MkdirAll(pfs.rel(filepath.Dir(target)), 0o755); err != nil {
 		return fmt.Errorf("could not create the destination folder: %w", err)
 	}
 	rewrites, err := planMovedPackageImports(project, from, to, info.IsDir())
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(source, target); err != nil {
+	if err := pfs.root.Rename(pfs.rel(source), pfs.rel(target)); err != nil {
 		return fmt.Errorf("could not rename: %w", err)
 	}
 	for index, rewrite := range rewrites {
@@ -94,7 +131,7 @@ func (m *DocumentManager) MovePath(project Project, from, to string) error {
 				}
 				_ = os.WriteFile(restorePath, rewrites[previous].original, rewrites[previous].mode)
 			}
-			_ = os.Rename(target, source)
+			_ = pfs.root.Rename(pfs.rel(target), pfs.rel(source))
 			return fmt.Errorf("move cancelled: could not update the imports in %s: %w", filepath.Base(path), err)
 		}
 	}
@@ -225,6 +262,11 @@ func (m *DocumentManager) DuplicatePath(project Project, from, to string) error 
 	if info.IsDir() && ensureWithinRoot(source, target) == nil {
 		return fmt.Errorf("cannot copy a folder into itself")
 	}
+	pfs, err := openProjectFS(project)
+	if err != nil {
+		return err
+	}
+	defer pfs.Close()
 	count := 0
 	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -239,27 +281,27 @@ func (m *DocumentManager) DuplicatePath(project Project, from, to string) error 
 		rel, _ := filepath.Rel(source, path)
 		destination := filepath.Join(target, rel)
 		if entry.IsDir() {
-			return os.MkdirAll(destination, 0o755)
+			return pfs.root.MkdirAll(pfs.rel(destination), 0o755)
 		}
-		return copyFileExclusive(path, destination)
+		return copyFileExclusive(pfs, pfs.rel(path), pfs.rel(destination))
 	})
 	if err != nil {
-		_ = os.RemoveAll(target)
+		_ = pfs.root.RemoveAll(pfs.rel(target))
 		return fmt.Errorf("duplication failed: %w", err)
 	}
 	return nil
 }
 
-func copyFileExclusive(source, destination string) error {
-	in, err := os.Open(source)
+func copyFileExclusive(pfs projectFS, source, destination string) error {
+	in, err := pfs.root.Open(source)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+	if err := pfs.root.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	out, err := pfs.root.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
 	}
@@ -291,7 +333,12 @@ func (m *DocumentManager) DeletePath(project Project, relativePath string, keep 
 			return nil
 		})
 	}
-	if err := os.RemoveAll(path); err != nil {
+	pfs, err := openProjectFS(project)
+	if err != nil {
+		return err
+	}
+	defer pfs.Close()
+	if err := pfs.root.RemoveAll(pfs.rel(path)); err != nil {
 		return fmt.Errorf("could not delete: %w", err)
 	}
 	return nil

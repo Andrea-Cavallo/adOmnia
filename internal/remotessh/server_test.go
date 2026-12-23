@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,5 +102,48 @@ func TestHelperHandshakeDispatchAndClose(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("helper did not stop")
+	}
+}
+
+// An oversized result becomes a too_large error; the connection keeps serving the next request.
+func TestOversizedResponseIsAnErrorNotADisconnect(t *testing.T) {
+	client, server := net.Pipe()
+	defer client.Close()
+	if err := client.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		defer server.Close()
+		_ = serve(server, server, "test", func(*codestudio.Service) invokeFunc {
+			return func(_ context.Context, method string, _ jsontext.Value) (jsontext.Value, error) {
+				if method == "big" {
+					return jsontext.Value(`"` + strings.Repeat("a", protocol.MaxFrameSize) + `"`), nil
+				}
+				return jsontext.Value(`"ok"`), nil
+			}
+		})
+	}()
+	stream := protocol.Stream{Reader: client, Writer: client}
+	for _, f := range []protocol.Frame{{Kind: protocol.Handshake}, {Kind: protocol.Request, ID: "1", Method: "big"}, {Kind: protocol.Request, ID: "2", Method: "small"}} {
+		f.Version, f.Generation = protocol.Version, 1
+		if err := stream.Write(f); err != nil {
+			t.Fatal(err)
+		}
+		if f.Kind == protocol.Handshake {
+			if _, err := stream.Read(); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := stream.Read()
+		if err != nil {
+			t.Fatalf("request %s: connection dropped: %v", f.ID, err)
+		}
+		if f.ID == "1" && (got.Kind != protocol.Error || !strings.Contains(string(got.Payload), "too_large")) {
+			t.Fatalf("big = %+v", got)
+		}
+		if f.ID == "2" && string(got.Payload) != `"ok"` {
+			t.Fatalf("small = %+v", got)
+		}
 	}
 }

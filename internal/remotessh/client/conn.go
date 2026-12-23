@@ -168,6 +168,9 @@ func (c *Conn) Call(ctx context.Context, method string, args []jsontext.Value) (
 	frame := protocol.Frame{Version: protocol.Version, Kind: protocol.Request, ID: id, Generation: c.generation, Method: method, Payload: payload}
 	if err := c.stream.Write(frame); err != nil {
 		c.forget(id)
+		if errors.Is(err, protocol.ErrFrameTooLarge) {
+			return nil, &Error{Code: "too_large", Message: "The request is too large to send over the remote connection."}
+		}
 		return nil, &Error{Code: CodeDisconnected, Message: "The remote connection was lost. Reconnect to continue."}
 	}
 	select {
