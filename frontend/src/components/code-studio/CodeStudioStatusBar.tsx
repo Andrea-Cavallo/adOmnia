@@ -1,3 +1,4 @@
+import { CodeStudioRemoteIndicator } from './CodeStudioRemoteIndicator'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
@@ -134,6 +135,7 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
     <div className="code-studio-statusbar flex h-7 min-w-0 shrink-0 items-center gap-1 overflow-hidden px-2 text-[11.5px] text-text-3">
       {/* Sinistra: dove sei nel codice. Si accorcia per primo, così i widget a destra non escono mai dal bordo. */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        <CodeStudioRemoteIndicator session={session} />
         {execution && (
           <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 ${running ? 'text-success' : ''}`} title={execution.command}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'animate-pulse bg-success' : execution.status === 'failed' ? 'bg-danger' : 'bg-text-4'}`} aria-hidden="true" />

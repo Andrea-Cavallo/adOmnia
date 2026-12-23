@@ -17,6 +17,7 @@ export type CodeStudioCommandId =
   | DeclaredLanguageCommandId
   | 'file.openProject' | 'file.newProject' | 'file.clone' | 'file.save' | 'file.saveAll' | 'file.closeEditor' | 'file.closeProject' | 'file.settings'
   | 'window.openInNewWindow' | 'window.moveBack'
+  | 'remote.connect' | 'remote.openFolder' | 'remote.reconnect' | 'remote.disconnect' | 'remote.logs'
   | 'file.closeOthers' | 'file.closeAll' | 'file.pinTab' | 'file.reopenClosed' | 'file.autoSave' | 'file.trimWhitespace'
   | 'edit.undo' | 'edit.redo' | 'edit.find' | 'edit.replace' | 'edit.gotoLine' | 'edit.toggleComment'
   | 'edit.undoWorkspace' | 'edit.redoWorkspace'
@@ -92,6 +93,11 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'file.openProject', menu: 'file', label: 'Open Project…', binding: { key: 'o', mod: true } },
   { id: 'file.newProject', menu: 'file', label: 'New Project…' },
   { id: 'file.clone', menu: 'file', label: 'Clone Repository…' },
+  { id: 'remote.connect', menu: 'file', label: 'Remote SSH: Connect to Host…', separatorBefore: true },
+  { id: 'remote.openFolder', menu: 'file', label: 'Remote SSH: Open Remote Folder…' },
+  { id: 'remote.reconnect', menu: 'file', label: 'Remote SSH: Reconnect' },
+  { id: 'remote.disconnect', menu: 'file', label: 'Remote SSH: Disconnect' },
+  { id: 'remote.logs', menu: 'file', label: 'Remote SSH: Show Remote Logs' },
   { id: 'file.save', menu: 'file', label: 'Save', binding: { key: 's', mod: true }, separatorBefore: true },
   { id: 'file.saveAll', menu: 'file', label: 'Save All', binding: { key: 's', mod: true, shift: true } },
   { id: 'file.autoSave', menu: 'file', label: 'Save Files on Focus Change' },
@@ -365,6 +371,8 @@ export interface CodeStudioCommandContext {
   workspaceUndo?: boolean
   workspaceRedo?: boolean
   hasSession: boolean
+  /** The active session lives on a Remote SSH server (id ssh~…). */
+  remoteSession?: boolean
   documentCount: number
   hasClosedDocuments: boolean
   split: boolean
@@ -460,6 +468,16 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
+/** Commands a Remote SSH session supports in this phase (files, editing, views, the connection). */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.']
+export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
+
+function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean): true | string | null {
+  if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
+  if (!remoteSession) return null
+  return REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+}
+
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {
   const language = REQUIRED_LANGUAGE.get(id)
   const required = language ? languageRequirement(language, context.languages) : true
@@ -469,7 +487,10 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'view.maximize') return context.detached ? 'Already a separate window' : true
   if (id === 'view.zenMode') return context.detached ? 'Available in the main window' : true
   if (id === 'file.openProject' || id === 'file.newProject' || id === 'file.clone' || id === 'help.shortcuts') return true
+  if (id === 'remote.connect' || id === 'remote.openFolder') return true
   if (!context.hasSession) return NO_PROJECT
+  const remote = remoteAvailability(id, !!context.remoteSession)
+  if (remote !== null) return remote
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED

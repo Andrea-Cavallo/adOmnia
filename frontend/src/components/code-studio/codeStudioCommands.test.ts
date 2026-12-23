@@ -70,6 +70,17 @@ describe('Code Studio command availability', () => {
     debugState: 'none', vcsAvailable: false, vcsChanges: 0, vcsConflicts: 0, canGoBack: false, canGoForward: false, bookmarkCount: 0,
   }
 
+  it('disables server-side commands in Remote SSH sessions with a reason, and keeps local sessions unchanged', () => {
+    const remote = { ...ready, remoteSession: true }
+    expect(commandAvailability('run.run', remote)).toMatch(/Remote SSH/)
+    expect(commandAvailability('debug.debug', remote)).toMatch(/Remote SSH/)
+    expect(commandAvailability('file.save', remote)).toBe(true)
+    expect(commandAvailability('remote.disconnect', remote)).toBe(true)
+    expect(commandAvailability('remote.disconnect', ready)).toMatch(/remote folder/)
+    expect(commandAvailability('remote.connect', { ...ready, hasSession: false })).toBe(true)
+    expect(commandAvailability('run.run', ready)).toBe(commandAvailability('run.run', { ...ready, remoteSession: false }))
+  })
+
   it('allows local templates and workspace history without a language server', () => {
     const offline = { ...ready, lspState: 'stopped' as const, goplsAvailable: false, authorized: false, workspaceUndo: true, workspaceRedo: true }
     for (const id of ['code.insertLiveTemplate', 'code.surroundWith', 'code.importLiveTemplates', 'code.exportLiveTemplates', 'edit.undoWorkspace', 'edit.redoWorkspace'] as const) {

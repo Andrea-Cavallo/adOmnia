@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
 import path from 'path'
 import { execSync } from 'child_process'
 import { readFileSync } from 'fs'
@@ -52,6 +53,24 @@ function manualChunks(id: string): string | undefined {
 // Requires: npm install --save-dev rollup-plugin-visualizer
 export default defineConfig(async () => {
   const plugins = [react()]
+
+  // Remote SSH (mds/REMOTE-SSH.md P1.7): every import of the generated GoIDE bindings resolves to
+  // the generated proxy, which sends ssh~ sessions to RemoteSSH.Invoke. Only the proxy itself sees
+  // the real module. Off under Vitest so existing vi.mock() of the bindings keep their meaning.
+  if (!process.env.VITEST) {
+    const goideBinding = path.resolve(import.meta.dirname, 'bindings/github.com/Andrea-Cavallo/adOmnia/goide.ts')
+    const goideProxy = path.resolve(import.meta.dirname, 'src/lib/code-studio/goideRemoteProxy.generated.ts')
+    const goideRemoteProxy: Plugin = {
+      name: 'goide-remote-proxy',
+      enforce: 'pre',
+      async resolveId(source, importer, options) {
+        if (!importer || !source.includes('goide') || path.resolve(importer.split('?')[0]) === goideProxy) return null
+        const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+        return resolved && path.resolve(resolved.id.split('?')[0]) === goideBinding ? goideProxy : null
+      },
+    }
+    plugins.push(goideRemoteProxy as unknown as (typeof plugins)[number])
+  }
 
   // The transplanted parser tests of the Visual Editor read their fixtures through a
   // runner-specific import.meta field and file API; map both to Node instead of editing them.

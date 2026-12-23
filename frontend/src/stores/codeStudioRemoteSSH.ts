@@ -1,0 +1,153 @@
+import { create } from 'zustand'
+import { Events } from '@wailsio/runtime'
+import * as RemoteSSH from '../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh'
+import type { Profile, Status, HostKey, Recent } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
+import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
+import type { GoIDESession } from '@/lib/code-studio-api'
+import { useCodeStudioStore } from './codeStudio'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
+
+export type RemoteStep = 'connect' | 'hostkey' | 'browse' | 'manage'
+
+interface RemoteSSHState {
+  open: boolean
+  step: RemoteStep
+  busy: boolean
+  error: string | null
+  aliases: string[]
+  profiles: Profile[]
+  recents: Recent[]
+  statuses: Record<string, Status>
+  prompt: { key: HostKey; token: string; label: string } | null
+  connectionId: string | null
+  listing: Listing | null
+  logs: string
+  show: (step?: RemoteStep, connectionId?: string | null) => Promise<void>
+  close: () => void
+  connect: (profile: Profile) => Promise<void>
+  acceptHostKey: () => Promise<void>
+  cancel: () => void
+  browse: (path: string, append?: boolean) => Promise<void>
+  openFolder: (path: string) => Promise<void>
+  reconnect: (connectionId: string) => Promise<void>
+  disconnect: (connectionId: string) => Promise<void>
+  loadLogs: (connectionId: string) => Promise<void>
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/** Connection id of a remote session id (ssh~<connection>~<session>), or null for local sessions. */
+export function connectionOfSession(sessionId: string | null | undefined): string | null {
+  if (!isRemoteSessionId(sessionId)) return null
+  return sessionId.split('~')[1] || null
+}
+
+export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
+  open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
+  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '',
+
+  show: async (step = 'connect', connectionId = null) => {
+    const ready = Object.values(get().statuses).find((status) => status.state === 'ready')
+    const target = connectionId ?? (step === 'browse' ? ready?.connectionId ?? null : null)
+    set({ open: true, error: null, step: step === 'browse' && !target ? 'connect' : step, connectionId: target, prompt: null })
+    try {
+      const [hosts, recents, statuses] = await Promise.all([RemoteSSH.ListHosts(), RemoteSSH.ListRecents(), RemoteSSH.Statuses()])
+      set({ aliases: hosts.aliases ?? [], profiles: hosts.profiles ?? [], recents: recents ?? [], statuses: Object.fromEntries((statuses ?? []).map((s) => [s.connectionId, s])) })
+      if (get().step === 'browse' && target) await get().browse('')
+      if (step === 'manage' && target) await get().loadLogs(target)
+    } catch (error) { set({ error: message(error) }) }
+  },
+  close: () => { if (!get().busy) set({ open: false, prompt: null, listing: null }) },
+
+  connect: async (profile) => {
+    set({ busy: true, error: null })
+    try {
+      const saved = profile.id ? profile : await RemoteSSH.SaveProfile(profile)
+      const result = await RemoteSSH.Connect(saved)
+      set({ connectionId: result.status.connectionId })
+      if (result.hostKeyPrompt && result.promptToken) {
+        set({ step: 'hostkey', prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label } })
+      } else {
+        set({ step: 'browse' })
+        await get().browse('')
+      }
+    } catch (error) { set({ error: message(error) }) }
+    finally { set({ busy: false }) }
+  },
+
+  acceptHostKey: async () => {
+    const prompt = get().prompt
+    if (!prompt) return
+    set({ busy: true, error: null })
+    try {
+      const result = await RemoteSSH.AcceptHostKey(prompt.token)
+      set({ prompt: null, step: 'browse', connectionId: result.status.connectionId })
+      await get().browse('')
+    } catch (error) { set({ error: message(error), step: 'connect', prompt: null }) }
+    finally { set({ busy: false }) }
+  },
+
+  cancel: () => {
+    const id = get().connectionId
+    if (id) void RemoteSSH.Cancel(id)
+  },
+
+  browse: async (path, append = false) => {
+    const id = get().connectionId
+    if (!id) return
+    try {
+      const offset = append ? get().listing?.nextOffset ?? 0 : 0
+      const listing = await RemoteSSH.Browse(id, path, offset, 200)
+      set((state) => ({ error: null, listing: append && state.listing ? { ...listing, entries: [...state.listing.entries, ...listing.entries] } : listing }))
+    } catch (error) { set({ error: message(error) }) }
+  },
+
+  openFolder: async (path) => {
+    const id = get().connectionId
+    if (!id) return
+    set({ busy: true, error: null })
+    try {
+      const session = await RemoteSSH.OpenFolder(id, path) as unknown as GoIDESession
+      useCodeStudioStore.setState((state) => ({ sessions: [...state.sessions.filter((item) => item.id !== session.id), session], activeSessionId: session.id }))
+      set({ open: false, listing: null })
+      await useCodeStudioStore.getState().selectSession(session.id)
+    } catch (error) { set({ error: message(error) }) }
+    finally { set({ busy: false }) }
+  },
+
+  reconnect: async (connectionId) => {
+    set({ busy: true, error: null, connectionId })
+    try {
+      const result = await RemoteSSH.Reconnect(connectionId)
+      if (result.hostKeyPrompt && result.promptToken) set({ open: true, step: 'hostkey', prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label } })
+    } catch (error) { set({ error: message(error), open: true, step: 'manage' }) }
+    finally { set({ busy: false }) }
+  },
+
+  disconnect: async (connectionId) => {
+    const studio = useCodeStudioStore.getState()
+    const remote = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
+    for (const session of remote) {
+      await studio.selectSession(session.id)
+      // closeActiveSession keeps dirty buffers: if the user keeps them, the connection stays up.
+      if (!await useCodeStudioStore.getState().closeActiveSession()) return
+    }
+    await RemoteSSH.Disconnect(connectionId)
+    set({ open: false })
+  },
+
+  loadLogs: async (connectionId) => {
+    try { set({ logs: await RemoteSSH.Logs(connectionId) }) } catch (error) { set({ error: message(error) }) }
+  },
+}))
+
+let subscribed = false
+/** Lifecycle events from internal/remotessh/client (remote-ssh:state). Idempotent. */
+export function subscribeRemoteSSHEvents(): void {
+  if (subscribed) return
+  subscribed = true
+  Events.On('remote-ssh:state', (event) => {
+    const status = event.data as Status
+    if (status?.connectionId) useRemoteSSHStore.setState((state) => ({ statuses: { ...state.statuses, [status.connectionId]: status } }))
+  })
+}

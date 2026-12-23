@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"reflect"
+	"slices"
 	"sync"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
@@ -35,25 +36,30 @@ func (s *MemoryStore) Save(data []byte) error {
 
 // SessionMethods are the GoIDE methods a remote session may call; the first argument (or its
 // sessionId field) is the session. The desktop refuses every other name before it reaches the wire.
-var SessionMethods = []string{"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession"}
+// Each name is the same method on codestudio.Service.
+var SessionMethods = []string{
+	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
+	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "ListRunConfigurations", "WatcherStatus",
+}
 
-// Dispatcher exposes a fixed allowlist. Later phases add methods explicitly.
+// helperMethods are called by the desktop itself, outside a session.
+var helperMethods = []string{"GetCapabilities", "ListSessions", "OpenProject"}
+
+// Dispatcher exposes a fixed allowlist, looked up by name; never the whole exported method set.
 type Dispatcher struct{ methods map[string]reflect.Value }
 
-// NewDispatcher binds a fixed allowlist, never the exported Service method set.
+// NewDispatcher binds exactly SessionMethods, helperMethods and BrowseDirectory.
 func NewDispatcher(service *codestudio.Service) *Dispatcher {
-	return &Dispatcher{methods: map[string]reflect.Value{
-		"GetCapabilities": reflect.ValueOf(service.GetCapabilities),
-		"ListSessions":    reflect.ValueOf(service.ListSessions),
-		"OpenProject":     reflect.ValueOf(service.OpenProject),
-		"CloseSession":    reflect.ValueOf(service.CloseSession),
-		"ListDirectory":   reflect.ValueOf(service.ListDirectory),
-		"OpenDocument":    reflect.ValueOf(service.OpenDocument),
-		"SaveDocument":    reflect.ValueOf(service.SaveDocument),
-		"CloseDocument":   reflect.ValueOf(service.CloseDocument),
-		"CheckDocument":   reflect.ValueOf(service.CheckDocument),
-		"BrowseDirectory": reflect.ValueOf(BrowseDirectory),
-	}}
+	methods := map[string]reflect.Value{"BrowseDirectory": reflect.ValueOf(BrowseDirectory)}
+	value := reflect.ValueOf(service)
+	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
+		method := value.MethodByName(name)
+		if !method.IsValid() {
+			panic("remotessh: allowlisted method missing on codestudio.Service: " + name)
+		}
+		methods[name] = method
+	}
+	return &Dispatcher{methods: methods}
 }
 
 // Invoke validates positional arguments before invoking a permitted method.

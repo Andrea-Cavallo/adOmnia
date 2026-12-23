@@ -35,6 +35,9 @@ import { CodeStudioSecretsPrompt } from './CodeStudioSecretsPrompt'
 import { CodeStudioHierarchyDialog } from './CodeStudioHierarchyDialog'
 import { CodeStudioGoWorkDialog } from './CodeStudioGoWorkDialog'
 import { CodeStudioCloneDialog } from './CodeStudioCloneDialog'
+import { CodeStudioRemoteSSHDialog } from './CodeStudioRemoteSSHDialog'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { CodeStudioGenerateMenu } from './CodeStudioGenerateMenu'
 import { useAppStore } from '@/stores/app'
 import { CodeStudioToolbar } from './CodeStudioToolbar'
@@ -764,6 +767,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
     workspaceUndo: !!workspaceHistory?.undo.length,
     workspaceRedo: !!workspaceHistory?.redo.length,
     hasSession: !!activeSession,
+    remoteSession: isRemoteSessionId(activeSession?.id),
     webOnly: !!activeSession && isWebOnlyProject(activeSession.project),
     // Solo con unità non-Go: una cartella libera (nessuna unità) può ancora ospitare sorgenti Go sparsi.
     hasGo: activeSession ? projectProfile(activeSession.project).hasGo || (activeSession.project.units ?? []).length === 0 : undefined,
@@ -959,6 +963,11 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'file.openProject': return void store.openProject()
       case 'file.newProject': return setCreateOpen(true)
       case 'file.clone': return setCloneOpen(true)
+      case 'remote.connect': return void useRemoteSSHStore.getState().show('connect')
+      case 'remote.openFolder': return void useRemoteSSHStore.getState().show('browse')
+      case 'remote.reconnect': { const id = connectionOfSession(activeSession?.id); return void (id && useRemoteSSHStore.getState().reconnect(id)) }
+      case 'remote.disconnect':
+      case 'remote.logs': return void useRemoteSSHStore.getState().show('manage', connectionOfSession(activeSession?.id))
       case 'go.goWork': return setGoWorkOpen(true)
       case 'file.save': return void saveDocumentWithActions()
       case 'file.saveAll': return void saveAllWithActions()
@@ -1055,7 +1064,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
   const recentNotOpen = store.recentProjects.filter((project) => !openRealPaths.has(project.realPath))
   const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={workspaceSessions.map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
-  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
+  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioRemoteSSHDialog /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
   const windowError = windows.error && <ErrorBanner message={windows.error} onClose={windows.clearError} />
   if (!activeSession && pinnedSessionId && store.initialized) {
