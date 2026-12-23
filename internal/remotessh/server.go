@@ -1,0 +1,130 @@
+package remotessh
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
+)
+
+// Serve runs one negotiated connection. EOF and close cancel all outstanding calls.
+// input must unblock Read when closed; the transport owner must also unblock output
+// on disconnect. Writes apply backpressure directly: there is no event/chunk queue.
+func Serve(input io.ReadCloser, output io.Writer, version string) error {
+	return serve(input, output, version, func(s *codestudio.Service) invokeFunc { return NewDispatcher(s).Invoke })
+}
+
+type invokeFunc func(context.Context, string, jsontext.Value) (jsontext.Value, error)
+
+func serve(input io.ReadCloser, output io.Writer, version string, bind func(*codestudio.Service) invokeFunc) error {
+	stream := &protocol.Stream{Reader: input, Writer: output}
+	hello, err := stream.Read()
+	if err != nil {
+		return err
+	}
+	if hello.Kind != protocol.Handshake || hello.Generation == 0 {
+		return fmt.Errorf("expected handshake with nonzero generation")
+	}
+	generation := hello.Generation
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var workers sync.WaitGroup
+	var mu sync.Mutex
+	pending := map[string]context.CancelFunc{}
+	send := func(frame protocol.Frame) {
+		if err := stream.Write(frame); err != nil {
+			cancel()
+			_ = input.Close()
+		}
+	}
+	service := codestudio.NewService(&MemoryStore{}, func(event codestudio.EventEnvelope) {
+		payload, err := json.Marshal(event)
+		if err != nil {
+			return
+		}
+		if ctx.Err() == nil {
+			send(protocol.Frame{Version: protocol.Version, Kind: protocol.Event, SessionID: string(event.SessionID), Method: event.Type, Generation: generation, Payload: payload})
+		}
+	})
+	defer service.Shutdown()
+	defer func() { cancel(); workers.Wait() }()
+	invoke := bind(service)
+	payload, err := json.Marshal(protocol.Hello{Version: version, Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, MaxPending: protocol.MaxPending})
+	if err != nil {
+		return err
+	}
+	if err := stream.Write(protocol.Frame{Version: protocol.Version, Kind: protocol.Handshake, Generation: generation, Payload: payload}); err != nil {
+		return err
+	}
+	fail := func(frame protocol.Frame, code, message string) {
+		frame.Kind = protocol.Error
+		frame.Payload, _ = json.Marshal(protocol.Failure{Code: code, Message: message})
+		send(frame)
+	}
+	for {
+		frame, err := stream.Read()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if frame.Generation != generation {
+			return fmt.Errorf("connection generation mismatch")
+		}
+		switch frame.Kind {
+		case protocol.Close:
+			return nil
+		case protocol.Cancel:
+			mu.Lock()
+			stop := pending[frame.ID]
+			if stop != nil {
+				stop()
+			}
+			mu.Unlock()
+		case protocol.Request:
+			mu.Lock()
+			if frame.ID == "" || pending[frame.ID] != nil || len(pending) >= protocol.MaxPending {
+				mu.Unlock()
+				fail(frame, "request_limit", "request id missing, duplicated or concurrency limit reached")
+				continue
+			}
+			callCtx, stop := context.WithCancel(ctx)
+			pending[frame.ID] = stop
+			mu.Unlock()
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				defer func() { stop(); mu.Lock(); delete(pending, frame.ID); mu.Unlock() }()
+				result, err := invoke(callCtx, frame.Method, frame.Payload)
+				if ctx.Err() != nil {
+					return
+				}
+				if callCtx.Err() != nil {
+					fail(frame, "cancelled", "request cancelled")
+					return
+				}
+				if err != nil {
+					var failure *protocol.Failure
+					if errors.As(err, &failure) {
+						fail(frame, failure.Code, failure.Message)
+					} else {
+						fail(frame, "service_error", err.Error())
+					}
+					return
+				}
+				frame.Kind = protocol.Response
+				frame.Payload = result
+				send(frame)
+			}()
+		default:
+			return fmt.Errorf("unexpected client frame kind %q", frame.Kind)
+		}
+	}
+}

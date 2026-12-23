@@ -1,0 +1,94 @@
+// Package remotessh hosts the headless Code Studio RPC boundary.
+package remotessh
+
+import (
+	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"reflect"
+	"sync"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
+)
+
+// MemoryStore keeps helper persistence private to this process.
+type MemoryStore struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+// Load returns an independent snapshot.
+func (s *MemoryStore) Load() ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]byte(nil), s.data...), nil
+}
+
+// Save retains an independent snapshot.
+func (s *MemoryStore) Save(data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data = append([]byte(nil), data...)
+	return nil
+}
+
+// Dispatcher exposes only the P0 baseline. Later phases add methods explicitly.
+type Dispatcher struct{ methods map[string]reflect.Value }
+
+// NewDispatcher binds a fixed allowlist, never the exported Service method set.
+func NewDispatcher(service *codestudio.Service) *Dispatcher {
+	return &Dispatcher{methods: map[string]reflect.Value{
+		"GetCapabilities": reflect.ValueOf(service.GetCapabilities),
+		"ListSessions":    reflect.ValueOf(service.ListSessions),
+		"OpenProject":     reflect.ValueOf(service.OpenProject),
+		"CloseSession":    reflect.ValueOf(service.CloseSession),
+		"ListDirectory":   reflect.ValueOf(service.ListDirectory),
+		"OpenDocument":    reflect.ValueOf(service.OpenDocument),
+		"SaveDocument":    reflect.ValueOf(service.SaveDocument),
+		"CloseDocument":   reflect.ValueOf(service.CloseDocument),
+	}}
+}
+
+// Invoke validates positional arguments before invoking a permitted method.
+// Cancellation suppresses results; synchronous Service file operations finish normally.
+func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext.Value) (jsontext.Value, error) {
+	fn, ok := d.methods[method]
+	if !ok {
+		return nil, &protocol.Failure{Code: "unsupported", Message: "method is not available in remote sessions"}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var call protocol.Call
+	if err := json.Unmarshal(payload, &call); err != nil {
+		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "invalid call payload"}
+	}
+	if len(call.Args) != fn.Type().NumIn() {
+		return nil, &protocol.Failure{Code: "invalid_arguments", Message: "incorrect argument count"}
+	}
+	args := make([]reflect.Value, len(call.Args))
+	for i, raw := range call.Args {
+		value := reflect.New(fn.Type().In(i))
+		if err := json.Unmarshal(raw, value.Interface()); err != nil {
+			return nil, &protocol.Failure{Code: "invalid_arguments", Message: "argument type mismatch"}
+		}
+		args[i] = value.Elem()
+	}
+	result := fn.Call(args)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(result) > 0 && result[len(result)-1].Type().Implements(reflect.TypeFor[error]()) {
+		last := result[len(result)-1]
+		if !last.IsNil() {
+			return nil, last.Interface().(error)
+		}
+		result = result[:len(result)-1]
+	}
+	if len(result) == 0 {
+		return jsontext.Value("null"), nil
+	}
+	// JSON v2 encodes nil slices as [], including nested result fields.
+	return json.Marshal(result[0].Interface())
+}

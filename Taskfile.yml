@@ -19,6 +19,19 @@ vars:
   LD_VERSION: '-X main.Version={{.VERSION | default "dev"}} -X main.BuildDate={{.BUILD_DATE | default "unknown"}} -X main.GitCommit={{.GIT_COMMIT | default "unknown"}}'
 
 tasks:
+  remote-ssh:build:
+    summary: Build both Linux headless helpers without CGO.
+    env:
+      CGO_ENABLED: '0'
+      GOOS: linux
+    cmds:
+      - cmd: go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-amd64/adomnia-remote ./cmd/adomnia-remote
+        env:
+          GOARCH: amd64
+      - cmd: go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-arm64/adomnia-remote ./cmd/adomnia-remote
+        env:
+          GOARCH: arm64
+
   build:
     summary: Build adOmnia for the current platform.
     cmds:
