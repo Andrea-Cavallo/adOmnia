@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { Disconnect, Reconnect } = vi.hoisted(() => ({ Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
-vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ Disconnect, Reconnect }))
+const { AcceptHostKey, Browse, Disconnect, Reconnect } = vi.hoisted(() => ({ AcceptHostKey: vi.fn(), Browse: vi.fn(async () => ({ path: '/home/dev', entries: [] })), Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
+vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ AcceptHostKey, Browse, Disconnect, Reconnect }))
 
 import { useCodeStudioStore } from './codeStudio'
 import { useRemoteSSHStore } from './codeStudioRemoteSSH'
@@ -45,5 +45,29 @@ describe('Remote SSH disconnect with unsaved files', () => {
     await useRemoteSSHStore.getState().settleUnsaved(true)
     expect(closeActiveSession).not.toHaveBeenCalled()
     expect(Disconnect).not.toHaveBeenCalled()
+  })
+})
+
+describe('Remote SSH host key confirmation', () => {
+  const key = (fingerprint: string) => ({ host: 'host', port: 22, algorithm: 'ED25519', fingerprint })
+  const status = { connectionId: 'c1', label: 'dev@host' }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useRemoteSSHStore.setState({ open: true, step: 'hostkey', error: null, listing: null, prompt: { key: key('SHA256:a'), token: 't1', label: 'dev@host' } } as never)
+  })
+
+  it('opens the folder picker once the key is accepted', async () => {
+    AcceptHostKey.mockResolvedValueOnce({ status })
+    await useRemoteSSHStore.getState().acceptHostKey()
+    expect(useRemoteSSHStore.getState()).toMatchObject({ step: 'browse', prompt: null, error: null, busy: false })
+  })
+
+  it.each([['SHA256:a', 'known_hosts'], ['SHA256:b', 'different key']])('asks again and says why when %s comes back', async (fingerprint, reason) => {
+    AcceptHostKey.mockResolvedValueOnce({ status, hostKeyPrompt: key(fingerprint), promptToken: 't2' })
+    await useRemoteSSHStore.getState().acceptHostKey()
+    const state = useRemoteSSHStore.getState()
+    expect(state).toMatchObject({ step: 'hostkey', busy: false, prompt: { token: 't2', key: { fingerprint } } })
+    expect(state.error).toContain(reason)
+    expect(Browse).not.toHaveBeenCalled()
   })
 })

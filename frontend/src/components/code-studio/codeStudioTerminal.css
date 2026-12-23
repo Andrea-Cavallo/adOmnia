@@ -3,7 +3,7 @@
 .terminal-toolbar > svg:first-child { padding: 2px; width: 23px; height: 23px; border: 1px dotted var(--color-border-2); border-radius: 4px; }
 .terminal-toolbar > button { flex-shrink: 0; border-radius: 3px; }
 .terminal-theme-indicator { margin-left: 8px; padding-left: 10px; border-left: 1px solid var(--color-border-1); font: 10px var(--font-mono); color: var(--color-text-3); white-space: nowrap; }
-.terminal-views, .terminal-pane, .terminal-pane .xterm-viewport { background: var(--terminal-bg); }
+.terminal-views, .terminal-pane, .terminal-pane .xterm .xterm-viewport { background: var(--terminal-bg); }
 .terminal-pane { padding: 12px 14px !important; }
 .terminal-pane .xterm { height: 100%; }
 .terminal-pane .xterm a { color: var(--terminal-link); }

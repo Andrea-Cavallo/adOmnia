@@ -92,6 +92,12 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     set({ busy: true, error: null })
     try {
       const result = await RemoteSSH.AcceptHostKey(prompt.token)
+      if (result.hostKeyPrompt && result.promptToken) {
+        const error = result.hostKeyPrompt.fingerprint === prompt.key.fingerprint
+          ? 'The key was accepted, but ssh still does not find it in known_hosts. Check UserKnownHostsFile in your ssh config and which ssh comes first on PATH.'
+          : 'The server now presents a different key. Compare the new fingerprint before trusting it.'
+        return set({ prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label }, error })
+      }
       set({ prompt: null, step: 'browse', connectionId: result.status.connectionId })
       await get().browse('')
     } catch (error) { set({ error: message(error), step: 'connect', prompt: null }) }

@@ -34,7 +34,7 @@ func (t *Transport) commonArgs(p Profile) []string {
 		"-o", "LogLevel=INFO",
 	}
 	if t.KnownHostsFile != "" {
-		args = append(args, "-o", "UserKnownHostsFile="+t.KnownHostsFile)
+		args = append(args, "-o", pathOption("UserKnownHostsFile", t.KnownHostsFile))
 	}
 	return append(args, p.sshArgs()...)
 }
@@ -73,6 +73,9 @@ func shScript(script string) string { return "sh -c " + quote(script) }
 
 func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'" }
 
+// pathOption quotes the path: ssh reads these options as a list split at spaces.
+func pathOption(name, path string) string { return name + `="` + filepath.ToSlash(path) + `"` }
+
 // HostKey is what the user confirms: the line appended to known_hosts is kept server-side
 // (in the Manager) and never round-trips through the frontend.
 type HostKey struct {
@@ -99,7 +102,7 @@ func (t *Transport) ProbeHostKey(ctx context.Context, p Profile, e Effective) (H
 	defer cancel()
 	args := []string{
 		"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "LogLevel=INFO",
-		"-o", "UserKnownHostsFile=" + knownHosts, "-o", "GlobalKnownHostsFile=" + global,
+		"-o", pathOption("UserKnownHostsFile", knownHosts), "-o", pathOption("GlobalKnownHostsFile", global),
 		"-o", "StrictHostKeyChecking=accept-new", "-o", "UpdateHostKeys=no",
 		"-o", "PubkeyAuthentication=no", "-o", "PasswordAuthentication=no",
 		"-o", "KbdInteractiveAuthentication=no", "-o", "GSSAPIAuthentication=no",
@@ -140,6 +143,10 @@ func parseFingerprint(listing string) HostKey {
 func AcceptHostKey(knownHostsFile string, key HostKey) error {
 	if knownHostsFile == "" || key.line == "" {
 		return &Error{Code: CodeSSH, Message: "No known_hosts file or host key to record."}
+	}
+	// Also catches /home/me on Windows: written there, ssh would never find the key.
+	if !filepath.IsAbs(knownHostsFile) {
+		return &Error{Code: CodeSSH, Message: "The key was not saved: " + knownHostsFile + " is not a full path on this computer. Check UserKnownHostsFile and which ssh comes first on PATH."}
 	}
 	if err := os.MkdirAll(filepath.Dir(knownHostsFile), 0o700); err != nil {
 		return err

@@ -79,7 +79,7 @@ func waitNoHelper(t *testing.T, tg target) {
 func trusted(t *testing.T, key string, helpers Helpers, targets ...target) *Manager {
 	t.Helper()
 	m := NewManager(nil, helpers, nil)
-	m.KnownHostsFile = filepath.Join(t.TempDir(), "known_hosts")
+	m.KnownHostsFile = filepath.Join(t.TempDir(), "with space", "known_hosts")
 	for _, tg := range targets {
 		first, err := m.Connect(t.Context(), tg.with(key))
 		if err != nil || first.HostKeyPrompt == nil {

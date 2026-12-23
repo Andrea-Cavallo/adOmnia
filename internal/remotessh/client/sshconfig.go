@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -44,8 +46,8 @@ func ParseSSHG(output []byte) Effective {
 				e.ProxyJump = value
 			}
 		case "userknownhostsfile":
-			if fields := strings.Fields(value); len(fields) > 0 && e.KnownHostsFile == "" {
-				e.KnownHostsFile = expandHome(fields[0])
+			if e.KnownHostsFile == "" {
+				e.KnownHostsFile = expandHome(firstPath(value))
 			}
 		case "identityfile":
 			e.IdentityFiles = append(e.IdentityFiles, expandHome(value))
@@ -64,10 +66,36 @@ func (t *Transport) Resolve(ctx context.Context, p Profile) (Effective, error) {
 		return Effective{}, &Error{Code: CodeInvalidProfile, Message: "OpenSSH could not resolve this host.", Detail: lastLines(string(out.stderr), 2)}
 	}
 	e := ParseSSHG(out.stdout)
+	if runtime.GOOS == "windows" {
+		e.KnownHostsFile = windowsPath(e.KnownHostsFile)
+	}
 	if t.KnownHostsFile != "" {
 		e.KnownHostsFile = t.KnownHostsFile
 	}
 	return e, nil
+}
+
+var nextPath = regexp.MustCompile(`\s+(?:/|~|[a-zA-Z]:[\\/])`)
+
+// firstPath returns the first of several paths. ssh -G separates them with spaces and does not
+// quote them, so a space inside a path (C:\Users\Mario Rossi) is told apart by what follows it.
+func firstPath(value string) string {
+	if next := nextPath.FindStringIndex(value); next != nil {
+		return value[:next[0]]
+	}
+	return value
+}
+
+var msysDrive = regexp.MustCompile(`^/(?:cygdrive/)?([a-zA-Z])/`)
+
+// windowsPath converts the paths printed by the ssh of Git for Windows, MSYS2 or Cygwin
+// (/c/Users/me): Windows would read them as folders of the current drive.
+func windowsPath(path string) string {
+	drive := msysDrive.FindStringSubmatch(path)
+	if drive == nil {
+		return path
+	}
+	return strings.ToUpper(drive[1]) + `:\` + strings.ReplaceAll(path[len(drive[0]):], "/", `\`)
 }
 
 func expandHome(path string) string {

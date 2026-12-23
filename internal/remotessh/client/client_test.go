@@ -1,6 +1,7 @@
 package client
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -142,5 +143,40 @@ func TestStoreKeepsProfilesAndRecentsApart(t *testing.T) {
 	recents, _ := s.Recents()
 	if len(profiles) != 0 || len(recents) != 1 {
 		t.Fatalf("profiles=%v recents=%v", profiles, recents)
+	}
+}
+
+func TestParseSSHGKnownHostsWithSpaces(t *testing.T) {
+	for value, want := range map[string]string{
+		`C:\Users\Mario Rossi/.ssh/known_hosts C:\Users\Mario Rossi/.ssh/known_hosts2`: `C:\Users\Mario Rossi/.ssh/known_hosts`,
+		"/c/Users/Mario Rossi/.ssh/known_hosts /c/Users/Mario Rossi/.ssh/known_hosts2": "/c/Users/Mario Rossi/.ssh/known_hosts",
+		"/only one/known_hosts": "/only one/known_hosts",
+	} {
+		if got := ParseSSHG([]byte("userknownhostsfile " + value + "\n")).KnownHostsFile; got != want {
+			t.Errorf("known hosts of %q = %q, want %q", value, got, want)
+		}
+	}
+}
+
+func TestWindowsPathFromMSYS(t *testing.T) {
+	for in, want := range map[string]string{
+		"/c/Users/me/.ssh/known_hosts":         `C:\Users\me\.ssh\known_hosts`,
+		"/cygdrive/d/home/me/.ssh/known_hosts": `D:\home\me\.ssh\known_hosts`,
+		`C:\Users\me/.ssh/known_hosts`:         `C:\Users\me/.ssh/known_hosts`,
+		"/home/me/.ssh/known_hosts":            "/home/me/.ssh/known_hosts",
+	} {
+		if got := windowsPath(in); got != want {
+			t.Errorf("windowsPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAcceptHostKeyRefusesRelativePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := AcceptHostKey("ssh/known_hosts", HostKey{line: "h ssh-ed25519 AAAA"}); err == nil {
+		t.Fatal("key recorded in a relative path, where ssh does not read it")
+	}
+	if _, err := os.Stat("ssh"); !os.IsNotExist(err) {
+		t.Fatalf("directory created: %v", err)
 	}
 }
