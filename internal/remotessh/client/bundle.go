@@ -28,16 +28,60 @@ type HelperEntry struct {
 type Bundle struct {
 	Version string
 	Arch    string
-	Path    string
+	Path    string // disk location; empty for helpers embedded in the executable
 	SHA256  string
 	Size    int64
+	readFile func() ([]byte, error)
+}
+
+// ReadFile returns the exact bytes Install sends; Install re-checks their digest before transfer.
+func (b Bundle) ReadFile() ([]byte, error) {
+	if b.readFile != nil {
+		return b.readFile()
+	}
+	return os.ReadFile(b.Path)
 }
 
 // InstallDir is the per-build directory under the remote home.
 func (b Bundle) InstallDir() string { return ".adomnia-server/" + b.Version + "-" + b.SHA256[:12] }
 
-// Helpers locates the bundled helpers. ponytail: files next to the executable (bin/remote-ssh in
-// dev and in the build output); embedding into the single executable is P5.1.
+// HelperSource resolves the helper of one server architecture. Disk (dev, tests) and embedded
+// (release builds, internal/remotessh/helperbin) sources both implement it.
+type HelperSource interface {
+	For(arch string) (Bundle, error)
+}
+
+// MissingHelperError is the error a build without the helper of arch returns.
+func MissingHelperError(arch string) *Error {
+	return &Error{Code: CodeInstall, Message: "The Remote SSH helper for linux/" + arch + " is not bundled with this build. Run `wails3 task remote-ssh:build`."}
+}
+
+// BundleFromManifest verifies arch's entry against manifestData; open reads a manifest-relative
+// path (disk directory or embedded filesystem). The digest is checked here and again in Install.
+func BundleFromManifest(manifestData []byte, open func(name string) ([]byte, error), arch string) (Bundle, error) {
+	var manifest Manifest
+	if err := json.Unmarshal(manifestData, &manifest); err != nil {
+		return Bundle{}, &Error{Code: CodeInstall, Message: "The Remote SSH helper manifest is corrupt.", Detail: err.Error()}
+	}
+	entry, ok := manifest.Helpers["linux-"+arch]
+	if !ok || len(entry.SHA256) != 64 || manifest.Version == "" {
+		return Bundle{}, MissingHelperError(arch)
+	}
+	data, err := open(entry.Path)
+	if err != nil {
+		return Bundle{}, MissingHelperError(arch)
+	}
+	if sum := DigestBytes(data); sum != entry.SHA256 || int64(len(data)) != entry.Size {
+		return Bundle{}, &Error{Code: CodeInstall, Message: "The bundled Remote SSH helper does not match its manifest; it was not sent. Rebuild it with `wails3 task remote-ssh:build`."}
+	}
+	return Bundle{
+		Version: manifest.Version, Arch: arch, SHA256: entry.SHA256, Size: entry.Size,
+		readFile: func() ([]byte, error) { return open(entry.Path) },
+	}, nil
+}
+
+// Helpers locates the bundled helpers on disk: next to the executable (wails3 dev and the build
+// output) or in ./bin/remote-ssh. Release builds prefer the embedded copy (helperbin.Source).
 type Helpers struct{ Dir string }
 
 // DefaultHelpers looks next to the executable, then in ./bin/remote-ssh (wails3 dev).
@@ -56,28 +100,20 @@ func DefaultHelpers() Helpers {
 
 // For returns the helper for arch after checking its size and digest against the manifest.
 func (h Helpers) For(arch string) (Bundle, error) {
-	missing := &Error{Code: CodeInstall, Message: "The Remote SSH helper for linux/" + arch + " is not bundled with this build. Run `wails3 task remote-ssh:build`."}
 	data, err := os.ReadFile(filepath.Join(h.Dir, "manifest.json"))
 	if err != nil {
-		return Bundle{}, missing
+		return Bundle{}, MissingHelperError(arch)
 	}
-	var manifest Manifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return Bundle{}, &Error{Code: CodeInstall, Message: "The Remote SSH helper manifest is corrupt.", Detail: err.Error()}
-	}
-	entry, ok := manifest.Helpers["linux-"+arch]
-	if !ok || len(entry.SHA256) != 64 || manifest.Version == "" {
-		return Bundle{}, missing
-	}
-	path := filepath.Join(h.Dir, filepath.FromSlash(entry.Path))
-	sum, size, err := FileDigest(path)
+	var path string
+	bundle, err := BundleFromManifest(data, func(name string) ([]byte, error) {
+		path = filepath.Join(h.Dir, filepath.FromSlash(name))
+		return os.ReadFile(path)
+	}, arch)
 	if err != nil {
-		return Bundle{}, missing
+		return Bundle{}, err
 	}
-	if sum != entry.SHA256 || size != entry.Size {
-		return Bundle{}, &Error{Code: CodeInstall, Message: "The bundled Remote SSH helper does not match its manifest; it was not sent. Rebuild it with `wails3 task remote-ssh:build`."}
-	}
-	return Bundle{Version: manifest.Version, Arch: arch, Path: path, SHA256: sum, Size: size}, nil
+	bundle.Path = path
+	return bundle, nil
 }
 
 // FileDigest returns the hex SHA-256 and size of a file.

@@ -138,3 +138,8 @@ build/rg/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Remote SSH helpers copied into the desktop executable at build time (never committed):
+# `wails3 task remote-ssh:build` refreshes them; only the PLACEHOLDER is committed.
+internal/remotessh/helperbin/helpers/*
+!internal/remotessh/helperbin/helpers/PLACEHOLDER

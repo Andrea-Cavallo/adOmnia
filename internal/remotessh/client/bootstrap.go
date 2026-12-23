@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -98,11 +97,11 @@ func (t *Transport) InstalledVersion(ctx context.Context, p Profile, path string
 
 // Install transfers the verified bundle over ssh stdin. No sudo, no download on the server.
 func (t *Transport) Install(ctx context.Context, p Profile, b Bundle) error {
-	data, err := os.ReadFile(b.Path)
+	data, err := b.ReadFile()
 	if err != nil {
 		return &Error{Code: CodeInstall, Message: "Cannot read the bundled helper.", Detail: err.Error()}
 	}
-	if sum := digestBytes(data); sum != b.SHA256 {
+	if sum := DigestBytes(data); sum != b.SHA256 {
 		return &Error{Code: CodeInstall, Message: "The bundled helper changed after verification; it was not sent."}
 	}
 	out, err := t.run(ctx, p, installScript(b), data)
@@ -127,4 +126,54 @@ func (t *Transport) Install(ctx context.Context, p Profile, b Bundle) error {
 		return &Error{Code: CodeNoExec, Message: "The server home is mounted noexec: the helper cannot run from ~/.adomnia-server.", Detail: detail}
 	}
 	return &Error{Code: CodeInstall, Message: "Installing the helper failed.", Detail: detail}
+}
+
+// helperDirName reports whether name is a helper version directory this desktop may remove:
+// <version>-<sha12> as a single path component (version: letters, digits, . _ -). Anything else
+// under ~/.adomnia-server is never touched.
+func helperDirName(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return false
+	}
+	i := strings.LastIndex(name, "-")
+	if i <= 0 || len(name)-i != 13 {
+		return false
+	}
+	for _, c := range name[:i] {
+		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '_' || c == '-') {
+			return false
+		}
+	}
+	for _, c := range name[i+1:] {
+		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// ListHelperDirs returns the helper version directory names installed under ~/.adomnia-server.
+// Other entries there (e.g. toolchains/) are listed but never match helperDirName, so removal
+// never touches them.
+func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, error) {
+	out, err := t.run(ctx, p, `d="$HOME/.adomnia-server"; [ -d "$d" ] || exit 0; for e in "$d"/*; do if [ -d "$e" ] && [ -f "$e/adomnia-remote" ]; then basename "$e"; fi; done`, nil)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, line := range strings.Split(string(out.stdout), "\n") {
+		if name := strings.TrimSpace(line); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+// RemoveHelperDir deletes one validated version directory under ~/.adomnia-server.
+func (t *Transport) RemoveHelperDir(ctx context.Context, p Profile, name string) error {
+	if !helperDirName(name) {
+		return &Error{Code: CodeInstall, Message: "Refusing to remove " + name + ": not a helper version directory."}
+	}
+	_, err := t.run(ctx, p, `rm -rf -- "$HOME/.adomnia-server/`+name+`"`, nil)
+	return err
 }

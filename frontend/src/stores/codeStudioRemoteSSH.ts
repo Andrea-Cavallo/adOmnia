@@ -23,6 +23,8 @@ interface RemoteSSHState {
   connectionId: string | null
   listing: Listing | null
   logs: string
+  /** Esito dell'ultima operazione di manutenzione (es. Remove inactive helpers). */
+  notice: string | null
   /** Disconnect waiting for Save/Discard: the dirty documents of that connection. */
   unsaved: { connectionId: string; documents: GoIDEEditorDocument[] } | null
   show: (step?: RemoteStep, connectionId?: string | null) => Promise<void>
@@ -38,6 +40,8 @@ interface RemoteSSHState {
   disconnect: (connectionId: string, discardDocuments?: boolean) => Promise<void>
   settleUnsaved: (save: boolean) => Promise<void>
   loadLogs: (connectionId: string) => Promise<void>
+  /** Delete the helper versions on the server that no connection runs; returns the removed names. */
+  removeInactiveHelpers: (connectionId: string) => Promise<void>
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -60,12 +64,12 @@ async function resyncConnection(connectionId: string): Promise<void> {
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
-  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null,
+  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null, notice: null,
 
   show: async (step = 'connect', connectionId = null) => {
     const ready = Object.values(get().statuses).find((status) => status.state === 'ready')
     const target = connectionId ?? (step === 'browse' ? ready?.connectionId ?? null : null)
-    set({ open: true, error: null, step: step === 'browse' && !target ? 'connect' : step, connectionId: target, prompt: null })
+    set({ open: true, error: null, notice: null, step: step === 'browse' && !target ? 'connect' : step, connectionId: target, prompt: null })
     try {
       const [hosts, recents, statuses] = await Promise.all([RemoteSSH.ListHosts(), RemoteSSH.ListRecents(), RemoteSSH.Statuses()])
       set({ aliases: hosts.aliases ?? [], profiles: hosts.profiles ?? [], recents: recents ?? [], statuses: Object.fromEntries((statuses ?? []).map((s) => [s.connectionId, s])) })
@@ -184,6 +188,15 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
 
   loadLogs: async (connectionId) => {
     try { set({ logs: await RemoteSSH.Logs(connectionId) }) } catch (error) { set({ error: message(error) }) }
+  },
+
+  removeInactiveHelpers: async (connectionId) => {
+    set({ busy: true, error: null, notice: null })
+    try {
+      const removed = await RemoteSSH.RemoveInactiveHelpers(connectionId)
+      set({ notice: removed?.length ? `Removed inactive helper ${removed.length === 1 ? 'version' : 'versions'}: ${removed.join(', ')}` : 'No inactive helper versions on this server.' })
+    } catch (error) { set({ error: message(error) }) }
+    finally { set({ busy: false }) }
   },
 }))
 

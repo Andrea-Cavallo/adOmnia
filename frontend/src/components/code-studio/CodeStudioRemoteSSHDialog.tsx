@@ -29,7 +29,7 @@ export function CodeStudioRemoteSSHDialog() {
       title={titles[store.step]} subtitle={status ? <span className="gs-mono">SSH · {status.label}{status.platform?.arch ? ` · linux/${status.platform.arch}` : ''}</span> : 'Uses the OpenSSH client, keys and ~/.ssh/config already on this machine.'}
       footerStart={progress ?? (store.step === 'browse' ? 'Files stay on the server: nothing is mounted, synced or copied.' : undefined)}
       footer={<Footer />}>
-      <div className="flex flex-col gap-5">
+      <div className={store.step === 'browse' ? 'flex min-h-0 flex-1 flex-col gap-5' : 'flex flex-col gap-5'}>
         {store.step === 'connect' && <ConnectForm />}
         {store.step === 'hostkey' && <HostKeyPrompt />}
         {store.step === 'browse' && <FolderPicker />}
@@ -136,10 +136,10 @@ function FolderPicker() {
       {recents.length > 0 && <div className="flex flex-wrap gap-2">{recents.map((recent) => (
         <CodeStudioButton key={recent.root} small icon={FolderOpen} className="gs-chip" onClick={() => void store.openFolder(recent.root)}>{recent.root}</CodeStudioButton>
       ))}</div>}
-      {listing && <nav aria-label="Remote path" className="gs-ssh-crumbs gs-mono flex flex-wrap items-center gap-1 text-[12px]">
+      {listing && <nav aria-label="Remote path" className="gs-ssh-crumbs gs-mono flex flex-wrap items-center gap-0.5 text-[12px]">
         <button type="button" className="hover:underline" onClick={() => void store.browse('/')}>/</button>
         {crumbs.map((part, index) => (
-          <span key={index} className="flex items-center gap-1">
+          <span key={index} className="flex items-center gap-0.5">
             <button type="button" className="hover:underline" onClick={() => void store.browse('/' + crumbs.slice(0, index + 1).join('/'))}>{part}</button>
             {index < crumbs.length - 1 && <span className="text-[var(--color-text-muted)]">/</span>}
           </span>
@@ -181,6 +181,11 @@ function Manage() {
         <CodeStudioButton small onClick={() => void store.reconnect(id)} loading={store.busy}>Reconnect</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.show('browse', id)} disabled={status.state !== 'ready'}>Open Remote Folder…</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.loadLogs(id)}>Refresh logs</CodeStudioButton>
+        <CodeStudioButton small onClick={() => void confirm({
+          title: 'Remove inactive helpers?',
+          message: `Old helper versions on ${status.label} that no connection uses are deleted. The active connection and the current version are kept.`,
+          confirmLabel: 'Remove',
+        }).then((ok) => { if (ok) void store.removeInactiveHelpers(id) })}>Remove inactive helpers</CodeStudioButton>
         <CodeStudioButton small variant="danger" onClick={() => void confirm({
           title: 'Disconnect from the server?', message: 'The remote folders close and the helper stops. You are asked first about unsaved files.',
           details: [{ label: 'Host', value: status.label, mono: true }, { label: 'Remote folders', value: status.roots?.join(', ') || 'none', mono: true }],
@@ -189,6 +194,7 @@ function Manage() {
       </div>
       {/* Reconnect reports ready before the folders are open again on the new helper: wait for it to finish. */}
       {status.state === 'ready' && !store.busy && session && <CodeStudioRemoteTools sessionId={session.id} host={status.label} trusted={session.project.authorization === 'tooling-permitted'} />}
+      {store.notice && <p className="text-[12px] text-[var(--color-text-muted)]">{store.notice}</p>}
       <CodeStudioField label="Remote logs (ssh and helper diagnostics, this connection only)">
         <pre className="gs-mono max-h-56 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] p-2 text-[11px]">{store.logs || 'No log lines yet.'}</pre>
       </CodeStudioField>

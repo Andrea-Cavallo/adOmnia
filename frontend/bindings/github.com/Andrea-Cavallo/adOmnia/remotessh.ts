@@ -98,9 +98,19 @@ export function Reconnect(connectionID: string): $CancellablePromise<client$0.Co
     });
 }
 
+/**
+ * RemoveInactiveHelpers deletes old helper versions on the server of a connection, keeping the
+ * ones in use and the current bundle. It returns the removed directory names.
+ */
+export function RemoveInactiveHelpers(connectionID: string): $CancellablePromise<string[]> {
+    return $Call.ByID(1301161554, connectionID).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
 export function SaveProfile(profile: client$0.Profile): $CancellablePromise<client$0.Profile> {
     return $Call.ByID(4240937642, profile).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -109,7 +119,7 @@ export function SaveProfile(profile: client$0.Profile): $CancellablePromise<clie
  */
 export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(1765538270, sessionID).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -118,7 +128,7 @@ export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.
  */
 export function SessionMethods(): $CancellablePromise<string[]> {
     return $Call.ByID(3038226414).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType7($result);
     });
 }
 
@@ -127,7 +137,7 @@ export function SessionMethods(): $CancellablePromise<string[]> {
  */
 export function SetServerTool(sessionID: string, tool: string, path: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(3702179969, sessionID, tool, path).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -145,8 +155,8 @@ const $$createType3 = $models.RemoteSSHHosts.createFrom;
 const $$createType4 = client$0.Recent.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $Create.Map($Create.Any, $Create.Any);
-const $$createType7 = client$0.Profile.createFrom;
-const $$createType8 = remotessh$0.ServerTools.createFrom;
-const $$createType9 = $Create.Array($Create.Any);
+const $$createType7 = $Create.Array($Create.Any);
+const $$createType8 = client$0.Profile.createFrom;
+const $$createType9 = remotessh$0.ServerTools.createFrom;
 const $$createType10 = client$0.Status.createFrom;
 const $$createType11 = $Create.Array($$createType10);

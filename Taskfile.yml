@@ -39,9 +39,9 @@ tasks:
       - go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-{{.HELPER_ARCH}}/adomnia-remote ./cmd/adomnia-remote
 
   remote-ssh:manifest:
-    summary: Write bin/remote-ssh/manifest.json (helper digests checked before every transfer).
+    summary: Write bin/remote-ssh/manifest.json (helper digests checked before every transfer) and copy the helpers into internal/remotessh/helperbin/helpers so the desktop build embeds them.
     cmds:
-      - go run ./cmd/adomnia-remote-manifest bin/remote-ssh {{.VERSION | default "dev"}}
+      - go run ./cmd/adomnia-remote-manifest bin/remote-ssh {{.VERSION | default "dev"}} internal/remotessh/helperbin/helpers
 
   remote-ssh:fixture-key:
     summary: Temporary client key for the Remote SSH docker fixture (never committed).

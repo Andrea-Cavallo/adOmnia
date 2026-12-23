@@ -65,7 +65,7 @@ type Emitter func(name string, payload any)
 
 // Manager owns every Remote SSH connection of the desktop.
 type Manager struct {
-	Helpers Helpers
+	Helpers HelperSource
 	Store   *Store
 	emit    Emitter
 	// KnownHostsFile overrides known_hosts for every connection (fixture tests only).
@@ -99,6 +99,8 @@ type remoteSession struct {
 	root     string
 	remoteID string
 	docs     map[string]remoteDocument // desktop document id → current helper document
+	// breakpoints by relative path: the helper keeps them in memory, so every new one gets them again.
+	breakpoints map[string]any
 	// terminals of the current helper process: they end with it and never survive a reconnect.
 	terminals map[string]remoteTerminal // desktop terminal id → helper terminal
 	trusted   bool                      // the user allowed tools: pushed again to every new helper
@@ -181,7 +183,7 @@ func (s *remoteSession) remember(opened any) {
 }
 
 // NewManager creates a manager; emit may be nil.
-func NewManager(store *Store, helpers Helpers, emit Emitter) *Manager {
+func NewManager(store *Store, helpers HelperSource, emit Emitter) *Manager {
 	if emit == nil {
 		emit = func(string, any) {}
 	}
@@ -505,6 +507,70 @@ func (m *Manager) Reconnect(ctx context.Context, id string) (ConnectResult, erro
 	return ConnectResult{Status: m.status(id)}, nil
 }
 
+// RemoveInactiveHelpers deletes the helper versions installed on the server of connection id
+// that no connection runs and that are not the version this desktop would install. Active
+// connections and the current bundle are always kept; unrecognized names are never touched.
+// It returns the removed directory names.
+func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]string, error) {
+	m.mu.Lock()
+	current := m.conns[id]
+	if current == nil {
+		m.mu.Unlock()
+		return nil, &Error{Code: CodeDisconnected, Message: "Unknown connection."}
+	}
+	p, platform := current.profile, current.status.Platform
+	var actives []Platform
+	for _, e := range m.conns {
+		if e.conn != nil && e.status.Platform.Home != "" {
+			actives = append(actives, e.status.Platform)
+		}
+	}
+	m.mu.Unlock()
+	if platform.Home == "" {
+		return nil, &Error{Code: CodeDisconnected, Message: "Connect to this host once before removing old helpers."}
+	}
+	// The keep set must be computable, or nothing is removed: deleting the helper an active
+	// connection runs would break it.
+	keep := map[string]bool{}
+	add := func(pl Platform) error {
+		b, err := m.Helpers.For(pl.Arch)
+		if err != nil {
+			return err
+		}
+		keep[strings.TrimPrefix(b.InstallDir(), ".adomnia-server/")] = true
+		return nil
+	}
+	if err := add(platform); err != nil {
+		return nil, err
+	}
+	for _, pl := range actives {
+		if pl.Home == platform.Home {
+			if err := add(pl); err != nil {
+				return nil, err
+			}
+		}
+	}
+	t, err := m.transport(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := t.ListHelperDirs(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, name := range names {
+		if !helperDirName(name) || keep[name] {
+			continue
+		}
+		if err := t.RemoveHelperDir(ctx, p, name); err != nil {
+			return removed, err
+		}
+		removed = append(removed, name)
+	}
+	return removed, nil
+}
+
 func (m *Manager) status(id string) Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -576,7 +642,6 @@ func (m *Manager) Browse(ctx context.Context, id, path string, offset, limit int
 	return listing, json.Unmarshal(raw, &listing)
 }
 
-// OpenFolder opens a Code Studio session on the server rooted at the canonical path.
 // reopenDocuments registers the open tabs with a new helper session. The desktop keeps its buffers
 // and revisions, so a file changed meanwhile is still a conflict; one that is gone fails when saved.
 func (m *Manager) reopenDocuments(ctx context.Context, id string, session *remoteSession) {
@@ -602,6 +667,19 @@ func (m *Manager) reopenDocuments(ctx context.Context, id string, session *remot
 	}
 }
 
+// restoreBreakpoints gives them to a new helper; the file of one may be gone, and the others still count.
+func (m *Manager) restoreBreakpoints(ctx context.Context, id string, session *remoteSession) {
+	m.mu.Lock()
+	breakpoints := maps.Clone(session.breakpoints)
+	m.mu.Unlock()
+	for path, list := range breakpoints {
+		if _, err := m.call(ctx, id, "SetBreakpoints", session.remoteID, path, list); err != nil {
+			m.log(id, "breakpoints of "+path+" not restored: "+err.Error())
+		}
+	}
+}
+
+// OpenFolder opens a Code Studio session on the server rooted at the canonical path.
 func (m *Manager) OpenFolder(ctx context.Context, id, path string) (map[string]any, error) {
 	session, err := m.openRemote(ctx, id, path, "")
 	if err != nil {
@@ -657,9 +735,10 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 		desktopID = SessionPrefix + id + "~" + newID()
 	}
 	previous := current.sessions[desktopID]
-	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, terminals: map[string]remoteTerminal{}, trusted: trusted, runs: map[string]string{}, work: map[string]remoteWork{}}
+	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, breakpoints: map[string]any{}, terminals: map[string]remoteTerminal{}, trusted: trusted, runs: map[string]string{}, work: map[string]remoteWork{}}
 	if previous != nil {
 		maps.Copy(opened.docs, previous.docs)
+		maps.Copy(opened.breakpoints, previous.breakpoints)
 		if previous.remoteID == remoteID {
 			opened.terminals, opened.runs, opened.work = previous.terminals, previous.runs, previous.work // the same helper session, reopened
 		}
@@ -668,6 +747,7 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 	m.mu.Unlock()
 	if previous != nil && previous.remoteID != remoteID {
 		m.reopenDocuments(ctx, id, opened)
+		m.restoreBreakpoints(ctx, id, opened)
 	}
 	rewritten := rewrite(session, id, map[string]string{remoteID: desktopID}, true)
 	out, _ := rewritten.(map[string]any)
@@ -807,6 +887,11 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		}
 	case "CloseTerminal":
 		delete(session.terminals, target)
+	case "SetBreakpoints":
+		if len(args) > 2 {
+			path, _ := args[1].(string)
+			session.breakpoints[path] = args[2]
+		}
 	case "OpenDocument":
 		session.remember(result)
 	case "CloseDocument":

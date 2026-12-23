@@ -7,7 +7,8 @@ import (
 	"os/exec"
 )
 
-func digestBytes(data []byte) string {
+// DigestBytes returns the hex SHA-256 of data.
+func DigestBytes(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

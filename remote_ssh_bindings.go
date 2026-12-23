@@ -8,6 +8,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/remote"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/helperbin"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -25,7 +26,8 @@ type RemoteSSHHosts struct {
 
 func NewRemoteSSH() *RemoteSSH {
 	r := &RemoteSSH{}
-	r.manager = client.NewManager(client.NewStore(filepath.Join(dataDir(), "remote-ssh")), client.DefaultHelpers(), func(name string, payload any) {
+	// Release builds resolve the helpers embedded in the executable; dev falls back to disk.
+	r.manager = client.NewManager(client.NewStore(filepath.Join(dataDir(), "remote-ssh")), helperbin.Source{Fallback: client.DefaultHelpers()}, func(name string, payload any) {
 		if r.desktop != nil {
 			r.desktop.Event.Emit(name, payload)
 		}
@@ -72,6 +74,14 @@ func (r *RemoteSSH) Reconnect(connectionID string) (client.ConnectResult, error)
 func (r *RemoteSSH) Statuses() []client.Status { return r.manager.Statuses() }
 
 func (r *RemoteSSH) Logs(connectionID string) string { return r.manager.Logs(connectionID) }
+
+// RemoveInactiveHelpers deletes old helper versions on the server of a connection, keeping the
+// ones in use and the current bundle. It returns the removed directory names.
+func (r *RemoteSSH) RemoveInactiveHelpers(ctx context.Context, connectionID string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return r.manager.RemoveInactiveHelpers(ctx, connectionID)
+}
 
 func (r *RemoteSSH) Browse(ctx context.Context, connectionID, path string, offset, limit int) (remotessh.Listing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

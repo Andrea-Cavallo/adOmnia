@@ -180,7 +180,7 @@ jobs:
           $env:VERSION = $version
           $env:BUILD_DATE = $date
           $env:GIT_COMMIT = "${{ github.sha }}"
-          wails3 task windows:build
+          wails3 task build
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item bin\adomnia.exe "dist\adomnia-$version-windows-amd64.exe"
           Compress-Archive -LiteralPath bin/adomnia.exe -DestinationPath "dist/adomnia-$version-windows-amd64-update.zip"
