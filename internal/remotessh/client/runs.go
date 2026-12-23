@@ -84,8 +84,12 @@ func (m *Manager) restoreRunConfigurations(ctx context.Context, id, root, remote
 		return nil
 	}
 	configs, err := m.Store.RunConfigurations(id, root)
-	if err != nil || len(configs) == 0 {
+	if err != nil {
 		return err
+	}
+	// Also with none saved: the helper loads the ones shared in the project, which keep their ids.
+	if configs == nil {
+		configs = []map[string]any{}
 	}
 	_, err = m.call(ctx, id, "RestoreRunConfigurations", remoteID, configs)
 	return err

@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -32,8 +33,25 @@ func main() {
 	if home, err := os.UserHomeDir(); err == nil {
 		toolchains = filepath.Join(home, ".adomnia-server", "toolchains")
 	}
-	if err := remotessh.Serve(os.Stdin, os.Stdout, Version, toolchains); err != nil {
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
+	if err := remotessh.Serve(endOnSignal(os.Stdin, stop), os.Stdout, Version, toolchains); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// endOnSignal makes a signal look like the end of the connection, so Serve stops the runs and terminals it
+// started instead of leaving them on the server. The pipe is needed because closing stdin does not unblock a read.
+func endOnSignal(input io.Reader, stop <-chan os.Signal) io.ReadCloser {
+	reader, writer := io.Pipe()
+	go func() {
+		_, err := io.Copy(writer, input)
+		_ = writer.CloseWithError(err) // nil becomes EOF; never fails
+	}()
+	go func() {
+		<-stop
+		_ = writer.Close() // never fails
+	}()
+	return reader
 }

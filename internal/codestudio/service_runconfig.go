@@ -33,6 +33,7 @@ func (s *Service) RestoreRunConfigurations(sessionID string, configs []RunConfig
 		all = append(all, config)
 	}
 	s.runConfigs.Replace(all)
+	s.importSharedRunConfigurations(session) // kept in the project, not among the saved ones
 	return nil
 }
 

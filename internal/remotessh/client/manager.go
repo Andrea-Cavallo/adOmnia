@@ -112,6 +112,7 @@ type remoteWork struct {
 	kind     string // the event that reported it
 	remoteID string
 	state    map[string]any // its last payload
+	since    time.Time      // desktop clock: the one of the server may differ
 }
 
 type remoteTerminal struct {

@@ -73,8 +73,9 @@ func shScript(script string) string { return "sh -c " + quote(script) }
 
 func quote(value string) string { return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'" }
 
-// pathOption quotes the path: ssh reads these options as a list split at spaces.
-func pathOption(name, path string) string { return name + `="` + filepath.ToSlash(path) + `"` }
+// pathOption quotes the path: ssh reads these options as a list split at spaces. The space after the
+// name (not "=") makes Go wrap the whole argument, or the ssh of Git for Windows fails on the quotes.
+func pathOption(name, path string) string { return name + ` "` + filepath.ToSlash(path) + `"` }
 
 // HostKey is what the user confirms: the line appended to known_hosts is kept server-side
 // (in the Manager) and never round-trips through the frontend.

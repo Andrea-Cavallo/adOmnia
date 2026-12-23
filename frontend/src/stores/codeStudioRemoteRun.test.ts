@@ -35,3 +35,14 @@ describe('save before a remote run', () => {
     expect(api.startGoIDERun).toHaveBeenCalledOnce()
   })
 })
+
+describe('a run ended by a lost connection', () => {
+  it('says why in the console, on a line that is not taken for the header', () => {
+    const payload = { id: 'ssh~c~s~run-1', sessionId: 'ssh~c~s', kind: 'run', status: 'failed', error: 'The connection to the server was lost before this finished.', command: 'go run .', workingDirectory: '', startedAt: '', durationMillis: 5 }
+    useCodeStudioStore.setState({ executions: [], consoleByRun: {} })
+    useCodeStudioStore.getState().handleEvent({ version: 1, type: 'run.finished', sessionId: 'ssh~c~s', resourceId: payload.id, sequence: 0, timestamp: '', payload })
+    const last = useCodeStudioStore.getState().consoleByRun[payload.id].slice(-1)[0]
+    expect(last?.text).toContain('connection to the server was lost')
+    expect(last?.sequence).toBeGreaterThan(0)
+  })
+})

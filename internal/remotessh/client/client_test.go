@@ -2,6 +2,7 @@ package client
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -167,6 +168,25 @@ func TestWindowsPathFromMSYS(t *testing.T) {
 	} {
 		if got := windowsPath(in); got != want {
 			t.Errorf("windowsPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The ssh of Git for Windows rejects a quote inside an argument that Go did not wrap in quotes.
+func TestPathOptionIsAcceptedByInstalledSSH(t *testing.T) {
+	candidates := []string{`C:\Program Files\Git\usr\bin\ssh.exe`, `C:\Windows\System32\OpenSSH\ssh.exe`}
+	if onPath, err := exec.LookPath("ssh"); err == nil {
+		candidates = append(candidates, onPath)
+	}
+	for _, ssh := range candidates {
+		if _, err := os.Stat(ssh); err != nil {
+			continue
+		}
+		for _, path := range []string{"/keys/known_hosts", "/my keys/known_hosts"} {
+			out, err := runCapture(t.Context(), ssh, nil, "-G", "-o", pathOption("UserKnownHostsFile", path), "host")
+			if err != nil || !strings.Contains(string(out.stdout), "userknownhostsfile "+path) {
+				t.Errorf("%s with %q: %v %s", ssh, path, err, out.stderr)
+			}
 		}
 	}
 }

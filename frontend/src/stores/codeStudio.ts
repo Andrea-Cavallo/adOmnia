@@ -1322,10 +1322,11 @@ function withConsoleHeader(consoleByRun: ConsoleByRun, execution: GoIDEExecution
 }
 
 /** Esito in fondo alla console: anche un comando senza output mostra che è finito. */
+// Sequence 0 is the header, which the console hides: a run ended by a lost connection arrives with 0.
 function withConsoleFooter(consoleByRun: ConsoleByRun, execution: GoIDEExecution, sequence: number): ConsoleByRun {
   if (execution.status === 'running') return consoleByRun
-  const outcome = execution.status === 'stopped' ? 'Process stopped' : `Process finished with exit code ${execution.exitCode ?? '?'}`
-  return { ...consoleByRun, [execution.id]: appendConsole(consoleByRun[execution.id] ?? [], { sequence, stream: 'system', text: `\n${outcome}\n` }) }
+  const outcome = execution.status === 'stopped' ? 'Process stopped' : execution.error || `Process finished with exit code ${execution.exitCode ?? '?'}`
+  return { ...consoleByRun, [execution.id]: appendConsole(consoleByRun[execution.id] ?? [], { sequence: Math.max(sequence, 1), stream: 'system', text: `\n${outcome}\n` }) }
 }
 const MODULE_FILE_NAMES = new Set(['go.mod', 'go.sum', 'go.work', 'go.work.sum'])
 

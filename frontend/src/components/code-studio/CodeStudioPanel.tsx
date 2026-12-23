@@ -1108,7 +1108,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioRecoveryBanner sessionId={activeSession.id} />
       <CodeStudioCrashRecoveryDialog sessionId={activeSession.id} />
       <CodeStudioWorkspace session={activeSession} {...store.layout} zen={zen} onProjectResize={beginResize('projectWidth')} onStructureResize={beginResize('structureWidth', -1)} onBottomResize={beginResize('bottomHeight', -1)} onCursor={setCursor} onRequestCloseDocument={closeFlow.requestCloseDocuments} onRunTarget={(target, anchor) => setRunTargetMenu({ target, ...anchor })} onBookmarks={() => setBookmarksOpen(true)} onDependencies={() => setDependenciesOpen(true)} onCommand={runCommandStable} />
-      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
+      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} remote={isRemoteSessionId(activeSession.id)} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
       <CodeStudioRunTargetPicker
         open={!!runTargetChoice}
         targets={runTargetChoice?.targets ?? []}

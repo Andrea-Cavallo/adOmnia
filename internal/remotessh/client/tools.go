@@ -29,7 +29,7 @@ func (s *remoteSession) noteWork(kind, remoteID string, payload any) {
 		delete(s.work, "tests:"+remoteID)
 	case "run.started", "toolchain.install.progress":
 		if status == "running" || status == "downloading" || status == "extracting" {
-			s.work[remoteID] = remoteWork{kind: kind, remoteID: remoteID, state: state}
+			s.work[remoteID] = remoteWork{kind: kind, remoteID: remoteID, state: state, since: time.Now()}
 			return
 		}
 		delete(s.work, remoteID)
@@ -51,6 +51,7 @@ func (s *remoteSession) endWork(sessionID string) []map[string]any {
 		case "run.started":
 			kind, id = "run.finished", sessionID+"~"+id
 			payload["id"], payload["error"], payload["finishedAt"] = id, connectionLost, now
+			payload["durationMillis"] = time.Since(work.since).Milliseconds()
 		case "tests.updated":
 			id = sessionID + "~" + id
 			payload["runId"], payload["diagnostics"], payload["finishedAt"] = id, connectionLost, now

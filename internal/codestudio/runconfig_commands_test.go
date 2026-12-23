@@ -96,6 +96,20 @@ func TestSharedRunConfigurationsRoundTripThroughTheProject(t *testing.T) {
 	if len(configs) != 1 || configs[0].ID != saved.ID || !configs[0].Shared || configs[0].Pinned {
 		t.Fatalf("configurazioni importate inattese: %#v", configs)
 	}
+
+	// Remote SSH reconnect: a new helper knows the shared one right after the restore, before anybody lists them.
+	third := NewService(&memoryStore{}, nil)
+	t.Cleanup(third.Shutdown)
+	reopened, err := third.OpenProject(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := third.RestoreRunConfigurations(string(reopened.ID), nil); err != nil {
+		t.Fatal(err)
+	}
+	if all := third.runConfigs.List(reopened.ID); len(all) != 1 || all[0].ID != saved.ID {
+		t.Fatalf("restored = %#v", all)
+	}
 }
 
 func TestCommandAndGoToolRunsReallyExecute(t *testing.T) {

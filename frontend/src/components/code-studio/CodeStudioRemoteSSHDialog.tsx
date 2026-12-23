@@ -171,7 +171,8 @@ function Manage() {
           confirmLabel: 'Disconnect', variant: 'danger',
         }).then((ok) => { if (ok) void store.disconnect(id) })}>Disconnect</CodeStudioButton>
       </div>
-      {status.state === 'ready' && session && <CodeStudioRemoteTools sessionId={session.id} host={status.label} trusted={session.project.authorization === 'tooling-permitted'} />}
+      {/* Reconnect reports ready before the folders are open again on the new helper: wait for it to finish. */}
+      {status.state === 'ready' && !store.busy && session && <CodeStudioRemoteTools sessionId={session.id} host={status.label} trusted={session.project.authorization === 'tooling-permitted'} />}
       <CodeStudioField label="Remote logs (ssh and helper diagnostics, this connection only)">
         <pre className="gs-mono max-h-56 overflow-auto whitespace-pre-wrap rounded border border-[var(--color-border)] p-2 text-[11px]">{store.logs || 'No log lines yet.'}</pre>
       </CodeStudioField>

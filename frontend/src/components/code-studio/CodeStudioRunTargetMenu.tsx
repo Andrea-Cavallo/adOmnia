@@ -5,10 +5,13 @@ import { isJavaTarget } from './codeStudioJavaTargets'
 import { isPythonTarget } from './codeStudioPythonTargets'
 import { isRustTarget, isRustTestTarget } from './codeStudioRustTargets'
 import { isNativeTarget } from './codeStudioNativeTargets'
+import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
 
 export type CodeStudioRunTargetAction = 'run' | 'debug' | 'coverage' | 'fuzz' | 'build' | 'buildRun' | 'down' | 'save'
 
 interface CodeStudioRunTargetMenuProps {
+  /** Remote SSH project: debugging on the server is not available yet. */
+  remote: boolean
   target: CodeStudioRunTarget
   x: number
   y: number
@@ -78,13 +81,13 @@ function itemsFor(target: CodeStudioRunTarget): ContextMenuItem[] {
 }
 
 /** Menu del ▶ nel gutter: Run, Debug e Coverage per Go; Run/Build/Build & Run per make e Docker. */
-export function CodeStudioRunTargetMenu({ target, x, y, onAction, onClose }: CodeStudioRunTargetMenuProps) {
+export function CodeStudioRunTargetMenu({ remote, target, x, y, onAction, onClose }: CodeStudioRunTargetMenuProps) {
   return (
     <ContextMenu
       appearance="studio"
       x={x}
       y={y}
-      items={itemsFor(target)}
+      items={itemsFor(target).map((item) => remote && item.id === 'debug' ? { ...item, disabled: true, disabledReason: REMOTE_UNAVAILABLE } : item)}
       onSelect={(id) => { onClose(); onAction(target, id as CodeStudioRunTargetAction) }}
       onClose={onClose}
     />
