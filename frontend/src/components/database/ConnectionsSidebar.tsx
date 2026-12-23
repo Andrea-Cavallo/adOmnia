@@ -48,6 +48,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 const inputCls = 'dbc-input'
 
+const REDIS_COMPATIBILITY = 'Also compatible with Valkey and KiviDB.'
 const DATABASE_LABEL: Partial<Record<DbDriver, string>> = { redis: 'DB index', oracle: 'Service name', cassandra: 'Keyspace' }
 
 export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
@@ -172,12 +173,14 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         <div className="dbc-label">Database type <span className="dbc-label-value">{DRIVER_META[active.driver].label}</span></div>
         <div className="dbc-drivers" role="group" aria-label="Database type">
           {SELECTABLE_DRIVERS.map((driver: SelectableDbDriver) => (
-            <button key={driver} type="button" aria-pressed={active.driver === driver} aria-label={DRIVER_META[driver].label} title={DRIVER_META[driver].label}
+            <button key={driver} type="button" aria-pressed={active.driver === driver} aria-label={DRIVER_META[driver].label} title={driver === 'redis' ? `Redis — ${REDIS_COMPATIBILITY}` : DRIVER_META[driver].label}
               onClick={() => { onSetDriver(driver); setSettingsOpen(true) }} className="dbc-driver">
               <DbDriverIcon driver={driver} size={22} />
             </button>
           ))}
         </div>
+
+        {active.driver === 'redis' && <p className="dbc-note">{REDIS_COMPATIBILITY}</p>}
 
         <div className="dbc-actions">
           <button type="button" data-primary="true" disabled={running} onClick={status?.state === 'connected' ? onDisconnect : onConnect} className="dbc-btn">{running ? 'Working…' : status?.state === 'connected' ? 'Disconnect' : 'Connect'}</button>
