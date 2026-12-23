@@ -58,6 +58,23 @@ func withoutDesktopGo(t *testing.T) {
 	}
 }
 
+// checkTestRuns runs a single test, a package and a suite of the p26 project.
+func checkTestRuns(t *testing.T, s *shells, r *runEvents) {
+	t.Helper()
+	for _, test := range []struct{ name, pattern, want string }{
+		{"^TestOne$", "./calc", "finished"},
+		{"", "./calc", "failed"},
+		{"", "./...", "failed"},
+	} {
+		started := s.invoke("StartTests", map[string]any{"sessionId": s.session, "workingDirectory": "", "packages": []string{test.pattern}, "run": test.name}).(map[string]any)
+		done := r.wait("tests.updated", started["runId"].(string), finishedTests)
+		t.Logf("tests %q %s: %v %v", test.name, test.pattern, done["status"], done["summary"])
+		if done["status"] != test.want {
+			t.Fatalf("tests %q %s = %v", test.name, test.pattern, done)
+		}
+	}
+}
+
 // RUN-01: build, run, tests, stop and lost connection with the toolchain on the server only. Downloads Go.
 func TestFixtureRUN01BuildRunTestOnTheServer(t *testing.T) {
 	key, helpers := fixture(t)
@@ -133,19 +150,7 @@ printf 'package calc\n\nimport "testing"\n\nfunc TestOne(t *testing.T) {}\nfunc 
 	}
 
 	// Single test, package, suite.
-	for name, want := range map[string]string{"^TestOne$": "passed", "": "failed"} {
-		for _, pattern := range []string{"./calc", "./..."} {
-			if pattern == "./..." && name == "" {
-				pattern = "./calc/..." // broken does not compile on purpose
-			}
-			tests := s.invoke("StartTests", map[string]any{"sessionId": s.session, "workingDirectory": "", "packages": []string{pattern}, "run": name}).(map[string]any)
-			done := r.wait("tests.updated", tests["runId"].(string), finishedTests)
-			t.Logf("tests %q %s: %v %v", name, pattern, done["status"], done["summary"])
-			if want == "failed" && done["status"] != "failed" || want == "passed" && pattern == "./calc" && done["status"] == "failed" {
-				t.Fatalf("tests %q %s = %v", name, pattern, done)
-			}
-		}
-	}
+	checkTestRuns(t, s, r)
 
 	// Stop ends the program and its child, not the other run.
 	first, second := start("run", "./slow", nil), start("run", "./slow", nil)
