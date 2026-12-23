@@ -6,6 +6,8 @@ leave the username empty for password-only authentication. Enable TLS for
 certificate-verified connections, or provide a `redis://` / `rediss://` URI in
 Raw DSN. The URI overrides the individual fields.
 
+For Valkey or KiviDB, choose **Redis** too. The default port is **6379** for Valkey and **6380** for KiviDB. Database Studio’s Redis integration tests passed with Valkey 9 and KiviDB 1.3.0 over plain TCP.
+
 **Test Connection** performs an authenticated PING. **Key Explorer → Refresh**
 scans up to 1,000 keys with SCAN (at most 100 scan pages); it does not use KEYS.
 The search field filters the loaded keys. Select a key to open an inspection

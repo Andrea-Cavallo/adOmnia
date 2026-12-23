@@ -14,7 +14,7 @@ The full key, auto-lock, and Vault model is in [VAULT.md](VAULT.md). Engine inte
 | Oracle | 1521 | Service name, or `sid=…` in Options; pure Go driver, no Instant Client |
 | SQLite | — | Local file; can open read-only |
 | MongoDB | 27017 | Document explorer, filter builder, aggregations |
-| Redis | 6379 | Key explorer and JSON commands |
+| Redis | 6379 | Key explorer and JSON commands. Also choose Redis for [Valkey and KiviDB](DATABASE-REDIS.md) (port 6380 for KiviDB). |
 | Apache Cassandra | 9042 | Contact points, keyspace, consistency in Options |
 | Elasticsearch | 9200 | REST console; 7.x–9.x |
 
