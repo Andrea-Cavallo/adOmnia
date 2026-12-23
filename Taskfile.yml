@@ -39,6 +39,12 @@ tasks:
     cmds:
       - go test -run '^$' -bench BenchmarkProjectOpen -benchtime 3x -timeout 30m ./internal/codestudio/
 
+  test:remote-baseline:
+    summary: Regression baseline for Code Studio local sessions and the WSL/SSH/container run targets (Remote SSH workspace, #420).
+    cmds:
+      - go test -count=1 ./internal/ide/remote/ ./internal/ide/terminal/ ./internal/ide/workspace/ ./internal/ide/dap/
+      - go test -count=1 -run 'Remote|Container|DevContainer|WSL|Document|OpenProject|Terminal|StartRun|Debug|Search|Watch|Isolation|CrossSession' ./internal/codestudio/
+
   dev:
     summary: Run the Wails 3 development workflow.
     cmds:
