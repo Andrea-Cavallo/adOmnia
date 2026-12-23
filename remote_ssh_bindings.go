@@ -1,0 +1,97 @@
+package main
+
+import (
+	"context"
+	"path/filepath"
+	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/remote"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// RemoteSSH is the thin Wails facade of the Remote SSH workspace (logic in internal/remotessh/client).
+type RemoteSSH struct {
+	manager *client.Manager
+	desktop *application.App
+}
+
+// RemoteSSHHosts is what the connect dialog offers: ~/.ssh/config aliases and saved profiles.
+type RemoteSSHHosts struct {
+	Aliases  []string         `json:"aliases"`
+	Profiles []client.Profile `json:"profiles"`
+}
+
+func NewRemoteSSH() *RemoteSSH {
+	r := &RemoteSSH{}
+	r.manager = client.NewManager(client.NewStore(filepath.Join(dataDir(), "remote-ssh")), client.DefaultHelpers(), func(name string, payload any) {
+		if r.desktop != nil {
+			r.desktop.Event.Emit(name, payload)
+		}
+	})
+	return r
+}
+
+func (r *RemoteSSH) attachDesktop(app *application.App) { r.desktop = app }
+
+func (r *RemoteSSH) DetectOpenSSH(ctx context.Context) (client.OpenSSH, error) {
+	return r.manager.OpenSSH(ctx)
+}
+
+func (r *RemoteSSH) ListHosts() (RemoteSSHHosts, error) {
+	profiles, err := r.manager.Store.Profiles()
+	return RemoteSSHHosts{Aliases: remote.SSHHosts(), Profiles: profiles}, err
+}
+
+func (r *RemoteSSH) SaveProfile(profile client.Profile) (client.Profile, error) {
+	return r.manager.Store.SaveProfile(profile)
+}
+
+func (r *RemoteSSH) DeleteProfile(id string) error { return r.manager.Store.DeleteProfile(id) }
+
+func (r *RemoteSSH) ListRecents() ([]client.Recent, error) { return r.manager.Store.Recents() }
+
+// Connect blocks until ready, a host key prompt, or an error; Cancel(connectionId) stops it.
+func (r *RemoteSSH) Connect(profile client.Profile) (client.ConnectResult, error) {
+	return r.manager.Connect(context.Background(), profile)
+}
+
+func (r *RemoteSSH) AcceptHostKey(token string) (client.ConnectResult, error) {
+	return r.manager.AcceptHostKey(context.Background(), token)
+}
+
+func (r *RemoteSSH) Cancel(connectionID string) { r.manager.Cancel(connectionID) }
+
+func (r *RemoteSSH) Disconnect(connectionID string) { r.manager.Disconnect(connectionID) }
+
+func (r *RemoteSSH) Reconnect(connectionID string) (client.ConnectResult, error) {
+	return r.manager.Reconnect(context.Background(), connectionID)
+}
+
+func (r *RemoteSSH) Statuses() []client.Status { return r.manager.Statuses() }
+
+func (r *RemoteSSH) Logs(connectionID string) string { return r.manager.Logs(connectionID) }
+
+func (r *RemoteSSH) Browse(ctx context.Context, connectionID, path string, offset, limit int) (remotessh.Listing, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return r.manager.Browse(ctx, connectionID, path, offset, limit)
+}
+
+// OpenFolder returns a Code Studio session whose id starts with "ssh~".
+func (r *RemoteSSH) OpenFolder(ctx context.Context, connectionID, path string) (map[string]any, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return r.manager.OpenFolder(ctx, connectionID, path)
+}
+
+// Invoke runs one allowlisted GoIDE method of a remote session (called by the generated proxy).
+func (r *RemoteSSH) Invoke(ctx context.Context, method string, args []any) (any, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return r.manager.Invoke(ctx, method, args)
+}
+
+// SessionMethods lets the frontend disable what remote sessions cannot do, with a reason.
+func (r *RemoteSSH) SessionMethods() []string { return remotessh.SessionMethods }

@@ -131,6 +131,7 @@ func main() {
 	agentTasks.configure(filepath.Join(dataDir(), "code-studio", "worktrees"), goIDE.service)
 	collabService := NewCollab(goIDE.sessionRoot)
 	loadTest := NewLoadTest()
+	remoteSSH := NewRemoteSSH()
 
 	var mainWindow *application.WebviewWindow
 	appOptions := application.Options{
@@ -162,6 +163,7 @@ func main() {
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
+			application.NewService(remoteSSH),
 		},
 		// Only one process may hold the bbolt lock. Additional launches focus
 		// the running main window instead of starting with an empty workspace.
@@ -194,6 +196,7 @@ func main() {
 	desktopApp := application.New(appOptions)
 	app.AttachDesktop(desktopApp)
 	goIDE.attachDesktop(desktopApp)
+	remoteSSH.attachDesktop(desktopApp)
 	goIDE.appOperations = agentAppOperations(desktopApp, loadTest)
 	goIDE.startAgentControl()
 	devContext.attachDesktop(desktopApp)

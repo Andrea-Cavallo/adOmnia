@@ -20,17 +20,28 @@ vars:
 
 tasks:
   remote-ssh:build:
-    summary: Build both Linux headless helpers without CGO.
+    summary: Build both Linux headless helpers without CGO, then their digest manifest.
+    cmds:
+      - task: remote-ssh:build-arch
+        vars: { HELPER_ARCH: amd64 }
+      - task: remote-ssh:build-arch
+        vars: { HELPER_ARCH: arm64 }
+      - task: remote-ssh:manifest
+
+  remote-ssh:build-arch:
+    internal: true
+    # Task-level env: per-command env is not applied by the Task embedded in wails3 v3.1.0.
     env:
       CGO_ENABLED: '0'
       GOOS: linux
+      GOARCH: '{{.HELPER_ARCH}}'
     cmds:
-      - cmd: go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-amd64/adomnia-remote ./cmd/adomnia-remote
-        env:
-          GOARCH: amd64
-      - cmd: go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-arm64/adomnia-remote ./cmd/adomnia-remote
-        env:
-          GOARCH: arm64
+      - go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-{{.HELPER_ARCH}}/adomnia-remote ./cmd/adomnia-remote
+
+  remote-ssh:manifest:
+    summary: Write bin/remote-ssh/manifest.json (helper digests checked before every transfer).
+    cmds:
+      - go run ./cmd/adomnia-remote-manifest bin/remote-ssh {{.VERSION | default "dev"}}
 
   remote-ssh:fixture-key:
     summary: Temporary client key for the Remote SSH docker fixture (never committed).
@@ -56,6 +67,7 @@ tasks:
   build:
     summary: Build adOmnia for the current platform.
     cmds:
+      - task: remote-ssh:build
       - task: '{{OS}}:build'
 
   package:

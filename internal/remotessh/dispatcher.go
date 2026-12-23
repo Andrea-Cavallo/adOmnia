@@ -33,7 +33,11 @@ func (s *MemoryStore) Save(data []byte) error {
 	return nil
 }
 
-// Dispatcher exposes only the P0 baseline. Later phases add methods explicitly.
+// SessionMethods are the GoIDE methods a remote session may call; the first argument (or its
+// sessionId field) is the session. The desktop refuses every other name before it reaches the wire.
+var SessionMethods = []string{"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession"}
+
+// Dispatcher exposes a fixed allowlist. Later phases add methods explicitly.
 type Dispatcher struct{ methods map[string]reflect.Value }
 
 // NewDispatcher binds a fixed allowlist, never the exported Service method set.
@@ -47,6 +51,8 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 		"OpenDocument":    reflect.ValueOf(service.OpenDocument),
 		"SaveDocument":    reflect.ValueOf(service.SaveDocument),
 		"CloseDocument":   reflect.ValueOf(service.CloseDocument),
+		"CheckDocument":   reflect.ValueOf(service.CheckDocument),
+		"BrowseDirectory": reflect.ValueOf(BrowseDirectory),
 	}}
 }
 

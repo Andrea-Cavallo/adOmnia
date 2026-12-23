@@ -1,0 +1,130 @@
+package client
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// Platform is what the server reported before anything was installed.
+type Platform struct {
+	OS   string `json:"os"`
+	Arch string `json:"arch"` // amd64 or arm64 after normalization
+	Home string `json:"home"`
+}
+
+const probeScript = `printf 'os=%s\narch=%s\nhome=%s\n' "$(uname -s)" "$(uname -m)" "$HOME"`
+
+// DetectPlatform is also the authentication check: it is the first command that needs a login.
+func (t *Transport) DetectPlatform(ctx context.Context, p Profile) (Platform, error) {
+	out, err := t.run(ctx, p, probeScript, nil)
+	if err != nil {
+		return Platform{}, err
+	}
+	return parsePlatform(string(out.stdout))
+}
+
+func parsePlatform(output string) (Platform, error) {
+	values := map[string]string{}
+	for _, line := range strings.Split(output, "\n") {
+		if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
+			values[key] = value
+		}
+	}
+	platform := Platform{OS: values["os"], Home: values["home"]}
+	if platform.OS != "Linux" {
+		return platform, &Error{Code: CodeUnsupportedServer, Message: fmt.Sprintf("Remote SSH supports Linux servers only (this one reports %q).", platform.OS)}
+	}
+	switch values["arch"] {
+	case "x86_64", "amd64":
+		platform.Arch = "amd64"
+	case "aarch64", "arm64":
+		platform.Arch = "arm64"
+	default:
+		return platform, &Error{Code: CodeUnsupportedServer, Message: fmt.Sprintf("Remote SSH supports 64-bit x86 and ARM servers only (this one reports %q).", values["arch"])}
+	}
+	if !strings.HasPrefix(platform.Home, "/") {
+		return platform, &Error{Code: CodeUnsupportedServer, Message: "The remote user has no usable home directory."}
+	}
+	return platform, nil
+}
+
+// Exit codes of installScript, mapped to distinct errors.
+const (
+	exitNotWritable = 10
+	exitWrite       = 11
+	exitDigest      = 12
+	exitLink        = 13
+	exitNoExec      = 14
+	exitRun         = 15
+)
+
+// installScript receives the helper on stdin. It writes a hidden temp file in the version
+// directory, checks the digest, sets 0700 and hard-links it into place: ln never replaces an
+// existing (possibly running) binary, so concurrent installs of the same build are safe and a
+// killed transfer leaves only a non-executable .partial file.
+func installScript(b Bundle) string {
+	return `set -u
+d="$HOME/` + b.InstallDir() + `"; f="$d/adomnia-remote"
+mkdir -p "$d" 2>/dev/null && chmod 700 "$HOME/.adomnia-server" "$d" || exit ` + fmt.Sprint(exitNotWritable) + `
+find "$d" -name '.partial.*' -mmin +30 -exec rm -f {} + 2>/dev/null
+t=$(mktemp "$d/.partial.XXXXXX") || exit ` + fmt.Sprint(exitNotWritable) + `
+trap 'rm -f "$t"' EXIT
+cat > "$t" || exit ` + fmt.Sprint(exitWrite) + `
+sum=$( (sha256sum "$t" 2>/dev/null || shasum -a 256 "$t") | cut -d' ' -f1)
+[ "$sum" = "` + b.SHA256 + `" ] || { echo "digest mismatch" >&2; exit ` + fmt.Sprint(exitDigest) + `; }
+chmod 700 "$t"
+ln "$t" "$f" 2>/dev/null || [ -x "$f" ] || exit ` + fmt.Sprint(exitLink) + `
+"$f" --version >/dev/null 2>&1; rc=$?
+[ $rc -eq 126 ] && exit ` + fmt.Sprint(exitNoExec) + `
+[ $rc -eq 0 ] || exit ` + fmt.Sprint(exitRun) + `
+echo installed`
+}
+
+// HelperPath is the absolute remote path of an installed bundle.
+func HelperPath(platform Platform, b Bundle) string {
+	return platform.Home + "/" + b.InstallDir() + "/adomnia-remote"
+}
+
+// InstalledVersion returns the helper's --version line, or "" if it is not installed and runnable.
+func (t *Transport) InstalledVersion(ctx context.Context, p Profile, path string) (string, error) {
+	out, err := t.run(ctx, p, `f=`+quote(path)+`; [ -x "$f" ] && "$f" --version || true`, nil)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(out.stdout)), nil
+}
+
+// Install transfers the verified bundle over ssh stdin. No sudo, no download on the server.
+func (t *Transport) Install(ctx context.Context, p Profile, b Bundle) error {
+	data, err := os.ReadFile(b.Path)
+	if err != nil {
+		return &Error{Code: CodeInstall, Message: "Cannot read the bundled helper.", Detail: err.Error()}
+	}
+	if sum := digestBytes(data); sum != b.SHA256 {
+		return &Error{Code: CodeInstall, Message: "The bundled helper changed after verification; it was not sent."}
+	}
+	out, err := t.run(ctx, p, installScript(b), data)
+	if err == nil {
+		return nil
+	}
+	if e, ok := err.(*Error); ok {
+		return e
+	}
+	detail := lastLines(string(out.stderr), 2)
+	switch exitCode(err) {
+	case exitNotWritable:
+		return &Error{Code: CodeNotWritable, Message: "Cannot create ~/" + b.InstallDir() + " on the server (home not writable?).", Detail: detail}
+	case exitWrite:
+		if strings.Contains(string(out.stderr), "No space left") {
+			return &Error{Code: CodeDiskFull, Message: "The server disk is full; the helper could not be installed.", Detail: detail}
+		}
+		return &Error{Code: CodeInstall, Message: "Writing the helper on the server failed.", Detail: detail}
+	case exitDigest:
+		return &Error{Code: CodeInstall, Message: "The helper arrived corrupted (digest mismatch) and was discarded.", Detail: detail}
+	case exitNoExec:
+		return &Error{Code: CodeNoExec, Message: "The server home is mounted noexec: the helper cannot run from ~/.adomnia-server.", Detail: detail}
+	}
+	return &Error{Code: CodeInstall, Message: "Installing the helper failed.", Detail: detail}
+}

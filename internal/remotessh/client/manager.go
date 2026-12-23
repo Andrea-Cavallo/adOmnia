@@ -1,0 +1,651 @@
+package client
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
+)
+
+// State is one step of the connection lifecycle, emitted as "remote-ssh:state".
+type State string
+
+const (
+	StateConnecting     State = "connecting"
+	StateAuthenticating State = "authenticating"
+	StateInstalling     State = "installing"
+	StateNegotiating    State = "negotiating"
+	StateReady          State = "ready"
+	StateReconnecting   State = "reconnecting"
+	StateFailed         State = "failed"
+	StateClosed         State = "closed"
+)
+
+// Status is the public view of a connection.
+type Status struct {
+	ConnectionID string    `json:"connectionId"`
+	ProfileID    string    `json:"profileId"`
+	Label        string    `json:"label"`
+	State        State     `json:"state"`
+	Error        *Error    `json:"error,omitempty"`
+	HostKey      HostKey   `json:"hostKey"`
+	Platform     Platform  `json:"platform"`
+	Helper       string    `json:"helper,omitempty"`
+	Roots        []string  `json:"roots"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+}
+
+// ConnectResult carries either a ready connection or a host key the user must confirm.
+type ConnectResult struct {
+	Status        Status   `json:"status"`
+	HostKeyPrompt *HostKey `json:"hostKeyPrompt,omitempty"`
+	PromptToken   string   `json:"promptToken,omitempty"`
+}
+
+// Session prefix and URI scheme of remote sessions on the desktop.
+const (
+	SessionPrefix = "ssh~"
+	URIScheme     = "adomnia-ssh://"
+)
+
+// Emitter publishes desktop events (Wails Event.Emit in production).
+type Emitter func(name string, payload any)
+
+// Manager owns every Remote SSH connection of the desktop.
+type Manager struct {
+	Helpers Helpers
+	Store   *Store
+	emit    Emitter
+	// KnownHostsFile overrides known_hosts for every connection (fixture tests only).
+	KnownHostsFile string
+	// StateHook, when set, runs synchronously at each lifecycle transition (tests cancel there).
+	StateHook func(State)
+
+	generation atomic.Uint64
+	mu         sync.Mutex
+	openssh    *OpenSSH
+	conns      map[string]*entry
+	prompts    map[string]pendingKey
+}
+
+type pendingKey struct {
+	profile    Profile
+	key        HostKey
+	knownHosts string
+}
+
+type entry struct {
+	status   Status
+	profile  Profile
+	conn     *Conn
+	cancel   context.CancelFunc
+	logs     *LogRing
+	sessions map[string]*remoteSession // desktop session id → remote
+}
+
+type remoteSession struct {
+	root     string
+	remoteID string
+}
+
+// NewManager creates a manager; emit may be nil.
+func NewManager(store *Store, helpers Helpers, emit Emitter) *Manager {
+	if emit == nil {
+		emit = func(string, any) {}
+	}
+	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}}
+}
+
+func (m *Manager) transport(ctx context.Context) (*Transport, error) {
+	m.mu.Lock()
+	cached := m.openssh
+	m.mu.Unlock()
+	if cached == nil {
+		detected, err := DetectOpenSSH(ctx)
+		if err != nil {
+			return nil, err
+		}
+		m.mu.Lock()
+		m.openssh = &detected
+		m.mu.Unlock()
+		cached = &detected
+	}
+	return &Transport{OpenSSH: *cached, KnownHostsFile: m.KnownHostsFile}, nil
+}
+
+// OpenSSH reports the detected system client.
+func (m *Manager) OpenSSH(ctx context.Context) (OpenSSH, error) {
+	t, err := m.transport(ctx)
+	if err != nil {
+		return OpenSSH{}, err
+	}
+	return t.OpenSSH, nil
+}
+
+// connectionID is the workspace identity minus the root: user, host, port and verified key.
+func connectionID(e Effective, key HostKey) string {
+	sum := sha256.Sum256([]byte(e.User + "@" + e.HostName + ":" + strconv.Itoa(e.Port) + "|" + key.Fingerprint))
+	return hex.EncodeToString(sum[:6])
+}
+
+func (m *Manager) setState(id string, state State, failure *Error) {
+	m.mu.Lock()
+	current := m.conns[id]
+	if current == nil {
+		m.mu.Unlock()
+		return
+	}
+	current.status.State, current.status.Error, current.status.UpdatedAt = state, failure, time.Now()
+	current.status.Roots = current.rootsLocked()
+	status := current.status
+	if failure != nil {
+		current.logs.Add(fmt.Sprintf("%s: %s", state, failure.Error()))
+	} else {
+		current.logs.Add(string(state))
+	}
+	m.mu.Unlock()
+	m.emit("remote-ssh:state", status)
+	if m.StateHook != nil {
+		m.StateHook(state)
+	}
+}
+
+func (e *entry) rootsLocked() []string {
+	roots := make([]string, 0, len(e.sessions))
+	for _, s := range e.sessions {
+		roots = append(roots, s.root)
+	}
+	slices.Sort(roots)
+	return roots
+}
+
+// Connect runs the whole lifecycle. An unknown host key stops before authentication and
+// returns a prompt; a changed key fails before the helper is touched.
+func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error) {
+	if err := p.Validate(); err != nil {
+		return ConnectResult{}, err
+	}
+	t, err := m.transport(ctx)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	effective, err := t.Resolve(ctx, p)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	key, err := t.ProbeHostKey(ctx, p, effective)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	id := connectionID(effective, key)
+	m.mu.Lock()
+	if existing := m.conns[id]; existing != nil && (existing.status.State == StateReady || existing.cancel != nil) {
+		status := existing.status
+		m.mu.Unlock()
+		return ConnectResult{Status: status}, nil
+	}
+	life, cancel := context.WithCancel(context.Background())
+	stop := context.AfterFunc(ctx, cancel) // the caller's ctx cancels only the attempt, not the session
+	defer stop()
+	current := &entry{profile: p, cancel: cancel, logs: &LogRing{}, sessions: map[string]*remoteSession{}, status: Status{ConnectionID: id, ProfileID: p.ID, Label: p.Label(), HostKey: key}}
+	if old := m.conns[id]; old != nil {
+		current.logs, current.sessions = old.logs, old.sessions
+	}
+	m.conns[id] = current
+	m.mu.Unlock()
+	result, err := m.establish(life, t, id, p, key, effective)
+	if err != nil {
+		cancel()
+		m.mu.Lock()
+		current.cancel = nil
+		m.mu.Unlock()
+		var failure *Error
+		if e, ok := err.(*Error); ok {
+			failure = e
+		} else {
+			failure = &Error{Code: CodeSSH, Message: err.Error()}
+		}
+		if failure.Code == CodeHostKeyUnknown {
+			token := newID()
+			m.mu.Lock()
+			m.prompts[token] = pendingKey{profile: p, key: key, knownHosts: effective.KnownHostsFile}
+			m.mu.Unlock()
+			m.setState(id, StateClosed, nil)
+			return ConnectResult{Status: m.status(id), HostKeyPrompt: &key, PromptToken: token}, nil
+		}
+		if failure.Code == CodeHostKeyChanged {
+			failure.Detail = "presented " + key.Algorithm + " " + key.Fingerprint
+		}
+		state := StateFailed
+		if failure.Code == CodeCancelled {
+			state = StateClosed
+		}
+		m.setState(id, state, failure)
+		return ConnectResult{Status: m.status(id)}, failure
+	}
+	return result, nil
+}
+
+func (m *Manager) establish(ctx context.Context, t *Transport, id string, p Profile, key HostKey, effective Effective) (ConnectResult, error) {
+	m.setState(id, StateConnecting, nil)
+	if ctx.Err() != nil {
+		return ConnectResult{}, &Error{Code: CodeCancelled, Message: "Cancelled."}
+	}
+	m.setState(id, StateAuthenticating, nil)
+	platform, err := t.DetectPlatform(ctx, p)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	m.mu.Lock()
+	m.conns[id].status.Platform = platform
+	m.mu.Unlock()
+	bundle, err := m.Helpers.For(platform.Arch)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	m.setState(id, StateInstalling, nil)
+	path := HelperPath(platform, bundle)
+	want := fmt.Sprintf("adomnia-remote %s protocol %d", bundle.Version, protocol.Version)
+	installed, err := t.InstalledVersion(ctx, p, path)
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	if installed != want {
+		if err := t.Install(ctx, p, bundle); err != nil {
+			return ConnectResult{}, err
+		}
+	}
+	m.setState(id, StateNegotiating, nil)
+	if ctx.Err() != nil {
+		return ConnectResult{}, &Error{Code: CodeCancelled, Message: "Cancelled."}
+	}
+	generation := m.generation.Add(1)
+	m.mu.Lock()
+	logs := m.conns[id].logs
+	m.mu.Unlock()
+	conn, err := startHelper(ctx, t, p, path, generation, logs, func(frame protocol.Frame) { m.forwardEvent(id, generation, frame) })
+	if err != nil {
+		return ConnectResult{}, err
+	}
+	m.mu.Lock()
+	current := m.conns[id]
+	current.conn = conn
+	current.status.Helper = conn.hello.Version
+	m.mu.Unlock()
+	go m.watch(id, conn)
+	m.setState(id, StateReady, nil)
+	return ConnectResult{Status: m.status(id)}, nil
+}
+
+// watch turns an unexpected end of the helper stream into a failed state.
+func (m *Manager) watch(id string, conn *Conn) {
+	<-conn.Done()
+	m.mu.Lock()
+	current := m.conns[id]
+	ours := current != nil && current.conn == conn
+	closing := ours && current.cancel == nil
+	if ours {
+		current.conn = nil
+		if current.cancel != nil {
+			current.cancel()
+			current.cancel = nil
+		}
+	}
+	m.mu.Unlock()
+	if ours && !closing {
+		m.setState(id, StateFailed, &Error{Code: CodeDisconnected, Message: "The connection to the server was lost. Reconnect to continue; unsaved edits stay in the editor."})
+	}
+}
+
+// AcceptHostKey records the confirmed key and connects again with strict checking.
+func (m *Manager) AcceptHostKey(ctx context.Context, token string) (ConnectResult, error) {
+	m.mu.Lock()
+	pending, ok := m.prompts[token]
+	delete(m.prompts, token)
+	m.mu.Unlock()
+	if !ok {
+		return ConnectResult{}, &Error{Code: CodeHostKeyUnknown, Message: "This host key confirmation expired. Connect again."}
+	}
+	if err := AcceptHostKey(pending.knownHosts, pending.key); err != nil {
+		return ConnectResult{}, err
+	}
+	return m.Connect(ctx, pending.profile)
+}
+
+// Cancel stops an attempt in progress (killing its ssh processes) or closes a connection.
+func (m *Manager) Cancel(id string) {
+	m.mu.Lock()
+	current := m.conns[id]
+	var conn *Conn
+	if current != nil {
+		if current.cancel != nil {
+			current.cancel()
+			current.cancel = nil
+		}
+		conn = current.conn
+	}
+	m.mu.Unlock()
+	if conn != nil {
+		conn.Close()
+	}
+}
+
+// Disconnect closes the connection and forgets its sessions; other connections are untouched.
+func (m *Manager) Disconnect(id string) {
+	m.Cancel(id)
+	m.mu.Lock()
+	current := m.conns[id]
+	if current != nil {
+		current.conn, current.sessions = nil, map[string]*remoteSession{}
+	}
+	m.mu.Unlock()
+	m.setState(id, StateClosed, nil)
+}
+
+// Reconnect starts a new generation for the same profile and reopens the same roots under the
+// same desktop session ids, so open editor tabs keep working.
+func (m *Manager) Reconnect(ctx context.Context, id string) (ConnectResult, error) {
+	m.mu.Lock()
+	current := m.conns[id]
+	if current == nil {
+		m.mu.Unlock()
+		return ConnectResult{}, &Error{Code: CodeDisconnected, Message: "Unknown connection."}
+	}
+	profile, conn := current.profile, current.conn
+	current.conn = nil
+	if current.cancel != nil {
+		current.cancel()
+		current.cancel = nil
+	}
+	m.mu.Unlock()
+	if conn != nil {
+		conn.Close()
+	}
+	m.setState(id, StateReconnecting, nil)
+	result, err := m.Connect(ctx, profile)
+	if err != nil || result.HostKeyPrompt != nil {
+		return result, err
+	}
+	m.mu.Lock()
+	sessions := make(map[string]*remoteSession, len(current.sessions))
+	for desktopID, s := range current.sessions {
+		sessions[desktopID] = s
+	}
+	m.mu.Unlock()
+	for desktopID, s := range sessions {
+		if _, err := m.openRemote(ctx, result.Status.ConnectionID, s.root, desktopID); err != nil {
+			return result, err
+		}
+	}
+	return ConnectResult{Status: m.status(id)}, nil
+}
+
+func (m *Manager) status(id string) Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if current := m.conns[id]; current != nil {
+		status := current.status
+		status.Roots = current.rootsLocked()
+		return status
+	}
+	return Status{ConnectionID: id, State: StateClosed}
+}
+
+// Statuses lists every known connection.
+func (m *Manager) Statuses() []Status {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.conns))
+	for id := range m.conns {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	slices.Sort(ids)
+	statuses := make([]Status, 0, len(ids))
+	for _, id := range ids {
+		statuses = append(statuses, m.status(id))
+	}
+	return statuses
+}
+
+// Logs returns the bounded ssh/helper diagnostics of a connection.
+func (m *Manager) Logs(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if current := m.conns[id]; current != nil {
+		return current.logs.Text()
+	}
+	return ""
+}
+
+func (m *Manager) ready(id string) (*Conn, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	current := m.conns[id]
+	if current == nil || current.conn == nil {
+		return nil, &Error{Code: CodeDisconnected, Message: "This remote connection is not active. Reconnect to continue."}
+	}
+	return current.conn, nil
+}
+
+func (m *Manager) call(ctx context.Context, id, method string, args ...any) (jsontext.Value, error) {
+	conn, err := m.ready(id)
+	if err != nil {
+		return nil, err
+	}
+	raw := make([]jsontext.Value, len(args))
+	for i, arg := range args {
+		if raw[i], err = json.Marshal(arg); err != nil {
+			return nil, err
+		}
+	}
+	return conn.Call(ctx, method, raw)
+}
+
+// Browse lists a remote folder for the picker ("" = remote home).
+func (m *Manager) Browse(ctx context.Context, id, path string, offset, limit int) (remotessh.Listing, error) {
+	raw, err := m.call(ctx, id, "BrowseDirectory", path, offset, limit)
+	if err != nil {
+		return remotessh.Listing{}, err
+	}
+	var listing remotessh.Listing
+	return listing, json.Unmarshal(raw, &listing)
+}
+
+// OpenFolder opens a Code Studio session on the server rooted at the canonical path.
+func (m *Manager) OpenFolder(ctx context.Context, id, path string) (map[string]any, error) {
+	session, err := m.openRemote(ctx, id, path, "")
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	current := m.conns[id]
+	profile, label := current.profile, current.status.Label
+	m.mu.Unlock()
+	if m.Store != nil {
+		root, _ := session["project"].(map[string]any)["realPath"].(string)
+		_ = m.Store.AddRecent(Recent{ProfileID: profile.ID, Label: label, Root: root, OpenedAt: time.Now().UTC()}) // best effort: recents are a convenience
+	}
+	m.emit("remote-ssh:state", m.status(id))
+	return session, nil
+}
+
+func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (map[string]any, error) {
+	raw, err := m.call(ctx, id, "OpenProject", path)
+	if err != nil {
+		return nil, err
+	}
+	var session map[string]any
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return nil, err
+	}
+	remoteID, _ := session["id"].(string)
+	project, _ := session["project"].(map[string]any)
+	root, _ := project["realPath"].(string)
+	if root == "" {
+		root, _ = project["rootPath"].(string)
+	}
+	if remoteID == "" || root == "" {
+		return nil, &Error{Code: CodeHandshake, Message: "The helper returned an incomplete session."}
+	}
+	m.mu.Lock()
+	current := m.conns[id]
+	if desktopID == "" {
+		for existingID, s := range current.sessions {
+			if s.root == root {
+				desktopID = existingID // same identity (connection + canonical root) → same session
+			}
+		}
+	}
+	if desktopID == "" {
+		desktopID = SessionPrefix + id + "~" + newID()
+	}
+	current.sessions[desktopID] = &remoteSession{root: root, remoteID: remoteID}
+	m.mu.Unlock()
+	rewritten := rewrite(session, id, map[string]string{remoteID: desktopID}, true)
+	out, _ := rewritten.(map[string]any)
+	return out, nil
+}
+
+// ConnectionOf parses a desktop remote session id.
+func ConnectionOf(sessionID string) (string, bool) {
+	rest, ok := strings.CutPrefix(sessionID, SessionPrefix)
+	if !ok {
+		return "", false
+	}
+	id, _, ok := strings.Cut(rest, "~")
+	return id, ok && id != ""
+}
+
+// Invoke routes one GoIDE call of a remote session. Only remotessh.SessionMethods pass; the rest
+// are refused here with a reason the UI shows, never run locally.
+func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, error) {
+	sessionID := sessionArg(args)
+	id, ok := ConnectionOf(sessionID)
+	if !ok {
+		return nil, &Error{Code: CodeUnsupported, Message: "Not a remote session."}
+	}
+	if !slices.Contains(remotessh.SessionMethods, method) {
+		return nil, &Error{Code: CodeUnsupported, Message: method + " is not available in remote sessions yet."}
+	}
+	m.mu.Lock()
+	current := m.conns[id]
+	var session *remoteSession
+	if current != nil {
+		session = current.sessions[sessionID]
+	}
+	m.mu.Unlock()
+	if session == nil {
+		return nil, &Error{Code: CodeDisconnected, Message: "This remote session is closed. Reopen the folder."}
+	}
+	toRemote := map[string]string{sessionID: session.remoteID}
+	remoteArgs, _ := rewrite(args, id, toRemote, false).([]any)
+	raw, err := m.call(ctx, id, method, remoteArgs...)
+	if err != nil {
+		return nil, err
+	}
+	if method == "CloseSession" {
+		m.mu.Lock()
+		delete(current.sessions, sessionID)
+		m.mu.Unlock()
+		m.emit("remote-ssh:state", m.status(id))
+	}
+	var result any
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	return rewrite(result, id, map[string]string{session.remoteID: sessionID}, true), nil
+}
+
+func sessionArg(args []any) string {
+	if len(args) == 0 {
+		return ""
+	}
+	switch first := args[0].(type) {
+	case string:
+		return first
+	case map[string]any:
+		s, _ := first["sessionId"].(string)
+		return s
+	}
+	return ""
+}
+
+func (m *Manager) forwardEvent(id string, generation uint64, frame protocol.Frame) {
+	m.mu.Lock()
+	current := m.conns[id]
+	if current == nil || current.conn == nil || current.conn.generation != generation {
+		m.mu.Unlock()
+		return // event from a previous generation
+	}
+	ids := map[string]string{}
+	for desktopID, s := range current.sessions {
+		ids[s.remoteID] = desktopID
+	}
+	m.mu.Unlock()
+	var event map[string]any
+	if json.Unmarshal(frame.Payload, &event) != nil {
+		return
+	}
+	if sid, _ := event["sessionId"].(string); sid != "" && ids[sid] == "" {
+		return // a session the desktop does not know (closed): never leak it
+	}
+	m.emit("code-studio:event", rewrite(event, id, ids, true))
+}
+
+// rewrite maps session ids by exact match anywhere, and URIs only in fields whose key ends in
+// "uri": file contents are never touched. toDesktop picks file:// → adomnia-ssh://<id>.
+func rewrite(value any, id string, ids map[string]string, toDesktop bool) any {
+	switch v := value.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			if s, ok := item.(string); ok && strings.HasSuffix(strings.ToLower(key), "uri") {
+				out[key] = rewriteURI(s, id, toDesktop)
+				continue
+			}
+			if key == "content" {
+				out[key] = item
+				continue
+			}
+			out[key] = rewrite(item, id, ids, toDesktop)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = rewrite(item, id, ids, toDesktop)
+		}
+		return out
+	case string:
+		if mapped, ok := ids[v]; ok {
+			return mapped
+		}
+		return v
+	}
+	return value
+}
+
+func rewriteURI(uri, id string, toDesktop bool) string {
+	remote, desktop := "file://", URIScheme+id
+	if toDesktop {
+		if rest, ok := strings.CutPrefix(uri, remote); ok {
+			return desktop + rest
+		}
+		return uri
+	}
+	if rest, ok := strings.CutPrefix(uri, desktop); ok {
+		return remote + rest
+	}
+	return uri
+}
