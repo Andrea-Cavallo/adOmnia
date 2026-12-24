@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -19,9 +20,17 @@ const probeScript = `printf 'os=%s\narch=%s\nhome=%s\n' "$(uname -s)" "$(uname -
 func (t *Transport) DetectPlatform(ctx context.Context, p Profile) (Platform, error) {
 	out, err := t.run(ctx, p, probeScript, nil)
 	if err != nil {
-		return Platform{}, err
+		return Platform{}, scriptError(err, out, CodeUnsupportedServer, "The server signed you in but did not run a command. The account may have no shell.")
 	}
 	return parsePlatform(string(out.stdout))
+}
+
+// scriptError keeps the errors of ssh and describes a remote script that failed.
+func scriptError(err error, out captured, code, message string) error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e
+	}
+	return &Error{Code: code, Message: message, Detail: lastLines(string(out.stderr), 2)}
 }
 
 func parsePlatform(output string) (Platform, error) {
@@ -108,7 +117,7 @@ func (t *Transport) Install(ctx context.Context, p Profile, b Bundle) error {
 	if err == nil {
 		return nil
 	}
-	if e, ok := err.(*Error); ok {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
 	detail := lastLines(string(out.stderr), 2)
@@ -158,7 +167,7 @@ func helperDirName(name string) bool {
 func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, error) {
 	out, err := t.run(ctx, p, `d="$HOME/.adomnia-server"; [ -d "$d" ] || exit 0; for e in "$d"/*; do if [ -d "$e" ] && [ -f "$e/adomnia-remote" ]; then basename "$e"; fi; done`, nil)
 	if err != nil {
-		return nil, err
+		return nil, scriptError(err, out, CodePermission, "Cannot list ~/.adomnia-server on the server.")
 	}
 	var names []string
 	for _, line := range strings.Split(string(out.stdout), "\n") {
@@ -169,11 +178,17 @@ func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, er
 	return names, nil
 }
 
-// RemoveHelperDir deletes one validated version directory under ~/.adomnia-server.
-func (t *Transport) RemoveHelperDir(ctx context.Context, p Profile, name string) error {
+// RemoveHelperDir deletes one validated version directory under ~/.adomnia-server. It reports false, and
+// deletes nothing, when a process runs that helper: another computer may be connected with it.
+func (t *Transport) RemoveHelperDir(ctx context.Context, p Profile, name string) (bool, error) {
 	if !helperDirName(name) {
-		return &Error{Code: CodeInstall, Message: "Refusing to remove " + name + ": not a helper version directory."}
+		return false, &Error{Code: CodeInstall, Message: "Refusing to remove " + name + ": not a helper version directory."}
 	}
-	_, err := t.run(ctx, p, `rm -rf -- "$HOME/.adomnia-server/`+name+`"`, nil)
-	return err
+	out, err := t.run(ctx, p, `d="$HOME/.adomnia-server/`+name+`"
+for exe in /proc/[0-9]*/exe; do if [ "$exe" -ef "$d/adomnia-remote" ]; then echo used; exit 0; fi; done
+rm -rf -- "$d"`, nil)
+	if err != nil {
+		return false, scriptError(err, out, CodePermission, "Cannot remove "+name+" from ~/.adomnia-server on the server.")
+	}
+	return strings.TrimSpace(string(out.stdout)) != "used", nil
 }

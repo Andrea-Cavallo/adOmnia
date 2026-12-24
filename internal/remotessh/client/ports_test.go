@@ -33,7 +33,7 @@ func localHelper(t *testing.T) (*Manager, *Conn) {
 	c := &Conn{generation: 1, cmd: &exec.Cmd{}, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReader(stdout), Writer: stdin},
 		logs: &LogRing{}, slots: make(chan struct{}, maxInFlight), pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
 	c.tunnels = tunnel.New(c.sendTunnel, false)
-	if _, err := c.handshake(); err != nil {
+	if _, err := c.handshake(nil); err != nil {
 		t.Fatal(err)
 	}
 	go c.readLoop()

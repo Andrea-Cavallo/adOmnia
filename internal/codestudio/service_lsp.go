@@ -10,6 +10,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/activity"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
 
@@ -72,7 +73,7 @@ func (s *Service) languageServerOptions(sessionID string, settings LanguageServe
 		return Session{}, LanguageServerOptions{}, err
 	}
 	if !gopls.Available {
-		return Session{}, LanguageServerOptions{}, errors.New(gopls.Error)
+		return Session{}, LanguageServerOptions{}, sdk.MissingTool(gopls.Error)
 	}
 	if target, ok := golang.WSLWorkspace(session.Project.RootPath); ok {
 		return session, target.Spec(gopls, settings), nil

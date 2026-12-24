@@ -51,6 +51,14 @@ func TestFixtureHelperUpdateKeptUntilUnused(t *testing.T) {
 		t.Fatalf("status = %+v", status)
 	}
 
+	// Another computer still runs the previous version: it stays.
+	run := "nohup sh -c 'sleep 30 | ~/.adomnia-server/" + previousDir + "/adomnia-remote' >/dev/null 2>&1 &"
+	dockerExec(t, targetA, run+" sleep 1")
+	if removed, err := m.RemoveInactiveHelpers(ctx, id); err != nil || len(removed) != 0 || !strings.Contains(listing(), previousDir) {
+		t.Fatalf("a helper in use was removed: %v %v", removed, err)
+	}
+	dockerExec(t, targetA, "pkill -f '"+strings.Replace(previousDir, "0.0.0", "[0].0.0", 1)+"/adomnia-remote'; sleep 1")
+
 	// Remove inactive helpers: exactly the previous version goes, the active one stays and the
 	// connection keeps working.
 	removed, err := m.RemoveInactiveHelpers(ctx, id)

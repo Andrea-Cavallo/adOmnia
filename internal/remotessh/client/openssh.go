@@ -7,10 +7,12 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
 )
 
 // OpenSSH describes the system client used for every connection. adOmnia never bundles its own.
@@ -42,14 +44,13 @@ func DetectOpenSSH(ctx context.Context) (OpenSSH, error) {
 
 type captured struct{ stdout, stderr []byte }
 
-// runCapture runs a hidden child process; stdin may be nil.
-func runCapture(ctx context.Context, name string, stdin []byte, args ...string) (captured, error) {
+// runCapture runs a hidden child process; a nil env is the one of this process.
+func runCapture(ctx context.Context, name string, env []string, args ...string) (captured, error) {
 	cmd := procutil.CommandContext(ctx, name, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if stdin != nil {
-		cmd.Stdin = bytes.NewReader(stdin)
-	}
+	cmd.Env = env
+	cmd.WaitDelay = 3 * time.Second // the ssh of ProxyJump may keep the pipes open
 	err := cmd.Run()
 	return captured{stdout.Bytes(), stderr.Bytes()}, err
 }
@@ -65,7 +66,11 @@ const (
 	CodeDNS               = "dns"
 	CodeTimeout           = "timeout"
 	CodeRefused           = "connection_refused"
+	CodeUnreachable       = "unreachable"
 	CodeAuth              = "authentication"
+	CodeMissingTool       = protocol.CodeMissingTool
+	CodePermission        = protocol.CodePermission
+	CodeConflict          = protocol.CodeConflict
 	CodeUnsupportedServer = "unsupported_server"
 	CodeInstall           = "install_failed"
 	CodeNoExec            = "noexec"
@@ -83,6 +88,9 @@ type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Detail  string `json:"detail,omitempty"`
+	// Phase and Action come from the guide when the error leaves this package.
+	Phase  string `json:"phase,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -92,23 +100,30 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s (%s)", e.Message, e.Detail)
 }
 
+var changedHost = regexp.MustCompile(`Host key for (\S+) has changed`)
+
 // classifySSH maps OpenSSH's stable diagnostics (exit 255) to distinct errors.
 func classifySSH(stderr []byte, target string) *Error {
 	text := string(stderr)
 	detail := lastLines(text, 3)
 	switch {
 	case strings.Contains(text, "REMOTE HOST IDENTIFICATION HAS CHANGED"):
+		if named := changedHost.FindStringSubmatch(text); named != nil {
+			target = named[1] // it may be the bastion
+		}
 		return &Error{Code: CodeHostKeyChanged, Message: "The host key of " + target + " has changed. The connection was blocked and known_hosts was not modified. Verify the new key with the server administrator."}
 	case strings.Contains(text, "Host key verification failed"), strings.Contains(text, "No ED25519 host key is known"), strings.Contains(text, "host key is known for"):
 		return &Error{Code: CodeHostKeyUnknown, Message: "The host key of " + target + " is not trusted yet.", Detail: detail}
 	case strings.Contains(text, "Could not resolve hostname"):
 		return &Error{Code: CodeDNS, Message: "Cannot resolve " + target + ".", Detail: detail}
+	case strings.Contains(text, "No route to host"), strings.Contains(text, "etwork is unreachable"):
+		return &Error{Code: CodeUnreachable, Message: "There is no network route to " + target + ".", Detail: detail}
 	case strings.Contains(text, "timed out"):
 		return &Error{Code: CodeTimeout, Message: "Connection to " + target + " timed out.", Detail: detail}
 	case strings.Contains(text, "Connection refused"):
 		return &Error{Code: CodeRefused, Message: target + " refused the connection (is sshd running on that port?).", Detail: detail}
 	case strings.Contains(text, "Permission denied"), strings.Contains(text, "Too many authentication failures"):
-		return &Error{Code: CodeAuth, Message: "Authentication to " + target + " failed. Check the user and that your key is loaded in ssh-agent or set in the profile.", Detail: detail}
+		return &Error{Code: CodeAuth, Message: "Authentication to " + target + " failed. The server refused the user, key or password.", Detail: detail}
 	}
 	return &Error{Code: CodeSSH, Message: "ssh to " + target + " failed.", Detail: detail}
 }
@@ -118,5 +133,5 @@ func lastLines(text string, n int) string {
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
-	return strings.TrimSpace(strings.Join(lines, " | "))
+	return scrub(strings.TrimSpace(strings.Join(lines, " | ")))
 }

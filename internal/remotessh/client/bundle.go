@@ -26,11 +26,11 @@ type HelperEntry struct {
 
 // Bundle is a verified helper ready to transfer.
 type Bundle struct {
-	Version string
-	Arch    string
-	Path    string // disk location; empty for helpers embedded in the executable
-	SHA256  string
-	Size    int64
+	Version  string
+	Arch     string
+	Path     string // disk location; empty for helpers embedded in the executable
+	SHA256   string
+	Size     int64
 	readFile func() ([]byte, error)
 }
 

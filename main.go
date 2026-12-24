@@ -25,6 +25,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
 	"github.com/Andrea-Cavallo/adOmnia/internal/docker"
 	"github.com/Andrea-Cavallo/adOmnia/internal/plugins"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/templates"
 	"github.com/Andrea-Cavallo/adOmnia/internal/themes"
 	"github.com/Andrea-Cavallo/adOmnia/internal/windowchrome"
@@ -74,6 +75,9 @@ func isCLICommand(args []string) bool {
 }
 
 func main() {
+	if client.AskpassRequested() { // started by ssh, during a Remote SSH sign-in
+		os.Exit(client.RunAskpass(os.Args[1:], os.Stdout))
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--pi-acp-bridge" {
 		if err := pi.RunBridge(os.Args[2], os.Stdin, os.Stdout); err != nil {
 			log.Print(err)
@@ -163,7 +167,7 @@ func main() {
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
-			application.NewService(remoteSSH),
+			application.NewServiceWithOptions(remoteSSH, application.ServiceOptions{MarshalError: client.MarshalError}),
 		},
 		// Only one process may hold the bbolt lock. Additional launches focus
 		// the running main window instead of starting with an empty workspace.

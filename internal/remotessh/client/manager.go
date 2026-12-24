@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -70,6 +71,8 @@ type Manager struct {
 	emit    Emitter
 	// KnownHostsFile overrides known_hosts for every connection (fixture tests only).
 	KnownHostsFile string
+	// ConfigFile overrides the ssh config of the user (fixture tests only).
+	ConfigFile string
 	// StateHook, when set, runs synchronously at each lifecycle transition (tests cancel there).
 	StateHook func(State)
 
@@ -78,6 +81,7 @@ type Manager struct {
 	openssh    *OpenSSH
 	conns      map[string]*entry
 	prompts    map[string]pendingKey
+	asks       map[string]openPrompt // open questions of ssh, by Prompt.ID
 }
 
 type pendingKey struct {
@@ -89,6 +93,7 @@ type pendingKey struct {
 type entry struct {
 	status   Status
 	profile  Profile
+	proxied  bool
 	conn     *Conn
 	cancel   context.CancelFunc
 	logs     *LogRing
@@ -208,7 +213,7 @@ func NewManager(store *Store, helpers HelperSource, emit Emitter) *Manager {
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}}
+	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}, asks: map[string]openPrompt{}}
 }
 
 func (m *Manager) transport(ctx context.Context) (*Transport, error) {
@@ -225,7 +230,7 @@ func (m *Manager) transport(ctx context.Context) (*Transport, error) {
 		m.mu.Unlock()
 		cached = &detected
 	}
-	return &Transport{OpenSSH: *cached, KnownHostsFile: m.KnownHostsFile}, nil
+	return &Transport{OpenSSH: *cached, KnownHostsFile: m.KnownHostsFile, ConfigFile: m.ConfigFile}, nil
 }
 
 // OpenSSH reports the detected system client.
@@ -250,6 +255,7 @@ func (m *Manager) setState(id string, state State, failure *Error) {
 		m.mu.Unlock()
 		return
 	}
+	failure = failure.guided()
 	current.status.State, current.status.Error, current.status.UpdatedAt = state, failure, time.Now()
 	current.status.Roots = current.rootsLocked()
 	status := current.status
@@ -280,17 +286,19 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	if err := p.Validate(); err != nil {
 		return ConnectResult{}, err
 	}
-	t, err := m.transport(ctx)
+	t, ctx, finish, err := m.signIn(ctx, p)
 	if err != nil {
 		return ConnectResult{}, err
 	}
+	defer finish()
 	effective, err := t.Resolve(ctx, p)
 	if err != nil {
 		return ConnectResult{}, err
 	}
+	t.Proxied = effective.ProxyJump != "" || effective.ProxyCommand
 	key, err := t.ProbeHostKey(ctx, p, effective)
 	if err != nil {
-		return ConnectResult{}, err
+		return ConnectResult{}, t.unanswered(err)
 	}
 	id := connectionID(effective, key)
 	m.mu.Lock()
@@ -302,7 +310,7 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	life, cancel := context.WithCancel(context.Background())
 	stop := context.AfterFunc(ctx, cancel) // the caller's ctx cancels only the attempt, not the session
 	defer stop()
-	current := &entry{profile: p, cancel: cancel, logs: &LogRing{}, sessions: map[string]*remoteSession{}, status: Status{ConnectionID: id, ProfileID: p.ID, Label: p.Label(), HostKey: key}}
+	current := &entry{profile: p, proxied: t.Proxied, cancel: cancel, logs: &LogRing{}, sessions: map[string]*remoteSession{}, status: Status{ConnectionID: id, ProfileID: p.ID, Label: p.Label(), HostKey: key}}
 	if old := m.conns[id]; old != nil {
 		current.logs, current.sessions = old.logs, old.sessions
 	}
@@ -314,8 +322,9 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 		m.mu.Lock()
 		current.cancel = nil
 		m.mu.Unlock()
+		err = t.unanswered(err)
 		var failure *Error
-		if e, ok := err.(*Error); ok {
+		if e, ok := errors.AsType[*Error](err); ok {
 			failure = e
 		} else {
 			failure = &Error{Code: CodeSSH, Message: err.Error()}
@@ -544,7 +553,7 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 		m.mu.Unlock()
 		return nil, &Error{Code: CodeDisconnected, Message: "Unknown connection."}
 	}
-	p, platform := current.profile, current.status.Platform
+	p, platform, proxied := current.profile, current.status.Platform, current.proxied
 	var actives []Platform
 	for _, e := range m.conns {
 		if e.conn != nil && e.status.Platform.Home != "" {
@@ -576,10 +585,12 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 			}
 		}
 	}
-	t, err := m.transport(ctx)
+	t, ctx, finish, err := m.signIn(ctx, p)
 	if err != nil {
 		return nil, err
 	}
+	defer finish()
+	t.Proxied = proxied
 	names, err := t.ListHelperDirs(ctx, p)
 	if err != nil {
 		return nil, err
@@ -589,10 +600,13 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 		if !helperDirName(name) || keep[name] {
 			continue
 		}
-		if err := t.RemoveHelperDir(ctx, p, name); err != nil {
+		gone, err := t.RemoveHelperDir(ctx, p, name)
+		if err != nil {
 			return removed, err
 		}
-		removed = append(removed, name)
+		if gone {
+			removed = append(removed, name)
+		}
 	}
 	return removed, nil
 }
@@ -632,6 +646,23 @@ func (m *Manager) Logs(id string) string {
 		return current.logs.Text()
 	}
 	return ""
+}
+
+// LogReport is the text of a saved log: what was connected, how it ended, and the scrubbed diagnostics.
+func (m *Manager) LogReport(id string) string {
+	status := m.status(id)
+	m.mu.Lock()
+	client := ""
+	if m.openssh != nil {
+		client = m.openssh.Version
+	}
+	m.mu.Unlock()
+	var out strings.Builder
+	fmt.Fprintf(&out, "adOmnia Remote SSH log\nhost: %s\nserver: %s %s\nhelper: %s\nssh: %s\nstate: %s\n", status.Label, status.Platform.OS, status.Platform.Arch, status.Helper, client, status.State)
+	if e := status.Error; e != nil {
+		fmt.Fprintf(&out, "error: %s (%s)\n%s\n%s\n", e.Code, e.Phase, e.Error(), e.Action)
+	}
+	return out.String() + "\n" + m.Logs(id) + "\n"
 }
 
 func (m *Manager) ready(id string) (*Conn, error) {

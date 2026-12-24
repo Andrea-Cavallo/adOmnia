@@ -8,6 +8,7 @@ import { confirm } from '@/lib/confirmDialog'
 import { connectionOfSession, subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { CodeStudioRemoteTools } from './CodeStudioRemoteTools'
+import { CodeStudioRemotePrompt } from './CodeStudioRemotePrompt'
 import { Profile } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 
 const STATE_LABEL: Record<string, string> = {
@@ -20,11 +21,13 @@ export function CodeStudioRemoteSSHDialog() {
   const store = useRemoteSSHStore()
   useEffect(() => { subscribeRemoteSSHEvents() }, [])
   if (store.unsaved) return <UnsavedChangesDialog open documents={store.unsaved.documents} onSave={() => store.settleUnsaved(true)} onDiscard={() => store.settleUnsaved(false)} onCancel={() => useRemoteSSHStore.setState({ unsaved: null })} />
-  if (!store.open) return null
+  const ask = store.asks[0]
+  const prompt = ask && <CodeStudioRemotePrompt key={ask.id} ask={ask} onAnswer={(answer) => void store.answerAsk(ask.id, answer)} />
+  if (!store.open) return prompt ?? null
   const status = store.connectionId ? store.statuses[store.connectionId] : undefined
   const progress = store.busy && status ? STATE_LABEL[status.state] : null
   const titles = { connect: 'Connect to Host', hostkey: 'Verify the host key', browse: 'Open Remote Folder', manage: 'Remote SSH connection' }
-  return (
+  return (<>
     <CodeStudioModal open onClose={store.close} size="md" tall={store.step === 'browse'} className="gs-nothing-soft"
       title={titles[store.step]} subtitle={status ? <span className="gs-mono">SSH · {status.label}{status.platform?.arch ? ` · linux/${status.platform.arch}` : ''}</span> : 'Uses the OpenSSH client, keys and ~/.ssh/config already on this machine.'}
       footerStart={progress ?? (store.step === 'browse' ? 'Files stay on the server: nothing is mounted, synced or copied.' : undefined)}
@@ -37,7 +40,8 @@ export function CodeStudioRemoteSSHDialog() {
         {store.error && <CodeStudioAlert icon={AlertCircle}><span className="whitespace-pre-wrap break-words">{store.error}</span></CodeStudioAlert>}
       </div>
     </CodeStudioModal>
-  )
+    {prompt}
+  </>)
 }
 
 function Footer() {
@@ -95,7 +99,7 @@ function ConnectForm() {
           <CodeStudioField label="User"><input value={user} onChange={(event) => setUser(event.target.value)} placeholder="pi" className="gs-input gs-mono" /></CodeStudioField>
           <CodeStudioField label="Port"><input value={port} onChange={(event) => setPort(event.target.value.replace(/\D/g, ''))} placeholder="22" inputMode="numeric" className="gs-input gs-mono" /></CodeStudioField>
         </div>
-        <CodeStudioField label="Identity file" hint="Optional: leave empty to use ssh-agent and your ssh config.">
+        <CodeStudioField label="Identity file" hint="Optional: leave empty to use ssh-agent and your ssh config. A passphrase or password is asked when needed and never saved.">
           <input value={identityFile} onChange={(event) => setIdentityFile(event.target.value)} placeholder="~/.ssh/id_ed25519" className="gs-input gs-mono" />
         </CodeStudioField>
       </>}
@@ -172,7 +176,7 @@ function Manage() {
   return (
     <>
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-[12px]">
-        <dt className="text-[var(--color-text-muted)]">State</dt><dd>{STATE_LABEL[status.state] ?? status.state}{status.error ? ` — ${status.error.message}` : ''}</dd>
+        <dt className="text-[var(--color-text-muted)]">State</dt><dd>{STATE_LABEL[status.state] ?? status.state}{status.error ? ` — ${status.error.phase ? `${status.error.phase}: ` : ''}${status.error.message} ${status.error.action ?? ''}` : ''}</dd>
         <dt className="text-[var(--color-text-muted)]">Host key</dt><dd className="gs-mono break-all">{status.hostKey.algorithm} {status.hostKey.fingerprint}</dd>
         <dt className="text-[var(--color-text-muted)]">Helper</dt><dd className="gs-mono">{status.helper || '—'}</dd>
         <dt className="text-[var(--color-text-muted)]">Folders</dt><dd className="gs-mono">{status.roots?.join(', ') || '—'}</dd>
@@ -181,6 +185,7 @@ function Manage() {
         <CodeStudioButton small onClick={() => void store.reconnect(id)} loading={store.busy}>Reconnect</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.show('browse', id)} disabled={status.state !== 'ready'}>Open Remote Folder…</CodeStudioButton>
         <CodeStudioButton small onClick={() => void store.loadLogs(id)}>Refresh logs</CodeStudioButton>
+        <CodeStudioButton small onClick={() => void store.saveLogs(id)}>Save logs…</CodeStudioButton>
         <CodeStudioButton small onClick={() => void confirm({
           title: 'Remove inactive helpers?',
           message: `Old helper versions on ${status.label} that no connection uses are deleted. The active connection and the current version are kept.`,

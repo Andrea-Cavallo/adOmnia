@@ -27,6 +27,13 @@ export function AcceptHostKey(token: string): $CancellablePromise<client$0.Conne
     });
 }
 
+/**
+ * AnswerPrompt answers a "remote-ssh:prompt" event; ok false refuses it and stops the sign-in.
+ */
+export function AnswerPrompt(id: string, answer: string, ok: boolean): $CancellablePromise<void> {
+    return $Call.ByID(100029060, id, answer, ok);
+}
+
 export function Browse(connectionID: string, path: string, offset: number, limit: number): $CancellablePromise<remotessh$0.Listing> {
     return $Call.ByID(495313726, connectionID, path, offset, limit).then(($result: any) => {
         return $$createType1($result);
@@ -83,6 +90,13 @@ export function ListRecents(): $CancellablePromise<client$0.Recent[]> {
     });
 }
 
+/**
+ * LogReport is the scrubbed log of a connection, ready to be saved to a file.
+ */
+export function LogReport(connectionID: string): $CancellablePromise<string> {
+    return $Call.ByID(1329385004, connectionID);
+}
+
 export function Logs(connectionID: string): $CancellablePromise<string> {
     return $Call.ByID(4249135575, connectionID);
 }
@@ -106,6 +120,15 @@ export function OpenTunnel(sessionID: string, remotePort: number, localPort: num
     });
 }
 
+/**
+ * Prompts lists the open questions of ssh, for a window that missed their events.
+ */
+export function Prompts(): $CancellablePromise<client$0.Prompt[]> {
+    return $Call.ByID(2328421499).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
 export function Reconnect(connectionID: string): $CancellablePromise<client$0.ConnectResult> {
     return $Call.ByID(1414088817, connectionID).then(($result: any) => {
         return $$createType0($result);
@@ -118,13 +141,13 @@ export function Reconnect(connectionID: string): $CancellablePromise<client$0.Co
  */
 export function RemoveInactiveHelpers(connectionID: string): $CancellablePromise<string[]> {
     return $Call.ByID(1301161554, connectionID).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType10($result);
     });
 }
 
 export function SaveProfile(profile: client$0.Profile): $CancellablePromise<client$0.Profile> {
     return $Call.ByID(4240937642, profile).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
@@ -133,7 +156,7 @@ export function SaveProfile(profile: client$0.Profile): $CancellablePromise<clie
  */
 export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(1765538270, sessionID).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType12($result);
     });
 }
 
@@ -142,7 +165,7 @@ export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.
  */
 export function SessionMethods(): $CancellablePromise<string[]> {
     return $Call.ByID(3038226414).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType10($result);
     });
 }
 
@@ -151,13 +174,13 @@ export function SessionMethods(): $CancellablePromise<string[]> {
  */
 export function SetServerTool(sessionID: string, tool: string, path: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(3702179969, sessionID, tool, path).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType12($result);
     });
 }
 
 export function Statuses(): $CancellablePromise<client$0.Status[]> {
     return $Call.ByID(2290316030).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType14($result);
     });
 }
 
@@ -166,7 +189,7 @@ export function Statuses(): $CancellablePromise<client$0.Status[]> {
  */
 export function Tunnels(connectionID: string): $CancellablePromise<client$0.Tunnel[]> {
     return $Call.ByID(1540431775, connectionID).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType16($result);
     });
 }
 
@@ -179,10 +202,12 @@ const $$createType4 = client$0.Recent.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $Create.Map($Create.Any, $Create.Any);
 const $$createType7 = client$0.TunnelResult.createFrom;
-const $$createType8 = $Create.Array($Create.Any);
-const $$createType9 = client$0.Profile.createFrom;
-const $$createType10 = remotessh$0.ServerTools.createFrom;
-const $$createType11 = client$0.Status.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = client$0.Tunnel.createFrom;
+const $$createType8 = client$0.Prompt.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = $Create.Array($Create.Any);
+const $$createType11 = client$0.Profile.createFrom;
+const $$createType12 = remotessh$0.ServerTools.createFrom;
+const $$createType13 = client$0.Status.createFrom;
 const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = client$0.Tunnel.createFrom;
+const $$createType16 = $Create.Array($$createType15);
