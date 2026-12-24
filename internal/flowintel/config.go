@@ -62,6 +62,9 @@ type External struct {
 // LoadConfig reads the declared-flow adapter. A missing file is not an error.
 func LoadConfig(root string) (Config, bool, error) {
 	path := filepath.Join(root, filepath.FromSlash(ConfigFile))
+	if stat, err := os.Stat(path); err == nil && stat.Size() > maxFlowFileLen {
+		return Config{}, true, fmt.Errorf("%s exceeds the %d byte flow file limit", ConfigFile, maxFlowFileLen)
+	}
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return Config{}, false, nil

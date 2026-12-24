@@ -282,11 +282,27 @@ func (idx *BundleIndex) addParsed(bundle *IndexedBundle, problem *Problem) {
 // antivirus latency, small enough not to fight the rest of the app for I/O.
 const maxIndexWorkers = 8
 
+// maxBundleManifestBytes caps a single MANIFEST.MF read (jar or exploded): a manifest is a
+// few KB of headers, so 1 MiB is generous and bounds zip-bomb expansion during indexing.
+const maxBundleManifestBytes = 1 << 20
+
+// readFileCapped reads a whole file only when it fits the cap.
+func readFileCapped(path string, limit int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > limit {
+		return nil, fmt.Errorf("%s exceeds %d bytes", filepath.Base(path), limit)
+	}
+	return os.ReadFile(path)
+}
+
 // parseTargetEntry reads one entry without touching the index, so it is safe to
 // call from several goroutines at once.
 func parseTargetEntry(entry targetEntry) (*IndexedBundle, *Problem) {
 	if entry.exploded {
-		raw, err := os.ReadFile(filepath.Join(entry.path, "META-INF", "MANIFEST.MF"))
+		raw, err := readFileCapped(filepath.Join(entry.path, "META-INF", "MANIFEST.MF"), maxBundleManifestBytes)
 		if err != nil {
 			return nil, &Problem{Severity: "warning", File: entry.path, Message: "exploded bundle manifest is not readable: " + err.Error()}
 		}
@@ -329,7 +345,14 @@ func readJarManifest(jarPath string) ([]byte, error) {
 				return nil, err
 			}
 			defer func() { _ = rc.Close() }()
-			return io.ReadAll(rc)
+			data, err := io.ReadAll(io.LimitReader(rc, maxBundleManifestBytes+1))
+			if err != nil {
+				return nil, err
+			}
+			if len(data) > maxBundleManifestBytes {
+				return nil, fmt.Errorf("META-INF/MANIFEST.MF exceeds %d bytes", maxBundleManifestBytes)
+			}
+			return data, nil
 		}
 	}
 	return nil, fmt.Errorf("META-INF/MANIFEST.MF not found")

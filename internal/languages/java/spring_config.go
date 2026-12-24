@@ -1,7 +1,6 @@
 package java
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -12,7 +11,7 @@ func valuesOf(configFiles []string) []SpringValue {
 	var values []SpringValue
 	baseKeys := map[string]bool{}
 	for _, path := range configFiles {
-		data, err := os.ReadFile(path)
+		data, err := readLimited(path)
 		if err != nil {
 			continue
 		}

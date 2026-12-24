@@ -475,7 +475,7 @@ func readNodes(dir string) ([]Node, error) {
 }
 
 func readRequestNode(path string) (Node, int, error) {
-	data, err := os.ReadFile(path)
+	data, err := readCollectionFile(path)
 	if err != nil {
 		return Node{}, 0, fmt.Errorf("read request %s: %w", path, err)
 	}
@@ -605,8 +605,24 @@ func scopeAuthIsSet(auth requestcontract.Auth) bool {
 	return strings.TrimSpace(auth.Type) != "" && auth.Type != "none"
 }
 
+// maxCollectionFileBytes caps a single collection file read on the import/inspect path: a
+// request node or collection.json is JSON metadata, never a multi-megabyte document.
+const maxCollectionFileBytes = 16 << 20
+
+// readCollectionFile reads a collection file only when it fits the cap.
+func readCollectionFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxCollectionFileBytes {
+		return nil, fmt.Errorf("%s exceeds the %d byte collection file limit", filepath.Base(path), maxCollectionFileBytes)
+	}
+	return os.ReadFile(path)
+}
+
 func readJSON(path string, value any) error {
-	data, err := os.ReadFile(path)
+	data, err := readCollectionFile(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

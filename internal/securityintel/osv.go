@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,6 +24,8 @@ const (
 	osvTimeout       = 45 * time.Second
 	osvBatchMaxQuery = 1000
 	osvMaxAdvisories = 500
+	// maxOSVResponseBytes caps a single batch response body read.
+	maxOSVResponseBytes = 16 << 20
 )
 
 // OSVSource interroga OSV (e, per l'ecosistema Go, la Go Vulnerability Database).
@@ -160,7 +163,7 @@ func (o *OSVSource) queryBatch(ctx context.Context, components []Component) (map
 			return nil, fmt.Errorf("OSV query: %w", err)
 		}
 		var decoded osvBatchResponse
-		decodeErr := json.UnmarshalRead(response.Body, &decoded)
+		decodeErr := json.UnmarshalRead(io.LimitReader(response.Body, maxOSVResponseBytes), &decoded)
 		response.Body.Close()
 		if decodeErr != nil {
 			return nil, fmt.Errorf("OSV response: %w", decodeErr)
@@ -173,8 +176,12 @@ func (o *OSVSource) queryBatch(ctx context.Context, components []Component) (map
 				break
 			}
 			component := batch[index]
-			advisories := make([]Advisory, 0, len(result.Vulns))
-			for _, entry := range result.Vulns {
+			vulns := result.Vulns
+			if len(vulns) > osvMaxAdvisories {
+				vulns = vulns[:osvMaxAdvisories]
+			}
+			advisories := make([]Advisory, 0, len(vulns))
+			for _, entry := range vulns {
 				advisory := normalizeOSVEntry(entry, component)
 				if advisory.ID != "" {
 					advisories = append(advisories, advisory)

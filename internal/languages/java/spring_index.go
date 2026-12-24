@@ -253,6 +253,11 @@ func springSources(projectRoot string) (javaFiles, configFiles []string, skipped
 				skipped++
 				return nil
 			}
+			info, err := entry.Info()
+			if err != nil || info.Size() > maxSpringFileKB<<10 {
+				skipped++
+				return nil
+			}
 			configFiles = append(configFiles, path)
 		}
 		return nil

@@ -177,6 +177,11 @@ func camelSources(projectRoot string) (sources, buildFiles, configFiles []string
 			return nil
 		}
 		if isSpringConfigFile(name) && inSpringResources(path) && len(configFiles) < maxSpringConfigs {
+			info, err := entry.Info()
+			if err != nil || info.Size() > maxSpringFileKB<<10 {
+				skipped++
+				return nil
+			}
 			configFiles = append(configFiles, path)
 			return nil
 		}
@@ -188,7 +193,7 @@ func camelSources(projectRoot string) (sources, buildFiles, configFiles []string
 			skipped++
 			return nil
 		}
-		if data, err := os.ReadFile(path); err == nil && mentionsCamel(path, data) {
+		if data, err := readLimited(path); err == nil && mentionsCamel(path, data) {
 			sources = append(sources, path)
 		}
 		return nil
