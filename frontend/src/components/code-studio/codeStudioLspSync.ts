@@ -98,6 +98,12 @@ export async function resyncCodeStudioDocument(documentId: string): Promise<void
   if (entry) { entry.pendingText = document.buffer; await send(documentId) }
 }
 
+/** A new helper opened these documents from disk, at version 1: send every buffer again, saved or not, so versions match. */
+export async function resyncCodeStudioSession(sessionId: string): Promise<void> {
+  const open = useCodeStudioStore.getState().documents.filter((item) => item.document.sessionId === sessionId)
+  await Promise.all(open.map((item) => resyncCodeStudioDocument(item.document.id)))
+}
+
 /** Invia subito eventuali modifiche in attesa e restituisce la versione che gopls conosce. */
 export async function flushCodeStudioDocument(documentId: string): Promise<number | null> {
   const entry = entries.get(documentId)

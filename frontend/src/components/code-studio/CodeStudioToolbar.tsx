@@ -111,7 +111,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const detachedStudios = usePanelWindowsStore((state) => state.detached)
   const startPanelWindows = usePanelWindowsStore((state) => state.start)
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
-  // Debug and the desktop toolchain settings do not reach a Remote SSH server yet, trusted or not.
+  // The desktop toolchain settings and the debuggers other than Delve do not reach a Remote SSH server, trusted or not.
   const remote = isRemoteSessionId(activeSession.id)
   const authorized = activeSession.project.authorization === 'tooling-permitted'
   const untrustedReason = 'Trust the project first'
@@ -137,7 +137,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const remoteStatuses = useRemoteSSHStore(state => state.statuses)
   const language = activeConfig?.language || (activeConfig ? unitOfConfiguration(activeConfig, activeSession.project)?.language : null) || activeSession.project.units?.[0]?.language
   const provider = capabilities?.languages?.find(item => item.id === language)
-  const debugReason = remote ? REMOTE_UNAVAILABLE : !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
+  const debugReason = remote && language !== 'go' ? REMOTE_UNAVAILABLE : !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
   const testReason = !authorized ? untrustedReason : !configurationTestTarget(activeSession.project, activeConfig) ? 'No structured test target for this configuration' : ''
 
   const openMenu = (kind: ToolbarMenu, target: HTMLElement) => {

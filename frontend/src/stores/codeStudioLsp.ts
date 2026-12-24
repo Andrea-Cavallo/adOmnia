@@ -42,7 +42,7 @@ import { useCodeStudioStore } from './codeStudio'
 
 const SETTINGS_KEY = 'adomnia.codestudio.lsp.v1'
 
-export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview'
+export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview' | 'ports'
 
 export interface GoIDEHierarchyView {
   sessionId: string
@@ -250,7 +250,6 @@ export function isGoplsInstall(execution: Pick<GoIDEExecution, 'kind' | 'command
 }
 
 function isTrusted(sessionId: string): boolean {
-  if (isRemoteSessionId(sessionId)) return false // gopls and linters do not run on the server yet: never start them here
   const session = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)
   return session?.project.authorization === 'tooling-permitted'
 }
@@ -413,6 +412,7 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
   },
 
   detectLinter: async (sessionId) => {
+    if (isRemoteSessionId(sessionId)) return null // linters do not run on a Remote SSH server yet
     try {
       const info = await detectLinter(sessionId)
       set((state) => ({ linter: { ...state.linter, [sessionId]: info } }))

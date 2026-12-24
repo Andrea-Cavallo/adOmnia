@@ -488,16 +488,15 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         <button type="button" onClick={() => updateLayout({ projectOpen: false })} aria-label="Hide Project pane" title="Hide · Alt+1" className="code-studio-icon-button h-6 w-6"><Minus size={14} /></button>
         </div>
       </div>
-      {activeDirectory !== null && (
-        <div className="shrink-0 border-b border-border-1 bg-surface-1/50 px-2 py-1">
-          <button type="button" onClick={revealActiveDirectory} title={`Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
-            className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors hover:bg-surface-2 hover:text-text-1">
-            <Pin size={11} className="shrink-0 text-accent" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2" title={`${session.project.name}/${activeDirectory || 'root'}`}>{activeDirectory || session.project.name}</span>
-            {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
-          </button>
-        </div>
-      )}
+      {/* Always rendered: if it came and went with the active file, the rows would move between the two clicks of a double-click. */}
+      <div className="shrink-0 border-b border-border-1 bg-surface-1/50 px-2 py-1">
+        <button type="button" onClick={revealActiveDirectory} disabled={activeDirectory === null} title={activeDirectory === null ? 'No file of this project is active' : `Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
+          className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors enabled:hover:bg-surface-2 enabled:hover:text-text-1">
+          <Pin size={11} className={`shrink-0 ${activeDirectory === null ? 'text-text-4' : 'text-accent'}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2">{activeDirectory || session.project.name}</span>
+          {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
+        </button>
+      </div>
       <div ref={treeRef} onFocusCapture={(event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
         // Le righe delle dipendenze non sono cartelle del progetto: non spostano selezione e cartella di creazione.

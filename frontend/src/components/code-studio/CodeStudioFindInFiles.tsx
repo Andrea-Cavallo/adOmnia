@@ -6,8 +6,6 @@ import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { SearchJobTracker } from '@/lib/code-studio/searchJobTracker'
-import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
-import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 
@@ -93,7 +91,6 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
   const setSearchResult = useCodeStudioLspStore((state) => state.setSearchResult)
   const findRequest = useCodeStudioLspStore((state) => state.findRequest)
   const openLocation = useCodeStudioStore((state) => state.openLocation)
-  const remote = isRemoteSessionId(sessionId)
   const [query, setQuery] = useState('')
   const [include, setInclude] = useState('')
   const [exclude, setExclude] = useState('')
@@ -252,7 +249,7 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
 
   // Sostituisce solo nei file dell'ultima ricerca e passa sempre dall'anteprima delle modifiche.
   const replaceAll = async () => {
-    if (remote || !result || groups.length === 0 || !query.trim()) return
+    if (!result || groups.length === 0 || !query.trim()) return
     setReplacing(true)
     setReplaceNote(null)
     try {
@@ -296,7 +293,7 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
           <Replace size={11} className="text-text-4" />
           <input ref={replaceRef} value={replacement} onChange={(event) => setReplacement(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void replaceAll() }} placeholder={options.regex ? 'Replace with ($1, $2... for groups)' : 'Replace with'} aria-label="Replace text" className="min-w-0 flex-1 bg-transparent text-[11px] text-text-1 outline-none" />
         </label>
-        <button type="button" onClick={() => void replaceAll()} disabled={remote || replacing || !result || groups.length === 0} title={remote ? REMOTE_UNAVAILABLE : result?.truncated ? 'Results are truncated: only the files listed are changed' : 'Preview every change, then apply all or nothing'} className="flex h-6 items-center gap-1 rounded bg-accent/15 px-2 text-[10px] font-medium text-accent disabled:opacity-40">
+        <button type="button" onClick={() => void replaceAll()} disabled={replacing || !result || groups.length === 0} title={result?.truncated ? 'Results are truncated: only the files listed are changed' : 'Preview every change, then apply all or nothing'} className="flex h-6 items-center gap-1 rounded bg-accent/15 px-2 text-[10px] font-medium text-accent disabled:opacity-40">
           {replacing && <Loader2 size={11} className="animate-spin" />} Replace All... (preview)
         </button>
         {replaceNote && <span className="truncate text-[10px] text-text-4">{replaceNote}</span>}

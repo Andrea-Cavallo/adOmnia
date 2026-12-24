@@ -3,6 +3,7 @@ import * as RemoteSSH from '../../bindings/github.com/Andrea-Cavallo/adOmnia/rem
 import type { ServerTool } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import { installGoIDEToolchain, listGoIDEToolchainReleases, subscribeGoIDEEvents, type GoIDEToolchainInstallation } from '@/lib/code-studio-api'
 import { confirm } from '@/lib/confirmDialog'
+import { useCodeStudioLspStore } from './codeStudioLsp'
 import { beginToolInstall, endToolInstall } from './codeStudioToolInstall'
 import { studioToast } from './codeStudioToast'
 
@@ -40,7 +41,11 @@ export const useRemoteToolsStore = create<RemoteToolsState>((set, get) => {
   return {
     tools: {}, errors: {}, busy: {},
     detect: async (sessionId) => { await load(sessionId, () => RemoteSSH.ServerTools(sessionId)) },
-    choose: (sessionId, tool, path) => load(sessionId, () => RemoteSSH.SetServerTool(sessionId, tool, path)),
+    choose: async (sessionId, tool, path) => {
+      const chosen = await load(sessionId, () => RemoteSSH.SetServerTool(sessionId, tool, path))
+      if (chosen && (tool === 'go' || tool === 'gopls')) void useCodeStudioLspStore.getState().refreshAfterToolchainChange(sessionId)
+      return chosen
+    },
 
     installGo: async (sessionId, host) => {
       let stop = () => {}

@@ -1,4 +1,3 @@
-import { Call } from '@wailsio/runtime'
 import * as GoIDEBindings from '../../bindings/github.com/Andrea-Cavallo/adOmnia/goide'
 import type { CancellablePromise } from '@wailsio/runtime'
 import type {
@@ -46,7 +45,8 @@ export type GoIDEEditorTextEdit = EditorTextEdit
 export type GoIDEEditorLocation = EditorLocation
 export type GoIDESymbolNode = SymbolNode
 export type GoIDEWorkspaceSymbol = WorkspaceSymbol
-export type GoIDEWorkspaceChange = WorkspaceChange
+/** A computed change and the session it was computed for: the answer is stale once another project is active. */
+export type GoIDEWorkspaceChange = WorkspaceChange & { sessionId?: string }
 export type GoIDEFileChange = FileChange
 export type GoIDECodeAction = CodeActionEntry
 export type GoIDESearchQuery = SearchQuery
@@ -66,6 +66,8 @@ export interface GoIDEDiagnostic {
   code?: string
   /** Solo linter: direttiva ufficiale per ignorare la riga (//nolint:x o //lint:ignore). */
   suppression?: string
+  /** Altri punti coinvolti, spesso in altri file (es. la prima dichiarazione). */
+  related?: Array<{ location: EditorLocation; message: string }>
   /** Solo linter: correzioni proposte, valide sul file così come è stato analizzato. */
   fixes?: Array<{ title: string; edits: EditorTextEdit[] }>
 }
@@ -190,8 +192,12 @@ export function requestPrepareRename(sessionId: string, documentId: string, line
   return GoIDEBindings.PrepareRename(sessionId, documentId, line, column)
 }
 
-export function requestRename(sessionId: string, documentId: string, line: number, column: number, newName: string): CancellablePromise<WorkspaceChange> {
-  return GoIDEBindings.Rename(sessionId, documentId, line, column, newName)
+function changeOf(sessionId: string, request: CancellablePromise<WorkspaceChange>): CancellablePromise<GoIDEWorkspaceChange> {
+  return request.then((change) => ({ ...change, sessionId }))
+}
+
+export function requestRename(sessionId: string, documentId: string, line: number, column: number, newName: string): CancellablePromise<GoIDEWorkspaceChange> {
+  return changeOf(sessionId, GoIDEBindings.Rename(sessionId, documentId, line, column, newName))
 }
 
 export function requestFormatting(sessionId: string, documentId: string): CancellablePromise<FormatResult> {
@@ -209,16 +215,16 @@ export function requestCodeActions(sessionId: string, documentId: string, select
 }
 
 /** Riordina o rimuove parametri e risultati (indici dei campi attuali) di firma e chiamate; restituisce l'anteprima. */
-export function requestChangeSignature(sessionId: string, documentId: string, caret: EditorRange, params: number[], results: number[]): CancellablePromise<WorkspaceChange> {
-  return GoIDEBindings.ChangeSignature(sessionId, documentId, caret, params, results)
+export function requestChangeSignature(sessionId: string, documentId: string, caret: EditorRange, params: number[], results: number[]): CancellablePromise<GoIDEWorkspaceChange> {
+  return changeOf(sessionId, GoIDEBindings.ChangeSignature(sessionId, documentId, caret, params, results))
 }
 
-export function requestResolveCodeAction(sessionId: string, actionId: string): CancellablePromise<WorkspaceChange> {
-  return GoIDEBindings.ResolveCodeAction(sessionId, actionId)
+export function requestResolveCodeAction(sessionId: string, actionId: string): CancellablePromise<GoIDEWorkspaceChange> {
+  return changeOf(sessionId, GoIDEBindings.ResolveCodeAction(sessionId, actionId))
 }
 
-export function requestOrganizeImports(sessionId: string, documentId: string): CancellablePromise<WorkspaceChange> {
-  return GoIDEBindings.OrganizeImports(sessionId, documentId)
+export function requestOrganizeImports(sessionId: string, documentId: string): CancellablePromise<GoIDEWorkspaceChange> {
+  return changeOf(sessionId, GoIDEBindings.OrganizeImports(sessionId, documentId))
 }
 
 export function requestProjectSearch(query: SearchQuery): CancellablePromise<SearchResult> {
@@ -278,5 +284,5 @@ export function requestExpandHierarchy(sessionId: string, direction: string, tok
 }
 
 export function requestHierarchyPreview(sessionId: string, token: string): Promise<GoIDEQuickDefinition> {
- return Call.ByName('main.GoIDE.HierarchyPreview', sessionId, token)
+  return GoIDEBindings.HierarchyPreview(sessionId, token)
 }

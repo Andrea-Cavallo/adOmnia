@@ -5,7 +5,9 @@ import type { Profile, Status, HostKey, Recent } from '../../bindings/github.com
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
+import { useCodeStudioLspStore } from './codeStudioLsp'
 import { useCodeStudioVCSStore } from './codeStudioVcs'
+import { subscribeRemotePortsEvents } from './codeStudioRemotePorts'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 
 export type RemoteStep = 'connect' | 'hostkey' | 'browse' | 'manage'
@@ -53,14 +55,21 @@ export function connectionOfSession(sessionId: string | null | undefined): strin
 }
 
 /** Changes made while the connection was down sent no events: re-check open files and loaded folders. */
-async function resyncConnection(connectionId: string): Promise<void> {
+async function resyncSessions(sessions: GoIDESession[]): Promise<void> {
   const studio = useCodeStudioStore.getState()
   studio.clearError() // "not active, reconnect" is no longer true
-  const sessions = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
   await Promise.all(sessions.map((session) => studio.handleFilesChanged(session.id, { changes: [], overflow: true, limited: false })))
+  // The new helper has no gopls and only knows the saved text: buffers first, then the server.
+  const { resyncCodeStudioSession } = await import('@/components/code-studio/codeStudioLspSync')
+  await Promise.all(sessions.map(async (session) => {
+    await resyncCodeStudioSession(session.id)
+    await useCodeStudioLspStore.getState().ensureStarted(session.id)
+  }))
   // A commit or push cut by the lost connection may have finished: show the real branch state.
   await Promise.all(sessions.map((session) => useCodeStudioVCSStore.getState().refreshStatus(session.id)))
 }
+
+const openSessions = (connectionId: string) => useCodeStudioStore.getState().sessions.filter((session) => connectionOfSession(session.id) === connectionId)
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
@@ -117,6 +126,11 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
         return set({ prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label }, error })
       }
       set({ prompt: null, step: 'browse', connectionId: result.status.connectionId })
+      if (openSessions(result.status.connectionId).length) {
+        // Asked during a Reconnect: the open folders still need their new helper sessions.
+        set({ open: false })
+        return await get().reconnect(result.status.connectionId)
+      }
       await get().browse('')
     } catch (error) { set({ error: message(error), step: 'connect', prompt: null }) }
     finally { set({ busy: false }) }
@@ -143,9 +157,12 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     set({ busy: true, error: null })
     try {
       const session = await RemoteSSH.OpenFolder(id, path) as unknown as GoIDESession
+      const reopened = openSessions(id).some((item) => item.id === session.id)
       useCodeStudioStore.setState((state) => ({ sessions: [...state.sessions.filter((item) => item.id !== session.id), session], activeSessionId: session.id }))
       set({ open: false, listing: null })
       await useCodeStudioStore.getState().selectSession(session.id)
+      // The folder was open before the connection dropped: its helper is new, its buffers are not.
+      if (reopened) await resyncSessions([session])
     } catch (error) { set({ error: message(error) }) }
     finally { set({ busy: false }) }
   },
@@ -155,7 +172,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     try {
       const result = await RemoteSSH.Reconnect(connectionId)
       if (result.hostKeyPrompt && result.promptToken) set({ open: true, step: 'hostkey', prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label } })
-      else await resyncConnection(connectionId)
+      else await resyncSessions(openSessions(connectionId))
     } catch (error) { set({ error: message(error), open: true, step: 'manage' }) }
     finally { set({ busy: false }) }
   },
@@ -205,6 +222,7 @@ let subscribed = false
 export function subscribeRemoteSSHEvents(): void {
   if (subscribed) return
   subscribed = true
+  subscribeRemotePortsEvents()
   Events.On('remote-ssh:state', (event) => {
     const status = event.data as Status
     if (status?.connectionId) useRemoteSSHStore.setState((state) => ({ statuses: { ...state.statuses, [status.connectionId]: status } }))

@@ -9,8 +9,10 @@ import {
   type GoIDEBreakpoint, type GoIDEBreakpointState, type GoIDEExceptionBreakpoints, type GoIDEExceptionBreakpointSettings, type GoIDEFunctionBreakpoints, type GoIDEFunctionBreakpointSettings, type GoIDEDebugFrame, type GoIDEDebugOutput, type GoIDEDebugRequest, type GoIDEDebugScope,
   type CamelDebugTarget, type GoIDEDebugSession, type GoIDEJavaDebugRequest, type GoIDEPythonDebugRequest, type GoIDERustDebugRequest, type GoIDENativeDebugRequest, type GoIDEWebDebugRequest, type GoIDEDebugStepAction, type GoIDEGoroutineOverview, type GoIDEDelveInfo, type GoIDEDebugThread, type GoIDEDebugVariable, type GoIDEFileBreakpoints,
 } from '@/lib/code-studio-debug-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useCodeStudioStore } from './codeStudio'
 import { useCodeStudioLspStore } from './codeStudioLsp'
+import { studioToast } from './codeStudioToast'
 
 const MAX_CONSOLE_LINES = 2000
 const DEBUG_OUTPUT_FLUSH_MS = 120
@@ -235,10 +237,11 @@ function sameLines(left: number[], right: number[]): boolean {
   return left.length === right.length && left.every((line, index) => line === right[index])
 }
 
-async function confirmDelveInstall(): Promise<boolean> {
+export async function confirmDelveInstall(sessionId: string): Promise<boolean> {
+  const remote = isRemoteSessionId(sessionId)
   return confirm({
     title: 'Install Delve?',
-    message: `The Go debugger (dlv) is not installed.\n\nCommand: go install ${DELVE_MODULE}\n\nDownloads Delve through your Go proxy and installs it into adOmnia's local tools folder, using the Go SDK selected for this project. Output appears in the Run console.`,
+    message: `The Go debugger (dlv) is not installed${remote ? ' on the server' : ''}.\n\nCommand: go install ${DELVE_MODULE}\n\n${remote ? 'The server downloads Delve and installs it into ~/.adomnia-server/tools, with its own Go. No sudo, and this computer is not changed.' : "Downloads Delve through your Go proxy and installs it into adOmnia's local tools folder, using the Go SDK selected for this project."} Output appears in the Run console.`,
     confirmLabel: 'Install Delve',
   })
 }
@@ -277,6 +280,15 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
     if (isCurrentPause(debugId, token)) updateView(debugId, () => ({ watchValues: values }))
   }
 
+  // The path of a frame belongs to the debugged project: another one, on this computer or on a server, can have the same.
+  const revealFrame = (debugId: string, frame: GoIDEDebugFrame) => {
+    const studio = useCodeStudioStore.getState()
+    const sessionId = get().debuggers[debugId]?.info.sessionId
+    if (sessionId === studio.activeSessionId) return void studio.openLocation(frame.relativePath!, frame.line, frame.column || 1)
+    const project = studio.sessions.find((session) => session.id === sessionId)?.project.name ?? 'another project'
+    studioToast(`Paused in ${project} at ${frame.relativePath}:${frame.line}. Switch to that project to see it.`, 'info')
+  }
+
   const loadFrame = async (debugId: string, frame: GoIDEDebugFrame, token: number, reveal: boolean) => {
     const scopes = await getGoIDEDebugScopes(debugId, frame.id)
     const children: Record<number, GoIDEDebugVariable[]> = {}
@@ -286,7 +298,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
     }
     if (!isCurrentPause(debugId, token)) return
     updateView(debugId, () => ({ frameId: frame.id, scopes, children, loading: false }))
-    if (reveal && frame.relativePath) void useCodeStudioStore.getState().openLocation(frame.relativePath, frame.line, frame.column || 1)
+    if (reveal && frame.relativePath) revealFrame(debugId, frame)
     await evaluateWatches(debugId, frame.id, token)
   }
 
@@ -393,7 +405,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           const delve = await get().detectDelve(sessionId)
           if (!delve) return
           if (!delve.available) {
-            if (await confirmDelveInstall()) await get().installDelve(sessionId)
+            if (await confirmDelveInstall(sessionId)) await get().installDelve(sessionId)
             return
           }
         }

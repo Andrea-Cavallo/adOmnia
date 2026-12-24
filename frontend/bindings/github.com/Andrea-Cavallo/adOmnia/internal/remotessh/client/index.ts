@@ -10,5 +10,7 @@ export {
     Profile,
     Recent,
     State,
-    Status
+    Status,
+    Tunnel,
+    TunnelResult
 } from "./models.js";

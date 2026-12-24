@@ -27,6 +27,7 @@ export {
     QuickDefinitionResult,
     RecursiveCall,
     RecursiveCallsResult,
+    RelatedDiagnostic,
     RenameTarget,
     SemanticTokensResult,
     SignatureEntry,

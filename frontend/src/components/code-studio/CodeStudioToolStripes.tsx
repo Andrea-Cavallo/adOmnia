@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { ResourceDetails, useResourceSample } from '@/components/layout/ResourceStatus'
-import { Braces, Bug, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, Sparkles, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { Braces, Bug, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Cable, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, Sparkles, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { diagnosticCounts, mergedReports, useCodeStudioLspStore, type GoIDEToolWindow } from '@/stores/codeStudioLsp'
 import { selectedTestRun, useCodeStudioTestsStore } from '@/stores/codeStudioTests'
@@ -11,6 +11,7 @@ import { isChatPane, useCodeStudioAssistantStore, type CodeStudioAssistantPane }
 import { aiProviderBadge, aiProviderTooltip, providerLabel } from './codeStudioAiHub'
 import { useAiProviders } from './useAiProviders'
 import type { GoIDESession } from '@/lib/code-studio-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { isRunning } from '@/lib/code-studio/livePreview'
 import { selectSessionPreview, useLivePreviewStore } from '@/stores/livePreview'
 import { registerResourceStudioContext } from '@/lib/resourceObservation'
@@ -62,6 +63,7 @@ const TOOL_WINDOWS: ReadonlyArray<ToolWindowEntry> = [
   { id: 'references', label: 'Usages', icon: ScanSearch },
   { id: 'git', label: 'Git · Branches and history', icon: GitBranch },
   { id: 'todo', label: 'TODO', icon: ListChecks },
+  { id: 'ports', label: 'Ports · Forwarded from the server', icon: Cable },
 ]
 
 /** Pallino di stato per ogni tool window: errori, test falliti, debug in pausa o attivo. */
@@ -106,7 +108,7 @@ export function CodeStudioToolWindowMenu({ session, title }: { session: GoIDESes
       {badges[toolWindow] && <span className={`code-studio-tool-status ${BADGE_CLASS[badges[toolWindow]!]}`} aria-hidden="true" />}
       <ChevronDown size={12} aria-hidden="true" />
     </button>
-    {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={TOOL_WINDOWS.map(({ id, label, icon: ToolIcon }) => ({
+    {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={TOOL_WINDOWS.filter(({ id }) => id !== 'ports' || isRemoteSessionId(session.id)).map(({ id, label, icon: ToolIcon }) => ({
       id, label, checked: id === toolWindow,
       iconElement: <span className="code-studio-tool-menu-icon"><ToolIcon size={15} />{badges[id] && <span className={`code-studio-tool-status ${BADGE_CLASS[badges[id]!]}`} />}</span>,
     }))} onClose={() => setMenu(null)} onSelect={(id) => {

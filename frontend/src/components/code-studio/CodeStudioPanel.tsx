@@ -302,11 +302,12 @@ export function CodeStudioPanel() {
   const activeSessionHasGo = activeSession ? projectHasGo(activeSession.project) : false
   useEffect(() => {
     if (!activeSessionId || !activeSessionTrusted) return
-    // Remote SSH: si cercano gli strumenti sul server; gopls remoto non parte ancora.
-    if (isRemoteSessionId(activeSessionId)) return void useRemoteToolsStore.getState().detect(activeSessionId)
-    if (!activeSessionHasGo) return
+    const remote = isRemoteSessionId(activeSessionId)
+    if (!remote && !activeSessionHasGo) return
     void (async () => {
-      if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
+      // Remote SSH: gli strumenti, gopls compreso, si cercano sul server.
+      if (remote) await useRemoteToolsStore.getState().detect(activeSessionId)
+      else if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
       await useCodeStudioLspStore.getState().ensureStarted(activeSessionId)
     })()
   }, [activeSessionId, activeSessionTrusted, activeSessionHasGo])
@@ -757,7 +758,7 @@ export function CodeStudioPanel() {
     const host = connectionId ? useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId : null
     void confirm(host ? {
       title: 'Trust this remote folder?',
-      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run and test the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
+      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run, test and debug the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
     } : {
@@ -981,6 +982,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'remote.openFolder': return void useRemoteSSHStore.getState().show('browse')
       case 'remote.reconnect': { const id = connectionOfSession(activeSession?.id); return void (id && useRemoteSSHStore.getState().reconnect(id)) }
       case 'remote.disconnect':
+      case 'remote.ports': return useCodeStudioLspStore.getState().showToolWindow('ports')
       case 'remote.logs': return void useRemoteSSHStore.getState().show('manage', connectionOfSession(activeSession?.id))
       case 'go.goWork': return setGoWorkOpen(true)
       case 'file.save': return void saveDocumentWithActions()

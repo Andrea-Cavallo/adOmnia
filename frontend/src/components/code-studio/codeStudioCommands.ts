@@ -17,7 +17,7 @@ export type CodeStudioCommandId =
   | DeclaredLanguageCommandId
   | 'file.openProject' | 'file.newProject' | 'file.clone' | 'file.save' | 'file.saveAll' | 'file.closeEditor' | 'file.closeProject' | 'file.settings'
   | 'window.openInNewWindow' | 'window.moveBack'
-  | 'remote.connect' | 'remote.openFolder' | 'remote.reconnect' | 'remote.disconnect' | 'remote.logs'
+  | 'remote.connect' | 'remote.openFolder' | 'remote.reconnect' | 'remote.disconnect' | 'remote.logs' | 'remote.ports'
   | 'file.closeOthers' | 'file.closeAll' | 'file.pinTab' | 'file.reopenClosed' | 'file.autoSave' | 'file.trimWhitespace'
   | 'edit.undo' | 'edit.redo' | 'edit.find' | 'edit.replace' | 'edit.gotoLine' | 'edit.toggleComment'
   | 'edit.undoWorkspace' | 'edit.redoWorkspace'
@@ -98,6 +98,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'remote.reconnect', menu: 'file', label: 'Remote SSH: Reconnect' },
   { id: 'remote.disconnect', menu: 'file', label: 'Remote SSH: Disconnect' },
   { id: 'remote.logs', menu: 'file', label: 'Remote SSH: Show Remote Logs' },
+  { id: 'remote.ports', menu: 'file', label: 'Remote SSH: Forwarded Ports' },
   { id: 'file.save', menu: 'file', label: 'Save', binding: { key: 's', mod: true }, separatorBefore: true },
   { id: 'file.saveAll', menu: 'file', label: 'Save All', binding: { key: 's', mod: true, shift: true } },
   { id: 'file.autoSave', menu: 'file', label: 'Save Files on Focus Change' },
@@ -435,6 +436,7 @@ const GO_ONLY_RUN_COMMANDS = new Set<CodeStudioCommandId>([
 
 const NO_PROJECT = 'Open a Go project first'
 const NOT_TRUSTED = 'Trust this project to allow local Go tools'
+const GOPLS_MISSING = 'Install gopls first (Go → Install gopls…)'
 const LSP_NOT_READY = 'Waiting for gopls (Go → Start Language Server)'
 
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
@@ -469,11 +471,13 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, Find in Files, run and test, Git, the connection). */
-const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.']
-/** Run commands that read the project from this computer (Compose detection, snapshots). */
+/** Commands a Remote SSH session supports in this phase (files, editing, views, navigation, Go code intelligence, run, test and debug, Git, the connection). */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.', 'nav.', 'code.', 'debug.', 'go.lsp']
+/** Commands that work on this computer (Compose detection, snapshots, linters, its processes and debug servers). */
 const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
   'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup',
+  'code.changeImpact', 'code.quality', 'code.lint', 'code.lintChanged', 'code.lintConfig', 'code.lintOnSave', 'code.lintBaseline', 'code.lintBaselineClear',
+  'debug.attach', 'debug.remote',
 ])
 export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
 
@@ -482,7 +486,7 @@ function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, aut
   if (!remoteSession) return null
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
-  return id === 'nav.findInFiles' || id === 'go.trust' || id === 'go.tidy' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  return id === 'go.trust' || id === 'go.tidy' || id === 'go.installDelve' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {
@@ -623,9 +627,11 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'nav.symbol': return context.lspState === 'ready' ? true : LSP_NOT_READY
     case 'go.lspStart':
       if (!context.authorized) return NOT_TRUSTED
-      if (!context.goplsAvailable) return 'Install gopls first (Go → Install gopls…)'
+      if (!context.goplsAvailable) return GOPLS_MISSING
       return context.lspState === 'ready' || context.lspState === 'starting' ? 'gopls is already running' : true
-    case 'go.lspRestart': return context.authorized && context.goplsAvailable ? true : NOT_TRUSTED
+    case 'go.lspRestart':
+      if (!context.authorized) return NOT_TRUSTED
+      return context.goplsAvailable ? true : GOPLS_MISSING
     case 'go.lspStop': return context.lspState === 'ready' || context.lspState === 'starting' ? true : 'gopls is not running'
     case 'go.lspInstall':
     case 'go.installGolangci':

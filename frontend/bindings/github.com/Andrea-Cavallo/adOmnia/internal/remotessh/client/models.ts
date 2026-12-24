@@ -332,6 +332,69 @@ export class Status {
     }
 }
 
+/**
+ * Tunnel is a port of the server reachable on the loopback of this computer.
+ */
+export class Tunnel {
+    "sessionId": string;
+    "remotePort": number;
+    "localPort": number;
+
+    /**
+     * why the last connection failed
+     */
+    "error"?: string;
+
+    /** Creates a new Tunnel instance. */
+    constructor($$source: Partial<Tunnel> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("remotePort" in $$source)) {
+            this["remotePort"] = 0;
+        }
+        if (!("localPort" in $$source)) {
+            this["localPort"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Tunnel instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Tunnel {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Tunnel($$parsedSource as Partial<Tunnel>);
+    }
+}
+
+/**
+ * TunnelResult carries the tunnel, or a free port to propose when the wanted one is taken here.
+ */
+export class TunnelResult {
+    "tunnel"?: Tunnel | null;
+    "suggestedPort"?: number;
+
+    /** Creates a new TunnelResult instance. */
+    constructor($$source: Partial<TunnelResult> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new TunnelResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): TunnelResult {
+        const $$createField0_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tunnel" in $$parsedSource) {
+            $$parsedSource["tunnel"] = $$createField0_0($$parsedSource["tunnel"]);
+        }
+        return new TunnelResult($$parsedSource as Partial<TunnelResult>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = Status.createFrom;
 const $$createType1 = HostKey.createFrom;
@@ -340,3 +403,5 @@ const $$createType3 = Error.createFrom;
 const $$createType4 = $Create.Nullable($$createType3);
 const $$createType5 = Platform.createFrom;
 const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = Tunnel.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);

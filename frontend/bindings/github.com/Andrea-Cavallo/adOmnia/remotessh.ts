@@ -37,6 +37,10 @@ export function Cancel(connectionID: string): $CancellablePromise<void> {
     return $Call.ByID(2405674846, connectionID);
 }
 
+export function CloseTunnel(sessionID: string, localPort: number): $CancellablePromise<void> {
+    return $Call.ByID(1803249338, sessionID, localPort);
+}
+
 /**
  * Connect blocks until ready, a host key prompt, or an error; Cancel(connectionId) stops it.
  */
@@ -92,6 +96,16 @@ export function OpenFolder(connectionID: string, path: string): $CancellableProm
     });
 }
 
+/**
+ * OpenTunnel makes a port of the server reachable on 127.0.0.1 of this computer. localPort 0 asks for the
+ * same number; when it is taken the result has no tunnel but a free port to propose.
+ */
+export function OpenTunnel(sessionID: string, remotePort: number, localPort: number): $CancellablePromise<client$0.TunnelResult> {
+    return $Call.ByID(1695384182, sessionID, remotePort, localPort).then(($result: any) => {
+        return $$createType7($result);
+    });
+}
+
 export function Reconnect(connectionID: string): $CancellablePromise<client$0.ConnectResult> {
     return $Call.ByID(1414088817, connectionID).then(($result: any) => {
         return $$createType0($result);
@@ -104,13 +118,13 @@ export function Reconnect(connectionID: string): $CancellablePromise<client$0.Co
  */
 export function RemoveInactiveHelpers(connectionID: string): $CancellablePromise<string[]> {
     return $Call.ByID(1301161554, connectionID).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
 export function SaveProfile(profile: client$0.Profile): $CancellablePromise<client$0.Profile> {
     return $Call.ByID(4240937642, profile).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -119,7 +133,7 @@ export function SaveProfile(profile: client$0.Profile): $CancellablePromise<clie
  */
 export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(1765538270, sessionID).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -128,7 +142,7 @@ export function ServerTools(sessionID: string): $CancellablePromise<remotessh$0.
  */
 export function SessionMethods(): $CancellablePromise<string[]> {
     return $Call.ByID(3038226414).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -137,13 +151,22 @@ export function SessionMethods(): $CancellablePromise<string[]> {
  */
 export function SetServerTool(sessionID: string, tool: string, path: string): $CancellablePromise<remotessh$0.ServerTools> {
     return $Call.ByID(3702179969, sessionID, tool, path).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
 export function Statuses(): $CancellablePromise<client$0.Status[]> {
     return $Call.ByID(2290316030).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
+    });
+}
+
+/**
+ * Tunnels lists the open tunnels of a connection; changes arrive as "remote-ssh:tunnels".
+ */
+export function Tunnels(connectionID: string): $CancellablePromise<client$0.Tunnel[]> {
+    return $Call.ByID(1540431775, connectionID).then(($result: any) => {
+        return $$createType14($result);
     });
 }
 
@@ -155,8 +178,11 @@ const $$createType3 = $models.RemoteSSHHosts.createFrom;
 const $$createType4 = client$0.Recent.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $Create.Map($Create.Any, $Create.Any);
-const $$createType7 = $Create.Array($Create.Any);
-const $$createType8 = client$0.Profile.createFrom;
-const $$createType9 = remotessh$0.ServerTools.createFrom;
-const $$createType10 = client$0.Status.createFrom;
-const $$createType11 = $Create.Array($$createType10);
+const $$createType7 = client$0.TunnelResult.createFrom;
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = client$0.Profile.createFrom;
+const $$createType10 = remotessh$0.ServerTools.createFrom;
+const $$createType11 = client$0.Status.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = client$0.Tunnel.createFrom;
+const $$createType14 = $Create.Array($$createType13);
