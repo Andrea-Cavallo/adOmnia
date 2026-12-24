@@ -51,6 +51,10 @@ func (m *Manager) OpenTunnel(ctx context.Context, sessionID string, remotePort, 
 	if err != nil {
 		return TunnelResult{}, err
 	}
+	// Checked before listening too: a port this computer refuses must not turn into a suggestion for a closed session.
+	if !m.hasSession(id, sessionID) {
+		return TunnelResult{}, errSessionClosed
+	}
 	if existing := m.findTunnel(id, sessionID, remotePort); existing != nil {
 		return TunnelResult{Tunnel: existing}, nil
 	}
@@ -88,10 +92,19 @@ func (m *Manager) register(id string, conn *Conn, opened *openTunnel) error {
 		return errLost
 	}
 	if current.sessions[opened.SessionID] == nil {
-		return &Error{Code: CodeDisconnected, Message: "This remote session is closed. Reopen the folder."}
+		return errSessionClosed
 	}
 	current.tunnels = append(current.tunnels, opened)
 	return nil
+}
+
+var errSessionClosed = &Error{Code: CodeDisconnected, Message: "This remote session is closed. Reopen the folder."}
+
+func (m *Manager) hasSession(id, sessionID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	current := m.conns[id]
+	return current != nil && current.sessions[sessionID] != nil
 }
 
 func (m *Manager) findTunnel(id, sessionID string, remotePort int) *Tunnel {
