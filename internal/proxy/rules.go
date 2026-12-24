@@ -6,6 +6,7 @@ package proxy
 import (
 	"encoding/json/v2"
 	"log"
+	"net"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -141,20 +142,32 @@ func matchIP(ipStr string) (bool, string) {
 func matchDomain(host string) (bool, string) {
 	proxyRulesMu.RLock()
 	defer proxyRulesMu.RUnlock()
+	matched := false
+	ruleType := ""
 	for _, rule := range proxyRules {
 		if !rule.Enabled {
 			continue
 		}
+		var hit bool
 		if strings.HasPrefix(rule.Target, "*.") {
 			suffix := rule.Target[2:]
-			if host == suffix || strings.HasSuffix(host, "."+suffix) {
-				return true, rule.Type
-			}
-		} else if host == rule.Target {
-			return true, rule.Type
+			hit = host == suffix || strings.HasSuffix(host, "."+suffix)
+		} else {
+			hit = host == rule.Target
+		}
+		if !hit {
+			continue
+		}
+		matched = true
+		if rule.Type == "block" {
+			// Un block vince sempre su un allow dello stesso host.
+			return true, "block"
+		}
+		if ruleType == "" {
+			ruleType = rule.Type
 		}
 	}
-	return false, ""
+	return matched, ruleType
 }
 
 // --- HTTP handlers ---
@@ -248,12 +261,64 @@ func proxyRulesTestHandler(w http.ResponseWriter, r *http.Request) {
 func matchRegex(host string) (bool, string) {
 	proxyRegexMu.RLock()
 	defer proxyRegexMu.RUnlock()
+	matched := false
+	ruleType := ""
 	for _, cr := range proxyRegex {
-		if cr.re.MatchString(host) {
-			return true, cr.ruleType
+		if !cr.re.MatchString(host) {
+			continue
+		}
+		matched = true
+		if cr.ruleType == "block" {
+			return true, "block"
+		}
+		if ruleType == "" {
+			ruleType = cr.ruleType
 		}
 	}
-	return false, ""
+	return matched, ruleType
+}
+
+// hasAllowRules is true when at least one enabled allow rule exists: the rules
+// then work as an allowlist and every unlisted target is refused.
+func hasAllowRules() bool {
+	proxyRulesMu.RLock()
+	defer proxyRulesMu.RUnlock()
+	for _, rule := range proxyRules {
+		if rule.Enabled && rule.Type == "allow" {
+			return true
+		}
+	}
+	return false
+}
+
+// targetRuleDecision valuta le regole allow/block abilitate per un host (porta esclusa).
+// Ritorna "block" quando una regola block corrisponde, o quando esiste una allowlist
+// e l'host non è in lista; "allow" quando una regola allow corrisponde; "" quando
+// nessuna regola si applica.
+func targetRuleDecision(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if host == "" {
+		return ""
+	}
+
+	ipMatched, ipType := matchIP(host)
+	domMatched, domType := matchDomain(host)
+	reMatched, reType := matchRegex(host)
+
+	if (ipMatched && ipType == "block") || (domMatched && domType == "block") || (reMatched && reType == "block") {
+		return "block"
+	}
+	if (ipMatched && ipType == "allow") || (domMatched && domType == "allow") || (reMatched && reType == "allow") {
+		return "allow"
+	}
+	if hasAllowRules() {
+		return "block"
+	}
+	return ""
 }
 
 func proxyRulesLogHandler(w http.ResponseWriter, r *http.Request) {

@@ -506,6 +506,14 @@ func waitForBreakpoint(ctx context.Context, method, targetURL string, headers ma
 
 // --- HTTP Intercept Handler ---
 
+// requestHost estrae l'host (senza porta) di un URL target per le regole allow/block.
+func requestHost(targetURL string) string {
+	if u, err := url.Parse(targetURL); err == nil {
+		return u.Hostname()
+	}
+	return targetURL
+}
+
 func interceptHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
 		handleConnect(w, r)
@@ -591,6 +599,12 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 			targetURL = globRewrite(targetURL, rule.Pattern, rule.Replacement)
 			break
 		}
+	}
+
+	if decision := targetRuleDecision(requestHost(targetURL)); decision == "block" {
+		recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), 0, nil, "", time.Since(start), "blocked by proxy rule", matched)
+		http.Error(w, "blocked by proxy rule", http.StatusForbidden)
+		return
 	}
 
 	if guardErr := forwardTargetError(targetURL, interceptProxyPort); guardErr != nil {
@@ -829,6 +843,13 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 			targetURL = globRewrite(targetURL, rule.Pattern, rule.Replacement)
 			break
 		}
+	}
+
+	if decision := targetRuleDecision(requestHost(targetURL)); decision == "block" {
+		recordEntry(targetURL, req.Method, reqHeaders, string(reqBodyBytes), 0, nil, "", time.Since(startTime), "blocked by proxy rule", matched)
+		response := buildHTTPResponse(http.StatusForbidden, map[string]string{"Content-Type": "text/plain"}, []byte("blocked by proxy rule"))
+		tlsConn.Write(response)
+		return
 	}
 
 	// Forward to upstream

@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -339,5 +341,115 @@ func TestUpstreamProxyFor(t *testing.T) {
 	}
 	if upstreamTransport().Proxy == nil {
 		t.Error("upstream transport has no proxy func")
+	}
+}
+
+func TestInterceptEnforcesProxyRulesBeforeForwarding(t *testing.T) {
+	resetProxyState(t)
+	var hits atomic.Int64
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, "proxied %s", r.URL.Path)
+	}))
+	t.Cleanup(up.Close)
+	upHost, _, _ := net.SplitHostPort(strings.TrimPrefix(up.URL, "http://"))
+
+	setRules := func(rules ...ProxyRule) {
+		proxyRulesMu.Lock()
+		proxyRules = rules
+		proxyRulesMu.Unlock()
+		buildCIDRTable(snapshotProxyRules())
+	}
+	get := func(target string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		interceptHandler(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		return rec
+	}
+
+	// A block rule on the destination host refuses the forward.
+	setRules(ProxyRule{ID: "b1", Type: "block", Target: upHost, Enabled: true})
+	if rec := get(up.URL + "/items"); rec.Code != http.StatusForbidden {
+		t.Fatalf("blocked host = %d, want 403", rec.Code)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("blocked request reached the upstream %d times", hits.Load())
+	}
+
+	// With no rules the same request is forwarded.
+	setRules()
+	if rec := get(up.URL + "/items"); rec.Code != http.StatusOK {
+		t.Fatalf("unruled request = %d, want 200", rec.Code)
+	}
+
+	// An allow rule listing the host still forwards.
+	setRules(ProxyRule{ID: "a1", Type: "allow", Target: upHost, Enabled: true})
+	if rec := get(up.URL + "/items"); rec.Code != http.StatusOK {
+		t.Fatalf("allowlisted host = %d, want 200", rec.Code)
+	}
+
+	// An allowlist that does not list the host refuses it.
+	setRules(ProxyRule{ID: "a2", Type: "allow", Target: "example.com", Enabled: true})
+	if rec := get(up.URL + "/items"); rec.Code != http.StatusForbidden {
+		t.Fatalf("host outside the allowlist = %d, want 403", rec.Code)
+	}
+
+	// A disabled rule does not apply.
+	setRules(ProxyRule{ID: "b2", Type: "block", Target: upHost, Enabled: false})
+	if rec := get(up.URL + "/items"); rec.Code != http.StatusOK {
+		t.Fatalf("disabled block rule = %d, want 200", rec.Code)
+	}
+}
+
+func TestTargetRuleDecision(t *testing.T) {
+	resetProxyState(t)
+	setRules := func(rules ...ProxyRule) {
+		proxyRulesMu.Lock()
+		proxyRules = rules
+		proxyRulesMu.Unlock()
+		buildCIDRTable(snapshotProxyRules())
+	}
+
+	setRules()
+	if got := targetRuleDecision("example.com"); got != "" {
+		t.Fatalf("no rules: decision = %q, want \"\"", got)
+	}
+
+	setRules(ProxyRule{ID: "b1", Type: "block", Target: "10.0.0.0/8", Enabled: true})
+	if got := targetRuleDecision("10.1.2.3"); got != "block" {
+		t.Fatalf("CIDR block: decision = %q, want block", got)
+	}
+	if got := targetRuleDecision("192.168.1.1"); got != "" {
+		t.Fatalf("outside CIDR: decision = %q, want \"\"", got)
+	}
+
+	setRules(ProxyRule{ID: "b2", Type: "block", Target: "*.internal", Enabled: true})
+	if got := targetRuleDecision("api.internal"); got != "block" {
+		t.Fatalf("wildcard block: decision = %q, want block", got)
+	}
+	if got := targetRuleDecision("api.internal:443"); got != "block" {
+		t.Fatalf("wildcard block with port: decision = %q, want block", got)
+	}
+
+	setRules(ProxyRule{ID: "b3", Type: "block", Target: `/evil\.example/`, Enabled: true})
+	if got := targetRuleDecision("www.evil.example"); got != "block" {
+		t.Fatalf("regex block: decision = %q, want block", got)
+	}
+
+	setRules(ProxyRule{ID: "a1", Type: "allow", Target: "example.com", Enabled: true})
+	if got := targetRuleDecision("example.com"); got != "allow" {
+		t.Fatalf("allowlisted: decision = %q, want allow", got)
+	}
+	if got := targetRuleDecision("other.com"); got != "block" {
+		t.Fatalf("allowlist miss: decision = %q, want block", got)
+	}
+
+	// Block wins over allow on the same host.
+	setRules(
+		ProxyRule{ID: "a2", Type: "allow", Target: "example.com", Enabled: true},
+		ProxyRule{ID: "b4", Type: "block", Target: "example.com", Enabled: true},
+	)
+	if got := targetRuleDecision("example.com"); got != "block" {
+		t.Fatalf("block over allow: decision = %q, want block", got)
 	}
 }

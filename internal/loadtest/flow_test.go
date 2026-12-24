@@ -253,3 +253,43 @@ func TestFlowSignsAWS4AndCachesOAuth2Tokens(t *testing.T) {
 		t.Fatalf("token endpoint called %d times for 40 requests, want the token cached", tokenCalls.Load())
 	}
 }
+
+func TestFlowValidationBoundsStepsRetriesAndDelay(t *testing.T) {
+	valid := func() *Flow {
+		return &Flow{Graph: Graph{
+			Nodes: []Node{
+				{ID: "s", Type: "start"},
+				{ID: "r", Type: "request", Config: NodeConfig{Request: req("GET", "http://example.com")}},
+				{ID: "e", Type: "end"},
+			},
+			Edges: []Edge{{Source: "s", Target: "r", Branch: "next"}, {Source: "r", Target: "e", Branch: "success"}},
+		}}
+	}
+	scenario := func(f *Flow) Scenario {
+		return Scenario{Flow: f, Workload: Workload{Executor: ExecutorVUs, VUs: 1, Iterations: 1}}
+	}
+
+	// Boundary values must stay valid.
+	ok := valid()
+	ok.Graph.Settings.MaxSteps = 10000
+	ok.Graph.Nodes[1].Config.RetryCount = 10
+	ok.Graph.Nodes[1].Config.DelayMs = 60000
+	if err := scenario(ok).Validate(); err != nil {
+		t.Errorf("boundary values refused: %v", err)
+	}
+
+	bad := map[string]func(*Flow){
+		"maxSteps over the cap":     func(f *Flow) { f.Graph.Settings.MaxSteps = 10001 },
+		"negative retry count":      func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = -1 },
+		"retry count over the cap":  func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = 11 },
+		"negative delay":            func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = -1 },
+		"delay over the cap":        func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = 60001 },
+	}
+	for name, mutate := range bad {
+		f := valid()
+		mutate(f)
+		if err := scenario(f).Validate(); err == nil {
+			t.Errorf("%s: Validate() = nil, want an error", name)
+		}
+	}
+}

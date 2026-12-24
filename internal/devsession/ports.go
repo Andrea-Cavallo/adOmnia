@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,18 +32,9 @@ func isInfraProcess(name string) bool {
 
 // detectPort finds the port the service binds. In order: the PORT a run
 // configuration injected, a port printed on the output (handled in the log
-// path), then a listening socket that appeared after the start and does not
-// belong to tooling. The first answer wins; a manual port is never replaced.
+// path), then a listening socket of the session's own process. The first
+// answer wins; a manual port is never replaced.
 func (m *Manager) detectPort(id string) {
-	var baseline map[int]bool
-	if m.hooks.ListPorts != nil {
-		if ports, err := m.hooks.ListPorts(); err == nil {
-			baseline = make(map[int]bool, len(ports))
-			for _, port := range ports {
-				baseline[port.Port] = true
-			}
-		}
-	}
 	deadline := time.Now().Add(m.detect.timeout)
 	for time.Now().Before(deadline) {
 		m.mu.Lock()
@@ -62,7 +52,7 @@ func (m *Manager) detectPort(id string) {
 			}
 		}
 		if m.hooks.ListPorts != nil {
-			if port := m.newListeningPort(baseline, pid); port > 0 {
+			if port := m.newListeningPort(pid); port > 0 {
 				m.setDetectedPort(id, port, "listening")
 				return
 			}
@@ -71,37 +61,24 @@ func (m *Manager) detectPort(id string) {
 	}
 }
 
-// newListeningPort prefers a socket of the session's own process or of Delve's
-// __debug_bin; only then a socket that appeared after the start (baseline diff),
-// which a fast-starting service may already have opened.
-func (m *Manager) newListeningPort(baseline map[int]bool, pid int) int {
+// newListeningPort returns the port of a socket owned by the session's own process.
+// Nothing else is attributed: a socket of another process (a stranger, or a Delve
+// __debug_bin of a different session) must never be picked, or the debugger would
+// attach to the wrong process. With no known pid no socket can be attributed.
+func (m *Manager) newListeningPort(pid int) int {
+	if pid <= 0 {
+		return 0
+	}
 	ports, err := m.hooks.ListPorts()
 	if err != nil {
 		return 0
 	}
 	for _, port := range ports {
-		owned := (pid > 0 && port.PID == pid) || strings.HasPrefix(strings.ToLower(port.Process), "__debug_bin")
-		if owned && port.Port > 0 && !m.portTaken(port.Port) && (pid > 0 || !baseline[port.Port]) {
+		if port.PID == pid && port.Port > 0 && !m.portTaken(port.Port) {
 			return port.Port
 		}
 	}
-	if baseline == nil {
-		return 0
-	}
-	own := os.Getpid()
-	best := 0
-	for _, port := range ports {
-		if baseline[port.Port] || port.PID == own || isInfraProcess(port.Process) || port.Port <= 0 {
-			continue
-		}
-		if m.portTaken(port.Port) {
-			continue
-		}
-		if best == 0 || port.Port < best {
-			best = port.Port
-		}
-	}
-	return best
+	return 0
 }
 
 // portTaken is true when another live session already owns the port.

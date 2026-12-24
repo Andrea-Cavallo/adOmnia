@@ -37,7 +37,7 @@ func TestGenerateLabRendersComposeEnvAndReadme(t *testing.T) {
 	for _, want := range []string{
 		"# Presets: postgres, redis, does-not-exist, kafka+ui",
 		"  postgres:\n    image: postgres:16-alpine\n",
-		"      - \"${POSTGRES_PORT:-5432}:5432\"",
+		"      - \"127.0.0.1:${POSTGRES_PORT:-5432}:5432\"",
 		"      POSTGRES_DB: \"${POSTGRES_DB:-adomnia}\"",
 		"    command: redis-server",
 		"    restart: unless-stopped",
@@ -429,5 +429,17 @@ func TestLabRestartAndExecOnlyTouchLabContainers(t *testing.T) {
 	t.Setenv(fakeDockerFailEnv, "ps")
 	if _, err := lab.LabRestart("adomnia-redis", "short"); err == nil {
 		t.Fatal("LabRestart ignored docker ps failure")
+	}
+}
+
+func TestPresetPortsBindLoopbackOnly(t *testing.T) {
+	for id, preset := range getPresets() {
+		for name, service := range preset.Services {
+			for _, port := range service.Ports {
+				if !strings.HasPrefix(port, "127.0.0.1:") {
+					t.Errorf("preset %q service %q publishes %q on all interfaces", id, name, port)
+				}
+			}
+		}
 	}
 }
