@@ -24,6 +24,7 @@ import { fromStressStats, toStressSamples, toStressStats } from '@/lib/flowStres
 import { pickFolder } from '@/lib/fileDialogs'
 import '@/components/loadtest/loadTestDrawer.css'
 import './flowStressPanel.css'
+import { readTextFileCapped } from '../../lib/fileUtils'
 
 interface FlowStressPanelProps {
   graph: FlowGraphDefinition
@@ -157,7 +158,7 @@ export function FlowStressPanel({ graph, flowName, blockedReason, getInitialVars
 
   const loadDataset = async (file: File) => {
     try {
-      const next = parseStressDataset(await file.text(), file.name)
+      const next = parseStressDataset(await readTextFileCapped(file), file.name)
       setDataset(next)
       setNotice({ text: `Loaded ${next.rows.length} dataset rows with ${next.columns.length} variables.`, ok: true })
     } catch (error) { setNotice({ text: error instanceof Error ? error.message : 'Could not read the dataset.', ok: false }) }
@@ -186,7 +187,7 @@ export function FlowStressPanel({ graph, flowName, blockedReason, getInitialVars
 
   const loadBaseline = async (file: File) => {
     try {
-      const next = parseStressJson(await file.text())
+      const next = parseStressJson(await readTextFileCapped(file))
       setBaseline(next)
       setNotice({ text: `Comparing with the baseline from ${formatStamp(next.startedAt)}.`, ok: true })
     } catch (error) {

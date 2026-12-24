@@ -71,7 +71,15 @@ function getPath(source: unknown, path: string): unknown {
     if (match.index !== consumed) return undefined
     consumed += match[0].length
     const key = match[1] ?? match[2]
-    keys.push(key.startsWith('"') ? JSON.parse(key) as string : key.startsWith("'") ? key.slice(1, -1) : key)
+    if (key.startsWith('"')) {
+      try {
+        keys.push(JSON.parse(key) as string)
+      } catch {
+        return undefined // malformed quoted key: not a valid path
+      }
+    } else {
+      keys.push(key.startsWith("'") ? key.slice(1, -1) : key)
+    }
   }
   if (consumed !== normalized.length) return undefined
   return keys.reduce<unknown>((value, key) => {
