@@ -12,21 +12,25 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 )
 
-func main() {
-	if len(os.Args) < 3 || len(os.Args) > 4 {
-		fmt.Fprintln(os.Stderr, "usage: adomnia-remote-manifest <helpers dir> <version> [embed dir]")
-		os.Exit(2)
+func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+
+// run writes the manifest and, with a third argument, the embed copy. Exit codes: 0 ok, 1 failure, 2 usage.
+func run(args []string, stderr io.Writer) int {
+	if len(args) < 2 || len(args) > 3 {
+		_, _ = fmt.Fprintln(stderr, "usage: adomnia-remote-manifest <helpers dir> <version> [embed dir]")
+		return 2
 	}
-	if err := client.WriteManifest(os.Args[1], os.Args[2]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	if err := client.WriteManifest(args[0], args[1]); err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
 	}
-	if len(os.Args) == 4 {
-		if err := copyEmbed(os.Args[1], os.Args[3]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	if len(args) == 3 {
+		if err := copyEmbed(args[0], args[2]); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1
 		}
 	}
+	return 0
 }
 
 // copyEmbed copies the manifest and both helpers from src into dst (the helperbin helpers dir).
@@ -40,15 +44,15 @@ func copyEmbed(src, dst string) error {
 }
 
 func copyFile(from, to string) error {
-	in, err := os.Open(from)
+	in, err := os.Open(from) // #nosec G703 -- build tool: paths come from the Taskfile, not from user input
 	if err != nil {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil { // #nosec G703 -- build tool: paths come from the Taskfile
 		return err
 	}
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755) // #nosec G703 -- build tool: paths come from the Taskfile; 0755 because the helpers are executables
 	if err != nil {
 		return err
 	}

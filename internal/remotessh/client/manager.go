@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -70,14 +71,23 @@ type Manager struct {
 	emit    Emitter
 	// KnownHostsFile overrides known_hosts for every connection (fixture tests only).
 	KnownHostsFile string
+	// ConfigFile overrides the ssh config of the user (fixture tests only).
+	ConfigFile string
 	// StateHook, when set, runs synchronously at each lifecycle transition (tests cancel there).
 	StateHook func(State)
 
 	generation atomic.Uint64
+	dirsOnce   sync.Once
+	dirs       map[string]string // arch → remote install directory of the bundled helper
 	mu         sync.Mutex
 	openssh    *OpenSSH
 	conns      map[string]*entry
 	prompts    map[string]pendingKey
+	// hostKeys caches what ProbeHostKey learned, per user@host:port, for the life of the app. The probe
+	// is an SSH handshake of its own and the same server answers the same thing; a key that changed
+	// under us is caught by the real connection, which then re-probes to name the presented key.
+	hostKeys map[string]HostKey
+	asks     map[string]openPrompt // open questions of ssh, by Prompt.ID
 }
 
 type pendingKey struct {
@@ -89,6 +99,7 @@ type pendingKey struct {
 type entry struct {
 	status   Status
 	profile  Profile
+	proxied  bool
 	conn     *Conn
 	cancel   context.CancelFunc
 	logs     *LogRing
@@ -208,7 +219,7 @@ func NewManager(store *Store, helpers HelperSource, emit Emitter) *Manager {
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}}
+	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}, asks: map[string]openPrompt{}, hostKeys: map[string]HostKey{}}
 }
 
 func (m *Manager) transport(ctx context.Context) (*Transport, error) {
@@ -225,7 +236,7 @@ func (m *Manager) transport(ctx context.Context) (*Transport, error) {
 		m.mu.Unlock()
 		cached = &detected
 	}
-	return &Transport{OpenSSH: *cached, KnownHostsFile: m.KnownHostsFile}, nil
+	return &Transport{OpenSSH: *cached, KnownHostsFile: m.KnownHostsFile, ConfigFile: m.ConfigFile}, nil
 }
 
 // OpenSSH reports the detected system client.
@@ -250,6 +261,7 @@ func (m *Manager) setState(id string, state State, failure *Error) {
 		m.mu.Unlock()
 		return
 	}
+	failure = failure.guided()
 	current.status.State, current.status.Error, current.status.UpdatedAt = state, failure, time.Now()
 	current.status.Roots = current.rootsLocked()
 	status := current.status
@@ -280,17 +292,30 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	if err := p.Validate(); err != nil {
 		return ConnectResult{}, err
 	}
-	t, err := m.transport(ctx)
+	t, ctx, finish, err := m.signIn(ctx, p)
 	if err != nil {
 		return ConnectResult{}, err
 	}
+	defer finish()
 	effective, err := t.Resolve(ctx, p)
 	if err != nil {
 		return ConnectResult{}, err
 	}
-	key, err := t.ProbeHostKey(ctx, p, effective)
-	if err != nil {
-		return ConnectResult{}, err
+	t.Proxied = effective.ProxyJump != "" || effective.ProxyCommand
+	// Through a bastion the probe earns its handshake twice over: it signs in to the bastion only, with every
+	// authentication to the server itself disabled, so one question covers the key of both and the answer is
+	// already proven when the real commands run. Skipping it there would ask the user for the same passphrase
+	// a second time, marked as a retry. On a direct connection there is nothing to prime.
+	key, fromCache := HostKey{}, false
+	if !t.Proxied {
+		key, fromCache = m.cachedHostKey(effective)
+	}
+	if !fromCache {
+		key, err = t.ProbeHostKey(ctx, p, effective)
+		if err != nil {
+			return ConnectResult{}, t.unanswered(err)
+		}
+		m.cacheHostKey(effective, key)
 	}
 	id := connectionID(effective, key)
 	m.mu.Lock()
@@ -302,7 +327,7 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	life, cancel := context.WithCancel(context.Background())
 	stop := context.AfterFunc(ctx, cancel) // the caller's ctx cancels only the attempt, not the session
 	defer stop()
-	current := &entry{profile: p, cancel: cancel, logs: &LogRing{}, sessions: map[string]*remoteSession{}, status: Status{ConnectionID: id, ProfileID: p.ID, Label: p.Label(), HostKey: key}}
+	current := &entry{profile: p, proxied: t.Proxied, cancel: cancel, logs: &LogRing{}, sessions: map[string]*remoteSession{}, status: Status{ConnectionID: id, ProfileID: p.ID, Label: p.Label(), HostKey: key}}
 	if old := m.conns[id]; old != nil {
 		current.logs, current.sessions = old.logs, old.sessions
 	}
@@ -314,8 +339,9 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 		m.mu.Lock()
 		current.cancel = nil
 		m.mu.Unlock()
+		err = t.unanswered(err)
 		var failure *Error
-		if e, ok := err.(*Error); ok {
+		if e, ok := errors.AsType[*Error](err); ok {
 			failure = e
 		} else {
 			failure = &Error{Code: CodeSSH, Message: err.Error()}
@@ -329,6 +355,14 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 			return ConnectResult{Status: m.status(id), HostKeyPrompt: &key, PromptToken: token}, nil
 		}
 		if failure.Code == CodeHostKeyChanged {
+			// A cached key is the one this session probed, not necessarily the one the server shows
+			// now: ask again, so the message names the key the user is actually being offered.
+			if fromCache {
+				m.forgetHostKey(effective)
+				if presented, perr := t.ProbeHostKey(ctx, p, effective); perr == nil {
+					key = presented
+				}
+			}
 			failure.Detail = "presented " + key.Algorithm + " " + key.Fingerprint
 		}
 		state := StateFailed
@@ -341,13 +375,53 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	return result, nil
 }
 
+// hostKeyTarget is what the cache is keyed by: the same triple the connection id is built from.
+func hostKeyTarget(e Effective) string {
+	return e.User + "@" + e.HostName + ":" + strconv.Itoa(e.Port)
+}
+
+func (m *Manager) cachedHostKey(e Effective) (HostKey, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.hostKeys[hostKeyTarget(e)]
+	return key, ok
+}
+
+func (m *Manager) cacheHostKey(e Effective, key HostKey) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hostKeys[hostKeyTarget(e)] = key
+}
+
+func (m *Manager) forgetHostKey(e Effective) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.hostKeys, hostKeyTarget(e))
+}
+
+// installDirs is where each bundled helper lives on a server. It is memoised: HelperSource.For reads
+// and hashes a ~60 MB binary, and the answer cannot change while the app runs.
+func (m *Manager) installDirs() map[string]string {
+	m.dirsOnce.Do(func() {
+		m.dirs = map[string]string{}
+		for arch := range archPattern {
+			if bundle, err := m.Helpers.For(arch); err == nil {
+				m.dirs[arch] = bundle.InstallDir()
+			}
+		}
+	})
+	return m.dirs
+}
+
 func (m *Manager) establish(ctx context.Context, t *Transport, id string, p Profile, key HostKey, effective Effective) (ConnectResult, error) {
 	m.setState(id, StateConnecting, nil)
 	if ctx.Err() != nil {
 		return ConnectResult{}, &Error{Code: CodeCancelled, Message: "Cancelled."}
 	}
 	m.setState(id, StateAuthenticating, nil)
-	platform, err := t.DetectPlatform(ctx, p)
+	// One invocation answers both "which server is this" and "is my helper already there": a second
+	// ssh would pay a second handshake, which is what a high-latency connect is made of.
+	platform, installed, err := t.Probe(ctx, p, m.installDirs())
 	if err != nil {
 		return ConnectResult{}, err
 	}
@@ -361,10 +435,6 @@ func (m *Manager) establish(ctx context.Context, t *Transport, id string, p Prof
 	m.setState(id, StateInstalling, nil)
 	path := HelperPath(platform, bundle)
 	want := fmt.Sprintf("adomnia-remote %s protocol %d", bundle.Version, protocol.Version)
-	installed, err := t.InstalledVersion(ctx, p, path)
-	if err != nil {
-		return ConnectResult{}, err
-	}
 	if installed != want {
 		if err := t.Install(ctx, p, bundle); err != nil {
 			return ConnectResult{}, err
@@ -521,9 +591,7 @@ func (m *Manager) Reconnect(ctx context.Context, id string) (ConnectResult, erro
 	}
 	m.mu.Lock()
 	sessions := make(map[string]*remoteSession, len(current.sessions))
-	for desktopID, s := range current.sessions {
-		sessions[desktopID] = s
-	}
+	maps.Copy(sessions, current.sessions)
 	m.mu.Unlock()
 	for desktopID, s := range sessions {
 		if _, err := m.openRemote(ctx, result.Status.ConnectionID, s.root, desktopID); err != nil {
@@ -544,7 +612,7 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 		m.mu.Unlock()
 		return nil, &Error{Code: CodeDisconnected, Message: "Unknown connection."}
 	}
-	p, platform := current.profile, current.status.Platform
+	p, platform, proxied := current.profile, current.status.Platform, current.proxied
 	var actives []Platform
 	for _, e := range m.conns {
 		if e.conn != nil && e.status.Platform.Home != "" {
@@ -576,10 +644,12 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 			}
 		}
 	}
-	t, err := m.transport(ctx)
+	t, ctx, finish, err := m.signIn(ctx, p)
 	if err != nil {
 		return nil, err
 	}
+	defer finish()
+	t.Proxied = proxied
 	names, err := t.ListHelperDirs(ctx, p)
 	if err != nil {
 		return nil, err
@@ -589,10 +659,13 @@ func (m *Manager) RemoveInactiveHelpers(ctx context.Context, id string) ([]strin
 		if !helperDirName(name) || keep[name] {
 			continue
 		}
-		if err := t.RemoveHelperDir(ctx, p, name); err != nil {
+		gone, err := t.RemoveHelperDir(ctx, p, name)
+		if err != nil {
 			return removed, err
 		}
-		removed = append(removed, name)
+		if gone {
+			removed = append(removed, name)
+		}
 	}
 	return removed, nil
 }
@@ -632,6 +705,23 @@ func (m *Manager) Logs(id string) string {
 		return current.logs.Text()
 	}
 	return ""
+}
+
+// LogReport is the text of a saved log: what was connected, how it ended, and the scrubbed diagnostics.
+func (m *Manager) LogReport(id string) string {
+	status := m.status(id)
+	m.mu.Lock()
+	client := ""
+	if m.openssh != nil {
+		client = m.openssh.Version
+	}
+	m.mu.Unlock()
+	var out strings.Builder
+	fmt.Fprintf(&out, "adOmnia Remote SSH log\nhost: %s\nserver: %s %s\nhelper: %s\nssh: %s\nstate: %s\n", status.Label, status.Platform.OS, status.Platform.Arch, status.Helper, client, status.State)
+	if e := status.Error; e != nil {
+		fmt.Fprintf(&out, "error: %s (%s)\n%s\n%s\n", e.Code, e.Phase, e.Error(), e.Action)
+	}
+	return out.String() + "\n" + m.Logs(id) + "\n"
 }
 
 func (m *Manager) ready(id string) (*Conn, error) {

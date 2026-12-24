@@ -63,6 +63,14 @@ func (r *RemoteSSH) AcceptHostKey(token string) (client.ConnectResult, error) {
 	return r.manager.AcceptHostKey(context.Background(), token)
 }
 
+// Prompts lists the open questions of ssh, for a window that missed their events.
+func (r *RemoteSSH) Prompts() []client.Prompt { return r.manager.Prompts() }
+
+// AnswerPrompt answers a "remote-ssh:prompt" event; ok false refuses it and stops the sign-in.
+func (r *RemoteSSH) AnswerPrompt(id, answer string, ok bool) error {
+	return r.manager.AnswerPrompt(id, answer, ok)
+}
+
 func (r *RemoteSSH) Cancel(connectionID string) { r.manager.Cancel(connectionID) }
 
 func (r *RemoteSSH) Disconnect(connectionID string) { r.manager.Disconnect(connectionID) }
@@ -75,10 +83,13 @@ func (r *RemoteSSH) Statuses() []client.Status { return r.manager.Statuses() }
 
 func (r *RemoteSSH) Logs(connectionID string) string { return r.manager.Logs(connectionID) }
 
+// LogReport is the scrubbed log of a connection, ready to be saved to a file.
+func (r *RemoteSSH) LogReport(connectionID string) string { return r.manager.LogReport(connectionID) }
+
 // RemoveInactiveHelpers deletes old helper versions on the server of a connection, keeping the
 // ones in use and the current bundle. It returns the removed directory names.
 func (r *RemoteSSH) RemoveInactiveHelpers(ctx context.Context, connectionID string) ([]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute) // it signs in again, and may ask
 	defer cancel()
 	return r.manager.RemoveInactiveHelpers(ctx, connectionID)
 }

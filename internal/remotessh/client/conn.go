@@ -50,6 +50,8 @@ const handshakeTimeout = 20 * time.Second
 
 func startHelper(ctx context.Context, t *Transport, p Profile, path string, generation uint64, logs *LogRing, onEvent func(protocol.Frame)) (*Conn, error) {
 	cmd := t.command(ctx, p, quote(path))
+	env, done := t.asker.command()
+	cmd.Env = env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -63,11 +65,14 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		done(false)
 		if ctx.Err() != nil {
 			return nil, &Error{Code: CodeCancelled, Message: "Cancelled."}
 		}
 		return nil, &Error{Code: CodeSSH, Message: "Cannot start ssh.", Detail: err.Error()}
 	}
+	signedIn := false
+	defer func() { done(signedIn) }()
 	stderrDone := make(chan struct{})
 	go func() {
 		defer close(stderrDone)
@@ -78,7 +83,7 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 	}()
 	c := &Conn{generation: generation, cmd: cmd, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReaderSize(stdout, 64<<10), Writer: stdin}, logs: logs, onEvent: onEvent, slots: make(chan struct{}, maxInFlight), pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
 	c.tunnels = tunnel.New(c.sendTunnel, false)
-	hello, err := c.handshake()
+	hello, err := c.handshake(t.asker)
 	if err != nil {
 		c.kill()
 		_ = cmd.Wait()
@@ -86,13 +91,12 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 		if ctx.Err() != nil {
 			return nil, &Error{Code: CodeCancelled, Message: "Cancelled."}
 		}
-		var sshErr *Error
-		if errors.As(err, &sshErr) {
+		if _, ok := errors.AsType[*Error](err); ok {
 			return nil, err
 		}
 		return nil, &Error{Code: CodeHandshake, Message: "The helper did not answer with a valid handshake. A shell startup file that prints to stdout can cause this.", Detail: lastLines(logs.Text()+"\n"+err.Error(), 3)}
 	}
-	c.hello = hello
+	c.hello, signedIn = hello, true
 	go c.readLoop()
 	go c.ping()
 	return c, nil
@@ -114,7 +118,7 @@ func (c *Conn) ping() {
 	}
 }
 
-func (c *Conn) handshake() (protocol.Hello, error) {
+func (c *Conn) handshake(asker *asker) (protocol.Hello, error) {
 	frame := protocol.Frame{Version: protocol.Version, Kind: protocol.Handshake, Generation: c.generation}
 	if err := c.stream.Write(frame); err != nil {
 		return protocol.Hello{}, err
@@ -126,10 +130,15 @@ func (c *Conn) handshake() (protocol.Hello, error) {
 	got := make(chan result, 1)
 	go func() { f, err := c.stream.Read(); got <- result{f, err} }()
 	var r result
-	select {
-	case r = <-got:
-	case <-time.After(handshakeTimeout):
-		return protocol.Hello{}, fmt.Errorf("no handshake within %s", handshakeTimeout)
+	for waiting := true; waiting; {
+		select {
+		case r = <-got:
+			waiting = false
+		case <-time.After(handshakeTimeout):
+			if !asker.asking() {
+				return protocol.Hello{}, fmt.Errorf("no handshake within %s", handshakeTimeout)
+			}
+		}
 	}
 	if r.err != nil {
 		return protocol.Hello{}, r.err
@@ -220,10 +229,7 @@ func (c *Conn) Call(ctx context.Context, method string, args []jsontext.Value) (
 			if err := json.Unmarshal(got.Payload, &failure); err != nil {
 				return nil, err
 			}
-			if failure.Code == "service_error" {
-				return nil, errors.New(failure.Message)
-			}
-			return nil, &Error{Code: failure.Code, Message: failure.Message}
+			return nil, remoteFailure(failure)
 		}
 		return got.Payload, nil
 	case <-ctx.Done():
@@ -300,7 +306,7 @@ const maxLogLines = 500
 func (l *LogRing) Add(line string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lines = append(l.lines, time.Now().Format("15:04:05 ")+strings.TrimRight(line, "\r\n"))
+	l.lines = append(l.lines, time.Now().Format("15:04:05 ")+scrub(strings.TrimRight(line, "\r\n")))
 	if len(l.lines) > maxLogLines {
 		l.lines = l.lines[len(l.lines)-maxLogLines:]
 	}

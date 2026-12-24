@@ -24,6 +24,9 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared"
 )
 
+// ErrDocumentConflict refuses a save over a file that changed on disk after it was read.
+var ErrDocumentConflict = errors.New("the file was modified externally; reload it, compare it or confirm the overwrite")
+
 const (
 	MaxDocumentBytes    = workspace.MaxDocumentBytes
 	MaxDirectoryItems   = 1_000
@@ -278,7 +281,7 @@ func (m *DocumentManager) SaveDocument(session Session, documentID DocumentID, c
 		return OpenDocument{}, err
 	}
 	if !force && expectedDiskToken != "" && currentToken != expectedDiskToken {
-		return OpenDocument{}, fmt.Errorf("the file was modified externally; reload it, compare it or confirm the overwrite")
+		return OpenDocument{}, ErrDocumentConflict
 	}
 	if err := atomicWriteFile(path, []byte(content), info.Mode().Perm()); err != nil {
 		if errors.Is(err, syscall.ENOSPC) {

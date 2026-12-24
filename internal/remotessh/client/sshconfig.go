@@ -20,6 +20,7 @@ type Effective struct {
 	User           string   `json:"user"`
 	Port           int      `json:"port"`
 	ProxyJump      string   `json:"proxyJump,omitempty"`
+	ProxyCommand   bool     `json:"proxyCommand,omitempty"`
 	KnownHostsFile string   `json:"knownHostsFile"`
 	IdentityFiles  []string `json:"identityFiles,omitempty"`
 }
@@ -45,6 +46,8 @@ func ParseSSHG(output []byte) Effective {
 			if value != "none" {
 				e.ProxyJump = value
 			}
+		case "proxycommand":
+			e.ProxyCommand = value != "none"
 		case "userknownhostsfile":
 			if e.KnownHostsFile == "" {
 				e.KnownHostsFile = expandHome(firstPath(value))

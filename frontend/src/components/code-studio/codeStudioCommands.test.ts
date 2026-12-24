@@ -82,6 +82,8 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('vcs.commit', { ...remote, vcsAvailable: true, vcsChanges: 1 })).toBe(true)
     expect(commandAvailability('vcs.commit', { ...remote, authorized: false })).toMatch(/Trust this remote folder/)
     expect(commandAvailability('file.save', remote)).toBe(true)
+    expect(commandAvailability('file.localHistory', remote)).toMatch(/keeps no copy/)
+    expect(commandAvailability('file.localHistory', ready)).toBe(true)
     expect(commandAvailability('nav.findInFiles', remote)).toBe(true)
     for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
     expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/gopls/)

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -111,7 +112,7 @@ func TestInvokeRefusesLocalAndUnlisted(t *testing.T) {
 		t.Fatal("local session id was routed remotely")
 	}
 	_, err := m.Invoke(t.Context(), "StartJavaDebug", []any{map[string]any{"sessionId": "ssh~c1~x"}})
-	if e, ok := err.(*Error); !ok || e.Code != CodeUnsupported {
+	if e, ok := errors.AsType[*Error](err); !ok || e.Code != CodeUnsupported {
 		t.Fatalf("StartJavaDebug error = %v, want unsupported", err)
 	}
 }

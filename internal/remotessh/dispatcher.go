@@ -45,7 +45,8 @@ var SessionMethods = []string{
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
 	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
 	// Find in Files (P2.3): the job runs on the server and streams search.* events.
-	"StartProjectSearch", "CancelProjectSearch", "SearchProject",
+	// Quick Open keeps its file index in the helper's memory: no file list of the server is cached here (P5.4).
+	"StartProjectSearch", "CancelProjectSearch", "SearchProject", "QuickOpen",
 	// Terminals (P2.4): PTYs on the server, only in a project the user trusted on the desktop. The calls
 	// that name a terminal carry its desktop id, <session>~<helper terminal id>, as first argument.
 	"SetToolAuthorization", "ListTerminalProfiles", "OpenTerminal", "ListTerminals", "HasActiveTerminals",

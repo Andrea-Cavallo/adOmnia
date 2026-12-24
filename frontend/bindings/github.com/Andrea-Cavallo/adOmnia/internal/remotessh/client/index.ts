@@ -8,6 +8,7 @@ export {
     OpenSSH,
     Platform,
     Profile,
+    Prompt,
     Recent,
     State,
     Status,

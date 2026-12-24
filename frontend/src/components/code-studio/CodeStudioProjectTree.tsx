@@ -1,4 +1,4 @@
-import { sessionStorageKey } from '@/lib/code-studio/remoteSession'
+import { isRemoteSessionId, sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { useOriginTreeReveal } from './codeStudioOriginTree'
 import { goModules } from '@/lib/code-studio/goProject'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
@@ -459,7 +459,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const hasPython = (session.project.units ?? []).some((unit) => unit.language === 'python')
   const menuEntries = useCodeStudioStore((state) => state.directoryEntries[session.id]?.[menu?.entry?.relativePath ?? ''])
   const hasMavenPom = !!menuEntries?.some((item) => !item.directory && item.name === 'pom.xml')
-  const menuContext = { hasMavenPom, canPaste, vcsAvailable, hasGoModule: (goModules(session.project)).length > 0, hasJava, hasPython, osgi, changedPaths: vcsStatus?.changes.map((change) => change.relativePath) ?? [] }
+  const menuContext = { hasMavenPom, canPaste, vcsAvailable, hasGoModule: (goModules(session.project)).length > 0, hasJava, hasPython, osgi, changedPaths: vcsStatus?.changes.map((change) => change.relativePath) ?? [], remote: isRemoteSessionId(session.id) }
 
   return (
     <aside aria-label="Project files" className="code-studio-explorer flex h-full min-w-0 flex-col">

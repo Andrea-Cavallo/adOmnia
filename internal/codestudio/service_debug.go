@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
 
@@ -86,7 +87,7 @@ func (s *Service) StartDebug(request DebugRequest) (DebugSessionInfo, error) {
 		return DebugSessionInfo{}, err
 	}
 	if !delve.Available {
-		return DebugSessionInfo{}, fmt.Errorf("%s", delve.Error)
+		return DebugSessionInfo{}, sdk.MissingTool(delve.Error)
 	}
 	switch request.Mode {
 	case debugModeAttach:

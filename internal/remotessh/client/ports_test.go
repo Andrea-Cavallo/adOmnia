@@ -33,7 +33,7 @@ func localHelper(t *testing.T) (*Manager, *Conn) {
 	c := &Conn{generation: 1, cmd: &exec.Cmd{}, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReader(stdout), Writer: stdin},
 		logs: &LogRing{}, slots: make(chan struct{}, maxInFlight), pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
 	c.tunnels = tunnel.New(c.sendTunnel, false)
-	if _, err := c.handshake(); err != nil {
+	if _, err := c.handshake(nil); err != nil {
 		t.Fatal(err)
 	}
 	go c.readLoop()
@@ -135,10 +135,17 @@ func TestTunnelProposesAFreePortAndIsNotDuplicated(t *testing.T) {
 
 func TestTunnelRefusesWrongInput(t *testing.T) {
 	m, _ := localHelper(t)
+	// A local port that cannot be taken (as port 80 for a non-root Linux user) must not hide a closed session.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = busy.Close() })
+	busyPort := busy.Addr().(*net.TCPAddr).Port
 	for _, test := range []struct {
 		session       string
 		remote, local int
-	}{{"local", 80, 0}, {"ssh~conn~other", 80, 0}, {tunnelSession, 0, 0}, {tunnelSession, 65536, 0}, {tunnelSession, 80, -1}} {
+	}{{"local", 80, 0}, {"ssh~conn~other", 80, 0}, {"ssh~conn~other", 80, busyPort}, {tunnelSession, 0, 0}, {tunnelSession, 65536, 0}, {tunnelSession, 80, -1}} {
 		if result, err := m.OpenTunnel(t.Context(), test.session, test.remote, test.local); err == nil {
 			t.Errorf("%+v accepted: %+v", test, result)
 		}

@@ -480,10 +480,13 @@ const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
   'debug.attach', 'debug.remote',
 ])
 export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
+/** Privacy (P5.4): the versions of a file would be a copy of the server's source on this computer. */
+const REMOTE_NO_LOCAL_COPY = 'Not available in Remote SSH sessions: adOmnia keeps no copy of the files of a server on this computer'
 
 function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, authorized: boolean): true | string | null {
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
+  if (id === 'file.localHistory') return REMOTE_NO_LOCAL_COPY
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
   return id === 'go.trust' || id === 'go.tidy' || id === 'go.installDelve' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE

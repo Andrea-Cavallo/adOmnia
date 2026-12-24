@@ -6,10 +6,12 @@ package client
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -115,9 +117,12 @@ func TestFixtureSSH01UnknownHostPromptsThenConnects(t *testing.T) {
 	if err != nil || ready.Status.State != StateReady {
 		t.Fatalf("after accept: %+v %v\n%s", ready, err, m.Logs(first.Status.ConnectionID))
 	}
+	defer m.Disconnect(ready.Status.ConnectionID) // a failed check below must not leave the helper to the next test
 	lines, _ := os.ReadFile(m.KnownHostsFile)
-	if n := strings.Count(strings.TrimSpace(string(lines)), "\n") + 1; n != 1 || !strings.Contains(string(lines), "[127.0.0.1]:2222") {
-		t.Fatalf("known_hosts = %q", lines)
+	// ssh-keygen -F also finds the line when ssh_config hashes host names (HashKnownHosts, the Debian/Ubuntu default).
+	found, err := exec.Command("ssh-keygen", "-F", "[127.0.0.1]:2222", "-f", m.KnownHostsFile).Output()
+	if n := strings.Count(strings.TrimSpace(string(lines)), "\n") + 1; n != 1 || err != nil || len(found) == 0 {
+		t.Fatalf("known_hosts = %q (ssh-keygen -F: %v)", lines, err)
 	}
 	if _, err := m.AcceptHostKey(t.Context(), first.PromptToken); err == nil {
 		t.Fatal("prompt token reusable")
@@ -139,13 +144,30 @@ func TestFixtureSSH02ChangedKeyBlocksBeforeHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := m.Connect(t.Context(), targetA.with(key))
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok || e.Code != CodeHostKeyChanged || !strings.Contains(e.Detail, "SHA256:") {
 		t.Fatalf("err = %v, want host_key_changed with presented fingerprint", err)
 	}
 	after, _ := os.ReadFile(m.KnownHostsFile)
 	if !bytes.Equal(after, original) {
 		t.Fatalf("known_hosts modified: %q", after)
+	}
+	if procs := helperProcesses(t, targetA); procs != "" {
+		t.Fatalf("helper started despite changed key: %s", procs)
+	}
+	// Again on the same Manager: the first attempt cached the probed key, so this one skips the probe.
+	// The message must still name the key the server presents, which means asking the server again.
+	if len(m.hostKeys) != 1 {
+		t.Fatalf("the probed key was not cached: %v", m.hostKeys)
+	}
+	_, err = m.Connect(t.Context(), targetA.with(key))
+	again, ok := errors.AsType[*Error](err)
+	if !ok || again.Code != CodeHostKeyChanged || again.Detail != e.Detail {
+		t.Fatalf("cached retry: err = %v, want the same host_key_changed detail %q", err, e.Detail)
+	}
+	after, _ = os.ReadFile(m.KnownHostsFile)
+	if !bytes.Equal(after, original) {
+		t.Fatalf("known_hosts modified by the cached retry: %q", after)
 	}
 	if procs := helperProcesses(t, targetA); procs != "" {
 		t.Fatalf("helper started despite changed key: %s", procs)
@@ -210,6 +232,10 @@ func mustOpenSSH(t *testing.T) OpenSSH {
 
 func localSSHCount(t *testing.T) int {
 	t.Helper()
+	if runtime.GOOS != "windows" {
+		out, _ := exec.Command("pgrep", "-x", "ssh").Output() // no match exits 1 with empty output: count 0
+		return len(strings.Fields(string(out)))
+	}
 	out, _ := exec.Command("tasklist", "/FI", "IMAGENAME eq ssh.exe", "/NH").Output()
 	return strings.Count(strings.ToLower(string(out)), "ssh.exe")
 }
@@ -235,21 +261,22 @@ func TestFixtureCancelDuringEachPhaseLeavesNoProcess(t *testing.T) {
 				if s != phase {
 					return
 				}
-				if phase == StateInstalling {
+				switch phase {
+				case StateInstalling:
 					time.AfterFunc(400*time.Millisecond, cancel) // mid-transfer: kills a running ssh
-				} else if phase == StateReady {
+				case StateReady:
 					go func() {
 						for _, st := range m.Statuses() {
 							m.Cancel(st.ConnectionID)
 						}
 					}()
-				} else {
+				default:
 					cancel()
 				}
 			}
 			result, err := m.Connect(ctx, targetA.with(key))
 			if phase != StateReady {
-				if e, ok := err.(*Error); !ok || e.Code != CodeCancelled {
+				if e, ok := errors.AsType[*Error](err); !ok || e.Code != CodeCancelled {
 					t.Fatalf("err = %v (state %s), want cancelled", err, result.Status.State)
 				}
 			}
@@ -683,4 +710,80 @@ awk 'BEGIN { for (i = 0; i < 10000; i++) { d = sprintf("d%02d", i % 100); if (i 
 	}
 	m.Disconnect(id)
 	waitNoHelper(t, targetA)
+}
+
+// TestFixturePrivacyNoSourceCacheP54 proves the P5.4 claim about this computer: a remote session that
+// lists, opens, searches and saves files leaves no byte of the server's source in what the desktop stores.
+// Quick Open is part of it: its file index is built in the helper, not cached here.
+func TestFixturePrivacyNoSourceCacheP54(t *testing.T) {
+	key, helpers := fixture(t)
+	m := trusted(t, key, helpers, targetA)
+	store := t.TempDir()
+	m.Store = NewStore(store)
+	id := m.Statuses()[0].ConnectionID
+	defer m.Disconnect(id)
+	ctx := t.Context()
+	const marker = "p54-secret-source-marker"
+	const edited = "p54-secret-edited-marker"
+	dockerExec(t, targetA, `rm -rf ~/p54 && mkdir -p ~/p54 && printf 'package main\n// `+marker+`\n' > ~/p54/p54_only.go`)
+	defer dockerExec(t, targetA, "rm -rf ~/p54")
+	sid, _ := remoteEvents(t, m, "/home/dev/p54")
+
+	// Trust, run configurations and breakpoints are the things the desktop does keep for a remote folder.
+	if _, err := m.Invoke(ctx, "SetToolAuthorization", []any{sid, true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Invoke(ctx, "SetBreakpoints", []any{sid, "p54_only.go", []any{2}}); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := m.Invoke(ctx, "OpenDocument", []any{sid, "p54_only.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := opened.(map[string]any)
+	if !strings.Contains(o["content"].(string), marker) {
+		t.Fatalf("content = %q", o["content"])
+	}
+	// Quick Open answers from the server: the index lives in the helper.
+	found, err := m.Invoke(ctx, "QuickOpen", []any{sid, "p54_only", 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, _ := found.([]any)
+	if len(results) != 1 || results[0].(map[string]any)["relativePath"] != "p54_only.go" {
+		t.Fatalf("quick open = %v", found)
+	}
+	content := strings.Replace(o["content"].(string), marker, edited, 1)
+	if _, err := m.Invoke(ctx, "SaveDocument", []any{sid, o["document"].(map[string]any)["id"], content, o["diskToken"], false}); err != nil {
+		t.Fatal(err)
+	}
+	if got := dockerExec(t, targetA, "cat ~/p54/p54_only.go"); !strings.Contains(got, edited) {
+		t.Fatalf("server content = %q", got)
+	}
+	// Local history and recovery are never offered for a remote session, so no method can have written
+	// either marker; what the desktop keeps is paths and settings only.
+	var kept []string
+	if err := filepath.WalkDir(store, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		kept = append(kept, filepath.Base(path))
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, secret := range []string{marker, edited, "package main"} {
+			if bytes.Contains(data, []byte(secret)) {
+				t.Errorf("%s contains the source of the server (%q)", path, secret)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(kept)
+	t.Logf("desktop store after the session: %v", kept)
+	if !slices.Contains(kept, "trusted.json") || !slices.Contains(kept, "breakpoints.json") {
+		t.Fatalf("the session was not persisted at all, the check proves nothing: %v", kept)
+	}
 }

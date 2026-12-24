@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { Events } from '@wailsio/runtime'
 import * as RemoteSSH from '../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh'
-import type { Profile, Status, HostKey, Recent } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
+import type { Profile, Prompt, Status, HostKey, Recent } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
@@ -9,6 +9,7 @@ import { useCodeStudioLspStore } from './codeStudioLsp'
 import { useCodeStudioVCSStore } from './codeStudioVcs'
 import { subscribeRemotePortsEvents } from './codeStudioRemotePorts'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
+import { saveTextFile } from '@/lib/fileUtils'
 
 export type RemoteStep = 'connect' | 'hostkey' | 'browse' | 'manage'
 
@@ -22,6 +23,8 @@ interface RemoteSSHState {
   recents: Recent[]
   statuses: Record<string, Status>
   prompt: { key: HostKey; token: string; label: string } | null
+  /** Open questions of ssh (passphrase, password, bastion key). Answers are never kept here. */
+  asks: Prompt[]
   connectionId: string | null
   listing: Listing | null
   logs: string
@@ -41,12 +44,20 @@ interface RemoteSSHState {
   reconnect: (connectionId: string) => Promise<void>
   disconnect: (connectionId: string, discardDocuments?: boolean) => Promise<void>
   settleUnsaved: (save: boolean) => Promise<void>
+  answerAsk: (id: string, answer: string | null) => Promise<void>
   loadLogs: (connectionId: string) => Promise<void>
+  saveLogs: (connectionId: string) => Promise<void>
   /** Delete the helper versions on the server that no connection runs; returns the removed names. */
   removeInactiveHelpers: (connectionId: string) => Promise<void>
 }
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+/** Phase, message and recovery action of a Remote SSH error (internal/remotessh/client/errors.go). */
+export function describeRemoteError(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  const cause = error instanceof Error ? (error as { cause?: { phase?: string; action?: string } | null }).cause : null
+  return `${cause?.phase ? `${cause.phase}: ` : ''}${text}${cause?.action ? `\n${cause.action}` : ''}`
+}
+const message = describeRemoteError
 
 /** Connection id of a remote session id (ssh~<connection>~<session>), or null for local sessions. */
 export function connectionOfSession(sessionId: string | null | undefined): string | null {
@@ -73,7 +84,7 @@ const openSessions = (connectionId: string) => useCodeStudioStore.getState().ses
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
-  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null, notice: null,
+  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null, notice: null, asks: [],
 
   show: async (step = 'connect', connectionId = null) => {
     const ready = Object.values(get().statuses).find((status) => status.state === 'ready')
@@ -203,6 +214,18 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     await get().disconnect(pending.connectionId, true)
   },
 
+  answerAsk: async (id, answer) => {
+    set((state) => ({ asks: state.asks.filter((ask) => ask.id !== id) }))
+    try { await RemoteSSH.AnswerPrompt(id, answer ?? '', answer !== null) } catch (error) { set({ error: message(error) }) }
+  },
+
+  saveLogs: async (connectionId) => {
+    try {
+      const path = await saveTextFile('adomnia-remote-ssh.log', await RemoteSSH.LogReport(connectionId))
+      if (path) set({ error: null, notice: `Logs saved to ${path}` })
+    } catch (error) { set({ error: message(error) }) }
+  },
+
   loadLogs: async (connectionId) => {
     try { set({ logs: await RemoteSSH.Logs(connectionId) }) } catch (error) { set({ error: message(error) }) }
   },
@@ -223,6 +246,14 @@ export function subscribeRemoteSSHEvents(): void {
   if (subscribed) return
   subscribed = true
   subscribeRemotePortsEvents()
+  void RemoteSSH.Prompts().then((asks) => useRemoteSSHStore.setState({ asks: asks ?? [] })).catch(() => undefined) // later ones arrive as events
+  Events.On('remote-ssh:prompt', (event) => {
+    const ask = event.data as Prompt
+    if (ask?.id) useRemoteSSHStore.setState((state) => ({ asks: [...state.asks.filter((item) => item.id !== ask.id), ask] }))
+  })
+  Events.On('remote-ssh:prompt-closed', (event) => {
+    useRemoteSSHStore.setState((state) => ({ asks: state.asks.filter((ask) => ask.id !== event.data) }))
+  })
   Events.On('remote-ssh:state', (event) => {
     const status = event.data as Status
     if (status?.connectionId) useRemoteSSHStore.setState((state) => ({ statuses: { ...state.statuses, [status.connectionId]: status } }))

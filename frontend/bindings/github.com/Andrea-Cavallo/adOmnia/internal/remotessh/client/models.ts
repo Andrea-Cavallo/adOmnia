@@ -47,6 +47,12 @@ export class Error {
     "message": string;
     "detail"?: string;
 
+    /**
+     * Phase and Action come from the guide when the error leaves this package.
+     */
+    "phase"?: string;
+    "action"?: string;
+
     /** Creates a new Error instance. */
     constructor($$source: Partial<Error> = {}) {
         if (!("code" in $$source)) {
@@ -204,6 +210,50 @@ export class Profile {
     static createFrom($$source: any = {}): Profile {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Profile($$parsedSource as Partial<Profile>);
+    }
+}
+
+/**
+ * Prompt is one question of ssh, emitted as "remote-ssh:prompt". It never carries an answer.
+ */
+export class Prompt {
+    "id": string;
+    "host": string;
+    "kind": string;
+    "text": string;
+
+    /**
+     * the same command asked this already: the last answer was refused
+     */
+    "retry": boolean;
+
+    /** Creates a new Prompt instance. */
+    constructor($$source: Partial<Prompt> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("host" in $$source)) {
+            this["host"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("retry" in $$source)) {
+            this["retry"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Prompt instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Prompt {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Prompt($$parsedSource as Partial<Prompt>);
     }
 }
 

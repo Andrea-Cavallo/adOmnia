@@ -61,16 +61,22 @@ tasks:
     cmds:
       - docker compose up -d --build --force-recreate --wait
 
+  remote-ssh:fixture-arm64:
+    summary: Start the arm64 Remote SSH fixture target (127.0.0.1:2224, user dev) under QEMU emulation, for the arm64 helper.
+    dir: test/remote-ssh
+    deps: [remote-ssh:fixture-key]
+    cmds:
+      - docker compose --profile arm64 up -d --build --wait target-arm64
+
   remote-ssh:fixture-down:
     summary: Stop and remove the Remote SSH fixture targets.
     dir: test/remote-ssh
     cmds:
-      - docker compose down --volumes
+      - docker compose --profile arm64 down --volumes
 
   build:
     summary: Build adOmnia for the current platform.
     cmds:
-      - task: remote-ssh:build
       - task: '{{OS}}:build'
 
   package:

@@ -8,6 +8,7 @@ useDefault = true
 description = "Fake keys used as fixtures by the secret redaction and scanner tests"
 paths = [
   '''(^|/)internal/airedact/redact_test\.go$''',
+  '''(^|/)internal/collab/redact_test\.go$''',
   '''(^|/)internal/ide/security/security_test\.go$''',
   '''(^|/)frontend/src/lib/aiRedaction\.test\.ts$''',
   '''(^|/)frontend/src/lib/loginspector/chainToFlow\.test\.ts$''',

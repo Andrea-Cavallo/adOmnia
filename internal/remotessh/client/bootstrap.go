@@ -2,7 +2,10 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -15,18 +18,68 @@ type Platform struct {
 
 const probeScript = `printf 'os=%s\narch=%s\nhome=%s\n' "$(uname -s)" "$(uname -m)" "$HOME"`
 
+// archPattern is the `case` pattern that matches what uname -m prints for one of our architectures.
+var archPattern = map[string]string{"amd64": "x86_64|amd64", "arm64": "aarch64|arm64"}
+
+// helperVersionScript extends the platform probe with the version of the helper already installed for
+// whatever architecture the server turns out to be. The desktop cannot know the directory in advance —
+// it depends on the architecture — so it sends one branch per bundled helper and lets the server pick.
+func helperVersionScript(installDirs map[string]string) string {
+	var script strings.Builder
+	script.WriteString(probeScript + "\ncase \"$(uname -m)\" in\n")
+	for _, arch := range slices.Sorted(maps.Keys(installDirs)) {
+		if pattern, ok := archPattern[arch]; ok {
+			script.WriteString(pattern + `) f="$HOME/` + installDirs[arch] + `/adomnia-remote" ;;` + "\n")
+		}
+	}
+	script.WriteString("*) f='' ;;\nesac\n" +
+		`[ -n "$f" ] && [ -x "$f" ] && printf 'version=%s\n' "$("$f" --version 2>/dev/null)" || true`)
+	return script.String()
+}
+
 // DetectPlatform is also the authentication check: it is the first command that needs a login.
 func (t *Transport) DetectPlatform(ctx context.Context, p Profile) (Platform, error) {
-	out, err := t.run(ctx, p, probeScript, nil)
-	if err != nil {
-		return Platform{}, err
+	platform, _, err := t.Probe(ctx, p, nil)
+	return platform, err
+}
+
+// Probe signs in and reports the platform, plus — when installDirs is given — the `--version` line of
+// the helper already installed there, or "" if there is none. It is one ssh invocation where asking
+// the two questions apart would be two: at 100 ms RTT every invocation pays a full SSH handshake.
+func (t *Transport) Probe(ctx context.Context, p Profile, installDirs map[string]string) (Platform, string, error) {
+	script := probeScript
+	if len(installDirs) > 0 {
+		script = helperVersionScript(installDirs)
 	}
-	return parsePlatform(string(out.stdout))
+	out, err := t.run(ctx, p, script, nil)
+	if err != nil {
+		return Platform{}, "", scriptError(err, out, CodeUnsupportedServer, "The server signed you in but did not run a command. The account may have no shell.")
+	}
+	platform, err := parsePlatform(string(out.stdout))
+	return platform, strings.TrimSpace(fieldOf(string(out.stdout), "version")), err
+}
+
+// fieldOf reads one `key=value` line of the probe output.
+func fieldOf(output, key string) string {
+	for line := range strings.SplitSeq(output, "\n") {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && name == key {
+			return value
+		}
+	}
+	return ""
+}
+
+// scriptError keeps the errors of ssh and describes a remote script that failed.
+func scriptError(err error, out captured, code, message string) error {
+	if e, ok := errors.AsType[*Error](err); ok {
+		return e
+	}
+	return &Error{Code: code, Message: message, Detail: lastLines(string(out.stderr), 2)}
 }
 
 func parsePlatform(output string) (Platform, error) {
 	values := map[string]string{}
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.SplitSeq(output, "\n") {
 		if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
 			values[key] = value
 		}
@@ -108,7 +161,7 @@ func (t *Transport) Install(ctx context.Context, p Profile, b Bundle) error {
 	if err == nil {
 		return nil
 	}
-	if e, ok := err.(*Error); ok {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
 	detail := lastLines(string(out.stderr), 2)
@@ -140,12 +193,12 @@ func helperDirName(name string) bool {
 		return false
 	}
 	for _, c := range name[:i] {
-		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '_' || c == '-') {
+		if ('a' > c || c > 'z') && ('A' > c || c > 'Z') && ('0' > c || c > '9') && c != '.' && c != '_' && c != '-' {
 			return false
 		}
 	}
 	for _, c := range name[i+1:] {
-		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+		if ('0' > c || c > '9') && ('a' > c || c > 'f') {
 			return false
 		}
 	}
@@ -158,10 +211,10 @@ func helperDirName(name string) bool {
 func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, error) {
 	out, err := t.run(ctx, p, `d="$HOME/.adomnia-server"; [ -d "$d" ] || exit 0; for e in "$d"/*; do if [ -d "$e" ] && [ -f "$e/adomnia-remote" ]; then basename "$e"; fi; done`, nil)
 	if err != nil {
-		return nil, err
+		return nil, scriptError(err, out, CodePermission, "Cannot list ~/.adomnia-server on the server.")
 	}
 	var names []string
-	for _, line := range strings.Split(string(out.stdout), "\n") {
+	for line := range strings.SplitSeq(string(out.stdout), "\n") {
 		if name := strings.TrimSpace(line); name != "" {
 			names = append(names, name)
 		}
@@ -169,11 +222,17 @@ func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, er
 	return names, nil
 }
 
-// RemoveHelperDir deletes one validated version directory under ~/.adomnia-server.
-func (t *Transport) RemoveHelperDir(ctx context.Context, p Profile, name string) error {
+// RemoveHelperDir deletes one validated version directory under ~/.adomnia-server. It reports false, and
+// deletes nothing, when a process runs that helper: another computer may be connected with it.
+func (t *Transport) RemoveHelperDir(ctx context.Context, p Profile, name string) (bool, error) {
 	if !helperDirName(name) {
-		return &Error{Code: CodeInstall, Message: "Refusing to remove " + name + ": not a helper version directory."}
+		return false, &Error{Code: CodeInstall, Message: "Refusing to remove " + name + ": not a helper version directory."}
 	}
-	_, err := t.run(ctx, p, `rm -rf -- "$HOME/.adomnia-server/`+name+`"`, nil)
-	return err
+	out, err := t.run(ctx, p, `d="$HOME/.adomnia-server/`+name+`"
+for exe in /proc/[0-9]*/exe; do if [ "$exe" -ef "$d/adomnia-remote" ]; then echo used; exit 0; fi; done
+rm -rf -- "$d"`, nil)
+	if err != nil {
+		return false, scriptError(err, out, CodePermission, "Cannot remove "+name+" from ~/.adomnia-server on the server.")
+	}
+	return strings.TrimSpace(string(out.stdout)) != "used", nil
 }

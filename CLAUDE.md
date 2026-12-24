@@ -71,6 +71,8 @@ Use these files as the fastest way to understand adOmnia before changing behavio
 | `docs/adomnia-feature-catalog.en.md` | Complete feature inventory. Read this when you need to quickly understand all project capabilities or avoid duplicating an existing tool. |
 | `docs/ISSUES.md` | Current open issues, bugs, active work queue, and completion status across product areas. |
 | `docs/CODE-STUDIO.md` | Code Studio (the integrated IDE): trust model, optional tools, persistence schema, shortcuts, limits. Its work queue and manual checks are in `mds/todo-ide.md`. |
+| `docs/REMOTE-SSH.md` | Remote SSH user guide: prerequisites, first connect, host verification, trust, credentials, helper install and removal, troubleshooting. |
+| `docs/REMOTE-SSH-REFERENCE.md` | Remote SSH technical note: helper frame protocol, allowlisted dispatcher, trust boundaries, storage, dependencies, compatibility, fixture tests. |
 | `docs/PERFORMANCE-LAB.md` | Performance Lab / load testing how-to: presets, virtual users, SLOs, baselines, pprof. |
 | `docs/QUALITY.md` | Quality toolchain for adOmnia's own code: golangci-lint, govulncheck, SonarQube/SonarCloud, coverage. |
 | `docs/JSON-V2.md` | JSON marshaling: `encoding/json/v2` migration, where v1 remains and why, behavior changes. |

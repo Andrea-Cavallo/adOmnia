@@ -24,6 +24,8 @@ export interface TreeMenuContext {
   unitLanguage?: string
   /** Percorsi modificati rispetto a HEAD, relativi alla radice del progetto. */
   changedPaths: string[]
+  /** Il progetto è su un server (Remote SSH): spariscono le azioni che userebbero il disco di questo computer. */
+  remote?: boolean
 }
 
 type Entry = GoIDEFileEntry | null
@@ -212,22 +214,24 @@ function osgiItem(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   return []
 }
 
-function openInItem(entry: Entry): ContextMenuItem {  const isFile = !!entry && !entry.directory
+function openInItem(entry: Entry, context: TreeMenuContext): ContextMenuItem {  const isFile = !!entry && !entry.directory
   return { id: 'openInGroup', label: 'Open In', icon: FolderOpen, separatorBefore: true, submenu: [
     ...(isFile ? [{ id: 'splitRight', label: 'Split Right' }, { id: 'splitDown', label: 'Split Down' }] : []),
     ...(isHtmlFile(entry) ? [{ id: 'openInBrowser', label: 'Browser', separatorBefore: true }] : []),
-    { id: 'reveal', label: 'File Explorer', separatorBefore: isFile && !isHtmlFile(entry) },
+    // Il File Explorer è quello di questo computer: su un progetto remoto non c'è nulla da mostrare.
+    ...(context.remote ? [] : [{ id: 'reveal', label: 'File Explorer', separatorBefore: isFile && !isHtmlFile(entry) }]),
     { id: 'terminal', label: 'Terminal' },
   ] }
 }
 
 /** Azioni rare raccolte in un solo punto: non affollano il primo livello. */
-function moreItem(entry: Entry): ContextMenuItem {
+function moreItem(entry: Entry, context: TreeMenuContext): ContextMenuItem {
   const isFile = !!entry && !entry.directory
   return { id: 'more', label: 'More', icon: Ellipsis, submenu: [
     isFile ? { id: 'reloadFromDisk', label: 'Reload from Disk' } : { id: 'refreshProject', label: entry ? 'Refresh Folder' : 'Refresh Project' },
     { id: 'repairIde', label: 'Repair IDE on File' },
-    ...(isFile ? [{ id: 'localHistory', label: 'Local History…', separatorBefore: true }] : []),
+    // Local History e Gist terrebbero o invierebbero una copia del sorgente del server: P5.4, mai in remoto.
+    ...(isFile && !context.remote ? [{ id: 'localHistory', label: 'Local History…', separatorBefore: true }] : []),
     ...(isGoFile(entry) ? [
       { id: 'toggleBookmark', label: 'Toggle Bookmark', shortcut: 'F11', separatorBefore: !isFile },
       { id: 'showBookmarks', label: 'Show Bookmarks…', shortcut: 'Shift+F11' },
@@ -239,7 +243,7 @@ function moreItem(entry: Entry): ContextMenuItem {
       { id: 'markExcluded', label: 'Excluded' },
       { id: 'unmarkDirectory', label: 'Cancel Marking', separatorBefore: true },
     ] }] : []),
-    ...(isFile ? [{ id: 'createGist', label: 'Create Gist…' }] : []),
+    ...(isFile && !context.remote ? [{ id: 'createGist', label: 'Create Gist…' }] : []),
     { id: 'diagrams', label: 'Diagrams', separatorBefore: true, submenu: [
       { id: 'diagramDependencies', label: 'Package & Dependency Graph' },
       { id: 'diagramCalls', label: 'Call Graph' },
@@ -285,8 +289,8 @@ export function buildTreeMenu(entry: Entry, context: TreeMenuContext): ContextMe
     ...gitItems(entry, context),
     ...osgiItem(entry, context),
     ...pythonDependencyItems(entry, context),
-    openInItem(entry),
-    moreItem(entry),
+    openInItem(entry, context),
+    moreItem(entry, context),
     ...handoffItems(entry),
   ]
 }

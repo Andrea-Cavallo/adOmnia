@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
+	"os/exec"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -173,9 +175,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 			callCtx, stop := context.WithCancel(ctx)
 			pending[frame.ID] = stop
 			mu.Unlock()
-			workers.Add(1)
-			go func() {
-				defer workers.Done()
+			workers.Go(func() {
 				defer func() { stop(); mu.Lock(); delete(pending, frame.ID); mu.Unlock() }()
 				result, err := invoke(callCtx, frame.Method, frame.Payload)
 				if ctx.Err() != nil {
@@ -186,20 +186,38 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 					return
 				}
 				if err != nil {
-					var failure *protocol.Failure
-					if errors.As(err, &failure) {
-						fail(frame, failure.Code, failure.Message)
-					} else {
-						fail(frame, "service_error", err.Error())
-					}
+					fail(frame, failureCode(err), failureMessage(err))
 					return
 				}
 				frame.Kind = protocol.Response
 				frame.Payload = result
 				send(frame)
-			}()
+			})
 		default:
 			return fmt.Errorf("unexpected client frame kind %q", frame.Kind)
 		}
 	}
+}
+
+// failureCode names the errors the desktop has a recovery action for.
+func failureCode(err error) string {
+	var failure *protocol.Failure
+	switch {
+	case errors.As(err, &failure):
+		return failure.Code
+	case errors.Is(err, codestudio.ErrDocumentConflict):
+		return protocol.CodeConflict
+	case errors.Is(err, exec.ErrNotFound):
+		return protocol.CodeMissingTool
+	case errors.Is(err, fs.ErrPermission):
+		return protocol.CodePermission
+	}
+	return "service_error"
+}
+
+func failureMessage(err error) string {
+	if failure, ok := errors.AsType[*protocol.Failure](err); ok {
+		return failure.Message
+	}
+	return err.Error()
 }

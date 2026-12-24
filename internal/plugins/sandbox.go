@@ -436,7 +436,7 @@ func hostHTTPFetch(ctx context.Context, args jsonv1.RawMessage) (jsonv1.RawMessa
 func checkPrivateIP(rawURL string) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
-		return fmt.Errorf("blocked: invalid URL: %v", err)
+		return fmt.Errorf("blocked: invalid URL: %w", err)
 	}
 	host := parsed.Hostname()
 	if host == "" {
@@ -446,7 +446,7 @@ func checkPrivateIP(rawURL string) error {
 	// Resolve to IP — fail closed: se non risolvable, blocca.
 	ips, err := net.LookupHost(host)
 	if err != nil {
-		return fmt.Errorf("blocked: cannot resolve host %q: %v", host, err)
+		return fmt.Errorf("blocked: cannot resolve host %q: %w", host, err)
 	}
 
 	for _, ipStr := range ips {

@@ -69,6 +69,13 @@ type Call struct {
 	Args []jsontext.Value `json:"args"`
 }
 
+// Failure codes the desktop explains with a recovery action.
+const (
+	CodeMissingTool = "missing_tool"
+	CodePermission  = "permission_denied"
+	CodeConflict    = "conflict"
+)
+
 // Failure is a machine-readable RPC error.
 type Failure struct {
 	Code    string `json:"code"`

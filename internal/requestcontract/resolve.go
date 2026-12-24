@@ -301,7 +301,7 @@ func resolveFilePathWithinBase(path, baseDir string) (string, error) {
 	}
 	absBase, err := filepath.Abs(baseDir)
 	if err != nil {
-		return "", fmt.Errorf("@file: invalid base directory: %v", err)
+		return "", fmt.Errorf("@file: invalid base directory: %w", err)
 	}
 	// Risolvi il path relativo alla base (non alla cwd del processo).
 	candidate := path
@@ -310,7 +310,7 @@ func resolveFilePathWithinBase(path, baseDir string) (string, error) {
 	}
 	absCandidate, err := filepath.Abs(candidate)
 	if err != nil {
-		return "", fmt.Errorf("@file: invalid path %q: %v", path, err)
+		return "", fmt.Errorf("@file: invalid path %q: %w", path, err)
 	}
 	rel, err := filepath.Rel(absBase, absCandidate)
 	if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
