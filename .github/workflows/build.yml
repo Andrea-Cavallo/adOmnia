@@ -355,6 +355,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Locate release notes
         id: notes
@@ -382,6 +384,17 @@ jobs:
 
       # One MCP bundle (MCPB) with the three binaries: MCP clients and the MCP Registry install
       # `adomnia mcp` from it. The binaries come from the updater artifacts, so they are the released ones.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: build/mcpb/package-lock.json
+
+      - name: Install MCP bundle tool
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm ci --prefix build/mcpb --ignore-scripts
+
       - name: Build MCP bundle
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -394,7 +407,7 @@ jobs:
           unzip -j "dist/adomnia-$VER-macos-universal-update.zip" 'adomnia.app/Contents/MacOS/adomnia' -d "$stage/bin/darwin"
           chmod +x "$stage/bin/linux/adomnia" "$stage/bin/darwin/adomnia"
           jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
-          npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
+          build/mcpb/node_modules/.bin/mcpb pack "$stage" "dist/adomnia-$VER.mcpb"
 
       # WinGet manifest, Homebrew cask and Flatpak bundle, stable releases only.
       - name: Package stable desktop downloads

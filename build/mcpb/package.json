@@ -1,0 +1,8 @@
+{
+  "name": "adomnia-mcpb-build",
+  "private": true,
+  "description": "Frozen tooling for packing the adOmnia release MCP bundle.",
+  "dependencies": {
+    "@anthropic-ai/mcpb": "2.1.2"
+  }
+}
