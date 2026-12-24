@@ -10,13 +10,35 @@ export const DEFAULT_SENSITIVE_FIELDS = [
   'pan', 'card_number', 'phone', 'telephone', 'mobile', 'telefono',
 ]
 
-const BEARER_RE = /\b(bearer|basic)\s+[A-Za-z0-9._\-+/=]{8,}/gi
-const KEYED_VALUE_RE =
-  /("?)(authorization|token|access_token|refresh_token|id_token|password|passwd|secret|client_secret|api[-_]?key|cookie|session)\1(\s*[:=]\s*)("?)([^"\s,;}&]+)\4/gi
+const BEARER_RE = /\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+/gi
+// Candidate `key:` / `key=` pairs; the value is scanned separately so a
+// non-sensitive key never swallows a nested sensitive pair.
+const KEY_RE = /(["']?)([A-Za-z_][\w.-]*)\1(\s*[:=]\s*)/g
+const QUOTED_VALUE_RE = /^"([^"]*)"|^'([^']*)'/
+const BARE_VALUE_RE = /^[^\s,;}&{"'\[]+/
 
 function isSensitiveKey(key: string, terms: string[]): boolean {
   const lower = key.toLowerCase()
   return terms.some((term) => term && lower.includes(term))
+}
+
+/**
+ * Key check for free text (F-76e9ba3ad3): a term matches as a whole
+ * `/[^a-z0-9]+/`-separated segment of the key, or — for terms of at least 4
+ * characters — anywhere inside the normalized key. Short terms such as `pan`
+ * only match as a whole segment so ordinary words (`company`, `panel`) are
+ * not redacted.
+ */
+function isSensitiveTextKey(key: string): boolean {
+  const lower = key.toLowerCase()
+  const normalized = lower.replace(/[^a-z0-9]/g, '')
+  const segments = lower.split(/[^a-z0-9]+/)
+  return DEFAULT_SENSITIVE_FIELDS.some((term) => {
+    if (!term) return false
+    if (segments.includes(term)) return true
+    const flat = term.replace(/[^a-z0-9]/g, '')
+    return flat.length >= 4 && normalized.includes(flat)
+  })
 }
 
 /** Redact values whose key looks sensitive. Returns new values; never mutates. */
@@ -37,9 +59,26 @@ export function maskJsonValue(value: unknown, terms: string[], keyIsSensitive = 
 /** Redact secrets embedded in free text (`Bearer …`, `password=…`, `"token":"…"`). */
 export function maskText(text: string): string {
   if (!text) return text
-  return text
-    .replace(BEARER_RE, (_match, scheme: string) => `${scheme} ${REDACTED}`)
-    .replace(KEYED_VALUE_RE, (_m, q1: string, key: string, sep: string, q2: string) => `${q1}${key}${q1}${sep}${q2}${REDACTED}${q2}`)
+  const bearerMasked = text.replace(BEARER_RE, (_match, scheme: string) => `${scheme} ${REDACTED}`)
+  let out = ''
+  let cursor = 0
+  KEY_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = KEY_RE.exec(bearerMasked)) !== null) {
+    if (!isSensitiveTextKey(match[2])) continue
+    const valueStart = match.index + match[0].length
+    const rest = bearerMasked.slice(valueStart)
+    const quoted = QUOTED_VALUE_RE.exec(rest)
+    const bare = quoted ? null : BARE_VALUE_RE.exec(rest)
+    // No scalar value (object/array/empty): leave the pair untouched.
+    if (!quoted && !bare) continue
+    const valueEnd = valueStart + (quoted ? quoted[0].length : bare![0].length)
+    const quote = quoted ? quoted[0][0] : ''
+    out += bearerMasked.slice(cursor, valueStart) + quote + REDACTED + quote
+    cursor = valueEnd
+    KEY_RE.lastIndex = valueEnd
+  }
+  return out + bearerMasked.slice(cursor)
 }
 
 /**
