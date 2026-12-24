@@ -336,13 +336,33 @@ func checksumOf(properties map[string]string) (hash.Hash, string) {
 
 // cachedBundleMatches trusts a cached jar whose size matches the repository
 // (the content was verified when it was written).
+// SECURITY(F-7d4c2955bf): prima il cache hit fidava solo di nome+size, saltando
+// il checksum pubblicato dal repository. Un jar piantato nella cache condivisa
+// (machine-wide) tramite un repo malevolo o MITM veniva eseguito da OGNI progetto
+// che risolve lo stesso bundle ID+version. Ora: se il repository pubblica un
+// checksum, lo verifichiamo sempre; se non pubblica né size né checksum, trattiamo
+// la entry come cache miss (ri-download con verifica).
 func cachedBundleMatches(file string, properties map[string]string) bool {
 	info, err := os.Stat(file)
 	if err != nil {
 		return false
 	}
+	// Se il repository pubblica un checksum, verificalo sempre sul file in cache.
+	if digest, expected := checksumOf(properties); digest != nil {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return false
+		}
+		digest.Write(data)
+		return hex.EncodeToString(digest.Sum(nil)) == expected
+	}
+	// Nessun checksum pubblicato: fallback solo sul size, e solo se pubblicato.
+	// Se manca anche il size, non ci fidiamo (cache miss).
 	size, err := strconv.ParseInt(properties["download.size"], 10, 64)
-	return err != nil || size == info.Size()
+	if err != nil {
+		return false
+	}
+	return size == info.Size()
 }
 
 func lockPath(cache, targetPath string) (string, error) {

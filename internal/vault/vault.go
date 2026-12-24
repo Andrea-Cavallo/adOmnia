@@ -291,7 +291,11 @@ func vaultDecryptHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if blockedCredentialRef(req.Ciphertext) {
+	// SECURITY(F-1e137b3b8d): il guard confronta la stringa grezza della request con i
+	// ref memorizzati che hanno il prefisso "vault:". Ma il renderer strippa il prefisso
+	// prima di POSTare, quindi il check non scattava mai su input decifrabili.
+	// Ora proviamo entrambe le forme: grezza e con prefisso "vault:" ripristinata.
+	if blockedCredentialRef(req.Ciphertext) || blockedCredentialRef("vault:"+req.Ciphertext) {
 		http.Error(w, "database credentials stay in Go: the database runner opens this reference, not the renderer", http.StatusForbidden)
 		return
 	}
