@@ -88,6 +88,71 @@ func cleanRelativePath(relPath string) (string, error) {
 	return clean, nil
 }
 
+// withinRoot reports whether candidate is rootReal or below it.
+func withinRoot(rootReal, candidate string) bool {
+	rel, err := filepath.Rel(rootReal, candidate)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+// resolveInRoot rejects path when symlinks lead outside the resolved root.
+// SECURITY(F-5027ebe25a): lexical cleaning alone lets a symlink inside the root
+// read, overwrite or copy files outside it. The note itself may not exist yet,
+// so the deepest existing ancestor is resolved; a dangling symlink is judged
+// through its lexical target.
+func resolveInRoot(rootAbs, path string) error {
+	rootReal, err := filepath.EvalSymlinks(rootAbs)
+	if err != nil {
+		rootReal = rootAbs
+	}
+	probe := path
+	for {
+		if info, lerr := os.Lstat(probe); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+			target, rerr := os.Readlink(probe)
+			if rerr != nil {
+				return rerr
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(filepath.Dir(probe), target)
+			}
+			resolved, rerr := filepath.EvalSymlinks(target)
+			if rerr != nil {
+				resolved = target
+			}
+			if !withinRoot(rootReal, resolved) {
+				return errors.New("note path must stay inside the selected folder")
+			}
+			return nil
+		}
+		resolved, err := filepath.EvalSymlinks(probe)
+		if err == nil {
+			if !withinRoot(rootReal, resolved) {
+				return errors.New("note path must stay inside the selected folder")
+			}
+			return nil
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return err
+		}
+		probe = parent
+	}
+}
+
+// rejectSymlink refuses path when the note itself is a symbolic link.
+func rejectSymlink(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("symbolic links are not supported for notes")
+	}
+	return nil
+}
+
 func shouldSkipDir(name string) bool {
 	switch strings.ToLower(name) {
 	case ".git", "node_modules", "dist", "build", "out", ".next", ".vite":
@@ -112,6 +177,11 @@ func ListFiles(root string) ([]FileEntry, error) {
 			if path != rootAbs && shouldSkipDir(entry.Name()) {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			// SECURITY(F-5027ebe25a): never surface a linked note: its target may
+			// live outside the chosen root.
 			return nil
 		}
 		if !IsMarkdownPath(path) {
@@ -145,9 +215,29 @@ func ListFiles(root string) ([]FileEntry, error) {
 	return files, nil
 }
 
-// ReadFile returns the contents of a Markdown note.
-func ReadFile(path string) (string, error) {
+func cleanFileInRoot(root, path string) (string, error) {
+	rootAbs, err := cleanRoot(root)
+	if err != nil {
+		return "", err
+	}
 	abs, err := cleanFilePath(path)
+	if err != nil {
+		return "", err
+	}
+	if err := rejectSymlink(abs); err != nil {
+		return "", err
+	}
+	// Resolve every existing component, including intermediate directories,
+	// before reading or writing (F-5027ebe25a).
+	if err := resolveInRoot(rootAbs, abs); err != nil {
+		return "", err
+	}
+	return abs, nil
+}
+
+// ReadFile returns the contents of a Markdown note inside root.
+func ReadFile(root, path string) (string, error) {
+	abs, err := cleanFileInRoot(root, path)
 	if err != nil {
 		return "", err
 	}
@@ -158,9 +248,9 @@ func ReadFile(path string) (string, error) {
 	return string(data), nil
 }
 
-// WriteFile overwrites a Markdown note with content.
-func WriteFile(path string, content string) error {
-	abs, err := cleanFilePath(path)
+// WriteFile overwrites a Markdown note inside root.
+func WriteFile(root, path string, content string) error {
+	abs, err := cleanFileInRoot(root, path)
 	if err != nil {
 		return err
 	}
@@ -201,6 +291,9 @@ func CreateFile(root string, relPath string, content string) (FileEntry, error) 
 		return FileEntry{}, err
 	}
 	abs := filepath.Join(rootAbs, cleanRel)
+	if err := resolveInRoot(rootAbs, abs); err != nil {
+		return FileEntry{}, err
+	}
 	parent := filepath.Dir(abs)
 	relCheck, err := filepath.Rel(rootAbs, abs)
 	if err != nil {
@@ -249,6 +342,12 @@ func RenameFile(root string, oldRelPath string, newRelPath string) (FileEntry, e
 	}
 	oldAbs := filepath.Join(rootAbs, oldClean)
 	newAbs := filepath.Join(rootAbs, newClean)
+	if err := resolveInRoot(rootAbs, oldAbs); err != nil {
+		return FileEntry{}, err
+	}
+	if err := resolveInRoot(rootAbs, newAbs); err != nil {
+		return FileEntry{}, err
+	}
 	if _, err := os.Stat(oldAbs); err != nil {
 		return FileEntry{}, err
 	}
@@ -287,6 +386,9 @@ func DeleteFile(root string, relPath string) error {
 		return err
 	}
 	abs := filepath.Join(rootAbs, cleanRel)
+	if err := resolveInRoot(rootAbs, abs); err != nil {
+		return err
+	}
 	info, err := os.Stat(abs)
 	if err != nil {
 		return err
@@ -341,6 +443,11 @@ func ImportFolderToWorkspace(sourceRoot string, dataDir string) (WorkspaceInfo, 
 			if path != sourceAbs && shouldSkipDir(entry.Name()) {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			// SECURITY(F-5027ebe25a): never copy linked content: its target may
+			// live outside the source folder.
 			return nil
 		}
 		if !IsMarkdownPath(path) {

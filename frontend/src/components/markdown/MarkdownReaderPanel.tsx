@@ -32,7 +32,7 @@ export function MarkdownReaderPanel() {
 
   const open = async (file: MarkdownFileEntry) => {
     try {
-      setText(await readMarkdownFile(file.path))
+      setText(await readMarkdownFile(root, file.path))
       setCurrent(file)
       setError('')
       preview.current?.scrollTo(0, 0)
