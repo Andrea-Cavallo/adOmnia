@@ -68,7 +68,22 @@ function parseSetCookie(raw: string, requestUrl: string): JarEntry | null {
   }
 
   const requestDomain = getHostname(requestUrl)
-  const domain = attrs['domain'] ? attrs['domain'].replace(/^\./, '').toLowerCase() : requestDomain
+  let domain = attrs['domain'] ? attrs['domain'].replace(/^\./, '').toLowerCase() : requestDomain
+
+  // SECURITY(F-adeee372d2): RFC 6265 §5.3 domain validation. Prima il Domain
+  // attribute veniva accettato verbatim: una risposta da evil.com con
+  // "Domain=victim.com" (o "Domain=com") piantava cookie che poi venivano
+  // inviati a victim.com (cookie tossing / session fixation).
+  // Ora il domain deve essere uguale all'host della request o un suo parent.
+  if (attrs['domain']) {
+    if (!domain || !requestDomain) return null
+    const matches = domain === requestDomain || requestDomain.endsWith('.' + domain)
+    if (!matches) return null
+    // Rifiuta public suffix comuni (lista minima: TLD generici a singoloラベル).
+    // Un domain senza alcun punto (es. "com") è un public suffix.
+    if (!domain.includes('.')) return null
+  }
+
   const path = attrs['path'] || getPathname(requestUrl)
 
   let expires: number | undefined

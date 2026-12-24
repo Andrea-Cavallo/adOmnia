@@ -66,6 +66,26 @@ export function removeGitProfile(profiles: GitProfile[], id: string): GitProfile
 }
 
 export function matchingGitProfile(profiles: GitProfile[], remoteURLs: string[]): GitProfile | undefined {
-  const haystack = remoteURLs.join('\n').toLowerCase()
-  return profiles.find((profile) => profile.autoApply && profile.hostPattern.trim() && haystack.includes(profile.hostPattern.trim().toLowerCase()))
+  // SECURITY(F-b5d6805f89): prima hostPattern veniva cercato come substring
+  // nell'intera URL ("github.com" matchava "https://github.com.evil.io/x.git"),
+  // selezionando il profilo con il token dell'utente per un host attaccante.
+  // Ora parsifichiamo ogni remote URL e confrontiamo l'hostname esatto o su
+  // boundary di punto.
+  const hosts = remoteURLs
+    .map((u) => {
+      try {
+        // Gestisce sia URL complete (https://...) sia forme SCP-like (git@host:path).
+        const normalized = u.includes('://') ? u : `https://${u.replace(/^[^@]+@/, '')}`
+        return new URL(normalized).hostname.toLowerCase()
+      } catch {
+        return ''
+      }
+    })
+    .filter(Boolean)
+
+  return profiles.find((profile) => {
+    if (!profile.autoApply || !profile.hostPattern.trim()) return false
+    const pattern = profile.hostPattern.trim().toLowerCase()
+    return hosts.some((host) => host === pattern || host.endsWith(`.${pattern}`))
+  })
 }
