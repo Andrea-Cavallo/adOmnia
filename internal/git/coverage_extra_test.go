@@ -397,6 +397,84 @@ func TestCovGitHostingPushWithAccount(t *testing.T) {
 	}
 }
 
+func TestPushWithHostAccountRejectsMismatchedOriginBeforeSendingToken(t *testing.T) {
+	gitAvailable(t)
+	var gotAuthorization string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	repo := covGitRepo(t)
+	covGitWrite(t, filepath.Join(repo, "a.txt"), "x")
+	if _, err := CommitAll(repo, "init"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddRemote(repo, "origin", server.URL+"/owner/repo.git"); err != nil {
+		t.Fatal(err)
+	}
+	err := PushWithHostAccount(repo, "main", HostAccount{Provider: "github", BaseURL: "https://github.com"}, "secret-token")
+	if err == nil || !strings.Contains(err.Error(), "origin host") {
+		t.Fatalf("mismatched origin error = %v", err)
+	}
+	if gotAuthorization != "" {
+		t.Fatalf("token sent to mismatched origin: %q", gotAuthorization)
+	}
+}
+
+func TestPushWithHostAccountAllowsMatchingOrigin(t *testing.T) {
+	gitAvailable(t)
+	var gotAuthorization string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthorization = r.Header.Get("Authorization")
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	repo := covGitRepo(t)
+	covGitWrite(t, filepath.Join(repo, "a.txt"), "x")
+	if _, err := CommitAll(repo, "init"); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddRemote(repo, "origin", server.URL+"/owner/repo.git"); err != nil {
+		t.Fatal(err)
+	}
+	account := HostAccount{Provider: "github", HostPattern: "127.0.0.1"}
+	err := PushWithHostAccount(repo, "main", account, "secret-token")
+	if err == nil || strings.Contains(err.Error(), "origin host") {
+		t.Fatalf("matching origin was rejected: %v", err)
+	}
+	if gotAuthorization != "Bearer secret-token" {
+		t.Fatalf("matching origin authorization = %q", gotAuthorization)
+	}
+}
+
+func TestValidatePushOriginUsesHostnameBoundaries(t *testing.T) {
+	gitAvailable(t)
+	repo := covGitRepo(t)
+	account := HostAccount{Provider: "github", HostPattern: "github.com"}
+	for _, test := range []struct {
+		origin  string
+		wantErr bool
+	}{
+		{origin: "https://github.com/owner/repo.git"},
+		{origin: "https://api.github.com/owner/repo.git"},
+		{origin: "https://github.com.evil.example/owner/repo.git", wantErr: true},
+		{origin: "https://evil.example/github.com/owner/repo.git", wantErr: true},
+		{origin: "git@github.com:owner/repo.git"},
+		{origin: filepath.Join(t.TempDir(), "origin.git")},
+	} {
+		if err := AddRemote(repo, "origin", test.origin); err != nil {
+			covGitRun(t, repo, "remote", "set-url", "origin", test.origin)
+		}
+		err := validatePushOrigin(repo, account)
+		if (err != nil) != test.wantErr {
+			t.Errorf("origin %q error = %v, wantErr %v", test.origin, err, test.wantErr)
+		}
+	}
+}
+
 func TestCovGitGitHubLowLevel(t *testing.T) {
 	gitAvailable(t)
 	nonGithub := repoWithOrigin(t, "https://gitlab.com/acme/tool.git")

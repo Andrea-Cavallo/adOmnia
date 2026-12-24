@@ -17,6 +17,7 @@ export interface HostAccount {
   provider: 'github' | 'gitlab' | 'bitbucket' | 'azure'
   baseURL: string
   username: string
+  hostPattern: string
 }
 
 export interface TerminalResult {

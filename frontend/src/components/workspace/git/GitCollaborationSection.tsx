@@ -60,7 +60,7 @@ export function GitCollaborationSection({ repoPath, currentBranch, branches, rem
     if (repoPath && match.name && match.email) void GitSync.ConfigureUser(repoPath, match.name, match.email).catch(() => undefined)
   }, [profiles, remotes, repoPath])
 
-  const account = { provider: draft.provider, baseURL: draft.baseURL, username: draft.username }
+  const account = { provider: draft.provider, baseURL: draft.baseURL, username: draft.username, hostPattern: draft.hostPattern }
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key); setError(''); setNotice('')
     try { await fn() } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) } finally { setBusy('') }
