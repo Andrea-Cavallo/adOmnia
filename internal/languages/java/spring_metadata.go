@@ -19,6 +19,8 @@ const (
 	maxSpringMetadataArtifacts = 20_000
 	metadataCheckpointEvery    = 200
 	maxMetadataJSONBytes       = 4 << 20
+	// maxQuarkusMetadataBytes bounds the aggregate metadata read from one jar.
+	maxQuarkusMetadataBytes = 16 << 20
 )
 
 // Stato della cache dei metadata: dice se le proprietà note sono complete o ancora da costruire.

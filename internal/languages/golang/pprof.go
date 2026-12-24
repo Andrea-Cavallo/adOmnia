@@ -1,8 +1,11 @@
 package golang
 
 import (
+	"bytes"
+	"compress/gzip"
 	"fmt"
 	"go/build"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,6 +107,27 @@ type ProfileFile struct {
 	Kind     string `json:"kind"`
 	Size     int64  `json:"size"`
 	Modified string `json:"modified"`
+}
+
+// parseProfileCapped parses a pprof profile bounding the gzip expansion: the stored
+// size cap alone would let a small crafted file decompress into gigabytes of protobuf.
+func parseProfileCapped(data []byte) (*profile.Profile, error) {
+	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
+		zr, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return nil, err
+		}
+		defer zr.Close()
+		expanded, err := io.ReadAll(io.LimitReader(zr, maxProfileSize+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(expanded) > maxProfileSize {
+			return nil, fmt.Errorf("profile expands beyond the %d byte limit", maxProfileSize)
+		}
+		return profile.ParseData(expanded)
+	}
+	return profile.ParseData(data)
 }
 
 func profileKind(name string) string {
@@ -495,7 +519,7 @@ func LoadProfile(root string, relativePath string) (ProfileReport, error) {
 	if err != nil {
 		return ProfileReport{}, fmt.Errorf("reading the profile failed: %w", err)
 	}
-	parsed, err := profile.ParseData(data)
+	parsed, err := parseProfileCapped(data)
 	if err != nil {
 		return ProfileReport{}, fmt.Errorf("invalid pprof profile: %w", err)
 	}

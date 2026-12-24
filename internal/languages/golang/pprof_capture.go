@@ -14,8 +14,6 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
-
-	"github.com/google/pprof/profile"
 )
 
 // Profili catturati da un servizio in esecuzione che espone net/http/pprof. Sono gli unici modi per
@@ -141,7 +139,7 @@ func CaptureLiveProfile(ctx context.Context, root string, request LiveProfileReq
 	if err != nil {
 		return ProfileFile{}, err
 	}
-	if _, err := profile.ParseData(data); err != nil {
+	if _, err := parseProfileCapped(data); err != nil {
 		return ProfileFile{}, fmt.Errorf("the response from %s is not a pprof profile: %w", endpoint, err)
 	}
 	name := fmt.Sprintf("%s-%s.pprof", prefix, time.Now().Format("20060102-150405"))

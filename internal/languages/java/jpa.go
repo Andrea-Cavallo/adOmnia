@@ -4,8 +4,26 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
+	"sort"
 	"strings"
 )
+
+// lineIndex returns the sorted byte offsets of the newlines in data, so line
+// numbers are a binary search instead of a recount from byte 0 per element.
+func lineIndex(data []byte) []int {
+	var index []int
+	for i, b := range data {
+		if b == '\n' {
+			index = append(index, i)
+		}
+	}
+	return index
+}
+
+// lineAt is the 1-based line of the byte offset, given the index from lineIndex.
+func lineAt(index []int, offset int64) int {
+	return 1 + sort.Search(len(index), func(i int) bool { return int64(index[i]) >= offset })
+}
 
 // PersistenceUnit is a <persistence-unit> of META-INF/persistence.xml.
 type PersistenceUnit struct {
@@ -44,6 +62,7 @@ var (
 func PersistenceUnits(data []byte) []PersistenceUnit {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Strict = false
+	lines := lineIndex(data)
 	var units []PersistenceUnit
 	for {
 		offset := decoder.InputOffset()
@@ -76,7 +95,7 @@ func PersistenceUnits(data []byte) []PersistenceUnit {
 			dataSource = strings.TrimSpace(unit.NonJTA)
 		}
 		units = append(units, PersistenceUnit{
-			Name: unit.Name, Line: 1 + bytes.Count(data[:offset], []byte("\n")), DataSource: dataSource,
+			Name: unit.Name, Line: lineAt(lines, offset), DataSource: dataSource,
 			URL: firstProperty(properties, jdbcURLProperties), User: firstProperty(properties, jdbcUserProperties),
 		})
 	}
@@ -141,6 +160,7 @@ type EARWebModule struct {
 func EARWebModules(data []byte) []EARWebModule {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	decoder.Strict = false
+	lines := lineIndex(data)
 	var modules []EARWebModule
 	for {
 		offset := decoder.InputOffset()
@@ -160,7 +180,7 @@ func EARWebModules(data []byte) []EARWebModule {
 			return modules
 		}
 		if uri := strings.TrimSpace(web.URI); uri != "" {
-			modules = append(modules, EARWebModule{URI: uri, ContextRoot: strings.TrimSpace(web.ContextRoot), Line: 1 + bytes.Count(data[:offset], []byte("\n"))})
+			modules = append(modules, EARWebModule{URI: uri, ContextRoot: strings.TrimSpace(web.ContextRoot), Line: lineAt(lines, offset)})
 		}
 	}
 }
