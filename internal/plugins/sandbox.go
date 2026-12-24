@@ -444,7 +444,7 @@ func checkPrivateIP(rawURL string) error {
 	}
 
 	// Resolve to IP — fail closed: se non risolvable, blocca.
-	ips, err := net.LookupHost(host)
+	ips, err := net.LookupHost(host) // #nosec G704 -- this lookup is the SSRF check: it resolves the host to refuse private addresses, failing closed
 	if err != nil {
 		return fmt.Errorf("blocked: cannot resolve host %q: %w", host, err)
 	}

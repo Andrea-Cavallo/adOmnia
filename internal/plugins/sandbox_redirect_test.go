@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -57,7 +58,7 @@ func TestHTTPFetchClientRedirectPolicy(t *testing.T) {
 	if err := client.CheckRedirect(publicReq, via[:1]); err != nil {
 		t.Fatalf("a public redirect target must stay allowed: %v", err)
 	}
-	if err := client.CheckRedirect(publicReq, via); err != http.ErrUseLastResponse {
+	if err := client.CheckRedirect(publicReq, via); !errors.Is(err, http.ErrUseLastResponse) {
 		t.Fatalf("the 10-hop limit must be kept, got %v", err)
 	}
 	privateReq, _ := http.NewRequest("GET", "http://169.254.169.254/latest/meta-data/", nil)

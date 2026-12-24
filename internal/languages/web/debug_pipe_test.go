@@ -50,7 +50,7 @@ func TestDebugAdapterUsesUserOwnedPipeInsteadOfTCP(t *testing.T) {
 			_ = conn.Close()
 		}
 	}()
-	for attempt := 0; attempt < 2; attempt++ {
+	for attempt := range 2 {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		conn, err := spec.Dial(ctx)
 		cancel()

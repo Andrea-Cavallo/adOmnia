@@ -386,10 +386,10 @@ func TestPackageName(t *testing.T) {
 func TestNewListeningPortIgnoresStrangerSockets(t *testing.T) {
 	manager, _ := testManager(Hooks{ListPorts: func() ([]Port, error) {
 		return []Port{
-			{Port: 5432, PID: 10, Process: "postgres.exe"},      // another process entirely
-			{Port: 8082, PID: 99, Process: "stranger.exe"},      // not ours
+			{Port: 5432, PID: 10, Process: "postgres.exe"},       // another process entirely
+			{Port: 8082, PID: 99, Process: "stranger.exe"},       // not ours
 			{Port: 8083, PID: 88, Process: "__debug_bin999.exe"}, // a debugger child of another session
-			{Port: 8081, PID: 21, Process: "myapp.exe"},         // our own process
+			{Port: 8081, PID: 21, Process: "myapp.exe"},          // our own process
 		}, nil
 	}})
 	if got := manager.newListeningPort(21); got != 8081 {

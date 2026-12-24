@@ -17,11 +17,10 @@ func TestInspectRefusesOversizedPackageJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := Inspect(dir, dir)
-	var manifestErr *ManifestError
 	if err == nil {
 		t.Fatal("expected ManifestError for oversized package.json")
 	}
-	if !errors.As(err, &manifestErr) {
+	if _, ok := errors.AsType[*ManifestError](err); !ok {
 		t.Fatalf("expected ManifestError, got %T: %v", err, err)
 	}
 }

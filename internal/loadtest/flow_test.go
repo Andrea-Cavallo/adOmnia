@@ -279,11 +279,11 @@ func TestFlowValidationBoundsStepsRetriesAndDelay(t *testing.T) {
 	}
 
 	bad := map[string]func(*Flow){
-		"maxSteps over the cap":     func(f *Flow) { f.Graph.Settings.MaxSteps = 10001 },
-		"negative retry count":      func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = -1 },
-		"retry count over the cap":  func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = 11 },
-		"negative delay":            func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = -1 },
-		"delay over the cap":        func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = 60001 },
+		"maxSteps over the cap":    func(f *Flow) { f.Graph.Settings.MaxSteps = 10001 },
+		"negative retry count":     func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = -1 },
+		"retry count over the cap": func(f *Flow) { f.Graph.Nodes[1].Config.RetryCount = 11 },
+		"negative delay":           func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = -1 },
+		"delay over the cap":       func(f *Flow) { f.Graph.Nodes[1].Config.DelayMs = 60001 },
 	}
 	for name, mutate := range bad {
 		f := valid()

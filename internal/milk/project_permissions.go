@@ -140,7 +140,7 @@ func mainWorktree(root string) string {
 	}
 	// Il back-pointer <main>/.git/worktrees/<name>/gitdir deve puntare al .git di root:
 	// senza di esso (o con uno estraneo) la cartella e' trattata come progetto proprio.
-	backData, err := os.ReadFile(filepath.Join(gitdir, "gitdir"))
+	backData, err := os.ReadFile(filepath.Join(gitdir, "gitdir")) // #nosec G703 -- read-only probe: the path must end in .git/worktrees/<name> and its content is only compared
 	if err != nil {
 		return root
 	}

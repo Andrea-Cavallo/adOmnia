@@ -229,7 +229,7 @@ func TestExecuteRedirectRules(t *testing.T) {
 	if noFollow.Status != http.StatusFound {
 		t.Fatalf("redirects off must return the 302: %+v", noFollow)
 	}
-	stripped := decodeResponse(t, Execute(marshalRequest(t, HTTPExecRequest{Method: "GET", URL: source.URL + "/go", Headers: headers, FollowRedirects: true, StripAuthOnRedirect: boolPtr(true)})))
+	stripped := decodeResponse(t, Execute(marshalRequest(t, HTTPExecRequest{Method: "GET", URL: source.URL + "/go", Headers: headers, FollowRedirects: true, StripAuthOnRedirect: new(true)})))
 	if stripped.Body != "auth=" {
 		t.Fatalf("cross-host redirect must drop Authorization: %q", stripped.Body)
 	}

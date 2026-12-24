@@ -108,7 +108,7 @@ func validImportPath(importPath string) bool {
 	if strings.ContainsAny(importPath, `\`) || filepath.IsAbs(slashed) || filepath.Clean(slashed) != slashed {
 		return false
 	}
-	for _, element := range strings.Split(importPath, "/") {
+	for element := range strings.SplitSeq(importPath, "/") {
 		if element == "" || element == "." || element == ".." {
 			return false
 		}

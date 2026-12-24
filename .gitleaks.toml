@@ -12,6 +12,7 @@ paths = [
   '''(^|/)internal/ide/security/security_test\.go$''',
   '''(^|/)frontend/src/lib/aiRedaction\.test\.ts$''',
   '''(^|/)frontend/src/lib/loginspector/chainToFlow\.test\.ts$''',
+  '''(^|/)frontend/src/lib/teamWorkspace\.test\.ts$''',
 ]
 
 [[allowlists]]

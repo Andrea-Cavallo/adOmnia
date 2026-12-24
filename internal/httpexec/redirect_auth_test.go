@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-func boolPtr(v bool) *bool { return &v }
-
 // TestRedirectDropsCredentialsOnSchemeAndPortChange proves that Authorization/Cookie
 // headers never survive a redirect that changes scheme (https->http downgrade) or port,
 // even on the same host and even when StripAuthOnRedirect is explicitly disabled
@@ -47,7 +45,7 @@ func TestRedirectDropsCredentialsOnSchemeAndPortChange(t *testing.T) {
 // host: the plain-text hop must not receive the headers, with the strip option both
 // defaulted and explicitly disabled.
 func TestRedirectDropsCredentialsOnDowngrade(t *testing.T) {
-	for _, strip := range []*bool{nil, boolPtr(false), boolPtr(true)} {
+	for _, strip := range []*bool{nil, new(false), new(true)} {
 		seen := make(chan string, 1)
 		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			seen <- r.Header.Get("Authorization")
@@ -90,12 +88,12 @@ func TestRedirectStripAuthPolicy(t *testing.T) {
 	}{
 		{"same origin", &url.URL{Scheme: "https", Host: "example.com"}, nil, true},
 		{"scheme downgrade", &url.URL{Scheme: "http", Host: "example.com"}, nil, false},
-		{"scheme downgrade opted out", &url.URL{Scheme: "http", Host: "example.com"}, boolPtr(false), false},
+		{"scheme downgrade opted out", &url.URL{Scheme: "http", Host: "example.com"}, new(false), false},
 		{"port change", &url.URL{Scheme: "https", Host: "example.com:8443"}, nil, false},
-		{"port change opted out", &url.URL{Scheme: "https", Host: "example.com:8443"}, boolPtr(false), false},
+		{"port change opted out", &url.URL{Scheme: "https", Host: "example.com:8443"}, new(false), false},
 		{"host change default strip", &url.URL{Scheme: "https", Host: "other.example"}, nil, false},
-		{"host change explicit strip", &url.URL{Scheme: "https", Host: "other.example"}, boolPtr(true), false},
-		{"host change opted out", &url.URL{Scheme: "https", Host: "other.example"}, boolPtr(false), true},
+		{"host change explicit strip", &url.URL{Scheme: "https", Host: "other.example"}, new(true), false},
+		{"host change opted out", &url.URL{Scheme: "https", Host: "other.example"}, new(false), true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
