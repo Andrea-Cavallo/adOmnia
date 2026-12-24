@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { Suspense, lazy, useState, type ComponentType } from 'react'
 import { useCodeStudioRuntimeContext } from '@/stores/codeStudioRuntimeContext'
 import { Braces, Crosshair, FolderTree, Minus, Sparkles } from 'lucide-react'
@@ -45,6 +46,7 @@ export function CodeStudioSidePane({ session, document }: CodeStudioSidePaneProp
   const pane = useCodeStudioAssistantStore((state) => state.pane)
   const detached = useStudioTools((state) => isChatPane(pane) && state.detached.includes(toolKey(session.id, pane)))
   const assistantOpen = isChatPane(pane)
+  const remote = isRemoteSessionId(session.id)
   // L'hub AI resta una scheda sempre visibile accanto alle altre (non più solo un bottone della
   // stripe): selezionarla apre l'hub sull'ultimo provider, le altre lo chiudono.
   const tabs = TABS.filter(({ id }) => id !== 'context' || hasGo)
@@ -58,7 +60,9 @@ export function CodeStudioSidePane({ session, document }: CodeStudioSidePaneProp
   const content = pane === 'a0'
     ? <Suspense fallback={<div className="p-3 text-[10px] text-text-4">Loading a0…</div>}><AICompanion /></Suspense>
     : assistantOpen
-      ? <CodeStudioAiHubPanel session={session} document={document} />
+      ? remote
+        ? <p role="note" className="m-3 rounded-md border border-border-1 bg-surface-2 p-3 text-[12px] leading-5 text-text-3">AI assistants are not available in Remote SSH sessions yet. They work on folders of this computer, and this project is on the server.</p>
+        : <CodeStudioAiHubPanel session={session} document={document} />
       : visibleTab === 'structure'
         ? <CodeStudioStructure sessionId={session.id} document={document} />
         : visibleTab === 'context'
@@ -75,7 +79,7 @@ export function CodeStudioSidePane({ session, document }: CodeStudioSidePaneProp
         ))}
         <button type="button" onClick={() => useCodeStudioStore.getState().updateLayout({ structureOpen: false })} aria-label="Hide Structure pane" title="Hide · Alt+7" className="code-studio-icon-button ml-auto mr-1 h-6 w-6"><Minus size={14} /></button>
       </div>
-      {isChatPane(pane) && <div className="flex justify-end border-b border-border-1 px-2"><StudioToolControls session={session.id} tool={pane} defaultPlacement="right" /></div>}
+      {isChatPane(pane) && !remote && <div className="flex justify-end border-b border-border-1 px-2"><StudioToolControls session={session.id} tool={pane} defaultPlacement="right" /></div>}
       {!detached && content}
     </aside>
   )

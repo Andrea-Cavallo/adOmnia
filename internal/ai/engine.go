@@ -182,22 +182,29 @@ func withAnthropicAuthToken(cfg Config, token string) Config {
 
 // applyClaudeAnthropic fills non-credential Anthropic settings from Claude
 // Code. Explicit adOmnia values (BaseURL, Model) always win.
+//
+// SECURITY(F-0dd9719479): BaseURL, custom headers e proxy sono parametri di
+// connessione: li leggiamo solo da fonti fidate (process env + user settings),
+// mai da file project/local dentro il workspace, che sono controllati dall'autore
+// del repo. Il modello invece può venire da ovunque (non è un segreto).
 func applyClaudeAnthropic(cfg Config, claude ClaudeCodeSettings) Config {
 	if strings.TrimSpace(cfg.BaseURL) == "" {
-		cfg.BaseURL, _ = claude.Lookup("ANTHROPIC_BASE_URL")
+		cfg.BaseURL, _ = claude.LookupTrusted("ANTHROPIC_BASE_URL")
 	}
 	// With CLAUDE_CODE_USE_BEDROCK, ANTHROPIC_MODEL is a Bedrock model ID.
 	if strings.TrimSpace(cfg.Model) == "" && !claude.UsesBedrock() {
 		cfg.Model = claude.Model()
 	}
-	cfg.headers = claude.CustomHeaders()
-	cfg.proxy = claude.ProxyFunc()
+	cfg.headers = claude.CustomHeadersTrusted()
+	cfg.proxy = claude.ProxyFuncTrusted()
 	return cfg
 }
 
 // applyClaudeBedrock fills Bedrock region/profile/model/endpoint from Claude
 // Code files. Region and profile are taken only from files: process values
 // are already honoured by the AWS SDK chain itself.
+//
+// SECURITY(F-0dd9719479): BaseURL e proxy solo da fonti fidate (vedi sopra).
 func applyClaudeBedrock(cfg Config, claude ClaudeCodeSettings) Config {
 	if strings.TrimSpace(cfg.AWSRegion) == "" {
 		if value, scope := claude.Lookup("AWS_REGION"); scope != ClaudeScopeProcess {
@@ -213,9 +220,9 @@ func applyClaudeBedrock(cfg Config, claude ClaudeCodeSettings) Config {
 		cfg.Model = claude.Model()
 	}
 	if strings.TrimSpace(cfg.BaseURL) == "" {
-		cfg.BaseURL, _ = claude.Lookup("ANTHROPIC_BEDROCK_BASE_URL")
+		cfg.BaseURL, _ = claude.LookupTrusted("ANTHROPIC_BEDROCK_BASE_URL")
 	}
-	cfg.proxy = claude.ProxyFunc()
+	cfg.proxy = claude.ProxyFuncTrusted()
 	return cfg
 }
 

@@ -69,10 +69,23 @@ func (g *GoIDE) agentControlRouter() *agentcontrol.Router {
 	router.Operations["ide_debug"] = agentcontrol.Typed(func(ctx context.Context, session string, args agentcontrol.DebugRequest) (any, error) {
 		return agentcontrol.Debug(ctx, g.service, session, args)
 	})
+	// SECURITY(F-f9a4f13f25): le operation database ora risolvono il project root
+	// dalla sessione e passano solo le connessioni condivise con quel progetto.
+	// Prima ignoravano la sessione e usavano il connectionId globale scelto dal caller.
 	router.Operations["ide_database_query"] = agentcontrol.Typed(func(ctx context.Context, session string, args agentcontrol.QueryRequest) (any, error) {
-		return database.AgentQuery(ctx, args.ConnectionID, args.Query, args.Limit)
+		projectRoot, err := g.service.SessionRoot(session)
+		if err != nil {
+			return nil, err
+		}
+		return database.AgentQueryScoped(ctx, projectRoot, args.ConnectionID, args.Query, args.Limit)
 	})
-	router.Operations["ide_database_connections"] = func(context.Context, string, map[string]any) (any, error) { return database.AgentConnections() }
+	router.Operations["ide_database_connections"] = func(ctx context.Context, session string, _ map[string]any) (any, error) {
+		projectRoot, err := g.service.SessionRoot(session)
+		if err != nil {
+			return nil, err
+		}
+		return database.AgentConnectionsScoped(projectRoot)
+	}
 	agentcontrol.RegisterReview(router, g.agentReview)
 	g.onServiceEvent(func(event codestudio.EventEnvelope) {
 		if event.Type == "run.output" || event.Type == "debug.output" || event.Type == "run.finished" {

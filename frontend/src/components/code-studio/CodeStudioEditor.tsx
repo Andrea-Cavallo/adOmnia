@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor } from '@monaco-editor/react'
 import { AlertTriangle, GitCompare, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { CodeStudioEditorTabActions } from './CodeStudioEditorTabActions'
 import { CodeStudioInspectionWidget } from './CodeStudioInspectionWidget'
 import { CodeStudioCodeEditor, beforeCodeStudioMount, useCodeStudioEditorTheme } from './CodeStudioCodeEditor'
@@ -124,7 +125,7 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
       )}
       {active.externalState && (
         <div className="flex shrink-0 items-center gap-2 border-b border-warning/30 bg-warning/10 px-2 py-1.5 text-[10px] text-warning">
-          <AlertTriangle size={12} /> This file changed on disk. Your buffer was preserved.
+          <AlertTriangle size={12} /> This file changed on {isRemoteSessionId(active.document.sessionId) ? 'the server' : 'disk'}. Your buffer was preserved.
           <button type="button" onClick={() => resolveExternalChange(active.document.id, 'reload')} className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-warning/10"><RotateCcw size={10} /> Reload</button>
           <button type="button" onClick={() => resolveExternalChange(active.document.id, 'keep')} className="rounded px-1.5 py-0.5 hover:bg-warning/10">Keep mine</button>
           <button type="button" onClick={() => setCompare((value) => !value)} className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-warning/10"><GitCompare size={10} /> {compare ? 'Editor' : 'Compare'}</button>

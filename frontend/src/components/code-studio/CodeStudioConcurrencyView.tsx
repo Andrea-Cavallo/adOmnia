@@ -1,3 +1,4 @@
+import { projectStorageKey } from '@/lib/code-studio/remoteSession'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, ArrowRight, Copy, Droplets, Gauge, Layers, Lock, OctagonAlert, RefreshCw, Rocket, Search, Trash2, Users, Zap, type LucideIcon } from 'lucide-react'
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
@@ -49,7 +50,7 @@ export function useRaceReports(sessionId: string): { reports: RaceReport[]; late
   const executions = useCodeStudioStore((state) => state.executions)
   const consoleByRun = useCodeStudioStore((state) => state.consoleByRun)
   const debuggers = useCodeStudioDebugStore((state) => state.debuggers)
-  const projectRoot = useCodeStudioStore((state) => state.sessions.find((session) => session.id === sessionId)?.project.rootPath ?? '')
+  const projectRoot = useCodeStudioStore((state) => projectStorageKey(sessionId, state.sessions.find((session) => session.id === sessionId)?.project.rootPath ?? ''))
   const [savedSources, setSavedSources] = useState<RaceHistorySource[]>([])
   const liveSources = useMemo(() => {
     const sources: Array<RaceSource & { at: number }> = []

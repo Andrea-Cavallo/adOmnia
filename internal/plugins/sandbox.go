@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -412,25 +413,24 @@ func hostHTTPFetch(ctx context.Context, args jsonv1.RawMessage) (jsonv1.RawMessa
 }
 
 // checkPrivateIP blocks requests to private/loopback addresses.
+// SECURITY(F-2dd335aecf): usa net/url.Parse per estrarre l'host (prima il parsing
+// manuale troncava al primo ':' producing host come "user@127.0.0.1" che falliva
+// la LookupHost e il ramo di errore ritornava nil = allow). Ora fallisce chiuso:
+// se non riesce a resolve l'host, blocca la richiesta.
 func checkPrivateIP(rawURL string) error {
-	// Extract host from URL
-	// Simple approach: find host portion
-	host := rawURL
-	if idx := strings.Index(host, "://"); idx != -1 {
-		host = host[idx+3:]
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("blocked: invalid URL: %w", err)
 	}
-	if idx := strings.Index(host, "/"); idx != -1 {
-		host = host[:idx]
-	}
-	if idx := strings.Index(host, ":"); idx != -1 {
-		host = host[:idx]
+	host := parsed.Hostname()
+	if host == "" {
+		return fmt.Errorf("blocked: URL has no host")
 	}
 
-	// Resolve to IP
+	// Resolve to IP — fail closed: se non risolvable, blocca.
 	ips, err := net.LookupHost(host)
 	if err != nil {
-		// Allow if we can't resolve — the HTTP client will fail anyway
-		return nil
+		return fmt.Errorf("blocked: cannot resolve host %q: %w", host, err)
 	}
 
 	for _, ipStr := range ips {

@@ -115,6 +115,11 @@ func TestCamelDebugStatusPreviewInstallAndSetup(t *testing.T) {
 		t.Fatal("missing session must fail")
 	}
 
+	// SECURITY(F-52849123e5): CamelDebugStatus ora richiede AuthorizationPermitted.
+	if _, err := service.SetToolAuthorization(id, true); err != nil {
+		t.Fatal(err)
+	}
+
 	// Isolate the machine JDKs/PATH so ListJVMs deterministically fails.
 	empty := t.TempDir()
 	t.Setenv("JAVA_HOME", "")
@@ -170,6 +175,10 @@ func TestCamelDebugStatusPreviewInstallAndSetup(t *testing.T) {
 	}
 	if _, err := service.InstallCamelDebugger("missing", true); err == nil {
 		t.Fatal("missing session install must fail")
+	}
+	// Revoca la fiducia: l'install deve fallire con "trust".
+	if _, err := service.SetToolAuthorization(id, false); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := service.InstallCamelDebugger(id, true); err == nil || !strings.Contains(err.Error(), "trust") {
 		t.Fatalf("untrusted install = %v", err)

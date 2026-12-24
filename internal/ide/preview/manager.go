@@ -2,6 +2,8 @@ package preview
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -12,6 +14,17 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
 )
+
+// newPreviewToken genera un segreto per-sessione per il bridge live preview.
+// SECURITY(F-66a977eec6): live.js lo richiede dal fragment dell'URL prima di
+// accettare comandi o inviare telemetry all'host che incornicia la pagina.
+func newPreviewToken() string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(buf)
+}
 
 // Mode dice come l'anteprima viene prodotta.
 type Mode string
@@ -80,6 +93,12 @@ type Preview struct {
 	StartedAt time.Time `json:"startedAt"`
 	// Subscribers è il numero di pagine collegate al live reload (solo statico).
 	Subscribers int `json:"subscribers,omitzero"`
+	// Token è un segreto per-sessione che il frontend mette nel fragment dell'URL
+	// dell'iframe e live.js richiede prima di attivare il bridge. Senza di esso
+	// ANY sito web che incornicia la preview URL diventerebbe l'host fidato,
+	// leggendo DOM, console, URL di rete e prendendo il controllo del design bridge.
+	// SECURITY(F-66a977eec6).
+	Token string `json:"token,omitempty"`
 }
 
 // Launcher è la parte del ProcessManager che serve al supervisore dei dev server.
@@ -147,6 +166,7 @@ func (m *Manager) StartStatic(request StaticRequest) (Preview, error) {
 		preview: Preview{
 			ID: request.ID, SessionID: request.SessionID, Mode: ModeStatic, State: StateReady, URL: server.URL(), DirectURL: server.URL(), Bridged: true, Port: server.Port(),
 			Root: server.Root(), Label: request.Label, Entry: request.Entry, StartedAt: time.Now().UTC(),
+			Token: newPreviewToken(),
 		},
 	}
 	m.mu.Lock()
@@ -221,6 +241,7 @@ func (m *Manager) StartDevServer(request DevServerRequest) (Preview, error) {
 	state := &entry{tail: tail, done: make(chan struct{}), preview: Preview{
 		ID: request.ID, SessionID: request.SessionID, Mode: ModeDevServer, State: StateStarting, Root: spec.WorkingDirectory,
 		Label: request.Label, Command: spec.DisplayCommand, StartedAt: time.Now().UTC(),
+		Token: newPreviewToken(),
 	}}
 	spec.OnExit = func(execution run.Execution) {
 		if m.releaseChild != nil && execution.PID > 0 {

@@ -42,6 +42,9 @@ wails3 task build
 wails3 task package
 ```
 
+Every platform build first compiles the two Linux Remote SSH helpers (amd64, arm64) and embeds them in the executable,
+also for `package`, `windows:installer` and the release workflows.
+
 Set release metadata through environment variables:
 
 ```bash

@@ -317,6 +317,13 @@ export function importCollectionsFromText(text: string, forced: CollectionFormat
   if (isBruText || forced === 'bruno') {
     try {
       const col = parseBruFile(text)
+      const bruScripts = countEmbeddedScripts([col])
+      if (bruScripts > 0) {
+        warnings.push(
+          `${bruScripts} request${bruScripts > 1 ? 's contain' : ' contains'} embedded scripts (Bruno script:* sections). ` +
+          `They run automatically on send with access to environment variables and network. Review before sending.`
+        )
+      }
       return { collections: [col], format: 'bruno', warnings }
     } catch (e) {
       if (forced === 'bruno') throw e
@@ -346,7 +353,37 @@ export function importCollectionsFromText(text: string, forced: CollectionFormat
       : detect === 'openapi' ? [openApiToCollection(JSON.stringify(json))]
       : importAdomnia(json)
   if (!collections.length) throw new Error('No collections found in the selected file.')
+  // SECURITY(F-a9cacac4d6): rileviamo script embedded nelle collection importate
+  // (Postman event, Insomnia preRequestScript/afterResponseScript, Bruno script:*,
+  // adomnia scripts). Prima venivano salvati verbatim come req.scripts senza alcun
+  // warning: all'invio della request vengono eseguiti automaticamente in un Worker
+  // con accesso a pm.environment (tutte le env incl. secret) e fetch di rete.
+  const scriptCount = countEmbeddedScripts(collections)
+  if (scriptCount > 0) {
+    warnings.push(
+      `${scriptCount} request${scriptCount > 1 ? 's contain' : ' contains'} embedded pre-request/test scripts. ` +
+      `They run automatically when you send the request, with access to all environment variables (including secrets) and network. ` +
+      `Review them before sending, or remove them from the request settings.`
+    )
+  }
   return { collections, format: detect, warnings }
+}
+
+// Conta le request con script embedded in un albero di collection.
+function countEmbeddedScripts(collections: Collection[]): number {
+  let count = 0
+  const walk = (list: TreeNode[]) => {
+    for (const node of list) {
+      if (node.type === 'request') {
+        const scripts = (node as RequestItem).scripts
+        if (scripts && (scripts.pre?.trim() || scripts.post?.trim() || scripts.tests?.trim())) count++
+      } else if (node.type === 'folder' && node.children) {
+        walk(node.children)
+      }
+    }
+  }
+  for (const col of collections) walk(col.children ?? [])
+  return count
 }
 
 export function exportCollectionPayload(collection: Collection, format: ExportFormat): string {

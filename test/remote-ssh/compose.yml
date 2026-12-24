@@ -1,0 +1,26 @@
+# Two targets with the same project path and different content (P1.1, ISO tests).
+services:
+  target-a:
+    build: .
+    environment: { TARGET: a }
+    ports: ["127.0.0.1:2222:22"]
+    volumes: ["./keys/id_ed25519.pub:/seed-keys/id_ed25519.pub:ro"]
+    healthcheck: { test: ["CMD", "pgrep", "-x", "sshd"], interval: 2s, retries: 15 }
+  target-b:
+    build: .
+    environment: { TARGET: b }
+    ports: ["127.0.0.1:2223:22"]
+    volumes: ["./keys/id_ed25519.pub:/seed-keys/id_ed25519.pub:ro"]
+    healthcheck: { test: ["CMD", "pgrep", "-x", "sshd"], interval: 2s, retries: 15 }
+
+  # P5.7: the same target on arm64, to exercise the arm64 helper. It needs QEMU emulation on an
+  # x86-64 host (Docker Desktop provides it), so it is slow and off by default:
+  #   docker compose --profile arm64 up -d --build --wait   (or: wails3 task remote-ssh:fixture-arm64)
+  target-arm64:
+    build: .
+    platform: linux/arm64
+    profiles: ["arm64"]
+    environment: { TARGET: arm64 }
+    ports: ["127.0.0.1:2224:22"]
+    volumes: ["./keys/id_ed25519.pub:/seed-keys/id_ed25519.pub:ro"]
+    healthcheck: { test: ["CMD", "pgrep", "-x", "sshd"], interval: 2s, retries: 60 }

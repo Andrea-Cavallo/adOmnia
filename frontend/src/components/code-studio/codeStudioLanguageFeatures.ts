@@ -408,13 +408,17 @@ function severity(lsp: number): Monaco.MarkerSeverity | undefined {
   return ({ 1: monaco.MarkerSeverity.Error, 2: monaco.MarkerSeverity.Warning, 3: monaco.MarkerSeverity.Info, 4: monaco.MarkerSeverity.Hint } as Record<number, Monaco.MarkerSeverity>)[lsp]
 }
 
-function markersFor(report: GoIDEDiagnosticsReport): Monaco.editor.IMarkerData[] {
+function markersFor(report: GoIDEDiagnosticsReport, sessionId: string): Monaco.editor.IMarkerData[] {
   return report.diagnostics.map((diagnostic) => ({
     ...toMonacoRange(diagnostic.range),
     severity: severity(diagnostic.severity) ?? monaco.MarkerSeverity.Info,
     message: diagnostic.message,
     source: diagnostic.source || MARKER_OWNER,
     code: diagnostic.code || undefined,
+    relatedInformation: diagnostic.related?.map(({ location, message }) => {
+      const [{ uri, range }] = rememberLocations([location], sessionId)
+      return { resource: uri, message, ...range }
+    }),
   }))
 }
 
@@ -436,8 +440,8 @@ function applyMarkers(): void {
     const uri = document ? fileUri(document.document.uri) : ''
     const gopls = sessionId ? reportFor(state.diagnostics[sessionId], uri) : null
     const lint = sessionId ? reportFor(state.lint[sessionId]?.reports, uri) : null
-    monaco.editor.setModelMarkers(model, MARKER_OWNER, gopls ? markersFor(gopls) : [])
-    monaco.editor.setModelMarkers(model, LINT_MARKER_OWNER, lint ? markersFor(lint) : [])
+    monaco.editor.setModelMarkers(model, MARKER_OWNER, gopls && sessionId ? markersFor(gopls, sessionId) : [])
+    monaco.editor.setModelMarkers(model, LINT_MARKER_OWNER, lint && sessionId ? markersFor(lint, sessionId) : [])
   }
 }
 

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -21,6 +23,9 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared"
 )
+
+// ErrDocumentConflict refuses a save over a file that changed on disk after it was read.
+var ErrDocumentConflict = errors.New("the file was modified externally; reload it, compare it or confirm the overwrite")
 
 const (
 	MaxDocumentBytes    = workspace.MaxDocumentBytes
@@ -276,9 +281,12 @@ func (m *DocumentManager) SaveDocument(session Session, documentID DocumentID, c
 		return OpenDocument{}, err
 	}
 	if !force && expectedDiskToken != "" && currentToken != expectedDiskToken {
-		return OpenDocument{}, fmt.Errorf("the file was modified externally; reload it, compare it or confirm the overwrite")
+		return OpenDocument{}, ErrDocumentConflict
 	}
 	if err := atomicWriteFile(path, []byte(content), info.Mode().Perm()); err != nil {
+		if errors.Is(err, syscall.ENOSPC) {
+			return OpenDocument{}, fmt.Errorf("the disk is full: %s was not changed and your edits are still in the editor: %w", record.document.Name, err)
+		}
 		return OpenDocument{}, err
 	}
 	savedContent, savedInfo, token, err := readTextFile(path)

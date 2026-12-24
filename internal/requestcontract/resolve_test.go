@@ -13,12 +13,14 @@ import (
 )
 
 func TestBuildHTTPPayloadCreatesMultipartFieldsAndFiles(t *testing.T) {
-	filePath := filepath.Join(t.TempDir(), "sample.txt")
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "sample.txt")
 	if err := os.WriteFile(filePath, []byte("file-content"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	req := Request{ID: "multipart", Method: "POST", URL: "https://example.test/upload", Bodies: []Body{{Type: "formdata", Form: []KVRow{{Key: "name", Value: "sample", Enabled: true}, {Key: "document", Value: "@file:" + filePath, Enabled: true}}}}}
-	payload, skip, err := BuildHTTPPayload(req, Options{})
+	// SECURITY(F-ad9374c95c): @file: richiede AllowedFileBaseDir; qui il file è dentro dir.
+	payload, skip, err := BuildHTTPPayload(req, Options{AllowedFileBaseDir: dir})
 	if err != nil || skip != "" {
 		t.Fatalf("skip = %q, err = %v", skip, err)
 	}

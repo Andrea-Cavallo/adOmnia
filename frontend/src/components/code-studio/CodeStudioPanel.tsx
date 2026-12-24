@@ -35,6 +35,10 @@ import { CodeStudioSecretsPrompt } from './CodeStudioSecretsPrompt'
 import { CodeStudioHierarchyDialog } from './CodeStudioHierarchyDialog'
 import { CodeStudioGoWorkDialog } from './CodeStudioGoWorkDialog'
 import { CodeStudioCloneDialog } from './CodeStudioCloneDialog'
+import { CodeStudioRemoteSSHDialog } from './CodeStudioRemoteSSHDialog'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
+import { useRemoteToolsStore } from '@/stores/codeStudioRemoteTools'
+import { isRemoteSessionId, localSessions } from '@/lib/code-studio/remoteSession'
 import { CodeStudioGenerateMenu } from './CodeStudioGenerateMenu'
 import { useAppStore } from '@/stores/app'
 import { CodeStudioToolbar } from './CodeStudioToolbar'
@@ -252,7 +256,9 @@ export function CodeStudioPanel() {
     ? store.sessions.filter((session) => session.id === pinnedSessionId)
     : sessionsInWorkspace(store.sessions, store.activeWorkspaceId), [pinnedSessionId, store.activeWorkspaceId, store.sessions])
   const activeSession = useMemo(() => store.sessions.find((session) => session.id === store.activeSessionId) ?? null, [store.activeSessionId, store.sessions])
-  useCodeStudioCopilot(activeSession?.project.realPath ?? null, summary.activeId)
+  // The AI tools work on folders of this computer: a remote path must not select a local one.
+  const localRoot = activeSession && !isRemoteSessionId(activeSession.id) ? activeSession.project.realPath : null
+  useCodeStudioCopilot(localRoot, localRoot ? summary.activeId : null)
   const closeFlow = useCodeStudioCloseFlow(activeSession)
   const sessionExecutions = store.executions.filter((execution) => execution.sessionId === store.activeSessionId)
   const activeRunId = store.activeSessionId ? store.activeRunBySession[store.activeSessionId] : null
@@ -295,9 +301,13 @@ export function CodeStudioPanel() {
   const activeSessionTrusted = activeSession?.project.authorization === 'tooling-permitted'
   const activeSessionHasGo = activeSession ? projectHasGo(activeSession.project) : false
   useEffect(() => {
-    if (!activeSessionId || !activeSessionTrusted || !activeSessionHasGo) return
+    if (!activeSessionId || !activeSessionTrusted) return
+    const remote = isRemoteSessionId(activeSessionId)
+    if (!remote && !activeSessionHasGo) return
     void (async () => {
-      if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
+      // Remote SSH: gli strumenti, gopls compreso, si cercano sul server.
+      if (remote) await useRemoteToolsStore.getState().detect(activeSessionId)
+      else if (!useCodeStudioStore.getState().toolchains[activeSessionId]) await useCodeStudioStore.getState().detectToolchain()
       await useCodeStudioLspStore.getState().ensureStarted(activeSessionId)
     })()
   }, [activeSessionId, activeSessionTrusted, activeSessionHasGo])
@@ -331,7 +341,8 @@ export function CodeStudioPanel() {
       }
       if (command.passThroughWhenUnavailable && availabilityRef.current(command.id) !== true) return
       event.preventDefault()
-      if (command.editorOwned || command.id.startsWith('debug.')) event.stopPropagation()
+      // The key is ours: Monaco must not also run its own default (Ctrl+Shift+K would delete the line).
+      event.stopPropagation()
       if (event.repeat && command.id.startsWith('debug.')) return
       runCommandRef.current(command.id)
     }
@@ -732,7 +743,7 @@ export function CodeStudioPanel() {
 
   const authorize = async (allowed: boolean) => {
     await store.setToolAuthorization(allowed)
-    if (!allowed || !store.activeSessionId) return
+    if (!allowed || !store.activeSessionId || isRemoteSessionId(store.activeSessionId)) return
     await store.detectToolchain()
     await useCodeStudioLspStore.getState().ensureStarted(store.activeSessionId)
   }
@@ -743,7 +754,14 @@ export function CodeStudioPanel() {
   useEffect(() => {
     if (!activeSession || activeSessionTrusted || trustAsked.current.has(activeSession.id)) return
     trustAsked.current.add(activeSession.id)
-    void confirm({
+    const connectionId = connectionOfSession(activeSession.id)
+    const host = connectionId ? useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId : null
+    void confirm(host ? {
+      title: 'Trust this remote folder?',
+      message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run, test and debug the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
+      confirmLabel: 'Trust Folder',
+      cancelLabel: 'Browse Only',
+    } : {
       title: 'Trust this folder?',
       message: `${activeSession.project.rootPath}
 
@@ -764,6 +782,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
     workspaceUndo: !!workspaceHistory?.undo.length,
     workspaceRedo: !!workspaceHistory?.redo.length,
     hasSession: !!activeSession,
+    remoteSession: isRemoteSessionId(activeSession?.id),
     webOnly: !!activeSession && isWebOnlyProject(activeSession.project),
     // Solo con unità non-Go: una cartella libera (nessuna unità) può ancora ospitare sorgenti Go sparsi.
     hasGo: activeSession ? projectProfile(activeSession.project).hasGo || (activeSession.project.units ?? []).length === 0 : undefined,
@@ -959,6 +978,12 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'file.openProject': return void store.openProject()
       case 'file.newProject': return setCreateOpen(true)
       case 'file.clone': return setCloneOpen(true)
+      case 'remote.connect': return void useRemoteSSHStore.getState().show('connect')
+      case 'remote.openFolder': return void useRemoteSSHStore.getState().show('browse')
+      case 'remote.reconnect': { const id = connectionOfSession(activeSession?.id); return void (id && useRemoteSSHStore.getState().reconnect(id)) }
+      case 'remote.disconnect':
+      case 'remote.ports': return useCodeStudioLspStore.getState().showToolWindow('ports')
+      case 'remote.logs': return void useRemoteSSHStore.getState().show('manage', connectionOfSession(activeSession?.id))
       case 'go.goWork': return setGoWorkOpen(true)
       case 'file.save': return void saveDocumentWithActions()
       case 'file.saveAll': return void saveAllWithActions()
@@ -1051,11 +1076,11 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
   // The switch returns whatever the handler returns; the ref only needs a void call.
   runCommandRef.current = (id) => { void runCommand(id) }
 
-  const openRealPaths = new Set(store.sessions.map((session) => session.project.realPath))
+  const openRealPaths = new Set(localSessions(store.sessions).map((session) => session.project.realPath))
   const recentNotOpen = store.recentProjects.filter((project) => !openRealPaths.has(project.realPath))
-  const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={workspaceSessions.map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
+  const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={localSessions(workspaceSessions).map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
-  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
+  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioRemoteSSHDialog /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
   const windowError = windows.error && <ErrorBanner message={windows.error} onClose={windows.clearError} />
   if (!activeSession && pinnedSessionId && store.initialized) {
@@ -1088,7 +1113,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioRecoveryBanner sessionId={activeSession.id} />
       <CodeStudioCrashRecoveryDialog sessionId={activeSession.id} />
       <CodeStudioWorkspace session={activeSession} {...store.layout} zen={zen} onProjectResize={beginResize('projectWidth')} onStructureResize={beginResize('structureWidth', -1)} onBottomResize={beginResize('bottomHeight', -1)} onCursor={setCursor} onRequestCloseDocument={closeFlow.requestCloseDocuments} onRunTarget={(target, anchor) => setRunTargetMenu({ target, ...anchor })} onBookmarks={() => setBookmarksOpen(true)} onDependencies={() => setDependenciesOpen(true)} onCommand={runCommandStable} />
-      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
+      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} remote={isRemoteSessionId(activeSession.id)} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
       <CodeStudioRunTargetPicker
         open={!!runTargetChoice}
         targets={runTargetChoice?.targets ?? []}
@@ -1160,7 +1185,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioBreakpointPopover />
       <CodeStudioBreakpointsDialog sessionId={activeSession.id} />
       {localHistoryOpen && <Suspense fallback={null}><CodeStudioLocalHistoryDialog document={currentActiveDocument()} open onClose={() => setLocalHistoryOpen(false)} /></Suspense>}
-      <CodeStudioCopilotDialog projectRoot={activeSession.project.realPath} projectName={activeSession.project.name} />
+      <CodeStudioCopilotDialog projectRoot={localRoot} projectName={activeSession.project.name} />
       <CodeStudioMilkDialog />
       <CodeStudioClaudeDialog />
       <CodeStudioAgentReviewDialog />

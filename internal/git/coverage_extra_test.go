@@ -563,7 +563,7 @@ func TestCovGitBranchesRemoteAndCommitPaths(t *testing.T) {
 	}
 
 	// AddRemote add/update/errors.
-	if err := AddRemote(repo, " ", "https://example.com/x.git"); err == nil || !strings.Contains(err.Error(), "remote name and URL are required") {
+	if err := AddRemote(repo, " ", "https://example.com/x.git"); err == nil || !strings.Contains(err.Error(), "remote name is empty") {
 		t.Fatalf("AddRemote empty name = %v", err)
 	}
 	if err := AddRemote(repo, "upstream", "  "); err == nil {

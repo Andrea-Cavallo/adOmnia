@@ -45,6 +45,12 @@ export function maskText(text: string): string {
 /**
  * Produce a masked copy of a parsed batch. The original events stay intact so
  * masking can be toggled off without re-importing.
+ *
+ * SECURITY(F-52fce370e8): prima venivano mascherati solo message/raw/stack/json/
+ * extra/decoded. Campi come prefix (testo libero prima del JSON), parseError
+ * (messaggio di errore che può contenere snippet dell'input), tsRaw, levelRaw e
+ * normalizedRequestBody/normalizedResponseBody passavano verbatim nel bundle
+ * "redacted" esportato, leakando credenziali.
  */
 export function maskEvents(events: LogEvent[], extraFields: string[] = []): LogEvent[] {
   const terms = [...DEFAULT_SENSITIVE_FIELDS, ...extraFields.map((f) => f.trim().toLowerCase())].filter(Boolean)
@@ -53,6 +59,12 @@ export function maskEvents(events: LogEvent[], extraFields: string[] = []): LogE
     message: maskText(event.message),
     raw: maskText(event.raw),
     stack: maskText(event.stack),
+    prefix: event.prefix ? maskText(event.prefix) : event.prefix,
+    parseError: event.parseError ? maskText(event.parseError) : event.parseError,
+    tsRaw: event.tsRaw ? maskText(event.tsRaw) : event.tsRaw,
+    levelRaw: event.levelRaw ? maskText(event.levelRaw) : event.levelRaw,
+    normalizedRequestBody: event.normalizedRequestBody ? maskJsonValue(event.normalizedRequestBody, terms) : event.normalizedRequestBody,
+    normalizedResponseBody: event.normalizedResponseBody ? maskJsonValue(event.normalizedResponseBody, terms) : event.normalizedResponseBody,
     json: event.json ? maskJsonValue(event.json, terms) : null,
     extra: maskJsonValue(event.extra, terms) as Record<string, unknown>,
     decoded: maskJsonValue(event.decoded, terms) as Record<string, unknown>,

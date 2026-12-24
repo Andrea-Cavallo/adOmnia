@@ -164,6 +164,9 @@ func (s *Service) StartRun(request RunRequest) (Execution, error) {
 	if session.Project.Authorization != AuthorizationPermitted {
 		return Execution{}, fmt.Errorf("explicitly authorize the tools for this project")
 	}
+	if request.Remote != nil && s.refuseRunTargets.Load() {
+		return Execution{}, fmt.Errorf("this configuration runs on %s: in a Remote SSH session choose \"This server\" in its Run target", request.Remote.Label())
+	}
 	request.Environment = s.withSharedEnvironment(request.Environment)
 	kind := strings.ToLower(strings.TrimSpace(request.Kind))
 	switch kind {

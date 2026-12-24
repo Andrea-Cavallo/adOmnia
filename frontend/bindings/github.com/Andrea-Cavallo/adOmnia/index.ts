@@ -20,6 +20,7 @@ import * as Milk from "./milk.js";
 import * as OASLint from "./oaslint.js";
 import * as PiAgent from "./piagent.js";
 import * as PluginManager from "./pluginmanager.js";
+import * as RemoteSSH from "./remotessh.js";
 import * as SecurityIntel from "./securityintel.js";
 import * as TemplateStore from "./templatestore.js";
 import * as ThemeManager from "./thememanager.js";
@@ -44,6 +45,7 @@ export {
     OASLint,
     PiAgent,
     PluginManager,
+    RemoteSSH,
     SecurityIntel,
     TemplateStore,
     ThemeManager,
@@ -52,5 +54,6 @@ export {
 
 export {
     AgentConnectInfo,
+    RemoteSSHHosts,
     StorageEntry
 } from "./models.js";

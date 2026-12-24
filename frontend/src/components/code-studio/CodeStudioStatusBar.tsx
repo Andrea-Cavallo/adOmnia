@@ -1,3 +1,5 @@
+import { isRemoteSessionId, projectStorageKey } from '@/lib/code-studio/remoteSession'
+import { CodeStudioRemoteIndicator } from './CodeStudioRemoteIndicator'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
@@ -85,8 +87,8 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
   const lintResult = lint?.result
   useEffect(() => {
     // Solo le run complete: un lint dei soli file modificati non misura il debito del progetto.
-    if (lintResult && !lintResult.changedOnly) recordLintSample(session.project.rootPath, { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
-  }, [lintResult, session.project.rootPath])
+    if (lintResult && !lintResult.changedOnly) recordLintSample(projectStorageKey(session.id, session.project.rootPath), { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
+  }, [lintResult, session.id, session.project.rootPath])
   const showToolWindow = useCodeStudioLspStore((state) => state.showToolWindow)
   const counts = diagnosticCounts(mergedReports(reports, lint?.reports))
   const watcher = useWatcherStatus(session.id)
@@ -134,6 +136,7 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
     <div className="code-studio-statusbar flex h-7 min-w-0 shrink-0 items-center gap-1 overflow-hidden px-2 text-[11.5px] text-text-3">
       {/* Sinistra: dove sei nel codice. Si accorcia per primo, così i widget a destra non escono mai dal bordo. */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        <CodeStudioRemoteIndicator session={session} />
         {execution && (
           <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 ${running ? 'text-success' : ''}`} title={execution.command}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'animate-pulse bg-success' : execution.status === 'failed' ? 'bg-danger' : 'bg-text-4'}`} aria-hidden="true" />
@@ -203,7 +206,7 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
         <button type="button" onClick={() => applyThemeMode('light')} aria-label="Light theme" aria-pressed={themeMode === 'light'} title="Light theme" className={`${ITEM} h-6 px-1.5 ${themeMode === 'light' ? 'bg-surface-3 text-accent' : ''}`}><Sun size={12} /></button>
         <button type="button" onClick={() => applyThemeMode('dark')} aria-label="Dark theme" aria-pressed={themeMode === 'dark'} title="Dark theme" className={`${ITEM} h-6 px-1.5 ${themeMode === 'dark' ? 'bg-surface-3 text-accent' : ''}`}><Moon size={12} /></button>
       </div></div>
-      <div data-status-item data-search="trust trusted restricted authorization permit tools"><button type="button" onClick={() => onSetAuthorization(!authorized)} aria-pressed={authorized} title={authorized ? 'Local Go tools are permitted. Click to revoke.' : 'Permit local Go tools; nothing starts automatically'} className={`${ITEM} ${authorized ? 'text-success' : 'text-warning'}`}>
+      <div data-status-item data-search="trust trusted restricted authorization permit tools"><button type="button" onClick={() => onSetAuthorization(!authorized)} aria-pressed={authorized} title={isRemoteSessionId(session.id) ? (authorized ? 'Tools, runs and terminals on the server are permitted. Click to revoke; open ones are closed.' : 'Permit tools, runs and terminals on the server; nothing starts automatically') : authorized ? 'Local Go tools are permitted. Click to revoke.' : 'Permit local Go tools; nothing starts automatically'} className={`${ITEM} ${authorized ? 'text-success' : 'text-warning'}`}>
         {authorized ? <ShieldCheck size={12} /> : <LockKeyhole size={12} />}{authorized ? 'Trusted' : 'Restricted'}
       </button></div>
       </section>

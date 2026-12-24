@@ -2,10 +2,21 @@ package codestudio
 
 import (
 	"fmt"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/terminal"
 )
+
+// ListTerminalProfiles lists the shells of the machine this service runs on. The session only routes
+// the call: for a Remote SSH project the desktop forwards it to the server.
+func (s *Service) ListTerminalProfiles(sessionID string) ([]TerminalProfile, error) {
+	if _, err := s.session(sessionID); err != nil {
+		return nil, err
+	}
+	return terminal.ListTerminalProfiles(), nil
+}
 
 // OpenTerminal apre una shell interattiva nella working directory del progetto.
 // Richiede l'autorizzazione esplicita agli strumenti: aprire un progetto non
@@ -55,7 +66,19 @@ func (s *Service) terminalEnvironment(sessionID SessionID, overrides map[string]
 		}
 		environment = mergeEnvironment(environment, merged)
 	}
-	return withDefaultEnvironment(environment, map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"}), nil
+	environment = withDefaultEnvironment(environment, map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor"})
+	if runtime.GOOS == "linux" && !definesLocale(environment) {
+		// sshd passes no locale from a Windows client: without one shells and TUIs fall back to ASCII.
+		environment = append(environment, "LANG=C.UTF-8")
+	}
+	return environment, nil
+}
+
+func definesLocale(environment []string) bool {
+	return slices.ContainsFunc(environment, func(entry string) bool {
+		name, value, _ := strings.Cut(entry, "=")
+		return value != "" && (name == "LANG" || name == "LC_ALL" || name == "LC_CTYPE")
+	})
 }
 
 // mergeEnvironment applica le voci di overrides sopra base, per nome variabile.

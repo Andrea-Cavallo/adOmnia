@@ -4,12 +4,25 @@ import { previewReplaceInFiles } from './codeStudioReplaceInFiles'
 import { startProjectSearch, cancelProjectSearch, type GoIDESearchMatch, type GoIDESearchResult } from '@/lib/code-studio-lsp-api'
 import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { logBackgroundError } from '@/lib/code-studio/backgroundError'
+import { SearchJobTracker } from '@/lib/code-studio/searchJobTracker'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 
 interface CodeStudioFindInFilesProps {
   sessionId: string
 }
+
+interface SearchEventPayload {
+  searchId?: string
+  matches?: GoIDESearchMatch[]
+  filesScanned?: number
+  truncated?: boolean
+  engine?: string
+  message?: string
+}
+
+interface SearchEvent { searchId?: string; type: string; payload: SearchEventPayload }
 
 interface SearchOptions {
   caseSensitive: boolean
@@ -97,8 +110,7 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
   const replaceRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const debounceRef = useRef<number | null>(null)
-  const jobRef = useRef<string | null>(null)
-  const ignoredJobsRef = useRef<Set<string>>(new Set())
+  const [jobs] = useState(() => new SearchJobTracker<SearchEvent>())
   const accumulated = useRef<GoIDESearchMatch[]>([])
   const groups = useMemo(() => groupMatches(result?.matches ?? []), [result])
   const rows = useMemo(() => rowsOf(groups), [groups])
@@ -124,24 +136,12 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
   }, [findRequest])
 
   const cancelJob = useCallback(() => {
-    if (jobRef.current) {
-      if (jobRef.current !== 'pending') {
-        ignoredJobsRef.current.add(jobRef.current)
-        void cancelProjectSearch(jobRef.current)
-      }
-      jobRef.current = null
-    }
-  }, [])
+    const id = jobs.stop()
+    if (id) void cancelProjectSearch(sessionId, id).catch(logBackgroundError('cancel search'))
+  }, [jobs, sessionId])
 
-  // Gli eventi arrivano in streaming: si appendono solo se appartengono alla ricerca corrente.
-  useEffect(() => subscribeGoIDEEvents((event) => {
-    const payload = event.payload as { searchId?: string; matches?: GoIDESearchMatch[]; filesScanned?: number; truncated?: boolean; engine?: string; message?: string } | undefined
-    if (!payload?.searchId || ignoredJobsRef.current.has(payload.searchId)) return
-    // StartProjectSearch can emit before the promise resolves: the first event of a pending
-    // job adopts the id it was started with.
-    if (jobRef.current === 'pending') jobRef.current = payload.searchId
-    else if (payload.searchId !== jobRef.current) return
-    if (event.type === 'search.matches') {
+  const applyEvent = useCallback(({ type, payload }: SearchEvent) => {
+    if (type === 'search.matches') {
       accumulated.current = [...accumulated.current, ...(payload.matches ?? [])]
       setSearchResult(sessionId, {
         matches: accumulated.current,
@@ -150,19 +150,22 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
       } as GoIDESearchResult)
       return
     }
-    if (event.type === 'search.done') {
-      setEngine(payload.engine ?? null)
-      setDone(true)
-      setLoading(false)
-      jobRef.current = null
-      return
-    }
-    if (event.type === 'search.error') {
-      setError(payload.message ?? 'Search failed')
-      setLoading(false)
-      jobRef.current = null
-    }
-  }), [sessionId, setSearchResult])
+    if (type !== 'search.done' && type !== 'search.error') return
+    jobs.stop()
+    setLoading(false)
+    if (type === 'search.error') return setError(payload.message ?? 'Search failed')
+    setSearchResult(sessionId, { matches: accumulated.current, filesScanned: payload.filesScanned ?? 0, truncated: !!payload.truncated } as GoIDESearchResult)
+    setEngine(payload.engine ?? null)
+    setDone(true)
+  }, [jobs, sessionId, setSearchResult])
+
+  // Gli eventi arrivano in streaming: si appendono solo se appartengono alla ricerca corrente.
+  useEffect(() => subscribeGoIDEEvents((event) => {
+    if (event.sessionId !== sessionId || !event.type.startsWith('search.')) return
+    const payload = (event.payload ?? {}) as SearchEventPayload
+    const search = { searchId: payload.searchId, type: event.type, payload }
+    if (jobs.accept(search)) applyEvent(search)
+  }), [applyEvent, jobs, sessionId])
 
   const runSearch = useCallback(async () => {
     if (!query.trim()) return
@@ -173,7 +176,7 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
     setEngine(null)
     setLoading(true)
     setSearchResult(sessionId, { matches: [], filesScanned: 0, truncated: false } as GoIDESearchResult)
-    jobRef.current = 'pending'
+    const token = jobs.begin()
     try {
       const job = await startProjectSearch({
         sessionId,
@@ -182,20 +185,21 @@ export function CodeStudioFindInFiles({ sessionId }: CodeStudioFindInFilesProps)
         include: splitPatterns(include),
         exclude: splitPatterns(exclude),
       })
-      if (jobRef.current === 'pending') jobRef.current = job.id
-      else if (jobRef.current !== job.id) {
-        // A newer search replaced this one while the call was in flight.
-        ignoredJobsRef.current.add(job.id)
-        void cancelProjectSearch(job.id)
+      const early = jobs.started(token, job.id)
+      if (!early) {
+        // Cancelled or replaced by a newer search while the call was in flight.
+        void cancelProjectSearch(sessionId, job.id).catch(logBackgroundError('cancel search'))
         return
       }
       setEngine(job.engine)
+      early.forEach((event) => applyEvent(event))
     } catch (reason) {
-      jobRef.current = null
+      if (!jobs.isCurrent(token)) return
+      jobs.stop()
       setError(reason instanceof Error ? reason.message : String(reason))
       setLoading(false)
     }
-  }, [cancelJob, exclude, include, options, query, sessionId, setSearchResult])
+  }, [applyEvent, cancelJob, exclude, include, jobs, options, query, sessionId, setSearchResult])
 
   // Debounce: ogni modifica interrompe subito la ricerca precedente, poi ne avvia una nuova.
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { blankKVRow, blankRequest, type Collection, type HttpMethod, type RequestItem, type TreeNode } from '@/lib/types'
 import { capabilityMapForPrompt, relevantCapabilities } from '@/lib/aiCapabilities'
+import { redactUrlForAI } from '@/lib/aiRedaction'
 import { normalizeRailItem, type RailItem } from '@/lib/navigation'
 export { isAICompanionAvailable } from './aiAvailability'
 
@@ -182,7 +183,7 @@ function requestOutline(nodes: TreeNode[], output: string[], prefix = '') {
     if (node.type === 'folder') {
       requestOutline(node.children, output, `${prefix}${node.name}/`)
     } else if (output.length < 60) {
-      output.push(`${prefix}${node.name}: ${node.method} ${node.url || '(no URL)'}`)
+      output.push(`${prefix}${node.name}: ${node.method} ${node.url ? redactUrlForAI(node.url) : '(no URL)'}`)
     }
   }
 }
@@ -191,7 +192,7 @@ export function buildCompanionPrompt(message: string, collections: Collection[],
   const outline: string[] = []
   collections.forEach((collection) => requestOutline(collection.children, outline, `${collection.name}/`))
   const activeContext = activeRequest
-    ? `\nActive request (shared because the user opened this assistant):\n${activeRequest.method} ${activeRequest.url || '(no URL)'}\nName: ${activeRequest.name}\nKnown header names: ${activeRequest.headers.filter((header) => header.key.trim()).map((header) => header.key).join(', ') || '(none)'}`
+    ? `\nActive request (shared because the user opened this assistant):\n${activeRequest.method} ${activeRequest.url ? redactUrlForAI(activeRequest.url) : '(no URL)'}\nName: ${activeRequest.name}\nKnown header names: ${activeRequest.headers.filter((header) => header.key.trim()).map((header) => header.key).join(', ') || '(none)'}`
     : ''
   const recentHistory = history
     .filter((item) => item.text.trim())

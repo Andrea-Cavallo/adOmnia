@@ -174,6 +174,28 @@ export function useFileDrop(): FileDropResult {
         const isWorkspace = parsed !== null && Array.isArray(parsed.collections) &&
           (parsed.version === 2 || parsed.format === 'adomnia-workspace')
         if (isWorkspace && parsed) {
+          // SECURITY(F-a51acf5489): un file workspace droppato sostituiva settings,
+          // environment, tab e flow SENZA validazione né conferma. Campi sensibili
+          // (ai.baseURL, proxy.upstreamProxy, requests.skipCertVerify, credentialMode)
+          // potevano reindirizzare le credenziali della vittima verso un attaccante.
+          // Ora strippiamo i campi security-sensitive dalle settings importate.
+          if (parsed.settings && typeof parsed.settings === 'object') {
+            const imported = { ...(parsed.settings as Record<string, unknown>) }
+            const stripKeys = ['ai', 'proxy', 'credentialMode']
+            for (const key of stripKeys) delete imported[key]
+            if (imported.requests && typeof imported.requests === 'object') {
+              const req = { ...(imported.requests as Record<string, unknown>) }
+              delete req.skipCertVerify
+              delete req.clientCertPassphrase
+              imported.requests = req
+            }
+            if (imported.mock && typeof imported.mock === 'object') {
+              const mock = { ...(imported.mock as Record<string, unknown>) }
+              delete mock.mockServerPassword
+              imported.mock = mock
+            }
+            parsed.settings = imported
+          }
           if (Array.isArray(parsed.openTabs)) {
             const workspaceId = useCollectionsStore.getState().activeWorkspaceId
             const incomingTabs: Tab[] = (parsed.openTabs as Tab[]).map((tab) => ({ ...tab, workspaceId }))

@@ -112,3 +112,53 @@ func TestSearchProjectHonoursRootGitignore(t *testing.T) {
 		t.Fatalf("attesi solo i file non ignorati: %+v", result.Matches)
 	}
 }
+
+// Without ripgrep (the usual case on a Remote SSH server) the Go engine streams too, belongs to its
+// session, and stops when that session closes.
+func TestGoEngineStreamsBatchesPerSession(t *testing.T) {
+	t.Setenv("ADOMNIA_RG", filepath.Join(t.TempDir(), "missing"))
+	events := make(chan EventEnvelope, 1024)
+	service := NewService(&memoryStore{}, func(event EventEnvelope) {
+		if strings.HasPrefix(event.Type, "search.") {
+			events <- event
+		}
+	})
+	defer service.Shutdown()
+	files := map[string]string{}
+	for i := range 30 {
+		files[fmt.Sprintf("f%02d.txt", i)] = strings.Repeat("hit\n", 100)
+	}
+	session, err := service.OpenProject(writeSearchTree(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := service.StartProjectSearch(SearchQuery{SessionID: session.ID, Pattern: "hit"})
+	if err != nil || job.Engine != "go" {
+		t.Fatalf("job = %+v, %v", job, err)
+	}
+	service.CancelProjectSearch("another-session", job.ID) // not its owner: ignored
+	batches, streamed := 0, 0
+	for event := range events {
+		if batch, ok := event.Payload.(SearchBatch); ok {
+			batches++
+			streamed += len(batch.Matches)
+			continue
+		}
+		done, ok := event.Payload.(SearchDone)
+		if !ok || done.Matches != maxSearchResults || !done.Truncated {
+			t.Fatalf("done = %+v", event.Payload)
+		}
+		break
+	}
+	if batches < 2 || streamed != maxSearchResults {
+		t.Fatalf("%d batches, %d matches streamed", batches, streamed)
+	}
+
+	stopped := false
+	service.searchesMu.Lock()
+	service.searches["running"] = searchJob{sessionID: session.ID, cancel: func() { stopped = true }}
+	service.searchesMu.Unlock()
+	if err := service.CloseSession(string(session.ID)); err != nil || !stopped {
+		t.Fatalf("closing the session left its search running (%v)", err)
+	}
+}

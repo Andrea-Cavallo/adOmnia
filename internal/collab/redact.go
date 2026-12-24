@@ -3,7 +3,6 @@ package collab
 import (
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -12,8 +11,27 @@ import (
 
 const redactedValue = "***REDACTED***"
 
-// secretKey rispecchia SECRET_KEY di frontend/src/lib/interopHub.ts.
-var secretKey = regexp.MustCompile(`(?i)(authorization|token|secret|password|passwd|apikey|api_key|client_secret|cookie|set-cookie|private[_-]?key)`)
+// secretKeyTokens elenca i nomi di campo sensibili, confrontati dopo la
+// normalizzazione (minuscole e senza separatori), così apiKey / api_key / api-key
+// e le forme camelCase (clientSecret, accessToken) corrispondono tutte.
+var secretKeyTokens = []string{
+	"authorization", "token", "secret", "password", "passwd", "passphrase",
+	"apikey", "clientsecret", "privatekey", "accesskey", "signingkey",
+	"credential", "cookie", "setcookie",
+}
+
+// matchesSecretKey dice se una chiave nomina un segreto. La chiave viene
+// normalizzata (minuscole, via separatori) prima del confronto per non perdere
+// le forme camelCase o snake_case.
+func matchesSecretKey(key string) bool {
+	normalized := strings.NewReplacer("_", "", "-", "", " ", "", ".", "").Replace(strings.ToLower(key))
+	for _, token := range secretKeyTokens {
+		if strings.Contains(normalized, token) {
+			return true
+		}
+	}
+	return false
+}
 
 // Redact rimuove i segreti da un payload JSON prima che lasci l'host.
 // Copre: campi con nome sensibile, righe {key|name, value} con chiave sensibile,
@@ -36,7 +54,7 @@ func redactValue(value any, key, path string, paths *[]string) any {
 		if v == "" {
 			return v
 		}
-		if secretKey.MatchString(key) || strings.HasPrefix(v, "vault:") {
+		if matchesSecretKey(key) || strings.HasPrefix(v, "vault:") {
 			*paths = append(*paths, path)
 			return redactedValue
 		}
@@ -68,7 +86,7 @@ func isSecretRow(row map[string]any) bool {
 	if row["secret"] == true || row["type"] == "secret" {
 		return true
 	}
-	return secretKey.MatchString(rowName(row))
+	return matchesSecretKey(rowName(row))
 }
 
 func rowName(row map[string]any) string {

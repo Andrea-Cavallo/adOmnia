@@ -121,3 +121,44 @@ func TestDiagnosticsAreThrottledAndCapped(t *testing.T) {
 		t.Fatal("la diagnostica completa resta disponibile nel backend")
 	}
 }
+
+func TestRelatedDiagnosticsAndWithdrawalAfterACrash(t *testing.T) {
+	manager := NewLSPManager(newLanguageRegistry())
+	state := manager.ensure(Session{ID: "crash", Project: Project{RealPath: t.TempDir()}}, "go")
+	reports := make(chan DiagnosticsReport, 4)
+	manager.SetEmitter(func(kind string, _ SessionID, _ string, payload any) {
+		if kind == "lsp.diagnostics" {
+			reports <- payload.(DiagnosticsReport)
+		}
+	})
+	next := func() DiagnosticsReport {
+		t.Helper()
+		select {
+		case report := <-reports:
+			return report
+		case <-time.After(5 * time.Second):
+			t.Fatal("no diagnostics report")
+			return DiagnosticsReport{}
+		}
+	}
+	other, outside := lsp.FileURI(state.root+"/other.go"), lsp.FileURI(t.TempDir()+"/sdk.go")
+	report := lsp.PublishDiagnosticsParams{URI: lsp.FileURI(state.root + "/main.go"), Diagnostics: []lsp.Diagnostic{{
+		Message: "x redeclared", Severity: 1, RelatedInformation: []lsp.DiagnosticRelatedInformation{
+			{Location: lsp.Location{URI: other, Range: lspRange(2, 5, 2, 6)}, Message: "other declaration of x"},
+			{Location: lsp.Location{URI: outside}, Message: "in the library"},
+		},
+	}}}
+	manager.publishDiagnostics(state, report)
+	related := next().Diagnostics[0].Related
+	if len(related) != 2 || related[0].Location.URI != other || related[0].Location.RelativePath != "other.go" || related[0].Location.Range.StartLine != 3 || !related[1].Location.External {
+		t.Fatalf("related = %+v", related)
+	}
+	manager.withdrawDiagnostics(state)
+	if cleared := next(); cleared.URI != report.URI || len(cleared.Diagnostics) != 0 {
+		t.Fatalf("after the crash = %+v", cleared)
+	}
+	manager.publishDiagnostics(state, report) // the restarted server finds the same problem
+	if again := next(); len(again.Diagnostics) != 1 {
+		t.Fatalf("after the restart = %+v", again)
+	}
+}

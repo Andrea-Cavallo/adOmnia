@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { confirm } from '@/lib/confirmDialog'
 import { installGoIDEGoModule } from '@/lib/code-studio-api'
@@ -125,7 +126,8 @@ export function registerCodeStudioGoVuln(): void {
     onDidChange: changed.event,
     provideCodeLenses: (model) => {
       const document = documentForModel(model)
-      if (!document || document.document.readOnly || !isGoMod(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
+      // Remote SSH: lo scan leggerebbe il percorso del server sul disco locale e direbbe "0 vulnerable".
+      if (!document || document.document.readOnly || isRemoteSessionId(document.document.sessionId) || !isGoMod(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
       return { lenses: lensesFor(model, document.document.id), dispose: () => undefined }
     },
   }

@@ -70,6 +70,35 @@ describe('Code Studio command availability', () => {
     debugState: 'none', vcsAvailable: false, vcsChanges: 0, vcsConflicts: 0, canGoBack: false, canGoForward: false, bookmarkCount: 0,
   }
 
+  it('disables server-side commands in Remote SSH sessions with a reason, and keeps local sessions unchanged', () => {
+    const remote = { ...ready, remoteSession: true }
+    expect(commandAvailability('run.run', remote)).toBe(true)
+    expect(commandAvailability('run.testAll', remote)).toBe(true)
+    expect(commandAvailability('run.run', { ...remote, toolchainReady: false })).toMatch(/on the server/)
+    expect(commandAvailability('run.startWorkspace', remote)).toMatch(/Remote SSH/)
+    for (const id of ['debug.debug', 'debug.toggleBreakpoint', 'go.installDelve'] as const) expect(commandAvailability(id, remote), id).toBe(true)
+    for (const id of ['debug.attach', 'debug.remote'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
+    expect(commandAvailability('run.testChanged', remote)).toBe(true)
+    expect(commandAvailability('vcs.commit', { ...remote, vcsAvailable: true, vcsChanges: 1 })).toBe(true)
+    expect(commandAvailability('vcs.commit', { ...remote, authorized: false })).toMatch(/Trust this remote folder/)
+    expect(commandAvailability('file.save', remote)).toBe(true)
+    expect(commandAvailability('file.localHistory', remote)).toMatch(/keeps no copy/)
+    expect(commandAvailability('file.localHistory', ready)).toBe(true)
+    expect(commandAvailability('nav.findInFiles', remote)).toBe(true)
+    for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
+    expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/gopls/)
+    for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
+    expect(commandAvailability('go.trust', { ...remote, authorized: false })).toBe(true)
+    expect(commandAvailability('remote.disconnect', remote)).toBe(true)
+    expect(commandAvailability('nav.searchEverywhere', { ...remote, lspState: 'stopped' })).toBe(true)
+    expect(commandAvailability('remote.disconnect', { ...ready, hasSession: false })).toMatch(/remote folder/)
+    expect(commandAvailability('remote.disconnect', ready)).toMatch(/remote folder/)
+    expect(commandAvailability('remote.ports', remote)).toBe(true)
+    expect(commandAvailability('remote.ports', ready)).toMatch(/remote folder/)
+    expect(commandAvailability('remote.connect', { ...ready, hasSession: false })).toBe(true)
+    expect(commandAvailability('run.run', ready)).toBe(commandAvailability('run.run', { ...ready, remoteSession: false }))
+  })
+
   it('allows local templates and workspace history without a language server', () => {
     const offline = { ...ready, lspState: 'stopped' as const, goplsAvailable: false, authorized: false, workspaceUndo: true, workspaceRedo: true }
     for (const id of ['code.insertLiveTemplate', 'code.surroundWith', 'code.importLiveTemplates', 'code.exportLiveTemplates', 'edit.undoWorkspace', 'edit.redoWorkspace'] as const) {
@@ -157,6 +186,8 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('nav.findInFiles', { ...ready, lspState: 'stopped' })).toBe(true)
     expect(commandAvailability('go.lspStart', { ...ready, lspState: 'stopped', goplsAvailable: false })).toMatch(/Install gopls/)
     expect(commandAvailability('go.lspStart', { ...ready, lspState: 'stopped' })).toBe(true)
+    expect(commandAvailability('go.lspRestart', { ...ready, goplsAvailable: false })).toMatch(/Install gopls/)
+    expect(commandAvailability('go.lspRestart', { ...ready, goplsAvailable: false, authorized: false })).toMatch(/Trust/)
     expect(commandChecked('code.formatOnSave', ready)).toBe(true)
   })
 

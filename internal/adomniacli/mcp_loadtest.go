@@ -286,7 +286,22 @@ func (s *mcpServer) runStress(args stressRunArgs) (stressRunReply, error) {
 	}
 	var rows []map[string]string
 	if file.Data != nil && file.Data.File != "" {
-		if rows, err = readStressDataset(filepath.Join(filepath.Dir(args.Plan), filepath.FromSlash(file.Data.File))); err != nil {
+		// SECURITY(F-fa24fa5b88): il path del dataset deve restare dentro la directory
+		// del plan file. Prima il join non aveva containment e "../../" evadeva.
+		datasetPath := filepath.Join(filepath.Dir(args.Plan), filepath.FromSlash(file.Data.File))
+		planDir, err := filepath.Abs(filepath.Dir(args.Plan))
+		if err != nil {
+			return stressRunReply{}, fmt.Errorf("resolve plan dir: %w", err)
+		}
+		absDataset, err := filepath.Abs(datasetPath)
+		if err != nil {
+			return stressRunReply{}, fmt.Errorf("resolve dataset path: %w", err)
+		}
+		rel, err := filepath.Rel(planDir, absDataset)
+		if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+			return stressRunReply{}, fmt.Errorf("dataset file %q escapes the plan directory", file.Data.File)
+		}
+		if rows, err = readStressDataset(absDataset); err != nil {
 			return stressRunReply{}, err
 		}
 	}
@@ -311,9 +326,15 @@ func (s *mcpServer) runStress(args stressRunArgs) (stressRunReply, error) {
 		}
 		if args.Out == "" {
 			reply.Report = string(rendered)
-		} else if err := os.WriteFile(args.Out, rendered, 0o644); err != nil { // #nosec G703 -- the report path chosen by the agent
-			return stressRunReply{}, fmt.Errorf("write report: %w", err)
 		} else {
+			// SECURITY(F-0c2e948577): scrivere il report su un path arbitrario scelto
+			// dall'agente richiede il gate --write esplicito.
+			if err := s.requireWrite(); err != nil {
+				return stressRunReply{}, err
+			}
+			if err := os.WriteFile(args.Out, rendered, 0o644); err != nil { // #nosec G703 -- gate --write richiesto sopra
+				return stressRunReply{}, fmt.Errorf("write report: %w", err)
+			}
 			reply.Written = args.Out
 		}
 	}

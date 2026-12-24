@@ -19,6 +19,61 @@ vars:
   LD_VERSION: '-X main.Version={{.VERSION | default "dev"}} -X main.BuildDate={{.BUILD_DATE | default "unknown"}} -X main.GitCommit={{.GIT_COMMIT | default "unknown"}}'
 
 tasks:
+  remote-ssh:build:
+    summary: Build both Linux headless helpers without CGO, then their digest manifest.
+    cmds:
+      - task: remote-ssh:build-arch
+        vars: { HELPER_ARCH: amd64 }
+      - task: remote-ssh:build-arch
+        vars: { HELPER_ARCH: arm64 }
+      - task: remote-ssh:manifest
+
+  remote-ssh:build-arch:
+    internal: true
+    # Task-level env: per-command env is not applied by the Task embedded in wails3 v3.1.0.
+    env:
+      CGO_ENABLED: '0'
+      GOOS: linux
+      GOARCH: '{{.HELPER_ARCH}}'
+    cmds:
+      - go build -trimpath -ldflags '-s -w -X main.Version={{.VERSION | default "dev"}}' -o bin/remote-ssh/linux-{{.HELPER_ARCH}}/adomnia-remote ./cmd/adomnia-remote
+
+  remote-ssh:manifest:
+    summary: Write bin/remote-ssh/manifest.json (helper digests checked before every transfer) and copy the helpers into internal/remotessh/helperbin/helpers so the desktop build embeds them.
+    cmds:
+      - go run ./cmd/adomnia-remote-manifest bin/remote-ssh {{.VERSION | default "dev"}} internal/remotessh/helperbin/helpers
+
+  remote-ssh:fixture-key:
+    summary: Temporary client key for the Remote SSH docker fixture (never committed).
+    dir: test/remote-ssh
+    status:
+      - test -f keys/id_ed25519
+    cmds:
+      - ssh-keygen -q -t ed25519 -N "" -C adomnia-fixture -f keys/id_ed25519
+      # Windows OpenSSH refuses a key others can read ("bad permissions"): keep only the current user.
+      - cmd: icacls keys\id_ed25519 /inheritance:r /grant:r "%USERNAME%:(R)"
+        platforms: [windows]
+
+  remote-ssh:fixture-up:
+    summary: Start the two Remote SSH fixture targets (127.0.0.1:2222 and :2223, user dev).
+    dir: test/remote-ssh
+    deps: [remote-ssh:fixture-key]
+    cmds:
+      - docker compose up -d --build --force-recreate --wait
+
+  remote-ssh:fixture-arm64:
+    summary: Start the arm64 Remote SSH fixture target (127.0.0.1:2224, user dev) under QEMU emulation, for the arm64 helper.
+    dir: test/remote-ssh
+    deps: [remote-ssh:fixture-key]
+    cmds:
+      - docker compose --profile arm64 up -d --build --wait target-arm64
+
+  remote-ssh:fixture-down:
+    summary: Stop and remove the Remote SSH fixture targets.
+    dir: test/remote-ssh
+    cmds:
+      - docker compose --profile arm64 down --volumes
+
   build:
     summary: Build adOmnia for the current platform.
     cmds:
@@ -38,6 +93,12 @@ tasks:
     summary: Benchmark Code Studio project open and Quick Open on 5k/50k files (ADOMNIA_BENCH_LARGE=1 adds 200k).
     cmds:
       - go test -run '^$' -bench BenchmarkProjectOpen -benchtime 3x -timeout 30m ./internal/codestudio/
+
+  test:remote-baseline:
+    summary: Regression baseline for Code Studio local sessions and the WSL/SSH/container run targets (Remote SSH workspace, #420).
+    cmds:
+      - go test -count=1 ./internal/ide/remote/ ./internal/ide/terminal/ ./internal/ide/workspace/ ./internal/ide/dap/
+      - go test -count=1 -run 'Remote|Container|DevContainer|WSL|Document|OpenProject|Terminal|StartRun|Debug|Search|Watch|Isolation|CrossSession' ./internal/codestudio/
 
   dev:
     summary: Run the Wails 3 development workflow.

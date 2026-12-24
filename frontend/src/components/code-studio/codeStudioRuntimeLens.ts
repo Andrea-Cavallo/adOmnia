@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { currentActivityPhase, pollingDelay, useActivityStore } from '@/stores/activity'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -40,7 +41,7 @@ function applyStats(stats: OtlpLensStat[], provider: Monaco.languages.CodeLensPr
   const key = JSON.stringify(stats)
   if (key !== snapshot) {
     snapshot = key
-    const roots = useCodeStudioStore.getState().sessions.map((session) => ({ id: session.id, root: session.project.rootPath }))
+    const roots = localSessions(useCodeStudioStore.getState().sessions).map((session) => ({ id: session.id, root: session.project.rootPath }))
     const next = new Map<string, OtlpLensStat[]>()
     for (const stat of stats) {
       const match = relativeToRoots(stat.file, roots)

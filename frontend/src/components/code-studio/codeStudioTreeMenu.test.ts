@@ -123,6 +123,13 @@ describe('buildTreeMenu', () => {
     expect(menu).not.toContain('createGist')
   })
 
+  it('drops the actions that would use this computer on a remote project', () => {
+    const menu = ids(buildTreeMenu(file('main.go'), { ...context, remote: true }))
+    for (const id of ['localHistory', 'createGist', 'reveal']) expect(menu, id).not.toContain(id)
+    expect(menu).toContain('terminal')
+    expect(ids(buildTreeMenu(file('main.go'), context))).toContain('localHistory')
+  })
+
   it('offers pull at project root and reset only where changes exist', () => {
     const root = ids(buildTreeMenu(null, context))
     const cleanFile = ids(buildTreeMenu(file('README.md'), context))

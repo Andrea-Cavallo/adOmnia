@@ -27,6 +27,16 @@ describe('codeStudioRecovery', () => {
     expect(mocks.remember).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps no copy of a remote session on this computer', () => {
+    vi.useFakeTimers()
+    scheduleBufferRecovery('ssh~conn1~sess1', 'main.go', 'server text', 'tok')
+    flushBufferRecovery()
+    vi.advanceTimersByTime(5000)
+    cancelBufferRecovery('ssh~conn1~sess1', 'main.go')
+    expect(mocks.remember).not.toHaveBeenCalled()
+    expect(mocks.forget).not.toHaveBeenCalled()
+  })
+
   it('cancel drops the pending write and forgets the stored copy', () => {
     vi.useFakeTimers()
     scheduleBufferRecovery('s', 'c.go', 'x', 't')

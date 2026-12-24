@@ -63,7 +63,7 @@ jobs:
           $env:VERSION = "${{ steps.ver.outputs.version }}"
           $env:BUILD_DATE = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
           $env:GIT_COMMIT = "${{ github.sha }}"
-          wails3 task windows:build
+          wails3 task build
 
       # Signing is optional: without the secrets the binaries stay unsigned instead of failing.
       - name: Sign executable

@@ -12,6 +12,11 @@ import (
 func detectTerminalProfiles() []TerminalProfile {
 	var profiles []TerminalProfile
 	seen := map[string]bool{}
+	arguments := []string{"-i"}
+	if os.Getenv("SSH_CONNECTION") != "" {
+		// Reached over SSH (the Remote SSH helper): a login shell, like `ssh host`, so ~/.profile sets PATH.
+		arguments = []string{"-l", "-i"}
+	}
 	add := func(path string) {
 		real, err := filepath.EvalSymlinks(path)
 		if err != nil || seen[real] {
@@ -24,7 +29,7 @@ func detectTerminalProfiles() []TerminalProfile {
 			id = fmt.Sprintf("%s-%d", name, index)
 		}
 		seen["id:"+id] = true
-		profiles = append(profiles, TerminalProfile{ID: id, Name: name, Kind: name, Shell: path, Arguments: []string{"-i"}})
+		profiles = append(profiles, TerminalProfile{ID: id, Name: name, Kind: name, Shell: path, Arguments: arguments})
 	}
 	if shell := os.Getenv("SHELL"); shell != "" {
 		add(shell)

@@ -99,8 +99,11 @@ type WorkingTreeFileSnapshot struct {
 // (git status) di riscrivere .git/index per aggiornarne la cache: quella scrittura cambiava la cartella
 // .git, il watcher del progetto la segnalava e il pannello Git rilanciava lo stato in un ciclo continuo.
 // I comandi che scrivono davvero prendono comunque i loro lock.
+//
+// Nobody can answer a prompt here: GIT_TERMINAL_PROMPT=0 makes missing credentials an error at once
+// instead of a wait. LC_ALL keeps messages in English: the frontend explains failures by their text.
 func gitEnviron() []string {
-	return append(netpolicy.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	return append(netpolicy.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C.UTF-8")
 }
 
 func runGit(dir string, args ...string) (string, error) {
@@ -118,7 +121,8 @@ func runGit(dir string, args ...string) (string, error) {
 		if timedOut(ctx) {
 			return "", gitTimeoutError(args)
 		}
-		return "", fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, errBuf.String())
+		// A stopped merge names its conflicts on stdout only.
+		return "", fmt.Errorf("git %s: %w\n%s", strings.Join(args, " "), err, firstNonEmpty(errBuf.String(), out.String()))
 	}
 	return strings.TrimSpace(out.String()), nil
 }
@@ -201,6 +205,12 @@ func Init(cfg Config) error {
 // Un URL che inizia con "-" verrebbe letto da git come opzione (es. --upload-pack=…),
 // e i transport "ext::" o "file::" eseguono comandi o leggono il disco: sono rifiutati.
 var cloneURLPattern = regexp.MustCompile(`^(?:(?:https?|ssh|git)://[^\s]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+)$`)
+
+// remoteNamePattern accetta solo nomi di remote che git tratta come nomi, mai come opzioni.
+var remoteNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// tagNamePattern accetta nomi di tag (anche namespaced v1/stable) senza caratteri speciali.
+var tagNamePattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
 // ValidateCloneURL spiega perché un URL non è clonabile, o restituisce nil.
 func ValidateCloneURL(remoteURL string) error {
@@ -585,6 +595,10 @@ func Push(repoPath, branch string) error {
 	if err != nil {
 		return err
 	}
+	branch, err = refArg(branch)
+	if err != nil {
+		return err
+	}
 	_, err = runGit(repoPath, "push", "origin", branch)
 	return err
 }
@@ -604,25 +618,28 @@ func resolveCurrentBranch(repoPath, branch string) (string, error) {
 }
 
 func AddRemote(repoPath, name, remoteURL string) error {
-	name = strings.TrimSpace(name)
-	remoteURL = strings.TrimSpace(remoteURL)
-	if name == "" || remoteURL == "" {
-		return fmt.Errorf("remote name and URL are required")
+	name, err := remoteName(name)
+	if err != nil {
+		return err
+	}
+	remoteURL, err = remoteURLArg(remoteURL)
+	if err != nil {
+		return err
 	}
 	if existing, _ := runGit(repoPath, "remote", "get-url", name); strings.TrimSpace(existing) != "" {
 		_, err := runGit(repoPath, "remote", "set-url", name, remoteURL)
 		return err
 	}
-	_, err := runGit(repoPath, "remote", "add", name, remoteURL)
+	_, err = runGit(repoPath, "remote", "add", name, remoteURL)
 	return err
 }
 
 func RemoveRemote(repoPath, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return fmt.Errorf("remote name is empty")
+	name, err := remoteName(name)
+	if err != nil {
+		return err
 	}
-	_, err := runGit(repoPath, "remote", "remove", name)
+	_, err = runGit(repoPath, "remote", "remove", name)
 	return err
 }
 
@@ -633,6 +650,10 @@ func Fetch(repoPath string) error {
 
 func Pull(repoPath, branch string) error {
 	branch, err := resolveCurrentBranch(repoPath, branch)
+	if err != nil {
+		return err
+	}
+	branch, err = refArg(branch)
 	if err != nil {
 		return err
 	}
@@ -655,16 +676,21 @@ func StashDrop(repoPath, stashRef string) error {
 	if stashRef == "" {
 		stashRef = "stash@{0}"
 	}
-	_, err := runGit(repoPath, "stash", "drop", stashRef)
+	var err error
+	stashRef, err = refArg(stashRef)
+	if err != nil {
+		return err
+	}
+	_, err = runGit(repoPath, "stash", "drop", stashRef)
 	return err
 }
 
 func CreateBranch(repoPath, branch string) error {
-	branch = strings.TrimSpace(branch)
-	if branch == "" {
-		return fmt.Errorf("branch name is empty")
+	branch, err := refArg(branch)
+	if err != nil {
+		return err
 	}
-	_, err := runGit(repoPath, "branch", branch)
+	_, err = runGit(repoPath, "branch", branch)
 	return err
 }
 
@@ -678,6 +704,47 @@ func refArg(ref string) (string, error) {
 		return "", fmt.Errorf("invalid branch name %q: must not start with '-'", ref)
 	}
 	return ref, nil
+}
+
+// remoteName valida un nome di remote git: solo lettere, cifre e . _ -, mai un'opzione.
+func remoteName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", fmt.Errorf("remote name is empty")
+	}
+	if !remoteNamePattern.MatchString(name) {
+		return "", fmt.Errorf("invalid remote name %q: use letters, digits, '.', '_' or '-'", name)
+	}
+	return name, nil
+}
+
+// tagName valida un nome di tag git: rifiuta nomi vuoti, opzioni e caratteri speciali.
+func tagName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", fmt.Errorf("tag name is empty")
+	}
+	if strings.HasPrefix(name, "-") || !tagNamePattern.MatchString(name) {
+		return "", fmt.Errorf("invalid tag name %q: use letters, digits, '.', '_', '/' or '-'", name)
+	}
+	return name, nil
+}
+
+// remoteURLArg valida un URL di remote per git remote add/set-url: rifiuta valori
+// vuoti, opzioni (leading '-') e il transport ext:: che esegue comandi. I percorsi
+// locali (bare repo usati nei test e per i remotes locali) restano consentiti.
+func remoteURLArg(remoteURL string) (string, error) {
+	remoteURL = strings.TrimSpace(remoteURL)
+	if remoteURL == "" {
+		return "", fmt.Errorf("remote URL is empty")
+	}
+	if strings.HasPrefix(remoteURL, "-") {
+		return "", fmt.Errorf("invalid remote URL %q: must not start with '-'", remoteURL)
+	}
+	if strings.HasPrefix(remoteURL, "ext::") {
+		return "", fmt.Errorf("unsupported remote URL %q: the ext:: transport is disabled", remoteURL)
+	}
+	return remoteURL, nil
 }
 
 func CheckoutBranch(repoPath, branch string) error {
@@ -717,11 +784,12 @@ func RebaseBranch(repoPath, branch string) error {
 }
 
 func ResetHard(repoPath, ref string) error {
-	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return fmt.Errorf("target ref is empty")
+	var err error
+	ref, err = refArg(ref)
+	if err != nil {
+		return err
 	}
-	_, err := runGit(repoPath, "reset", "--hard", ref)
+	_, err = runGit(repoPath, "reset", "--hard", ref)
 	return err
 }
 
@@ -802,33 +870,39 @@ func Log(repoPath string, n int) ([]string, error) {
 }
 
 func Show(repoPath, ref string) (string, error) {
-	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return "", fmt.Errorf("ref is empty")
+	var err error
+	ref, err = refArg(ref)
+	if err != nil {
+		return "", err
 	}
 	return runGit(repoPath, "show", "--stat", "--decorate", "--oneline", ref)
 }
 
 func CreateTag(repoPath, name, ref string) error {
-	name = strings.TrimSpace(name)
-	ref = strings.TrimSpace(ref)
-	if name == "" {
-		return fmt.Errorf("tag name is empty")
+	name, err := tagName(name)
+	if err != nil {
+		return err
+	}
+	if ref = strings.TrimSpace(ref); ref != "" {
+		ref, err = refArg(ref)
+		if err != nil {
+			return err
+		}
 	}
 	args := []string{"tag", name}
 	if ref != "" {
 		args = append(args, ref)
 	}
-	_, err := runGit(repoPath, args...)
+	_, err = runGit(repoPath, args...)
 	return err
 }
 
 func DeleteTag(repoPath, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return fmt.Errorf("tag name is empty")
+	name, err := tagName(name)
+	if err != nil {
+		return err
 	}
-	_, err := runGit(repoPath, "tag", "-d", name)
+	_, err = runGit(repoPath, "tag", "-d", name)
 	return err
 }
 
@@ -839,6 +913,15 @@ func IsInstalled() bool {
 
 // CompareRefs returns files changed between refA and refB.
 func CompareRefs(repoPath, refA, refB string) ([]ChangedFile, error) {
+	var err error
+	refA, err = refArg(refA)
+	if err != nil {
+		return nil, err
+	}
+	refB, err = refArg(refB)
+	if err != nil {
+		return nil, err
+	}
 	cmd := procutil.Command("git", "-C", repoPath, "diff", "--name-status", refA, refB)
 	out, err := cmd.Output()
 	if err != nil {
@@ -870,6 +953,15 @@ func CompareRefs(repoPath, refA, refB string) ([]ChangedFile, error) {
 
 // GetFileDiff returns the unified diff for a single file between two refs.
 func GetFileDiff(repoPath, refA, refB, filePath string) (string, error) {
+	var err error
+	refA, err = refArg(refA)
+	if err != nil {
+		return "", err
+	}
+	refB, err = refArg(refB)
+	if err != nil {
+		return "", err
+	}
 	cmd := procutil.Command("git", "-C", repoPath, "diff", refA, refB, "--", filePath)
 	out, err := cmd.Output()
 	if err != nil {
@@ -883,8 +975,12 @@ func GetFileDiff(repoPath, refA, refB, filePath string) (string, error) {
 }
 
 func readFileAtRef(repoPath, ref, filePath string) (string, error) {
+	cleanRef, err := refArg(ref)
+	if err != nil {
+		return "", err
+	}
 	gitPath := filepath.ToSlash(filePath)
-	cmd := procutil.Command("git", "-C", repoPath, "show", fmt.Sprintf("%s:%s", ref, gitPath))
+	cmd := procutil.Command("git", "-C", repoPath, "show", fmt.Sprintf("%s:%s", cleanRef, gitPath))
 	out, err := cmd.Output()
 	if err != nil {
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {

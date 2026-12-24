@@ -13,6 +13,17 @@ func TestResolvePluginEntryPointRejectsEscape(t *testing.T) {
 	}
 }
 
+func TestResolvePluginEntryPointRejectsAbsolute(t *testing.T) {
+	pluginDir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.py")
+	if err := os.WriteFile(outside, []byte(""), 0600); err != nil {
+		t.Fatalf("write outside file: %v", err)
+	}
+	if _, err := ResolvePluginEntryPoint(pluginDir, outside); err == nil {
+		t.Fatal("expected absolute plugin entrypoint to be rejected")
+	}
+}
+
 func TestResolvePluginEntryPointRejectsSymlink(t *testing.T) {
 	pluginDir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.js")

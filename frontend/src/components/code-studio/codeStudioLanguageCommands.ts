@@ -1,5 +1,7 @@
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { confirm } from '@/lib/confirmDialog'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useCodeStudioLspStore, EDITOR_FONT_SIZE } from '@/stores/codeStudioLsp'
 import { clearLintBaseline, linterConfigFile, saveLintBaseline } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -119,7 +121,11 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
     case 'go.lspStart': void lsp.start(sessionId); return true
     case 'go.lspRestart': void lsp.restart(sessionId); return true
     case 'go.lspStop': void lsp.stop(sessionId); return true
-    case 'go.lspInstall': void confirmInstall(sessionId, 'gopls'); return true
+    case 'go.lspInstall':
+      // Remote SSH: Go and gopls are installed on the server from the connection dialog.
+      if (isRemoteSessionId(sessionId)) void useRemoteSSHStore.getState().show('manage', connectionOfSession(sessionId))
+      else void confirmInstall(sessionId, 'gopls')
+      return true
     case 'go.installGolangci': void confirmInstall(sessionId, 'golangci-lint'); return true
     case 'go.installStaticcheck': void confirmInstall(sessionId, 'staticcheck'); return true
     case 'code.lint': lsp.showToolWindow('problems'); void lsp.runLint(sessionId); return true

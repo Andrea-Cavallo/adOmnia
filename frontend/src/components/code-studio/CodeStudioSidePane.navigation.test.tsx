@@ -39,6 +39,14 @@ describe('Structure and AI navigation in the same pane', () => {
     expect(html).toContain('Project')
     expect(html).toContain('AI Assistant')
   })
+  it('does not mount the assistants, which work on local folders, for a project on a server', () => {
+    useCodeStudioAssistantStore.getState().open('claude')
+    try {
+      const html = renderToStaticMarkup(<CodeStudioSidePane session={{ ...session, id: 'ssh~a~s1' }} document={null} />)
+      expect(html).not.toContain('AI providers')
+      expect(html).toContain('not available in Remote SSH sessions')
+    } finally { useCodeStudioAssistantStore.getState().close() }
+  })
   it('shows the AI hub when the assistant is selected, with the other tabs still reachable', () => {
     useCodeStudioAssistantStore.getState().open('claude')
     try {

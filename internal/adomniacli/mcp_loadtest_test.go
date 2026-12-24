@@ -15,6 +15,9 @@ import (
 // protocol, against a real HTTP server: variables come from the collection's environment and
 // never end up in the scenario files.
 func TestMCPAgentPreparesAndRunsCollectionLoadTests(t *testing.T) {
+	// SECURITY(F-0c2e948577 + F-fa24fa5b88): stress_run con report su file richiede
+	// il gate --write; il dataset path ha containment nella directory del plan.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	var hits, unauthorized atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)

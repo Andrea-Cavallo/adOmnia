@@ -33,6 +33,10 @@ echo "Building adOmnia ${VERSION} for macOS (universal)"
 "$WAILS3_BIN" generate bindings -clean=true -ts ./...
 (cd frontend && npm ci && npm run build) # NOSONAR -- npm ci enforces the lockfile; install scripts are required by the frontend toolchain
 
+# Remote SSH helpers: build linux/amd64 + linux/arm64 and stage them next to the sources so the
+# go build below embeds them into the executable (internal/remotessh/helperbin).
+VERSION="$VERSION" "$WAILS3_BIN" task remote-ssh:build
+
 mkdir -p "$DIST_DIR" "$APP_PATH/Contents/MacOS" "$APP_PATH/Contents/Resources"
 LDFLAGS="-s -w -X main.Version=${VERSION} -X main.BuildDate=${BUILD_DATE} -X main.GitCommit=${GIT_COMMIT}"
 

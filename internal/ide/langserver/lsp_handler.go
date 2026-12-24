@@ -55,7 +55,7 @@ func initializeParams(state *lspSession) map[string]any {
 					"resolveSupport": map[string]any{"properties": []string{"edit"}},
 					"dataSupport":    true, "isPreferredSupport": true, "disabledSupport": true,
 				},
-				"publishDiagnostics": map[string]any{"relatedInformation": false, "versionSupport": true},
+				"publishDiagnostics": map[string]any{"relatedInformation": true, "versionSupport": true},
 				"documentHighlight":  map[string]any{},
 				"callHierarchy":      map[string]any{},
 				"typeHierarchy":      map[string]any{},
@@ -194,6 +194,7 @@ func (m *LSPManager) publishDiagnostics(state *lspSession, report lsp.PublishDia
 		diagnostics = append(diagnostics, EditorDiagnostic{
 			Range: editorRange(diagnostic.Range), Severity: max(1, diagnostic.Severity), Message: diagnostic.Message,
 			Source: diagnostic.Source, Code: strings.Trim(string(diagnostic.Code), `"`),
+			Related: relatedDiagnostics(state.root, diagnostic.RelatedInformation),
 		})
 	}
 	state.mu.Lock()
@@ -234,6 +235,45 @@ func (m *LSPManager) publishDiagnostics(state *lspSession, report lsp.PublishDia
 	}
 	state.pendingDiagnostics[report.URI] = next
 	if state.diagnosticsTimer == nil {
+		state.diagnosticsTimer = time.AfterFunc(diagnosticsThrottle, func() { m.flushDiagnostics(state) })
+	}
+}
+
+func relatedDiagnostics(root string, related []lsp.DiagnosticRelatedInformation) []RelatedDiagnostic {
+	var result []RelatedDiagnostic
+	for _, item := range related {
+		path := PathFromURI(item.Location.URI)
+		if path == "" {
+			continue // a virtual document: nothing the editor could open
+		}
+		relative := relativeWithin(root, path)
+		result = append(result, RelatedDiagnostic{Message: item.Message, Location: EditorLocation{
+			URI: item.Location.URI, Path: path, RelativePath: relative, External: relative == "", Range: editorRange(item.Location.Range),
+		}})
+	}
+	return result
+}
+
+// withdrawDiagnostics removes from the UI what a dead server reported: a problem fixed before the next one is
+// ready would otherwise stay, and one that is still there would look unchanged and not be sent again.
+func (m *LSPManager) withdrawDiagnostics(state *lspSession) {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.closed {
+		return
+	}
+	if state.pendingDiagnostics == nil {
+		state.pendingDiagnostics = make(map[string]DiagnosticsReport)
+	}
+	for uri := range state.diagnosticSignatures {
+		path := PathFromURI(uri)
+		state.pendingDiagnostics[uri] = DiagnosticsReport{
+			URI: uri, Path: path, RelativePath: relativeWithin(state.root, path), DocumentID: state.documentIDFor(uri), Diagnostics: []EditorDiagnostic{},
+		}
+	}
+	state.diagnosticSignatures = nil
+	clear(state.diagnostics)
+	if len(state.pendingDiagnostics) > 0 && state.diagnosticsTimer == nil {
 		state.diagnosticsTimer = time.AfterFunc(diagnosticsThrottle, func() { m.flushDiagnostics(state) })
 	}
 }

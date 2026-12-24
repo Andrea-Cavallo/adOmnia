@@ -30,12 +30,20 @@ function toMethod(raw: string): HttpMethod | null {
   return HTTP_METHODS.includes(upper as HttpMethod) ? upper as HttpMethod : null
 }
 
+// SECURITY(F-00f166b3ee): i valori derivati dai log (URL, header, body) possono
+// contenere sequenze {{name}} craftate da chi ha generato il log. A send-time
+// substVars le risolverebbe contro le variabili d'ambiente/vault della vittima,
+// inviando i segreti all'URL dell'attaccante. Neutralizziamo spezzando il pattern.
+function neutralizeTemplates(text: string): string {
+  return text.replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }')
+}
+
 function headerRows(value: unknown): KVRow[] {
   const unwrapped = unwrapNestedJson(value)
   if (!unwrapped || typeof unwrapped !== 'object' || Array.isArray(unwrapped)) return []
   return Object.entries(unwrapped as Record<string, unknown>)
     .filter(([key, entry]) => key && !VOLATILE_HEADERS.test(key) && entry !== null && typeof entry !== 'object')
-    .map(([key, entry]) => ({ id: uid(), key, value: String(entry), enabled: true }))
+    .map(([key, entry]) => ({ id: uid(), key, value: neutralizeTemplates(String(entry)), enabled: true }))
 }
 
 function bodyText(value: unknown): { raw: string; lang: 'json' | 'xml' | 'text' } {
@@ -43,9 +51,9 @@ function bodyText(value: unknown): { raw: string; lang: 'json' | 'xml' | 'text' 
   if (unwrapped === null || unwrapped === undefined) return { raw: '', lang: 'json' }
   if (typeof unwrapped === 'string') {
     const trimmed = unwrapped.trim()
-    return { raw: unwrapped, lang: trimmed.startsWith('<') ? 'xml' : 'text' }
+    return { raw: neutralizeTemplates(unwrapped), lang: trimmed.startsWith('<') ? 'xml' : 'text' }
   }
-  return { raw: JSON.stringify(unwrapped, null, 2), lang: 'json' }
+  return { raw: neutralizeTemplates(JSON.stringify(unwrapped, null, 2)), lang: 'json' }
 }
 
 function splitUrl(url: string): { url: string; params: KVRow[] } {
@@ -72,7 +80,7 @@ export function requestDraftFromEvent(sessionEvents: LogEvent[], event: LogEvent
   if (!method) missing.push('HTTP method (not in the log — defaulted to GET)')
   else sources.push(`method from ${paired?.method ? 'paired call' : 'event'}`)
 
-  const rawUrl = (paired?.url || context.httpUrl || context.httpRoute || '').trim()
+  const rawUrl = neutralizeTemplates((paired?.url || context.httpUrl || context.httpRoute || '').trim())
   if (!rawUrl) missing.push('URL or route')
   const absolute = /^https?:\/\//i.test(rawUrl)
   if (rawUrl && !absolute) missing.push('host — prefixed with {{baseUrl}} from the active environment')

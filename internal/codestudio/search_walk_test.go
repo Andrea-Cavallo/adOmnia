@@ -30,7 +30,7 @@ func TestSearchProjectWalkFindsMatchesWithFilters(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := service.searchProjectWalk(context.Background(), session, query, matcher)
+		result, err := service.searchProjectWalk(context.Background(), session, query, matcher, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +78,7 @@ func TestSearchProjectWalkFindsMatchesWithFilters(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	matcher, _ := compileSearch(SearchQuery{Pattern: "x"})
-	if _, err := service.searchProjectWalk(ctx, session, SearchQuery{Pattern: "x"}, matcher); err == nil {
+	if _, err := service.searchProjectWalk(ctx, session, SearchQuery{Pattern: "x"}, matcher, nil); err == nil {
 		t.Fatal("una ricerca annullata restituisce l'errore del contesto")
 	}
 }

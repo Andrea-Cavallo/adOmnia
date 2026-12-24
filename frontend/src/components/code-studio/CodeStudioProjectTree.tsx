@@ -1,3 +1,4 @@
+import { isRemoteSessionId, sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { useOriginTreeReveal } from './codeStudioOriginTree'
 import { goModules } from '@/lib/code-studio/goProject'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
@@ -326,7 +327,8 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const [pathRequest, setPathRequest] = useState<CodeStudioPathRequest | null>(null)
   const [compareRequest, setCompareRequest] = useState<{ path: string; directory: boolean } | null>(null)
   const [gistRequest, setGistRequest] = useState<string | null>(null)
-  const [directoryMarks, setDirectoryMarks] = useState<Record<string, CodeStudioDirectoryMark>>(() => loadDirectoryMarks(session.project.realPath))
+  const marksKey = sessionStorageKey(session)
+  const [directoryMarks, setDirectoryMarks] = useState<Record<string, CodeStudioDirectoryMark>>(() => loadDirectoryMarks(marksKey))
   // Solo un workspace OSGi mostra il menu OSGi: la risposta è in cache per sessione.
   const [osgi, setOsgi] = useState(false)
   useEffect(() => {
@@ -348,7 +350,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const vcsStatus = useCodeStudioVCSStore((state) => state.status[session.id])
   const vcsAvailable = !!vcsStatus?.available
   const onMove = useCallback<TreeMoveHandler>((source, targetFolder) => { void moveTreePath(session.id, source, targetFolder) }, [session.id])
-  useEffect(() => setDirectoryMarks(loadDirectoryMarks(session.project.realPath)), [session.project.realPath])
+  useEffect(() => setDirectoryMarks(loadDirectoryMarks(marksKey)), [marksKey])
 
   /** Esegue un'azione del menu o di una scorciatoia; entry null = radice del progetto. */
   const runTreeAction = (id: string, entry: GoIDEFileEntry | null) => {
@@ -423,9 +425,9 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
       case 'gitStudio': onCommand('vcs.gitStudio'); break
       case 'compareWith': if (entry) setCompareRequest({ path, directory }); break
       case 'markSources': case 'markTests': case 'markResources': case 'markExcluded': if (entry?.directory) {
-        setDirectoryMarks(saveDirectoryMark(session.project.realPath, path, id.slice('mark'.length).toLowerCase() as CodeStudioDirectoryMark))
+        setDirectoryMarks(saveDirectoryMark(marksKey, path, id.slice('mark'.length).toLowerCase() as CodeStudioDirectoryMark))
       } break
-      case 'unmarkDirectory': if (entry?.directory) setDirectoryMarks(saveDirectoryMark(session.project.realPath, path, null)); break
+      case 'unmarkDirectory': if (entry?.directory) setDirectoryMarks(saveDirectoryMark(marksKey, path, null)); break
       case 'createGist': if (entry && !entry.directory) setGistRequest(path); break
       case 'diagramDependencies': case 'diagramCalls': onCommand('view.architecture'); break
       case 'diagramInterfaces': onCommand('view.interfaces'); break
@@ -457,7 +459,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const hasPython = (session.project.units ?? []).some((unit) => unit.language === 'python')
   const menuEntries = useCodeStudioStore((state) => state.directoryEntries[session.id]?.[menu?.entry?.relativePath ?? ''])
   const hasMavenPom = !!menuEntries?.some((item) => !item.directory && item.name === 'pom.xml')
-  const menuContext = { hasMavenPom, canPaste, vcsAvailable, hasGoModule: (goModules(session.project)).length > 0, hasJava, hasPython, osgi, changedPaths: vcsStatus?.changes.map((change) => change.relativePath) ?? [] }
+  const menuContext = { hasMavenPom, canPaste, vcsAvailable, hasGoModule: (goModules(session.project)).length > 0, hasJava, hasPython, osgi, changedPaths: vcsStatus?.changes.map((change) => change.relativePath) ?? [], remote: isRemoteSessionId(session.id) }
 
   return (
     <aside aria-label="Project files" className="code-studio-explorer flex h-full min-w-0 flex-col">
@@ -486,16 +488,15 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         <button type="button" onClick={() => updateLayout({ projectOpen: false })} aria-label="Hide Project pane" title="Hide · Alt+1" className="code-studio-icon-button h-6 w-6"><Minus size={14} /></button>
         </div>
       </div>
-      {activeDirectory !== null && (
-        <div className="shrink-0 border-b border-border-1 bg-surface-1/50 px-2 py-1">
-          <button type="button" onClick={revealActiveDirectory} title={`Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
-            className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors hover:bg-surface-2 hover:text-text-1">
-            <Pin size={11} className="shrink-0 text-accent" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2" title={`${session.project.name}/${activeDirectory || 'root'}`}>{activeDirectory || session.project.name}</span>
-            {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
-          </button>
-        </div>
-      )}
+      {/* Always rendered: if it came and went with the active file, the rows would move between the two clicks of a double-click. */}
+      <div className="shrink-0 border-b border-border-1 bg-surface-1/50 px-2 py-1">
+        <button type="button" onClick={revealActiveDirectory} disabled={activeDirectory === null} title={activeDirectory === null ? 'No file of this project is active' : `Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
+          className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors enabled:hover:bg-surface-2 enabled:hover:text-text-1">
+          <Pin size={11} className={`shrink-0 ${activeDirectory === null ? 'text-text-4' : 'text-accent'}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2">{activeDirectory || session.project.name}</span>
+          {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
+        </button>
+      </div>
       <div ref={treeRef} onFocusCapture={(event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
         // Le righe delle dipendenze non sono cartelle del progetto: non spostano selezione e cartella di creazione.

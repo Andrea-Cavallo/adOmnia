@@ -156,7 +156,7 @@ func ExportCollection(root string, collection Collection, opts ExportOptions) er
 		"color":         collection.Color,
 		"openapiSpec":   collection.OpenAPISpec,
 	}
-	addOptionalScopeFields(meta, collection.Headers, collection.Variables, collection.Auth, collection.PreScript, collection.PostScript)
+	addOptionalScopeFields(meta, collection.Headers, collection.Variables, collection.Auth, collection.PreScript, collection.PostScript, opts.PreserveSecretValues)
 	if err := writeJSON(filepath.Join(root, "collection.json"), meta); err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func ExportCollection(root string, collection Collection, opts ExportOptions) er
 	if err := os.RemoveAll(folders); err != nil {
 		return fmt.Errorf("reset node export: %w", err)
 	}
-	return writeNodes(folders, collection.Children)
+	return writeNodes(folders, collection.Children, opts.PreserveSecretValues)
 }
 
 func ExportRequest(root string, request requestcontract.Request) (string, error) {
@@ -196,7 +196,9 @@ func ExportRequest(root string, request requestcontract.Request) (string, error)
 	if err != nil {
 		return "", fmt.Errorf("marshal request %s: %w", request.ID, err)
 	}
-	payload, err := requestPayload(Node{ID: request.ID, Name: request.Name, Type: "request", Raw: raw}, seq)
+	// ExportRequest sincronizza una singola request nel folder locale dell'utente:
+	// è un'operazione di editing locale, non un export condiviso, quindi preserva i segreti.
+	payload, err := requestPayload(Node{ID: request.ID, Name: request.Name, Type: "request", Raw: raw}, seq, true)
 	if err != nil {
 		return "", err
 	}
@@ -351,7 +353,8 @@ func CountRequests(nodes []Node) int {
 	return total
 }
 
-func writeNodes(dir string, nodes []Node) error {
+func writeNodes(dir string, nodes []Node, preserveSecrets ...bool) error {
+	preserve := len(preserveSecrets) > 0 && preserveSecrets[0]
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("create node dir: %w", err)
 	}
@@ -372,16 +375,16 @@ func writeNodes(dir string, nodes []Node) error {
 				"name":          node.Name,
 				"type":          "folder",
 			}
-			addOptionalScopeFields(meta, node.Headers, node.Variables, node.Auth, node.PreScript, node.PostScript)
+			addOptionalScopeFields(meta, node.Headers, node.Variables, node.Auth, node.PreScript, node.PostScript, preserve)
 			if err := writeJSON(filepath.Join(folderDir, "folder.json"), meta); err != nil {
 				return err
 			}
-			if err := writeNodes(folderDir, node.Children); err != nil {
+			if err := writeNodes(folderDir, node.Children, preserve); err != nil {
 				return err
 			}
 		case "request":
 			fileName := uniqueName(used, fmt.Sprintf("%03d-%s.request.json", seq, slug(node.Name)))
-			payload, err := requestPayload(node, seq)
+			payload, err := requestPayload(node, seq, preserve)
 			if err != nil {
 				return err
 			}
@@ -498,10 +501,15 @@ func readRequestNode(path string) (Node, int, error) {
 	return node, seq, nil
 }
 
-func requestPayload(node Node, seq int) (map[string]any, error) {
+func requestPayload(node Node, seq int, preserveSecrets ...bool) (map[string]any, error) {
+	preserve := len(preserveSecrets) > 0 && preserveSecrets[0]
 	var payload map[string]any
 	if err := json.Unmarshal(node.Raw, &payload); err != nil {
 		return nil, fmt.Errorf("decode request %s: %w", node.ID, err)
+	}
+	// SECURITY(F-8b4a582e62): blank dei segreti auth dal payload grezzo dell'export.
+	if !preserve {
+		blankAuthInPayload(payload)
 	}
 	payload["schemaVersion"] = FormatVersion
 	payload["seq"] = seq
@@ -522,7 +530,49 @@ func exportableVariables(variables []requestcontract.Variable) []requestcontract
 	return out
 }
 
-func addOptionalScopeFields(target map[string]any, headers []requestcontract.KVRow, variables []requestcontract.Variable, auth requestcontract.Auth, preScript, postScript string) {
+// blankAuthSecrets azzera i campi segreto di un Auth per l'export condiviso.
+// SECURITY(F-8b4a582e62): prima l'auth veniva scritto verbatim in collection.json
+// e *.request.json despite il doc comment di ExportOptions che promette "blank
+// secret values before sharing". Chi riceve il folder (Git remote, collaboratore)
+// otteneva le credenziali in chiaro.
+// I riferimenti a variabili ({{token}}) vengono preservati: non sono segreti in
+// chiaro, sono placeholder risolti al momento dell'invio.
+func blankAuthSecrets(auth requestcontract.Auth) requestcontract.Auth {
+	blank := func(value string) string {
+		if strings.Contains(value, "{{") {
+			return value // riferimento a variabile, non un segreto in chiaro
+		}
+		return ""
+	}
+	auth.Token = blank(auth.Token)
+	auth.Password = blank(auth.Password)
+	auth.OAuth2ClientSecret = blank(auth.OAuth2ClientSecret)
+	auth.OAuth2RefreshToken = blank(auth.OAuth2RefreshToken)
+	auth.AWSSecretKey = blank(auth.AWSSecretKey)
+	auth.AWSSessionToken = blank(auth.AWSSessionToken)
+	return auth
+}
+
+// blankAuthInPayload azzera i campi segreto dell'auth dentro un payload JSON grezzo
+// (usato da requestPayload quando il Raw del nodo contiene l'auth).
+// Preserva i riferimenti {{variable}} come blankAuthSecrets.
+func blankAuthInPayload(payload map[string]any) {
+	auth, ok := payload["auth"].(map[string]any)
+	if !ok {
+		return
+	}
+	for _, key := range []string{"token", "password", "oauth2ClientSecret", "oauth2RefreshToken", "awsSecretKey", "awsSessionToken"} {
+		if value, exists := auth[key]; exists {
+			if str, isStr := value.(string); isStr && strings.Contains(str, "{{") {
+				continue // riferimento a variabile, preservalo
+			}
+			auth[key] = ""
+		}
+	}
+}
+
+func addOptionalScopeFields(target map[string]any, headers []requestcontract.KVRow, variables []requestcontract.Variable, auth requestcontract.Auth, preScript, postScript string, preserveSecrets ...bool) {
+	preserve := len(preserveSecrets) > 0 && preserveSecrets[0]
 	if len(headers) > 0 {
 		target["headers"] = headers
 	}
@@ -530,6 +580,9 @@ func addOptionalScopeFields(target map[string]any, headers []requestcontract.KVR
 		target["variables"] = exported
 	}
 	if scopeAuthIsSet(auth) {
+		if !preserve {
+			auth = blankAuthSecrets(auth)
+		}
 		target["auth"] = auth
 	}
 	if preScript != "" {

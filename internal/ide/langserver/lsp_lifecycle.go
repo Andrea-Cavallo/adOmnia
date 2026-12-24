@@ -188,12 +188,13 @@ func (m *LSPManager) watch(state *lspSession, process *serverProcess) {
 		return
 	}
 	state.mu.Lock()
-	reason := state.options.DisplayName() + " terminato inaspettatamente"
+	reason := state.options.DisplayName() + " stopped unexpectedly"
 	state.mu.Unlock()
 	if err != nil {
 		reason = fmt.Sprintf("%s: %v", reason, err)
 	}
 	m.appendLog(state, reason)
+	m.withdrawDiagnostics(state)
 	m.handleCrash(state, reason)
 }
 
@@ -216,10 +217,10 @@ func (m *LSPManager) handleCrash(state *lspSession, reason string) {
 	state.status.Restarts++
 	state.mu.Unlock()
 	if attempt > maxCrashRestarts {
-		m.setState(state, LanguageServerCrashed, reason+"; riavvio automatico sospeso, usa Restart")
+		m.setState(state, LanguageServerCrashed, reason+"; automatic restart suspended, use Restart")
 		return
 	}
-	m.setState(state, LanguageServerStarting, reason+"; riavvio in corso")
+	m.setState(state, LanguageServerStarting, reason+"; restarting")
 	go func() {
 		time.Sleep(time.Duration(1<<(attempt-1)) * time.Second)
 		state.lifecycle.Lock()

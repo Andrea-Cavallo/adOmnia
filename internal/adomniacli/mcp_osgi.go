@@ -165,6 +165,9 @@ func (s *mcpServer) callWorkspaceTool(name string, raw jsonv1.RawMessage) (strin
 }
 
 // workspaceRoot resolves the workspace argument: the request, the server default, the cwd.
+// SECURITY(F-47d932b6ad): il root richiesto deve essere il workspace configurato del server
+// (s.workspace) o una sua sottodirectory. Prima accettava QUALSIASI directory esistente,
+// permettendo all'agente di leggere file arbitrari (SSH keys, .env) fuori dal workspace.
 func (s *mcpServer) workspaceRoot(requested string) (string, error) {
 	root := strings.TrimSpace(requested)
 	if root == "" {
@@ -180,6 +183,16 @@ func (s *mcpServer) workspaceRoot(requested string) (string, error) {
 	info, err := os.Stat(absolute)
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("workspace %s is not a folder", root)
+	}
+	// Confine: il root richiesto deve essere dentro il workspace configurato del server.
+	if configured := strings.TrimSpace(s.workspace); configured != "" {
+		absConfigured, err := filepath.Abs(configured)
+		if err == nil {
+			rel, err := filepath.Rel(absConfigured, absolute)
+			if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+				return "", fmt.Errorf("workspace %s is outside the configured workspace %s", root, configured)
+			}
+		}
 	}
 	return absolute, nil
 }

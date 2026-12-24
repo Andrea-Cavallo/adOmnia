@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { isPythonManifest, parsePythonManifest, pythonRequirementStatuses, pythonVersionEdit, type PythonRequirementStatus } from '@/lib/code-studio/pythonManifestSecurity'
 import { EMPTY_PYTHON_SECURITY_STATE, usePythonSecurityStore, type PythonSecurityState } from '@/stores/codeStudioPythonSecurity'
@@ -114,7 +115,8 @@ export function registerCodeStudioPythonSecurity(): void {
     onDidChange: changed.event,
     provideCodeLenses: (model) => {
       const document = documentForModel(model)
-      if (!document || document.document.readOnly || !isPythonManifest(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
+      // Remote SSH: lo scan leggerebbe il percorso del server sul disco locale e direbbe "0 vulnerable".
+      if (!document || document.document.readOnly || isRemoteSessionId(document.document.sessionId) || !isPythonManifest(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
       return { lenses: lensesFor(model, document), dispose: () => undefined }
     },
   }

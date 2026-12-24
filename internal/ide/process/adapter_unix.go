@@ -33,6 +33,15 @@ func TerminateTreeByPID(pid int) error {
 	return syscall.Kill(-pid, syscall.SIGKILL)
 }
 
+// HangupTree asks a terminal shell to leave the way a closed terminal window does: an interactive
+// shell passes SIGHUP on to every job it owns, including background ones in other process groups.
+func HangupTree(pid int) error {
+	if pid <= 0 {
+		return nil
+	}
+	return syscall.Kill(-pid, syscall.SIGHUP)
+}
+
 // DefaultShell restituisce la shell interattiva predefinita della piattaforma.
 func DefaultShell() (string, []string) {
 	if shell := os.Getenv("SHELL"); shell != "" {

@@ -326,6 +326,10 @@ func (t *Tracker) SetBaseline(root, relative, content string) error {
 // expected (quello che l'utente stava guardando): una modifica successiva non viene mai sovrascritta.
 func (t *Tracker) WriteCurrent(root, relative, content, expected string) error {
 	return t.update(root, func(project *projectReview) error {
+		// SECURITY(F-b9fa323d90): stesso controllo symlink di restore/ApplySelection.
+		if err := checkReviewPath(cleanRoot(root), relative); err != nil {
+			return err
+		}
 		file, err := pendingAt(project, relative)
 		if err != nil {
 			return err
@@ -370,6 +374,12 @@ func pendingAt(project *projectReview, relative string) (*pendingFile, error) {
 }
 
 func restore(root, relative string, file *pendingFile) error {
+	// SECURITY(F-b9fa323d90): verificare che il path risolto (dopo EvalSymlinks) resti
+	// dentro il root del progetto. Prima un symlink piazzato dall'agente in un path
+	// reviewato faceva scrivere il restore fuori dal progetto (es. ~/.bashrc).
+	if err := checkReviewPath(root, relative); err != nil {
+		return err
+	}
 	path := filepath.Join(root, filepath.FromSlash(relative))
 	if file.baseline == nil {
 		if !file.reviewable {
@@ -395,7 +405,12 @@ func writeText(path, content string) error {
 }
 
 // readCurrent: contenuto attuale, se il file esiste e se è testo leggibile.
+// SECURITY(F-b9fa323d90): rifiuta i path che risolvono fuori dal root via symlink,
+// così il contenuto di file esterni non viene esposto nella UI di review.
 func readCurrent(root, relative string) (content string, exists, readable bool) {
+	if err := checkReviewPath(root, relative); err != nil {
+		return "", false, false
+	}
 	path := filepath.Join(root, filepath.FromSlash(relative))
 	if _, err := os.Lstat(path); err != nil {
 		return "", false, false

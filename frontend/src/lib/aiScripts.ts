@@ -1,5 +1,6 @@
 import * as AIEngine from '@/wailsjs/go/main/AIEngine'
 import { ensureAIConfigured } from '@/lib/aiEngine'
+import { createAIRedactor, redactUrlForAI } from '@/lib/aiRedaction'
 import { useCollectionsStore } from '@/stores/collections'
 import type { Collection, RequestItem, TreeNode } from '@/lib/types'
 
@@ -49,21 +50,30 @@ export function findSpecForRequest(request: RequestItem): string | undefined {
   return spec.length > MAX_SPEC_CHARS ? `${spec.slice(0, MAX_SPEC_CHARS)}\n… (spec truncated)` : spec
 }
 
+/** Header che portano credenziali; il loro valore letterale non deve raggiungere l'AI. */
+const SECRET_HEADER = /authorization|cookie|set-cookie|api[-_ ]?key|apikey|x-api-key|token|secret|password|passwd|credential/i
+
+const isTemplate = (value: string) => /^\{\{[\w.-]+\}\}$/.test(value.trim())
+
 function describeRequest(request: RequestItem): string {
+  const redactor = createAIRedactor()
   const lines = [
     `Method: ${request.method}`,
-    `URL: ${request.url || '(not set)'}`,
+    `URL: ${redactUrlForAI(request.url || '')}`,
   ]
   const headers = request.headers?.filter((h) => h.enabled !== false && h.key)
   if (headers?.length) {
-    lines.push(`Headers:\n${headers.map((h) => `  ${h.key}: ${h.value}`).join('\n')}`)
+    lines.push(`Headers:\n${headers.map((h) => {
+      const value = SECRET_HEADER.test(h.key) && !isTemplate(h.value) ? '{{SECRET}}' : h.value
+      return `  ${h.key}: ${value}`
+    }).join('\n')}`)
   }
   const body = request.bodies?.[request.activeBodyIdx ?? 0]
   if (body && body.type !== 'none' && body.raw?.trim()) {
     lines.push(`Request body (${body.type}, ${body.lang}):\n${body.raw.slice(0, 2000)}`)
   }
   if (request._openapiPath) lines.push(`OpenAPI path: ${request._openapiPath}`)
-  return lines.join('\n')
+  return redactor.redact(lines.join('\n'))
 }
 
 /** Strip a ```js fence if the model adds one despite being told not to. */

@@ -142,7 +142,7 @@ func buildTool(req RawRequest, seen map[string]int, envVars map[string]EnvVar) T
 	properties := map[string]map[string]string{}
 	required := []string{}
 	urlTemplate := pathParamRe.ReplaceAllStringFunc(req.URL, func(match string) string {
-		name := strings.Trim(strings.Trim(match, "{}"), ":")
+		name := sanitizeParamName(strings.Trim(strings.Trim(match, "{}"), ":"))
 		properties[name] = map[string]string{"type": "string", "description": "Path parameter"}
 		required = append(required, name)
 		return "${a." + name + "}"
@@ -186,7 +186,9 @@ func bodyTemplateFromRequest(req RawRequest, properties map[string]map[string]st
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
-		parts = append(parts, fmt.Sprintf("%q: a.%s", key, key))
+		// Notazione con indice e chiave quotata: il nome del campo non può iniettare
+		// codice nel server TypeScript generato.
+		parts = append(parts, fmt.Sprintf("%q: a[%q]", key, key))
 	}
 	return true, "{ " + strings.Join(parts, ", ") + " }"
 }
@@ -247,6 +249,28 @@ func slugify(value string) string {
 		return "tool"
 	}
 	return strings.ToLower(value)
+}
+
+// sanitizeParamName rende un parametro di path un identificatore sicuro per il template
+// generato: solo [A-Za-z0-9_], mai vuoto, mai cifra iniziale.
+func sanitizeParamName(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "_")
+	if out == "" {
+		return "param"
+	}
+	if out[0] >= '0' && out[0] <= '9' {
+		out = "_" + out
+	}
+	return out
 }
 
 func jsString(value string) string {

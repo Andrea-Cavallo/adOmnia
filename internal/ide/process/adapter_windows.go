@@ -112,3 +112,6 @@ func DefaultShell() (string, []string) {
 	}
 	return "cmd.exe", nil
 }
+
+// HangupTree has no Windows equivalent: callers fall back to TerminateTreeByPID.
+func HangupTree(int) error { return errors.ErrUnsupported }

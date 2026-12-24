@@ -56,3 +56,63 @@
 .gs-close-dialog .gs-list-row { flex-wrap: nowrap; }
 .gs-close-dialog .gs-list-row > span:nth-of-type(1) { flex-shrink: 0; max-width: 44%; font-family: var(--font-mono); font-size: 11px; }
 .gs-close-dialog .gs-list-row > span:nth-of-type(2) { font-family: var(--font-mono); font-size: 10px; }
+
+/*
+ * Ibrido Nothing (Remote SSH): titoli Doto dot-matrix su superfici morbide — dialog
+ * arrotondato, bottoni pill, chip minimali, focus monocromatico e molto respiro.
+ * Il velo scuro sfocato e l'ombra soft vengono da .ad-modal-backdrop (globals.css).
+ */
+.gs-modal.gs-nothing-soft { --gs-modal-radius: 18px; --gs-modal-pad: 24px; }
+.gs-nothing-soft .gs-modal-header { gap: 0; padding: 22px var(--gs-modal-pad) 4px; }
+.gs-nothing-soft .gs-modal-title { font-family: Doto, var(--font-mono); font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; }
+.gs-nothing-soft .gs-modal-subtitle { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--color-text-3); }
+.gs-nothing-soft .gs-modal-body { gap: 20px; padding-top: 16px; }
+.gs-nothing-soft .gs-modal-footer { padding: 16px var(--gs-modal-pad); background: transparent; }
+.gs-nothing-soft .gs-modal-footer-start { font-size: 11.5px; line-height: 1.5; }
+
+/* Bottoni pill: primario pieno bianco con testo scuro (inverso nel tema chiaro). */
+.gs-nothing-soft .gs-btn { height: 34px; padding: 0 18px; border-radius: 999px; font-size: 13px; }
+.gs-nothing-soft .gs-btn-sm { height: 28px; padding: 0 12px; font-size: 12px; }
+.gs-nothing-soft .gs-btn-icon { border-radius: 999px; }
+.gs-nothing-soft .gs-btn-primary { background: var(--color-text-1); color: var(--color-surface-0); }
+.gs-nothing-soft .gs-btn-primary:hover:not(:disabled) { background: var(--color-text-2); }
+.gs-nothing-soft .gs-btn-primary:disabled { background: var(--color-surface-3); color: var(--color-text-4); opacity: 1; }
+.gs-nothing-soft .gs-btn-secondary { background: transparent; border-color: var(--color-border-2); }
+.gs-nothing-soft .gs-btn-secondary:hover:not(:disabled) { background: var(--color-surface-2); }
+.gs-nothing-soft .gs-btn-ghost { color: var(--color-text-3); }
+.gs-nothing-soft .gs-btn-ghost:hover:not(:disabled) { background: var(--color-surface-2); color: var(--color-text-1); }
+.gs-nothing-soft .gs-btn:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text-1) 35%, transparent); }
+
+/* Campi: label piccole e discrete, input morbidi, focus monocromatico (niente accenti). */
+.gs-nothing-soft .gs-field { gap: 7px; }
+.gs-nothing-soft .gs-label { font-size: 11px; font-weight: 500; letter-spacing: 0.02em; color: var(--color-text-3); }
+.gs-nothing-soft .gs-input { height: 36px; padding: 0 12px; border-radius: 10px; border-color: var(--color-border-1); background: var(--color-surface-0); }
+.gs-nothing-soft .gs-input:hover:not(:disabled) { border-color: var(--color-border-2); }
+.gs-nothing-soft .gs-input:focus { border-color: color-mix(in srgb, var(--color-text-1) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text-1) 12%, transparent); }
+
+/* Chip (saved hosts, cartelle recenti): pill minimali in mono, senza icone superflue. */
+.gs-nothing-soft .gs-chip { height: 28px; padding: 0 12px; border: 1px solid var(--color-border-1); border-radius: 999px; background: transparent; font-family: var(--skin-font-mono, var(--font-mono)); font-size: 11.5px; font-weight: 400; color: var(--color-text-2); }
+.gs-nothing-soft .gs-chip:hover:not(:disabled) { border-color: var(--color-border-2); background: var(--color-surface-2); color: var(--color-text-1); }
+/* Rimuovi host sempre visibile: grigio a riposo, rosso solo all'intento. */
+.gs-nothing-soft .gs-chip-remove { color: var(--color-text-3); }
+.gs-nothing-soft .gs-chip-remove:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger, var(--color-error)) 12%, transparent); color: var(--color-danger, var(--color-error)); }
+.gs-nothing-soft .gs-chip-remove svg { width: 14px; height: 14px; }
+
+/* Browser cartelle remote: breadcrumb a pill, lista morbida, righe ariose. */
+.gs-nothing-soft .gs-ssh-crumbs button { padding: 0 3px; border-radius: 6px; }
+.gs-nothing-soft .gs-ssh-crumbs button:hover { background: var(--color-surface-2); text-decoration: none; }
+.gs-nothing-soft .gs-ssh-list { min-height: 0; flex: 1; overflow: auto; border: 1px solid var(--color-border-1); border-radius: 14px; background: var(--color-surface-0); }
+.gs-nothing-soft .gs-ssh-list-row { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 12px; text-align: left; font-size: 12px; color: var(--color-text-1); }
+.gs-nothing-soft .gs-ssh-list-row:hover { background: var(--color-surface-2); }
+.gs-nothing-soft .gs-ssh-list-row > svg { flex-shrink: 0; color: var(--color-text-3); }
+.gs-nothing-soft .gs-ssh-list-row.is-hidden { color: var(--color-text-4); }
+.gs-nothing-soft .gs-ssh-load-more { width: 100%; padding: 5px 12px; text-align: left; font-size: 12px; color: var(--color-text-2); }
+.gs-nothing-soft .gs-ssh-load-more:hover { background: var(--color-surface-2); color: var(--color-text-1); text-decoration: underline; }
+
+/* X di chiusura più leggibile. */
+.gs-modal.gs-nothing-soft .gs-modal-close { top: 16px; right: 16px; width: 30px; height: 30px; }
+.gs-modal.gs-nothing-soft .gs-modal-close svg { width: 17px; height: 17px; }
+
+@media (max-width: 760px) {
+  .gs-nothing-soft .gs-modal-title { font-size: 20px; }
+}

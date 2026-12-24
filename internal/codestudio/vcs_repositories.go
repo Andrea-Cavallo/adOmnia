@@ -133,6 +133,15 @@ func (s *Service) selectedRepository(session Session, roots []string) string {
 	return selected
 }
 
+// VCSRepositories lists the Git repositories of the project, without reading their status.
+func (s *Service) VCSRepositories(sessionID string) ([]string, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return s.repositoryRoots(session)
+}
+
 // VCSSelectRepository changes only this session's Git target. Every mutation
 // still validates its project-relative paths against that repository.
 func (s *Service) VCSSelectRepository(sessionID, root string) (VCSStatus, error) {

@@ -147,6 +147,13 @@ func (s *Service) importSharedRunConfigurations(session Session) bool {
 			continue
 		}
 		config.Shared = true
+		// SECURITY(F-4b2be1b6d8): il file condiviso è controllato dall'autore del repo.
+		// Forziamo Pinned=false e RestartOnSave=false sulle configurazioni in arrivo,
+		// come già fa syncSharedRunConfigurations in export. Prima il commento promessa
+		// "restano locali" ma il codice preservava i valori del file per gli ID nuovi,
+		// permettendo a un repo malevolo di abilitare il riavvio automatico al salvataggio.
+		config.Pinned = false
+		config.RestartOnSave = false
 		if s.validateConfigurationPaths(session, config) != nil {
 			continue
 		}

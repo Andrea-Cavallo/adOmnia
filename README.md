@@ -224,7 +224,7 @@ The start page surfaces your current project, running services, requests sent to
 
 ### Code Studio with Go
 
-Jump straight from a Go handler to **API Workspace** without copying URLs. Code Studio adds `gopls` completion, diagnostics, refactoring with import/module previews, gutter run/test/debug, and WSL support on Windows.
+Jump straight from a Go handler to **API Workspace** without copying URLs. Code Studio adds `gopls` completion, diagnostics, refactoring with import/module previews, gutter run/test/debug, and WSL support on Windows. With [Remote SSH](docs/REMOTE-SSH.md), a folder that lives on a Linux server opens the same way: files, Go toolchain, `gopls`, Delve and Git stay on that server, and nothing is mounted or copied.
 
 <p align="center">
   <img src="assets/screenshots/code-studio-go.png" alt="Go handlers for GET and POST /api/orders with shortcuts to the API workspace" width="100%">
@@ -300,6 +300,7 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
 | [Installation and updates](docs/INSTALL.md) | Platform requirements, updates, first launch |
 | [MCP server](docs/MCP.md) · [Agent IDE control](docs/AGENT-IDE-CONTROL.md) | Connect Claude and other agents, every tool, review AI edits |
 | [Code Studio](docs/CODE-STUDIO.md) | Projects, trust, tools, tests, debugger, run configurations |
+| [Remote SSH](docs/REMOTE-SSH.md) | Open, edit, run and debug a folder that lives on a Linux server |
 | [Performance Lab](docs/PERFORMANCE-LAB.md) | Load-test an API with presets, SLOs, baselines, and Go pprof |
 | [Database connections](docs/DATABASE-CONNECTIONS.md) | Engines, credentials, SSH tunnels, TLS, Safe Mode |
 | [Live Preview](docs/LIVE-PREVIEW.md) · [Design Mode](docs/DESIGN-MODE.md) | Run a dev server next to the code and edit it visually |

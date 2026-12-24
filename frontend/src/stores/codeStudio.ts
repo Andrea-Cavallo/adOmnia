@@ -1,4 +1,5 @@
 import { isGoModPath, syncLocalReplaces } from '@/lib/goModLocalReplaces'
+import { isRemoteSessionId, sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { fuzzTargetOfCommand, parseFuzzSession, recordFuzzSession } from '@/lib/code-studio/codeStudioFuzzSessions'
 import { recordRunHistory } from '@/lib/code-studio/codeStudioRunHistory'
 import { caretsFor, restoreCarets } from '@/lib/code-studio/codeStudioCaretMemory'
@@ -63,6 +64,7 @@ import { studioToast } from './codeStudioToast'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 import { cancelBufferRecovery, scheduleBufferRecovery } from '@/lib/code-studio/codeStudioRecovery'
 import { scheduleAutoSave } from '@/lib/code-studio/codeStudioAutoSave'
+import { applyDiskState, SAVE_UNCONFIRMED } from '@/lib/code-studio/codeStudioSaveReconcile'
 import { directoriesToRefresh, documentsToCheck, wasDeleted, type GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import { recordRecentFile } from '@/lib/recentFiles'
 import { useWorkspaceHistory } from './codeStudioWorkspaceHistory'
@@ -117,7 +119,7 @@ function recordConfiguredRun(state: Pick<GoIDEState, 'configByRun' | 'sessions' 
   const session = state.sessions.find((item) => item.id === execution.sessionId)
   const config = state.runConfigsBySession[execution.sessionId]?.find((item) => item.id === configId)
   if (!session) return
-  recordRunHistory(session.project.realPath, {
+  recordRunHistory(sessionStorageKey(session), {
     configId, configName: config?.name ?? configId, status: execution.status, exitCode: execution.exitCode ?? null,
     startedAt: execution.startedAt, durationMillis: execution.durationMillis, command: execution.command,
   })
@@ -130,7 +132,7 @@ function recordFuzzRun(state: Pick<GoIDEState, 'sessions' | 'consoleByRun'>, exe
   if (!session) return
   const output = (state.consoleByRun[execution.id] ?? []).map((chunk) => chunk.text).join('')
   const parsed = parseFuzzSession({ id: execution.id, command: execution.command, status: execution.status, startedAt: execution.startedAt, durationMillis: execution.durationMillis }, output)
-  if (parsed) recordFuzzSession(session.project.realPath, parsed)
+  if (parsed) recordFuzzSession(sessionStorageKey(session), parsed)
 }
 
 function replaceExecution(executions: GoIDEExecution[], next: GoIDEExecution): GoIDEExecution[] {
@@ -208,8 +210,9 @@ export function registerSessionViewExtension(extension: GoIDESessionViewExtensio
   sessionViewExtensions.push(extension)
 }
 
-/** Lets the Hub offer "Continue coding" and the recent files list. */
+/** Lets the Hub offer "Continue coding" and the recent files list, which reopen folders of this computer. */
 function rememberRecentFile(sessions: GoIDESession[], document: { sessionId: string; name: string; relativePath: string }) {
+  if (isRemoteSessionId(document.sessionId)) return
   const project = sessions.find((session) => session.id === document.sessionId)?.project
   if (project) recordRecentFile({ name: document.name, relativePath: document.relativePath, projectName: project.name, projectRoot: project.rootPath })
 }
@@ -475,6 +478,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDEConfiguredBuild(sessionId, configId)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -490,6 +494,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDEConfiguredRun(sessionId, configId, secrets)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -802,10 +807,22 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!current) return true
     if (current.saving) return false
     if (!current.dirty) return true
+    if (current.unconfirmedSave !== undefined) {
+      try {
+        const settled = await checkOnDisk(current.document.sessionId, current.document.id)
+        // Already on disk, or a conflict to resolve first: nothing to send now.
+        if (!settled?.dirty) return true
+        if (settled.externalState) return false
+      } catch (error) {
+        set({ error: errorMessage(error) })
+        return false
+      }
+      return get().saveDocument(current.document.id, force)
+    }
+    // go.mod: un replace locale spegne quello "vero" dello stesso modulo, toglierlo lo riattiva.
+    const buffer = isGoModPath(current.document.relativePath) ? syncLocalReplaces(current.buffer) : current.buffer
     set((state) => ({ documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: true, saveError: null } : item) }))
     try {
-      // go.mod: un replace locale spegne quello "vero" dello stesso modulo, toglierlo lo riattiva.
-      const buffer = isGoModPath(current.document.relativePath) ? syncLocalReplaces(current.buffer) : current.buffer
       const saved = await saveGoIDEDocument(current.document.sessionId, current.document.id, buffer, current.diskToken, force)
       cancelBufferRecovery(current.document.sessionId, current.document.relativePath)
       set((state) => ({ documents: state.documents.map((item) => {
@@ -825,10 +842,20 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       const message = errorMessage(error)
       set((state) => ({
         error: message,
-        documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: false, saveError: message } : item),
+        documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saving: false, saveError: message, unconfirmedSave: buffer } : item),
       }))
-      await get().checkActiveDocument()
-      return false
+      try {
+        const settled = await checkOnDisk(current.document.sessionId, current.document.id, true)
+        if (!settled || settled.saveError || settled.externalState) return false
+        // The answer was lost but the text is on disk.
+        if (!settled.dirty) cancelBufferRecovery(current.document.sessionId, current.document.relativePath)
+        set({ error: null })
+        return true
+      } catch {
+        // The disk cannot be read now (connection lost): settled by the next check.
+        set((state) => ({ documents: state.documents.map((item) => item.document.id === current.document.id ? { ...item, saveError: SAVE_UNCONFIRMED } : item) }))
+        return false
+      }
     }
   },
 
@@ -1029,7 +1056,8 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
 
   detectToolchain: async () => {
     const sessionId = get().activeSessionId
-    if (!sessionId) return
+    // Remote SSH: la rileva useRemoteToolsStore.detect; il risultato arriva con l'evento toolchain.detected.
+    if (!sessionId || isRemoteSessionId(sessionId)) return
     set({ loading: true, error: null })
     try {
       const info = await detectGoIDEToolchain(sessionId)
@@ -1059,6 +1087,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     set({ error: null })
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await startGoIDERun({
         language: partial.language,
         sessionId,
@@ -1118,6 +1147,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     const runId = providedId ?? (sessionId ? get().activeRunBySession[sessionId] : null)
     if (!runId || !sessionId) return
     try {
+      await saveBeforeRemoteRun(sessionId)
       const execution = await restartGoIDERun(runId)
       set((state) => ({
         executions: replaceExecution(state.executions, execution),
@@ -1237,8 +1267,29 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
   clearError: () => set({ error: null }),
 }))
 
+/**
+ * Remote SSH: the server builds what is on its own disk, so unsaved edits are saved before a run or a test.
+ * A refused save (conflict, connection lost) throws: the task must not start on the old text.
+ */
+export async function saveBeforeRemoteRun(sessionId: string): Promise<void> {
+  if (!isRemoteSessionId(sessionId) || await useCodeStudioStore.getState().saveAllDocuments(sessionId)) return
+  const { documents, error } = useCodeStudioStore.getState()
+  const failed = documents.find((item) => item.document.sessionId === sessionId && item.dirty)
+  throw new Error(`Not started: ${failed?.document.relativePath ?? 'a file'} could not be saved on the server.${error ? ` ${error}` : ''}`)
+}
+
 // ponytail: in memoria, non persistito; dopo un riavvio "ripristina" riapre tutti i pannelli.
 let toolWindowsBeforeMaximize: Pick<GoIDELayout, 'projectOpen' | 'structureOpen' | 'bottomOpen'> | null = null
+
+/** Compares one open document with the disk and records the outcome; throws when the disk cannot be read. */
+async function checkOnDisk(sessionId: string, documentId: string, keepError = false): Promise<GoIDEEditorDocument | undefined> {
+  const find = () => useCodeStudioStore.getState().documents.find((item) => item.document.id === documentId)
+  const token = find()?.diskToken
+  if (token === undefined) return undefined
+  const disk = await checkGoIDEDocument(sessionId, documentId, token)
+  useCodeStudioStore.setState((state) => ({ documents: state.documents.map((item) => item.document.id === documentId ? applyDiskState(item, token, disk, keepError) : item) }))
+  return find()
+}
 
 /**
  * Ricontrolla i documenti su disco: un buffer pulito si ricarica in silenzio, uno modificato riceve
@@ -1251,11 +1302,8 @@ async function refreshFromDisk(sessionId: string, documentIds: string[]): Promis
     if (!current) continue
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop -- documents are re-checked in order; each step reads the latest store state
-      const externalState = await checkGoIDEDocument(sessionId, documentId, current.diskToken)
-      if (!externalState.changed) continue
-      useCodeStudioStore.setState((state) => ({ documents: state.documents.map((item) => item.document.id === documentId ? { ...item, externalState } : item) }))
-      const latest = useCodeStudioStore.getState().documents.find((item) => item.document.id === documentId)
-      if (latest && !latest.dirty) store.resolveExternalChange(documentId, 'reload')
+      const latest = await checkOnDisk(sessionId, documentId)
+      if (latest?.externalState && !latest.dirty) store.resolveExternalChange(documentId, 'reload')
     } catch (error) {
       useCodeStudioStore.setState({ error: errorMessage(error) })
     }
@@ -1275,10 +1323,11 @@ function withConsoleHeader(consoleByRun: ConsoleByRun, execution: GoIDEExecution
 }
 
 /** Esito in fondo alla console: anche un comando senza output mostra che è finito. */
+// Sequence 0 is the header, which the console hides: a run ended by a lost connection arrives with 0.
 function withConsoleFooter(consoleByRun: ConsoleByRun, execution: GoIDEExecution, sequence: number): ConsoleByRun {
   if (execution.status === 'running') return consoleByRun
-  const outcome = execution.status === 'stopped' ? 'Process stopped' : `Process finished with exit code ${execution.exitCode ?? '?'}`
-  return { ...consoleByRun, [execution.id]: appendConsole(consoleByRun[execution.id] ?? [], { sequence, stream: 'system', text: `\n${outcome}\n` }) }
+  const outcome = execution.status === 'stopped' ? 'Process stopped' : execution.error || `Process finished with exit code ${execution.exitCode ?? '?'}`
+  return { ...consoleByRun, [execution.id]: appendConsole(consoleByRun[execution.id] ?? [], { sequence: Math.max(sequence, 1), stream: 'system', text: `\n${outcome}\n` }) }
 }
 const MODULE_FILE_NAMES = new Set(['go.mod', 'go.sum', 'go.work', 'go.work.sum'])
 
