@@ -3,7 +3,6 @@ package client
 import (
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,21 +41,7 @@ func (r *runEvents) wait(kind, id string, accept func(map[string]any) bool) map[
 func finishedTests(payload map[string]any) bool { return payload["status"] != "running" }
 
 // withoutDesktopGo removes every folder with a Go toolchain from PATH: nothing can fall back to it.
-func withoutDesktopGo(t *testing.T) {
-	t.Helper()
-	dirs := slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(dir string) bool {
-		for _, name := range []string{"go", "go.exe"} {
-			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-				return true
-			}
-		}
-		return false
-	})
-	t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
-	if path, err := exec.LookPath("go"); err == nil {
-		t.Fatalf("Go is still on the desktop PATH: %s", path)
-	}
-}
+func withoutDesktopGo(t *testing.T) { withoutDesktopTools(t, "go") }
 
 // checkTestRuns runs a single test, a package and a suite of the p26 project.
 func checkTestRuns(t *testing.T, s *shells, r *runEvents) {

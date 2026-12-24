@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -116,9 +117,12 @@ func TestFixtureSSH01UnknownHostPromptsThenConnects(t *testing.T) {
 	if err != nil || ready.Status.State != StateReady {
 		t.Fatalf("after accept: %+v %v\n%s", ready, err, m.Logs(first.Status.ConnectionID))
 	}
+	defer m.Disconnect(ready.Status.ConnectionID) // a failed check below must not leave the helper to the next test
 	lines, _ := os.ReadFile(m.KnownHostsFile)
-	if n := strings.Count(strings.TrimSpace(string(lines)), "\n") + 1; n != 1 || !strings.Contains(string(lines), "[127.0.0.1]:2222") {
-		t.Fatalf("known_hosts = %q", lines)
+	// ssh-keygen -F also finds the line when ssh_config hashes host names (HashKnownHosts, the Debian/Ubuntu default).
+	found, err := exec.Command("ssh-keygen", "-F", "[127.0.0.1]:2222", "-f", m.KnownHostsFile).Output()
+	if n := strings.Count(strings.TrimSpace(string(lines)), "\n") + 1; n != 1 || err != nil || len(found) == 0 {
+		t.Fatalf("known_hosts = %q (ssh-keygen -F: %v)", lines, err)
 	}
 	if _, err := m.AcceptHostKey(t.Context(), first.PromptToken); err == nil {
 		t.Fatal("prompt token reusable")
@@ -228,6 +232,10 @@ func mustOpenSSH(t *testing.T) OpenSSH {
 
 func localSSHCount(t *testing.T) int {
 	t.Helper()
+	if runtime.GOOS != "windows" {
+		out, _ := exec.Command("pgrep", "-x", "ssh").Output() // no match exits 1 with empty output: count 0
+		return len(strings.Fields(string(out)))
+	}
 	out, _ := exec.Command("tasklist", "/FI", "IMAGENAME eq ssh.exe", "/NH").Output()
 	return strings.Count(strings.ToLower(string(out)), "ssh.exe")
 }

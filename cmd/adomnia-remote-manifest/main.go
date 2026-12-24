@@ -12,21 +12,25 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 )
 
-func main() {
-	if len(os.Args) < 3 || len(os.Args) > 4 {
-		fmt.Fprintln(os.Stderr, "usage: adomnia-remote-manifest <helpers dir> <version> [embed dir]")
-		os.Exit(2)
+func main() { os.Exit(run(os.Args[1:], os.Stderr)) }
+
+// run writes the manifest and, with a third argument, the embed copy. Exit codes: 0 ok, 1 failure, 2 usage.
+func run(args []string, stderr io.Writer) int {
+	if len(args) < 2 || len(args) > 3 {
+		_, _ = fmt.Fprintln(stderr, "usage: adomnia-remote-manifest <helpers dir> <version> [embed dir]")
+		return 2
 	}
-	if err := client.WriteManifest(os.Args[1], os.Args[2]); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	if err := client.WriteManifest(args[0], args[1]); err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
 	}
-	if len(os.Args) == 4 {
-		if err := copyEmbed(os.Args[1], os.Args[3]); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	if len(args) == 3 {
+		if err := copyEmbed(args[0], args[2]); err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return 1
 		}
 	}
+	return 0
 }
 
 // copyEmbed copies the manifest and both helpers from src into dst (the helperbin helpers dir).
