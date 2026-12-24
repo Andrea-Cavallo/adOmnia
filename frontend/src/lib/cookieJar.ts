@@ -125,26 +125,31 @@ export const useCookieJarStore = create<CookieJarState>((set, get) => ({
   capture: (responseUrl, rawSetCookies) => {
     if (!useSettingsStore.getState().settings.requests.sendCookiesAutomatically) return
     const ownerTabId = useTabsStore.getState().activeTabId ?? undefined
+    // SECURITY(F-553777e4f2): a Secure cookie must never be planted, replaced or
+    // deleted by a plain-HTTP response — a network attacker could otherwise
+    // strip the Secure flag or fixate a session cookie.
+    const https = isHttps(responseUrl)
     const incoming = rawSetCookies
       .flatMap((h) => {
         // Some backends join multiple Set-Cookie values with \n
         return h.includes('\n') ? h.split('\n') : [h]
       })
       .map((h) => parseSetCookie(h.trim(), responseUrl))
-      .filter((e): e is JarEntry => e !== null)
+      .filter((e): e is JarEntry => e !== null && (!e.secure || https))
       .map((e) => ({ ...e, ownerTabId }))
     if (!incoming.length) return
 
     set((s) => {
       const next = [...s.entries]
       for (const entry of incoming) {
+        const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
+        // A non-HTTPS response must not touch an existing Secure cookie.
+        if (idx >= 0 && next[idx].secure && !https) continue
         // Expired max-age=0 means delete
         if (entry.expires !== undefined && entry.expires <= Date.now()) {
-          const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
           if (idx >= 0) next.splice(idx, 1)
           continue
         }
-        const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
         if (idx >= 0) next[idx] = entry
         else next.push(entry)
       }

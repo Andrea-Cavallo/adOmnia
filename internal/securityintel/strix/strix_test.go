@@ -144,3 +144,37 @@ func TestRunEndToEndWithFakeStrix(t *testing.T) {
 		t.Fatalf("incremental output: %v", again.Output)
 	}
 }
+
+func TestSecretFileCoversCommonCredentialFiles(t *testing.T) {
+	secret := []string{
+		".env", ".env.local", "prod.env", ".env.production",
+		"server.pem", "server.key", "key.p12", "keystore.jks",
+		"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+		".netrc", ".npmrc", ".pypirc", "credentials.json",
+	}
+	for _, name := range secret {
+		if !secretFile(name) {
+			t.Errorf("secretFile(%q) = false, want true", name)
+		}
+	}
+	kept := []string{
+		".env.example", ".env.sample", "main.go", "id_rsa.pub", "credentials.md",
+		"environment.env.txt", "my.env.json",
+	}
+	for _, name := range kept {
+		if secretFile(name) {
+			t.Errorf("secretFile(%q) = true, want false", name)
+		}
+	}
+	// Path-aware cases: the AWS credentials file is recognised by its folder.
+	for _, path := range []string{".aws/credentials", "home/user/.aws/credentials"} {
+		if copyable(path) {
+			t.Errorf("copyable(%q) = true, want false", path)
+		}
+	}
+	for _, path := range []string{"src/credentials.go", "docs/credentials.md", "config/aws.json"} {
+		if !copyable(path) {
+			t.Errorf("copyable(%q) = false, want true", path)
+		}
+	}
+}

@@ -98,11 +98,12 @@ func hasProjectCredentials(path string, data []byte) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".json":
 		if json.Unmarshal(data, &decoded) != nil {
-			return false
+			// Non ispezionabile: in dubbio il file va refusato, non condiviso.
+			return true
 		}
 	case ".yaml", ".yml":
 		if yaml.Unmarshal(data, &decoded) != nil {
-			return false
+			return true
 		}
 	default:
 		return false

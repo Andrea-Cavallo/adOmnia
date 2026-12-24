@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,4 +43,53 @@ func TestDecryptWithoutGuardKeepsWorking(t *testing.T) {
 	if recorder.Code == http.StatusForbidden {
 		t.Fatalf("without a guard nothing is refused: %d", recorder.Code)
 	}
+}
+
+func TestDecryptRefusesCanonicalAndNonCanonicalDatabaseRefs(t *testing.T) {
+	encrypted, err := encryptWithAge("db-secret", "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetCredentialRefGuard(func(ref string) bool { return ref == "vault:"+encrypted })
+	defer SetCredentialRefGuard(nil)
+
+	middle := len(encrypted) / 2
+	variants := map[string]string{
+		"bare canonical renderer form": encrypted,
+		"embedded newline":             encrypted[:middle] + "\n" + encrypted[middle:],
+	}
+	for name, ciphertext := range variants {
+		t.Run(name, func(t *testing.T) {
+			recorder := decryptResponse(ciphertext)
+			if recorder.Code != http.StatusForbidden {
+				t.Fatalf("database credential ref = %d, want %d (body: %s)", recorder.Code, http.StatusForbidden, recorder.Body.String())
+			}
+		})
+	}
+}
+
+func TestDecryptNormalizesNonCanonicalEnvironmentRefs(t *testing.T) {
+	encrypted, err := encryptWithAge("env-secret", "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetCredentialRefGuard(func(string) bool { return false })
+	defer SetCredentialRefGuard(nil)
+
+	middle := len(encrypted) / 2
+	recorder := decryptResponse(encrypted[:middle] + "\r\n" + encrypted[middle:])
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("environment ref = %d, want %d (body: %s)", recorder.Code, http.StatusOK, recorder.Body.String())
+	}
+	if !strings.Contains(recorder.Body.String(), "env-secret") {
+		t.Fatalf("environment plaintext missing: %s", recorder.Body.String())
+	}
+}
+
+func decryptResponse(ciphertext string) *httptest.ResponseRecorder {
+	body := strings.NewReader(fmt.Sprintf(`{"ciphertext":%q,"passphrase":"p"}`, ciphertext))
+	request := httptest.NewRequest(http.MethodPost, "/vault/decrypt", body)
+	recorder := httptest.NewRecorder()
+	vaultDecryptHandler(recorder, request)
+	return recorder
 }

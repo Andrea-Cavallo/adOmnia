@@ -118,7 +118,9 @@ func projectKey(root string) string {
 	return path
 }
 
-// mainWorktree follows a linked worktree's ".git" file ("gitdir: <main>/.git/worktrees/<name>").
+// mainWorktree follows a linked worktree's ".git" file ("gitdir: <main>/.git/worktrees/<name>"),
+// but only when the admin directory points back to this worktree: a crafted ".git" file
+// must not make a folder inherit another project's rules.
 func mainWorktree(root string) string {
 	data, err := os.ReadFile(filepath.Join(root, ".git"))
 	if err != nil {
@@ -134,6 +136,19 @@ func mainWorktree(root string) string {
 	}
 	worktrees := filepath.Dir(gitdir)
 	if filepath.Base(worktrees) != "worktrees" || filepath.Base(filepath.Dir(worktrees)) != ".git" {
+		return root
+	}
+	// Il back-pointer <main>/.git/worktrees/<name>/gitdir deve puntare al .git di root:
+	// senza di esso (o con uno estraneo) la cartella e' trattata come progetto proprio.
+	backData, err := os.ReadFile(filepath.Join(gitdir, "gitdir")) // #nosec G703 -- read-only probe: the path must end in .git/worktrees/<name> and its content is only compared
+	if err != nil {
+		return root
+	}
+	back := filepath.Clean(strings.TrimSpace(string(backData)))
+	if !filepath.IsAbs(back) {
+		back = filepath.Join(root, back)
+	}
+	if !samePath(back, filepath.Join(root, ".git")) {
 		return root
 	}
 	return filepath.Dir(filepath.Dir(worktrees))

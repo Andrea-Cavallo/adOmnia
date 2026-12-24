@@ -23,6 +23,7 @@ type ToolDef struct {
 	Name            string
 	Description     string
 	Method          string
+	MethodLiteral   string
 	OriginalURL     string
 	URLTemplate     string
 	InputSchemaJSON string
@@ -141,7 +142,7 @@ func buildTool(req RawRequest, seen map[string]int, envVars map[string]EnvVar) T
 
 	properties := map[string]map[string]string{}
 	required := []string{}
-	urlTemplate := pathParamRe.ReplaceAllStringFunc(req.URL, func(match string) string {
+	urlTemplate := pathParamRe.ReplaceAllStringFunc(escapeJSTemplateLiteral(req.URL), func(match string) string {
 		name := sanitizeParamName(strings.Trim(strings.Trim(match, "{}"), ":"))
 		properties[name] = map[string]string{"type": "string", "description": "Path parameter"}
 		required = append(required, name)
@@ -156,6 +157,7 @@ func buildTool(req RawRequest, seen map[string]int, envVars map[string]EnvVar) T
 		Name:            name,
 		Description:     jsString(description),
 		Method:          strings.ToUpper(req.Method),
+		MethodLiteral:   jsJSONString(strings.ToUpper(req.Method)),
 		OriginalURL:     req.URL,
 		URLTemplate:     fmt.Sprintf("`%s`", urlTemplate),
 		InputSchemaJSON: string(propsJSON),
@@ -186,9 +188,8 @@ func bodyTemplateFromRequest(req RawRequest, properties map[string]map[string]st
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
-		// Notazione con indice e chiave quotata: il nome del campo non può iniettare
-		// codice nel server TypeScript generato.
-		parts = append(parts, fmt.Sprintf("%q: a[%q]", key, key))
+		// Bracket notation with a JSON string key cannot inject generated TypeScript.
+		parts = append(parts, fmt.Sprintf("%s: a[%s]", jsJSONString(key), jsJSONString(key)))
 	}
 	return true, "{ " + strings.Join(parts, ", ") + " }"
 }
@@ -204,7 +205,7 @@ func authHeader(req RawRequest, envVars map[string]EnvVar) string {
 			header = "X-API-Key"
 		}
 		envVars["API_KEY"] = EnvVar{Name: "API_KEY", Description: "API key for API authentication"}
-		return fmt.Sprintf("%q: ", header) + "`${process.env.API_KEY ?? \"\"}`"
+		return jsJSONString(header) + ": " + "`${process.env.API_KEY ?? \"\"}`"
 	default:
 		return ""
 	}
@@ -273,9 +274,29 @@ func sanitizeParamName(name string) string {
 	return out
 }
 
+func jsJSONString(value string) string {
+	encoded, _ := jsonutil.Marshal(value)
+	return string(encoded)
+}
+
+func escapeJSTemplateLiteral(value string) string {
+	return strings.NewReplacer(
+		`\`, `\\`,
+		"`", "\\`",
+		"${", `\${`,
+		"\r", `\r`,
+		"\n", `\n`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+	).Replace(value)
+}
+
 func jsString(value string) string {
 	value = strings.ReplaceAll(value, `\`, `\\`)
 	value = strings.ReplaceAll(value, `"`, `\"`)
+	value = strings.ReplaceAll(value, "\r", `\r`)
 	value = strings.ReplaceAll(value, "\n", " ")
+	value = strings.ReplaceAll(value, "\u2028", `\u2028`)
+	value = strings.ReplaceAll(value, "\u2029", `\u2029`)
 	return value
 }

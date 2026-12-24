@@ -11,7 +11,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"postgres": {
 					Image: "postgres:16-alpine",
-					Ports: []string{"${POSTGRES_PORT:-5432}:5432"},
+					Ports: []string{"127.0.0.1:${POSTGRES_PORT:-5432}:5432"},
 					Environment: map[string]string{
 						"POSTGRES_USER":     "${POSTGRES_USER:-postgres}",
 						"POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-postgres}",
@@ -47,7 +47,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"mysql": {
 					Image: "mysql:8.4",
-					Ports: []string{"${MYSQL_PORT:-3306}:3306"},
+					Ports: []string{"127.0.0.1:${MYSQL_PORT:-3306}:3306"},
 					Environment: map[string]string{
 						"MYSQL_ROOT_PASSWORD": "${MYSQL_ROOT_PASSWORD:-root}",
 						"MYSQL_DATABASE":      "${MYSQL_DATABASE:-adomnia}",
@@ -84,7 +84,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"mongodb": {
 					Image: "mongo:7",
-					Ports: []string{"${MONGO_PORT:-27017}:27017"},
+					Ports: []string{"127.0.0.1:${MONGO_PORT:-27017}:27017"},
 					Environment: map[string]string{
 						"MONGO_INITDB_ROOT_USERNAME": "${MONGO_USER:-admin}",
 						"MONGO_INITDB_ROOT_PASSWORD": "${MONGO_PASSWORD:-admin}",
@@ -117,7 +117,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"redis": {
 					Image:   "redis:7-alpine",
-					Ports:   []string{"${REDIS_PORT:-6379}:6379"},
+					Ports:   []string{"127.0.0.1:${REDIS_PORT:-6379}:6379"},
 					Command: "redis-server --requirepass ${REDIS_PASSWORD:-redis} --appendonly yes",
 					Volumes: []string{"redis_data:/data"},
 					Restart: "unless-stopped",
@@ -147,8 +147,8 @@ func getPresets() map[string]PresetDef {
 				"rabbitmq": {
 					Image: "rabbitmq:4-management-alpine",
 					Ports: []string{
-						"${RABBITMQ_AMQP_PORT:-5672}:5672",
-						"${RABBITMQ_MGMT_PORT:-15672}:15672",
+						"127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672",
+						"127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672",
 					},
 					Environment: map[string]string{
 						"RABBITMQ_DEFAULT_USER": "${RABBITMQ_USER:-guest}",
@@ -183,7 +183,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"kafka": {
 					Image: "apache/kafka:latest",
-					Ports: []string{"${KAFKA_PORT:-9092}:9092"},
+					Ports: []string{"127.0.0.1:${KAFKA_PORT:-9092}:9092"},
 					Environment: map[string]string{
 						"KAFKA_NODE_ID":                                  "1",
 						"KAFKA_PROCESS_ROLES":                            "broker,controller",
@@ -224,7 +224,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"kafka-ui": {
 					Image: "provectuslabs/kafka-ui:latest",
-					Ports: []string{"${KAFKA_UI_PORT:-8080}:8080"},
+					Ports: []string{"127.0.0.1:${KAFKA_UI_PORT:-8080}:8080"},
 					Environment: map[string]string{
 						"KAFKA_CLUSTERS_0_NAME":             "local",
 						"KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS": "host.docker.internal:${KAFKA_PORT:-9092}",
@@ -248,7 +248,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"mock-server": {
 					Image:   "williamyeh/json-server:latest",
-					Ports:   []string{"${MOCK_PORT:-3000}:3000"},
+					Ports:   []string{"127.0.0.1:${MOCK_PORT:-3000}:3000"},
 					Volumes: []string{"./mock-db.json:/data/db.json"},
 					Command: "--watch /data/db.json --host 0.0.0.0",
 					Restart: "unless-stopped",
@@ -270,7 +270,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"postgres": {
 					Image: "postgres:16-alpine",
-					Ports: []string{"${POSTGRES_PORT:-5432}:5432"},
+					Ports: []string{"127.0.0.1:${POSTGRES_PORT:-5432}:5432"},
 					Environment: map[string]string{
 						"POSTGRES_USER":     "${POSTGRES_USER:-postgres}",
 						"POSTGRES_PASSWORD": "${POSTGRES_PASSWORD:-postgres}",
@@ -287,7 +287,7 @@ func getPresets() map[string]PresetDef {
 				},
 				"mock-server": {
 					Image:   "williamyeh/json-server:latest",
-					Ports:   []string{"${MOCK_PORT:-3000}:3000"},
+					Ports:   []string{"127.0.0.1:${MOCK_PORT:-3000}:3000"},
 					Volumes: []string{"./mock-db.json:/data/db.json"},
 					Command: "--watch /data/db.json --host 0.0.0.0",
 					Restart: "unless-stopped",
@@ -313,7 +313,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"kafka": {
 					Image: "apache/kafka:latest",
-					Ports: []string{"${KAFKA_PORT:-9092}:9092"},
+					Ports: []string{"127.0.0.1:${KAFKA_PORT:-9092}:9092"},
 					Environment: map[string]string{
 						"KAFKA_NODE_ID":                                  "1",
 						"KAFKA_PROCESS_ROLES":                            "broker,controller",
@@ -339,7 +339,7 @@ func getPresets() map[string]PresetDef {
 				},
 				"mock-server": {
 					Image:   "williamyeh/json-server:latest",
-					Ports:   []string{"${MOCK_PORT:-3000}:3000"},
+					Ports:   []string{"127.0.0.1:${MOCK_PORT:-3000}:3000"},
 					Volumes: []string{"./mock-db.json:/data/db.json"},
 					Command: "--watch /data/db.json --host 0.0.0.0",
 					Restart: "unless-stopped",
@@ -362,7 +362,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"kafka": {
 					Image: "apache/kafka:latest",
-					Ports: []string{"${KAFKA_PORT:-9092}:9092"},
+					Ports: []string{"127.0.0.1:${KAFKA_PORT:-9092}:9092"},
 					Environment: map[string]string{
 						"KAFKA_NODE_ID":                                  "1",
 						"KAFKA_PROCESS_ROLES":                            "broker,controller",
@@ -388,7 +388,7 @@ func getPresets() map[string]PresetDef {
 				},
 				"kafka-ui": {
 					Image: "provectuslabs/kafka-ui:latest",
-					Ports: []string{"${KAFKA_UI_PORT:-8080}:8080"},
+					Ports: []string{"127.0.0.1:${KAFKA_UI_PORT:-8080}:8080"},
 					Environment: map[string]string{
 						"KAFKA_CLUSTERS_0_NAME":             "local",
 						"KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS": "kafka:9092",
@@ -415,9 +415,9 @@ func getPresets() map[string]PresetDef {
 				"otel-collector": {
 					Image: "otel/opentelemetry-collector-contrib:latest",
 					Ports: []string{
-						"${OTEL_GRPC_PORT:-4317}:4317",
-						"${OTEL_HTTP_PORT:-4318}:4318",
-						"${OTEL_METRICS_PORT:-8888}:8888",
+						"127.0.0.1:${OTEL_GRPC_PORT:-4317}:4317",
+						"127.0.0.1:${OTEL_HTTP_PORT:-4318}:4318",
+						"127.0.0.1:${OTEL_METRICS_PORT:-8888}:8888",
 					},
 					Volumes: []string{"./otel-config.yaml:/etc/otelcol/config.yaml"},
 					Command: "--config /etc/otelcol/config.yaml",
@@ -443,10 +443,10 @@ func getPresets() map[string]PresetDef {
 				"jaeger": {
 					Image: "jaegertracing/all-in-one:latest",
 					Ports: []string{
-						"${JAEGER_UI_PORT:-16686}:16686",
-						"${JAEGER_GRPC_PORT:-4317}:4317",
-						"${JAEGER_THRIFT_PORT:-6831}:6831/udp",
-						"${JAEGER_THRIFT_HTTP_PORT:-14268}:14268",
+						"127.0.0.1:${JAEGER_UI_PORT:-16686}:16686",
+						"127.0.0.1:${JAEGER_GRPC_PORT:-4317}:4317",
+						"127.0.0.1:${JAEGER_THRIFT_PORT:-6831}:6831/udp",
+						"127.0.0.1:${JAEGER_THRIFT_HTTP_PORT:-14268}:14268",
 					},
 					Environment: map[string]string{
 						"COLLECTOR_OTLP_ENABLED": "true",
@@ -472,7 +472,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"prometheus": {
 					Image:   "prom/prometheus:latest",
-					Ports:   []string{"${PROMETHEUS_PORT:-9090}:9090"},
+					Ports:   []string{"127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"},
 					Volumes: []string{"./prometheus.yml:/etc/prometheus/prometheus.yml", "prometheus_data:/prometheus"},
 					Command: "--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus",
 					Restart: "unless-stopped",
@@ -495,7 +495,7 @@ func getPresets() map[string]PresetDef {
 			Services: map[string]DockerService{
 				"grafana": {
 					Image: "grafana/grafana:latest",
-					Ports: []string{"${GRAFANA_PORT:-3000}:3000"},
+					Ports: []string{"127.0.0.1:${GRAFANA_PORT:-3000}:3000"},
 					Environment: map[string]string{
 						"GF_SECURITY_ADMIN_USER":     "${GRAFANA_USER:-admin}",
 						"GF_SECURITY_ADMIN_PASSWORD": "${GRAFANA_PASSWORD:-admin}",

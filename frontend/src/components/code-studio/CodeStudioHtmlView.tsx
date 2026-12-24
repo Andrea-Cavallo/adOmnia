@@ -14,14 +14,12 @@ export function isHtmlDocument(document: GoIDEEditorDocument): boolean {
   return document.document.language === 'html' || /\.html?$/i.test(document.document.relativePath)
 }
 
-/** Inserisce una CSP nel documento mostrato dall'iframe. La rete resta spenta finché l'utente non la abilita. */
+/** Wrap untrusted markup after a real CSP head so no source content can precede the policy. */
 export function htmlPreviewDocument(source: string, network: boolean): string {
   const policy = network
     ? "default-src 'self' data: blob: http: https:; script-src 'unsafe-inline' 'unsafe-eval' data: blob: http: https:; style-src 'unsafe-inline' data: blob: http: https:; connect-src http: https: ws: wss:; frame-src http: https:"
     : "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data: blob:; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; frame-src 'none'"
   const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
-  if (/<head(?:\s[^>]*)?>/i.test(source)) return source.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${meta}`)
-  if (/<html(?:\s[^>]*)?>/i.test(source)) return source.replace(/<html(?:\s[^>]*)?>/i, (html) => `${html}<head>${meta}</head>`)
   return `<!doctype html><html><head>${meta}</head><body>${source}</body></html>`
 }
 

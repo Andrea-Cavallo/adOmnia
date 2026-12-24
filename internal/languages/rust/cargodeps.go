@@ -1,7 +1,6 @@
 package rust
 
 import (
-	"os"
 	"regexp"
 	"strings"
 )
@@ -43,7 +42,7 @@ var (
 
 // ReadCargoDependencies legge le dipendenze di un Cargo.toml con le posizioni di riga e colonna.
 func ReadCargoDependencies(path string) ([]CargoDependency, error) {
-	data, err := os.ReadFile(path)
+	data, err := readLimited(path, maxManifestBytes)
 	if err != nil {
 		return nil, err
 	}

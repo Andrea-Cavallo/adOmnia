@@ -901,11 +901,12 @@ func TestExtraServeProjectAndProjectPathErrors(t *testing.T) {
 	if !hasProjectCredentials("a.txt", []byte("-----BEGIN RSA PRIVATE KEY-----")) {
 		t.Fatal("private key pattern not detected")
 	}
-	if hasProjectCredentials("a.json", []byte("{not json")) {
-		t.Fatal("invalid json should not be credential")
+	// Malformed structured files are not inspectable: fail-closed, they are refused as potential credentials.
+	if !hasProjectCredentials("a.json", []byte("{not json")) {
+		t.Fatal("invalid json must be refused fail-closed")
 	}
-	if hasProjectCredentials("a.yaml", []byte(": bad: [")) {
-		t.Fatal("invalid yaml should not be credential")
+	if !hasProjectCredentials("a.yaml", []byte(": bad: [")) {
+		t.Fatal("invalid yaml must be refused fail-closed")
 	}
 	if !hasProjectCredentials("a.yaml", []byte("token: supersecret\n")) {
 		t.Fatal("yaml credential not detected")

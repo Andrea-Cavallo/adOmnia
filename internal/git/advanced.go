@@ -1,7 +1,10 @@
 package git
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -44,10 +47,64 @@ func ListSubmodules(repoPath string) ([]SubmoduleInfo, error) {
 	return items, nil
 }
 
+// validateSubmoduleURL rifiuta gli URL che git tratterebbe come opzioni o che usano
+// transport pericolosi (file://, ext::). Con allowLocal sono ammessi anche i path
+// locali, scelti direttamente dall'utente; gli URL letti dal .gitmodules del repository
+// (contenuto non fidato), passati con allowLocal=false, accettano solo scheme di rete.
+func validateSubmoduleURL(remoteURL string, allowLocal bool) error {
+	remoteURL = strings.TrimSpace(remoteURL)
+	if remoteURL == "" {
+		return fmt.Errorf("submodule URL is empty")
+	}
+	if strings.HasPrefix(remoteURL, "-") {
+		return fmt.Errorf("invalid submodule URL %q", remoteURL)
+	}
+	if scheme, _, found := strings.Cut(remoteURL, "://"); found {
+		switch scheme {
+		case "https", "http", "ssh", "git":
+			return nil
+		}
+		return fmt.Errorf("unsupported submodule URL %q: use https://, ssh:// or git://", remoteURL)
+	}
+	if strings.Contains(remoteURL, "::") {
+		return fmt.Errorf("unsupported submodule URL %q", remoteURL)
+	}
+	// Forma scp git@host:path.
+	if at := strings.Index(remoteURL, "@"); at > 0 && strings.Contains(remoteURL[at:], ":") {
+		return nil
+	}
+	if allowLocal {
+		return nil
+	}
+	return fmt.Errorf("unsupported submodule URL %q: use https://, ssh:// or git://", remoteURL)
+}
+
+// submoduleURLs legge gli URL dichiarati nel .gitmodules del repository.
+func submoduleURLs(repoPath string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(repoPath, ".gitmodules"))
+	if err != nil {
+		return nil, err
+	}
+	var urls []string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, value, found := strings.Cut(strings.TrimSpace(line), "=")
+		if !found || strings.TrimSpace(key) != "url" {
+			continue
+		}
+		urls = append(urls, strings.TrimSpace(value))
+	}
+	return urls, nil
+}
+
 func AddSubmodule(repoPath, remoteURL, path, branch string) error {
 	remoteURL, path, branch = strings.TrimSpace(remoteURL), strings.TrimSpace(path), strings.TrimSpace(branch)
 	if remoteURL == "" || path == "" {
 		return fmt.Errorf("submodule URL and path are required")
+	}
+	// L'URL e' scelto dall'utente: sono ammessi anche path locali (per quelli serve
+	// protocol.file.allow=always su git recenti), mai scheme pericolosi o falsi flag.
+	if err := validateSubmoduleURL(remoteURL, true); err != nil {
+		return err
 	}
 	args := []string{"-c", "protocol.file.allow=always", "submodule", "add"}
 	if branch != "" {
@@ -58,11 +115,23 @@ func AddSubmodule(repoPath, remoteURL, path, branch string) error {
 }
 
 func UpdateSubmodules(repoPath, path string) error {
-	args := []string{"-c", "protocol.file.allow=always", "submodule", "update", "--init", "--recursive"}
+	// Gli URL arrivano dal .gitmodules del repository, contenuto non fidato: solo
+	// scheme di rete, mai file://, ext:: o path locali. Niente override di protocol:
+	// resta la protezione di default di git.
+	urls, err := submoduleURLs(repoPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read .gitmodules: %w", err)
+	}
+	for _, url := range urls {
+		if err := validateSubmoduleURL(url, false); err != nil {
+			return err
+		}
+	}
+	args := []string{"submodule", "update", "--init", "--recursive"}
 	if path = strings.TrimSpace(path); path != "" {
 		args = append(args, "--", path)
 	}
-	_, err := runGit(repoPath, args...)
+	_, err = runGit(repoPath, args...)
 	return err
 }
 

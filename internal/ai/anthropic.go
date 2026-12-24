@@ -17,6 +17,10 @@ import (
 
 const defaultAnthropicBaseURL = "https://api.anthropic.com"
 
+// maxAnthropicResponseBytes caps a completion response body read: a completion is text, far
+// below this limit, and the cap keeps a hostile endpoint from exhausting memory.
+const maxAnthropicResponseBytes = 8 << 20
+
 type anthropicProvider struct {
 	conn  anthropicConn
 	model string
@@ -123,7 +127,7 @@ func (p *anthropicProvider) Complete(ctx context.Context, req CompletionRequest)
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.UnmarshalRead(resp.Body, &out); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, maxAnthropicResponseBytes), &out); err != nil {
 		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 			return CompletionResponse{}, fmt.Errorf("anthropic API: HTTP %d", resp.StatusCode)
 		}

@@ -147,6 +147,59 @@ func objectsDeclaredBy(info *types.Info, decl ast.Decl) []types.Object {
 	return result
 }
 
+// writeTargetControl refuses a write target that is not what its lexical path says: a symlink
+// or a junction on the way, in the final component or in a parent directory, would land the
+// write outside the module. It is the same control moduleEdit.write applies to module edits.
+func writeTargetControl(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		// A file that does not exist yet: the nearest existing ancestor must be a real
+		// directory that resolves to itself; O_EXCL keeps a new final component safe.
+		ancestor := filepath.Dir(path)
+		for {
+			if _, err := os.Lstat(ancestor); err == nil {
+				break
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if parent := filepath.Dir(ancestor); parent == ancestor {
+				return err
+			} else {
+				ancestor = parent
+			}
+		}
+		resolved, err := filepath.EvalSymlinks(ancestor)
+		if err != nil {
+			return err
+		}
+		if resolved != ancestor {
+			return fmt.Errorf("path changed: %s", ancestor)
+		}
+		info, err := os.Lstat(ancestor)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("not a real directory: %s", ancestor)
+		}
+		return nil
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("not a regular file: %s", path)
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if resolved != path {
+		return fmt.Errorf("path changed: %s", path)
+	}
+	return nil
+}
+
 func applyMoveFilePlan(plan movePlan, sourcePath string) error {
 	sourcePath = filepath.Clean(sourcePath)
 	modes := map[string]fs.FileMode{}
@@ -170,12 +223,17 @@ func applyMoveFilePlan(plan movePlan, sourcePath string) error {
 			if mode == 0 {
 				mode = 0o644
 			}
+			if writeTargetControl(file.path) != nil {
+				continue
+			}
 			_ = os.WriteFile(file.path, []byte(file.original), mode)
 		}
 		for _, file := range plan.files {
 			if filepath.Clean(file.path) == sourcePath {
 				_ = os.MkdirAll(filepath.Dir(sourcePath), 0o755)
-				_ = os.WriteFile(sourcePath, []byte(file.original), sourceMode)
+				if writeTargetControl(sourcePath) == nil {
+					_ = os.WriteFile(sourcePath, []byte(file.original), sourceMode)
+				}
 				break
 			}
 		}
@@ -186,6 +244,10 @@ func applyMoveFilePlan(plan movePlan, sourcePath string) error {
 			continue
 		}
 		if file.created {
+			if err := writeTargetControl(file.path); err != nil {
+				rollback()
+				return err
+			}
 			if err := os.MkdirAll(filepath.Dir(file.path), 0o755); err != nil {
 				rollback()
 				return err
@@ -208,6 +270,10 @@ func applyMoveFilePlan(plan movePlan, sourcePath string) error {
 		mode := modes[filepath.Clean(file.path)]
 		if mode == 0 {
 			mode = 0o644
+		}
+		if err := writeTargetControl(file.path); err != nil {
+			rollback()
+			return err
 		}
 		if err := os.WriteFile(file.path, []byte(file.content), mode); err != nil {
 			rollback()

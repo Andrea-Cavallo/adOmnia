@@ -52,6 +52,22 @@ describe('profileToMarkdown', () => {
     expect(markdown).toContain('| dependency |')
   })
 
+  it('neutralizes Markdown breakouts in profile names, frames and locations', () => {
+    const hostile = profile()
+    hostile.name = 'cpu.pprof\n# PROFILE_OVERRIDE'
+    const hostileFunction = fn('main.safe`\n# FRAME_OVERRIDE', 'main', { relative: 'safe.go\n# LOCATION_OVERRIDE', line: 7 })
+    hostile.topFlat = [{ function: hostileFunction, flat: [0, 1000], cum: [0, 1000] }]
+    hostile.topCum = hostile.topFlat
+    hostile.flame = node(fn('root', ''), 1000, [node(hostileFunction, 1000)]) as never
+    hostile.edges = []
+    hostile.lines = []
+    const markdown = profileToMarkdown(hostile, { sampleIndex: 1, compareWith: hostile })
+    expect(markdown).not.toContain('\n# PROFILE_OVERRIDE')
+    expect(markdown).not.toContain('\n# FRAME_OVERRIDE')
+    expect(markdown).not.toContain('\n# LOCATION_OVERRIDE')
+    expect(markdown).toContain('# Go cpu profile: cpu.pprof # PROFILE_OVERRIDE')
+  })
+
   it('adds regressions and improvements when comparing', () => {
     const compared = profileToMarkdown(profile(), { sampleIndex: 1, compareWith: profile(1.5) })
     expect(compared).toContain('## Comparison: cpu.pprof → cpu.pprof')
@@ -82,6 +98,12 @@ describe('traceToMarkdown', () => {
     stats: { goroutines: 1, events: 1, running: 40 * ms, runnable: 20 * ms, waiting: 30 * ms, syscall: 0, gc: 5 * ms, gcWait: 0, networkWait: 0, syncWait: 30 * ms },
   } as unknown as TraceReport
   const markdown = traceToMarkdown(report)
+
+  it('neutralizes Markdown breakouts in trace names', () => {
+    const markdown = traceToMarkdown({ ...report, name: 'trace.out\n# TRACE_OVERRIDE' } as TraceReport)
+    expect(markdown).not.toContain('\n# TRACE_OVERRIDE')
+    expect(markdown).toContain('# Go execution trace: trace.out # TRACE_OVERRIDE')
+  })
 
   it('summarises states, GC, processors, blocking and events', () => {
     for (const heading of ['# Go execution trace: trace.out', '## Time breakdown', '## GC and stop-the-world', '## Processor utilization', '### Synchronization', '## Long-running or still-alive goroutines', '## Most scheduler latency', '## Runtime events']) {

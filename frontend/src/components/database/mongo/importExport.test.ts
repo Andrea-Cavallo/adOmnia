@@ -17,6 +17,17 @@ describe('parseImportFile', () => {
   })
 })
 
+describe('CSV import safety', () => {
+  it.each(['__proto__.polluted', 'constructor.prototype.polluted', 'prototype.polluted'])('rejects prototype-mutating header %s', (header) => {
+    try {
+      expect(() => parseImportFile('a.csv', `${header}\nvalue`)).toThrow(/unsafe CSV header/i)
+      expect((Object.prototype as Record<string, unknown>).polluted).toBeUndefined()
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).polluted
+    }
+  })
+})
+
 describe('documentsToCsv', () => {
   it('flattens nested objects into dotted columns and round-trips through the CSV import', async () => {
     const { documentsToCsv } = await import('./importExport')

@@ -49,6 +49,24 @@ var namePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.@:+-]{0,127}$`)
 
 var envKeyPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+// secretEnvKey reports whether a variable name marks its value as a secret: whole
+// _-separated segments such as PASSWORD, TOKEN, SECRET or API_KEY. Whole segments
+// only, so TOKENIZER or MONKEY are not caught.
+func secretEnvKey(key string) bool {
+	parts := strings.Split(strings.ToLower(key), "_")
+	for i, part := range parts {
+		switch part {
+		case "secret", "secrets", "password", "passwd", "pwd", "token", "tokens", "apikey", "credential", "credentials", "privatekey", "accesskey":
+			return true
+		case "api", "private", "access":
+			if i+1 < len(parts) && parts[i+1] == "key" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Validate controlla il target prima di usarlo.
 func (t Target) Validate() error {
 	switch t.Kind {
@@ -128,7 +146,9 @@ func WSLPath(windowsPath string) (string, error) {
 // I percorsi sotto localRoot negli argomenti diventano percorsi remoti; l'eseguibile è cercato sul PATH
 // remoto per nome (go.exe → go), un binario del progetto col suo percorso remoto. Environment sono solo le variabili della configurazione: l'ambiente
 // locale non viene esportato. Lo stdin locale fa da guardia: chiuso (Stop), il processo remoto termina.
-func (t Target) Wrap(localRoot, executable string, arguments []string, workingDirectory string, environment map[string]string) (Command, error) {
+// secrets elenca le chiavi di Environment il cui valore non deve comparire nella riga di comando
+// (è opzionale: i chiamanti vecchi non lo passano); sui target SSH le chiavi segrete sono rifiutate.
+func (t Target) Wrap(localRoot, executable string, arguments []string, workingDirectory string, environment map[string]string, secrets ...[]string) (Command, error) {
 	if err := t.Validate(); err != nil {
 		return Command{}, err
 	}
@@ -142,9 +162,18 @@ func (t Target) Wrap(localRoot, executable string, arguments []string, workingDi
 		return Command{}, fmt.Errorf("the folder %s is not inside the project", workingDirectory)
 	}
 	keys := make([]string, 0, len(environment))
+	secret := make(map[string]bool, len(environment))
+	for _, list := range secrets {
+		for _, key := range list {
+			secret[key] = true
+		}
+	}
 	for key := range environment {
 		if !envKeyPattern.MatchString(key) {
 			return Command{}, fmt.Errorf("invalid variable name: %q", key)
+		}
+		if secretEnvKey(key) {
+			secret[key] = true
 		}
 		keys = append(keys, key)
 	}
@@ -171,8 +200,14 @@ func (t Target) Wrap(localRoot, executable string, arguments []string, workingDi
 		}
 		return Command{Executable: "wsl.exe", Arguments: []string{"-d", t.Name, "--exec", "sh", "-c", guardScript(directory, command)}, Environment: local, Display: display}, nil
 	case KindSSH:
-		// ponytail: SSH non ha un canale affidabile per l'ambiente (AcceptEnv è raro), i valori viaggiano
-		// nel comando remoto e sono visibili nella process list dell'host; per segreti veri usa un file sul server.
+		// ponytail: SSH non ha un canale affidabile per l'ambiente (AcceptEnv è raro): i valori
+		// viaggerebbero nel comando remoto, visibili nella process list di entrambe le macchine.
+		// Le variabili segrete sono quindi rifiutate: il valore va messo in un file sul server.
+		for _, key := range keys {
+			if secret[key] {
+				return Command{}, fmt.Errorf("variable %q is marked as secret: SSH would expose its value in the process list of both machines; store it in a file on the host and read it from the command", key)
+			}
+		}
 		script := guardScript(directory, append(append([]string{"env"}, local...), command...))
 		// BatchMode: senza terminale una richiesta di password resterebbe appesa; servono chiavi o agent.
 		return Command{Executable: "ssh", Arguments: []string{"-T", "-o", "BatchMode=yes", t.Name, "--", "sh -c " + Quote(script)}, Display: display}, nil

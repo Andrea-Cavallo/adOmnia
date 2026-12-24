@@ -586,7 +586,7 @@ func SetProjectInterpreter(root, unit, binary string) error {
 
 func readProjectPythonSettings(root string) projectPythonSettings {
 	var settings projectPythonSettings
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ProjectPythonSettingsFile)))
+	data, err := readLimited(filepath.Join(root, filepath.FromSlash(ProjectPythonSettingsFile)), maxManifestBytes)
 	if err != nil {
 		return settings
 	}

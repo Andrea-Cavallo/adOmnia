@@ -50,4 +50,29 @@ describe('team workspace', () => {
     expect(parseTeamWorkspace(JSON.stringify({ format: 'adomnia-workspace', version: '1.0', collections: [collection] })).databaseConnections).toEqual([])
     expect(() => parseTeamWorkspace('{"info":{}}')).toThrow('Not an adOmnia workspace file')
   })
+
+  it('blanks free-text bodies and GraphQL variables that contain secrets, keeping clean ones', () => {
+    const request = (id: string, raw: string, graphqlVariables?: string) => ({
+      id, type: 'request', name: id, method: 'POST', url: 'https://api.example.test/login',
+      headers: [], params: [], scripts: {},
+      bodies: [{ id: `${id}-b`, name: 'Body', type: 'raw', raw, lang: 'json', form: [], graphqlVariables }],
+    })
+    const withSecrets = {
+      id: 'c2', name: 'Auth API', children: [
+        request('r1', '{"password": "hunter2hunter2"}', '{"token": "ghp_abcdefghijklmnopqrstuvwxyz0123456789AB"}'),
+      ],
+    } as unknown as Collection
+    const clean = {
+      id: 'c3', name: 'Public API', children: [
+        request('r2', '{"username": "mio"}', '{"limit": 10}'),
+      ],
+    } as unknown as Collection
+
+    const exported = buildTeamWorkspace({ collections: [withSecrets, clean], environments: [], databaseConnections: [], brokerConnections: [] })
+    const file = JSON.stringify(exported)
+    expect(file).not.toContain('hunter2hunter2')
+    expect(file).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz0123456789AB')
+    expect(file).toContain('mio')
+    expect(file).toContain('limit')
+  })
 })

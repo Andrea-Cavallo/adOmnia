@@ -5,7 +5,7 @@
  */
 import { cleanGraph } from './history'
 import {
-  DEFAULT_EDGE_DATA, DEFAULT_SETTINGS, DEFAULT_VIEWPORT, DIAGRAM_FORMAT, DIAGRAM_FORMAT_VERSION, newDiagramId, syncedPages,
+  DEFAULT_EDGE_DATA, DEFAULT_SETTINGS, DEFAULT_VIEWPORT, DIAGRAM_FORMAT, DIAGRAM_FORMAT_VERSION, isAllowedImageSource, newDiagramId, syncedPages,
   type DiagramCodeRef, type DiagramDocument, type DiagramEdge, type DiagramEdgeData, type DiagramNode, type DiagramOrigin, type DiagramPage, type FragmentDivider, type LegendEntry, type LinkConfidence,
 } from './model'
 import { DEFAULT_NODE_STYLE } from './shapes'
@@ -173,7 +173,8 @@ function readNode(raw: unknown, index: number): DiagramNode {
       rotation: finite(data.rotation, 0),
       locked: data.locked === true,
       icon: typeof data.icon === 'string' ? data.icon : undefined,
-      image: typeof data.image === 'string' ? data.image : undefined,
+      // An imported file is untrusted: only a data URL or an app icon URL may become an image.
+      image: typeof data.image === 'string' && isAllowedImageSource(data.image) ? data.image : undefined,
       legend: legendOf(data.legend),
       dividers: dividersOf(data.dividers),
       ...(codeRefOf(data.source) ? { source: codeRefOf(data.source)! } : {}),

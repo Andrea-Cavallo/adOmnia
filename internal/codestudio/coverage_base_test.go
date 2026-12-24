@@ -1,7 +1,10 @@
 package codestudio
 
 import (
+	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -66,6 +69,33 @@ func TestModuleForDirPicksInnermostModule(t *testing.T) {
 	for dir, want := range cases {
 		if got := moduleForDir(root, modules, dir); got != want {
 			t.Errorf("moduleForDir(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
+func TestBaseCoverageWorktreePathIsAFreshChild(t *testing.T) {
+	first, err := baseCoverageWorktreePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Dir(first))
+	second, err := baseCoverageWorktreePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(filepath.Dir(second))
+	if filepath.Dir(first) == filepath.Dir(second) {
+		t.Fatal("due worktree temporanei devono avere directory padri diverse")
+	}
+	for _, path := range []string{first, second} {
+		// Il path passato a git worktree add non esiste ancora: lo crea git, e un
+		// contenuto pre-posizionato da un altro processo non viene adottato (TOCTOU).
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("il path del worktree deve essere creato da git, non preesistere: %v", err)
+		}
+		info, err := os.Stat(filepath.Dir(path))
+		if err != nil || !info.IsDir() {
+			t.Fatalf("la directory padre appena creata deve esistere: %v", err)
 		}
 	}
 }

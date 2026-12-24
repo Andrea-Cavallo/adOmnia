@@ -151,3 +151,33 @@ func TestTomcatAddsTheDependentModulesOfAWTPProject(t *testing.T) {
 		t.Fatalf("context = %s", context)
 	}
 }
+
+func TestEclipseProjectNamesCannotEscapeTheShadow(t *testing.T) {
+	root := t.TempDir()
+	// dest sits two levels below a folder the test controls, so the escaped path stays inside it.
+	parent := t.TempDir()
+	dest := filepath.Join(parent, "shadow", "dest")
+	billing := filepath.Join(root, "billing")
+	write(t, filepath.Join(billing, ".project"), `<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription><name>../../evil</name><natures>
+  <nature>org.eclipse.jdt.core.javanature</nature>
+  <nature>org.eclipse.wst.common.modulecore.ModuleCoreNature</nature>
+</natures></projectDescription>`)
+	write(t, filepath.Join(billing, ".classpath"), `<classpath><classpathentry kind="src" path="src"/><classpathentry kind="output" path="bin"/></classpath>`)
+	write(t, filepath.Join(billing, "src", "Tool.java"), "class Tool {}")
+
+	shadow, err := WriteEclipseShadowWorkspace(root, dest, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The .project name is not a path: the shadow stays inside dest, under the folder name.
+	if _, err := os.Stat(filepath.Join(parent, "evil")); !os.IsNotExist(err) {
+		t.Fatalf("the project name escaped the shadow folder: %v", err)
+	}
+	if len(shadow.Projects) != 1 || shadow.Projects[0] != "billing" {
+		t.Fatalf("projects = %v, want the folder name", shadow.Projects)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "billing", ".project")); err != nil {
+		t.Fatalf("the shadow must be written under the folder name: %v", err)
+	}
+}

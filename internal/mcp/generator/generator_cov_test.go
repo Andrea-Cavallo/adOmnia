@@ -97,6 +97,44 @@ func TestBuildToolCovNamesDedupAndPathParams(t *testing.T) {
 	}
 }
 
+func TestGenerateEscapesRequestFieldsInTypeScript(t *testing.T) {
+	dir := t.TempDir()
+	input := GenerateInput{
+		ServerName: "Demo",
+		Requests: []RawRequest{{
+			Name:   "Evil",
+			Method: `GET"; globalThis.pwned = true; //`,
+			URL:    "https://example.test/`; globalThis.pwned = true; //${globalThis.pwned}",
+		}},
+	}
+	raw, err := jsonutil.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Generate(string(raw), dir); err != nil {
+		t.Fatal(err)
+	}
+	indexRaw, err := os.ReadFile(filepath.Join(dir, "index.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := string(indexRaw)
+	for _, executable := range []string{
+		"const url = `https://example.test/`; globalThis.pwned",
+		`method: "GET"; GLOBALTHIS.PWNED = TRUE; //"`,
+		"//${globalThis.pwned}`",
+	} {
+		if strings.Contains(index, executable) {
+			t.Fatalf("generated TypeScript contains executable request data %q:\n%s", executable, index)
+		}
+	}
+	for _, escaped := range []string{"\\`; globalThis.pwned", `method: "GET\"; GLOBALTHIS.PWNED = TRUE; //"`, "//\\${globalThis.pwned}"} {
+		if !strings.Contains(index, escaped) {
+			t.Fatalf("generated TypeScript does not contain escaped form %q:\n%s", escaped, index)
+		}
+	}
+}
+
 func TestGenerateCovIncludesEnvExampleAndBody(t *testing.T) {
 	dir := t.TempDir()
 	input := GenerateInput{

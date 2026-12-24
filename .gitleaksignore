@@ -12,3 +12,6 @@ e92f13fdb318ec331fc577612a05e3f3237a6b52:docs/QUALITY.md:curl-auth-user:55
 afcd52e501832b95613de22cb2a254ddf22b05c0:frontend/src/components/layout/hubPhrases.ts:generic-api-key:44
 afcd52e501832b95613de22cb2a254ddf22b05c0:frontend/src/lib/apiPhrases.ts:generic-api-key:29
 18a1db68b5d4002c72d39cb778d0c701ebd65165:internal/collab/redact_test.go:generic-api-key:14
+4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:generic-api-key:62
+4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:github-pat:62
+4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:github-pat:74

@@ -1,7 +1,6 @@
 package rust
 
 import (
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -37,7 +36,7 @@ type cargoPackage struct {
 // senza `source`, cioè i membri locali del workspace. `cargo tree` resta l'azione esplicita per la
 // risoluzione esatta (Cargo.lock non dice quale versione usa un nome duplicato).
 func CargoLockTree(projectRoot string) ([]CargoTreeNode, error) {
-	data, err := os.ReadFile(filepath.Join(projectRoot, "Cargo.lock"))
+	data, err := readLimited(filepath.Join(projectRoot, "Cargo.lock"), maxManifestBytes)
 	if err != nil {
 		return nil, err
 	}

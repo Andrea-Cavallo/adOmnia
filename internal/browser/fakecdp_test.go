@@ -216,6 +216,8 @@ func connectFake(t *testing.T) (*BrowserDebug, *fakeCDP) {
 	resetDebuggerGlobals()
 	fake := startFakeCDP(t)
 	b := NewBrowserDebug()
+	// The fake plays the endpoint this session itself started: its port is the trusted one.
+	b.debugPort = fake.port()
 	if err := b.ConnectToTarget(fake.wsURL()); err != nil {
 		t.Fatal(err)
 	}

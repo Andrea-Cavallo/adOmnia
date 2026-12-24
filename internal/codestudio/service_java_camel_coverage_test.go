@@ -115,7 +115,9 @@ func TestCamelDebugStatusPreviewInstallAndSetup(t *testing.T) {
 		t.Fatal("missing session must fail")
 	}
 
-	// SECURITY(F-52849123e5): CamelDebugStatus ora richiede AuthorizationPermitted.
+	if _, err := service.CamelDebugStatus(id); err == nil || !strings.Contains(err.Error(), "authorize") {
+		t.Fatalf("untrusted Camel debug status = %v", err)
+	}
 	if _, err := service.SetToolAuthorization(id, true); err != nil {
 		t.Fatal(err)
 	}

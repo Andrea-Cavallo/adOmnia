@@ -254,6 +254,22 @@ function blankParens(masked: string): string {
   return out.join('')
 }
 
+/** Returns the [start, end) bounds of the innermost parentheses enclosing index, or null when index is at top level. */
+function parenRegionAround(masked: string, index: number): [number, number] | null {
+  if (index < 0) return null
+  const stack: number[] = []
+  for (let i = 0; i < masked.length; i += 1) {
+    const c = masked[i]
+    if (c === '(') {
+      stack.push(i)
+    } else if (c === ')') {
+      const start = stack.pop()
+      if (start !== undefined && start < index && index < i) return [start + 1, i]
+    }
+  }
+  return null
+}
+
 // ── small helpers ────────────────────────────────────────────────────────────
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -554,12 +570,23 @@ function analyzeSqlStatement(stmt: string, schema?: QuerySchema): SqlAnalysis {
   }
   // `WITH d AS (DELETE … RETURNING *) SELECT …` writes even though its top level is a SELECT.
   let cteWrites = false
+  let cteWriteAt = -1
   if (isCte && info?.kind === 'select') {
     const inner = /\b(DELETE|UPDATE|INSERT)\b/i.exec(masked)
     if (inner) {
       keyword = inner[1].toUpperCase()
       info = SQL_KEYWORD_KIND[keyword]
       cteWrites = true
+      cteWriteAt = inner.index
+    }
+  }
+  // EXPLAIN ANALYZE executes the statement it explains, so it is classified as
+  // the inner write (mirrors explainRunsWriteRe in internal/database/policy.go).
+  if (keyword === 'EXPLAIN') {
+    const runsWrite = /\bANALY[SZ]E\b[\s\S]*\b(INSERT|UPDATE|DELETE|MERGE)\b/i.exec(blankQuoted(masked))
+    if (runsWrite) {
+      keyword = runsWrite[1].toUpperCase()
+      info = SQL_KEYWORD_KIND[keyword]
     }
   }
   if (!info) info = { kind: 'unknown', writes: true, destructive: false }
@@ -582,8 +609,17 @@ function analyzeSqlStatement(stmt: string, schema?: QuerySchema): SqlAnalysis {
   }
 
   // A real WHERE match: start of line, after a newline or after a space all count.
-  // The WHERE of a write hidden inside a CTE lives between parentheses, so look at the full masked text there.
-  const whereMatch = /\bWHERE\b/i.exec(cteWrites ? masked : top)
+  // The WHERE of a write hidden inside a CTE must live inside that CTE's own
+  // parentheses: the outer query's WHERE is not the hidden write's filter, so a
+  // CTE write with no WHERE in its own body stays destructive.
+  let whereMatch: RegExpExecArray | null = null
+  if (cteWrites) {
+    const scoped = blankQuoted(masked)
+    const region = parenRegionAround(scoped, cteWriteAt)
+    if (region) whereMatch = /\bWHERE\b/i.exec(scoped.slice(region[0], region[1]))
+  } else {
+    whereMatch = /\bWHERE\b/i.exec(top)
+  }
   const filterPresent = !!whereMatch
   let whereClause = ''
   if (whereMatch && !cteWrites) {

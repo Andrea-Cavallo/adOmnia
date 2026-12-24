@@ -66,6 +66,8 @@ func TestMCPProjectListRoutes(t *testing.T) {
 }
 
 func TestMCPCollectionFromCodeIsRepeatableAndPreservesCustomRequests(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): collection write tools now require the --write gate.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	project := writeMCPProject(t)
 	root := filepath.Join(t.TempDir(), "generated")
 	args := map[string]any{"project": project, "collection": root, "name": "Users API", "baseUrl": "{{baseUrl}}"}
@@ -147,6 +149,8 @@ func routes(mux *http.ServeMux) { mux.HandleFunc("GET /users/{id}", getUser) }
 }
 
 func TestMCPCollectionWriteUpdateDeleteAndValidation(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): collection write tools now require the --write gate.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	root := exportTestCollection(t, "{{baseUrl}}", "200")
 	request := map[string]any{"id": "req-new", "name": "Create user", "type": "request", "method": "post", "url": "{{baseUrl}}/users"}
 	text, isErr := callMCPTool(t, root, "collection_upsert_request", map[string]any{"folder": "Admin/Users", "request": request})
@@ -193,6 +197,8 @@ func TestMCPCollectionWriteUpdateDeleteAndValidation(t *testing.T) {
 }
 
 func TestMCPWriteRejectsTraversalAndInvalidProject(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): keep the write gate open so the traversal check is what fails.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	root := exportTestCollection(t, "{{baseUrl}}", "200")
 	_, isErr := callMCPTool(t, root, "collection_upsert_request", map[string]any{
 		"folder":  "../outside",
@@ -208,6 +214,8 @@ func TestMCPWriteRejectsTraversalAndInvalidProject(t *testing.T) {
 }
 
 func TestMCPCollectionFromCodeResponseIsJSON(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): collection write tools now require the --write gate.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	project := writeMCPProject(t)
 	root := filepath.Join(t.TempDir(), "generated")
 	text, isErr := callMCPTool(t, "", "collection_create_from_code", map[string]any{"project": project, "collection": root})
@@ -221,6 +229,8 @@ func TestMCPCollectionFromCodeResponseIsJSON(t *testing.T) {
 }
 
 func TestMCPSetRequestScriptsChangesOnlyGivenPhases(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): collection write tools now require the --write gate.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	root := exportTestCollection(t, "{{baseUrl}}", "200")
 	request := map[string]any{"id": "req-s", "name": "Login", "type": "request", "method": "POST", "url": "{{baseUrl}}/login",
 		"scripts": map[string]any{"pre": "pm.environment.set('a', 1)", "tests": "pm.test('ok', () => {})"}}

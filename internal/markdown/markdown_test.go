@@ -72,7 +72,7 @@ func TestMarkdownWorkspaceFileOperationsAndAgentGraph(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	indexContent, err := ReadFile(indexPath)
+	indexContent, err := ReadFile(root, indexPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,10 +94,10 @@ func TestMarkdownWorkspaceFileOperationsAndAgentGraph(t *testing.T) {
 	if created.RelPath != "new/deep-note.md" {
 		t.Fatalf("expected extension to be appended, got %q", created.RelPath)
 	}
-	if err := WriteFile(created.Path, "# Deep Note\n\nUpdated body\n"); err != nil {
+	if err := WriteFile(root, created.Path, "# Deep Note\n\nUpdated body\n"); err != nil {
 		t.Fatal(err)
 	}
-	readBack, err := ReadFile(created.Path)
+	readBack, err := ReadFile(root, created.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

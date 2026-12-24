@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { Prompt } from '@/components/ui/prompt'
 import { CollectionFolderDialog } from './CollectionFolderDialog'
+import { ImportScriptsConsentDialog } from './ImportScriptsConsentDialog'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DialogOverlay, DialogContent, DialogHeader, DialogBody } from '@/components/ui/dialog'
 import { copyToClipboard, generateCode } from '@/lib/codegen'
@@ -485,6 +486,8 @@ export function CollectionTree({
   const [folderPrompt, setFolderPrompt] = useState<{ collectionId: string; parentId: string | null } | null>(null)
   const [moveTarget, setMoveTarget] = useState<{ collectionId: string; requestId: string; folders: FolderItem[] } | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
+  // F-6b2decf49b: script embedded di una collection importata in attesa di consenso esplicito.
+  const [scriptConsent, setScriptConsent] = useState<{ text: string; count: number; collections: Collection[] } | null>(null)
   const [loadTestNotice, setLoadTestNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
 
   /** One scenario file per HTTP request under these nodes, in the workspace's .adomnia/loadtests. */
@@ -768,14 +771,22 @@ export function CollectionTree({
     }
   }
 
+  const importCollectionList = (list: Collection[]) => {
+    for (const collection of list) {
+      const exists = collections.some((current) => current.name === collection.name)
+      onImportCollection(exists ? cloneCollection(collection, `${collection.name} Import`) : collection)
+    }
+  }
+
   const handleImport = async (file: File | undefined) => {
     if (!file) return
     try {
-      const result = importCollectionsFromText(await file.text(), 'auto')
-      for (const collection of result.collections) {
-        const exists = collections.some((current) => current.name === collection.name)
-        onImportCollection(exists ? cloneCollection(collection, `${collection.name} Import`) : collection)
-      }
+      const text = await file.text()
+      // Senza consenso esplicito importCollectionsFromText rimuove gli script embedded:
+      // se ce ne sono, chiediamo prima se installarli (ImportScriptsConsentDialog).
+      const result = importCollectionsFromText(text, 'auto')
+      if (result.scriptCount > 0) setScriptConsent({ text, count: result.scriptCount, collections: result.collections })
+      else importCollectionList(result.collections)
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Import failed')
     } finally {
@@ -1303,6 +1314,21 @@ export function CollectionTree({
         variant="danger"
         onConfirm={deleteSelectedCollections}
         onCancel={() => setBulkDeleteOpen(false)}
+      />
+
+      <ImportScriptsConsentDialog
+        open={Boolean(scriptConsent)}
+        scriptCount={scriptConsent?.count ?? 0}
+        onImportWithScripts={() => {
+          if (!scriptConsent) return
+          const result = importCollectionsFromText(scriptConsent.text, 'auto', { allowScripts: true })
+          importCollectionList(result.collections)
+          setScriptConsent(null)
+        }}
+        onImportWithoutScripts={() => {
+          if (scriptConsent) importCollectionList(scriptConsent.collections)
+          setScriptConsent(null)
+        }}
       />
     </div>
     </TreeInteraction.Provider>

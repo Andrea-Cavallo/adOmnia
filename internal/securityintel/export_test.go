@@ -190,6 +190,9 @@ func TestWorkspaceSettingsRoundTrip(t *testing.T) {
 	if err := settings.UpsertSuppression(Suppression{Reason: "why"}); err == nil {
 		t.Fatal("suppression without target must be refused")
 	}
+	if err := settings.UpsertSuppression(Suppression{Reason: "why", Component: "lib"}); err == nil {
+		t.Fatal("component-only suppression must be refused")
+	}
 	for _, suppression := range []Suppression{
 		{Reason: "z", Component: "b", AdvisoryIDs: []string{"CVE-1", "CVE-2"}},
 		{Reason: "a", Component: "a", AdvisoryIDs: []string{"CVE-3"}},
@@ -272,7 +275,8 @@ func TestSuppressionMatching(t *testing.T) {
 		{"by id", Suppression{Reason: "r", AdvisoryIDs: []string{"GHSA-1"}}, true},
 		{"by canonical", Suppression{Reason: "r", AdvisoryIDs: []string{"CVE-2024-1"}}, true},
 		{"by alias", Suppression{Reason: "r", AdvisoryIDs: []string{"GO-1"}}, true},
-		{"component only", Suppression{Reason: "r", Component: "lib"}, true},
+		{"component only", Suppression{Reason: "r", Component: "lib"}, false},
+		{"component and advisory", Suppression{Reason: "r", Component: "lib", AdvisoryIDs: []string{"GHSA-1"}}, true},
 		{"other component", Suppression{Reason: "r", Component: "x", AdvisoryIDs: []string{"GHSA-1"}}, false},
 		{"other advisory", Suppression{Reason: "r", AdvisoryIDs: []string{"CVE-9"}}, false},
 		{"no reason", Suppression{AdvisoryIDs: []string{"GHSA-1"}}, false},
