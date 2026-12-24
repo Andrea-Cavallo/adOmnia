@@ -54,6 +54,8 @@ type ScanOptionsJSON struct {
 	IncludeOptional bool `json:"includeOptional,omitzero"`
 	// SourceEndpoints sostituisce gli endpoint delle fonti con specchi aziendali.
 	SourceEndpoints map[string]string `json:"sourceEndpoints,omitempty"`
+	// TrustWorkspaceSuppressions applies repo-committed suppressions only after explicit operator opt-in.
+	TrustWorkspaceSuppressions bool `json:"trustWorkspaceSuppressions,omitempty"`
 }
 
 // ScanWorkspace esegue la scansione delle dipendenze del workspace e restituisce il
@@ -81,7 +83,7 @@ func (s *SecurityIntel) ScanWorkspace(root string, optionsJSON string) (string, 
 		Root:         root,
 		Options:      resolveOptionsFrom(options, settings),
 		Ecosystems:   selectedEcosystems(options.Ecosystems, settings.Ecosystems),
-		Suppressions: settings.Suppressions,
+		Suppressions: securityintel.SuppressionsForScan(settings, options.TrustWorkspaceSuppressions),
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), securityScanTimeout)

@@ -115,7 +115,7 @@ func workspaceSettingsForScan(settings securityintel.WorkspaceSettings, trust bo
 	if trust {
 		return settings
 	}
-	settings.Suppressions = nil
+	settings.Suppressions = securityintel.SuppressionsForScan(settings, trust)
 	settings.SourceEndpoints = nil
 	settings.Offline = false
 	return settings

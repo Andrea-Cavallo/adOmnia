@@ -2,6 +2,16 @@ package securityintel
 
 import "testing"
 
+func TestSuppressionsForScanRequiresOperatorOptIn(t *testing.T) {
+	workspace := WorkspaceSettings{Suppressions: []Suppression{{Reason: "accepted", AdvisoryIDs: []string{"CVE-1"}}}}
+	if got := SuppressionsForScan(workspace, false); len(got) != 0 {
+		t.Fatalf("repository suppressions honored without opt-in: %v", got)
+	}
+	if got := SuppressionsForScan(workspace, true); len(got) != 1 {
+		t.Fatalf("explicitly trusted suppressions were not preserved: %v", got)
+	}
+}
+
 func TestSourceEndpointsForScanIgnoresWorkspaceFile(t *testing.T) {
 	workspace := WorkspaceSettings{
 		SourceEndpoints: map[string]string{"osv": "http://repo.invalid/querybatch"},
