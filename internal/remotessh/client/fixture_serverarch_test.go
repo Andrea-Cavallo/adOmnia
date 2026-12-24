@@ -30,19 +30,23 @@ func TestFixtureARM64Server(t *testing.T) {
 
 	// The helper that was installed is the arm64 one: e_machine 183 (0xb7) in the ELF header, and its digest
 	// is the one the desktop verified before sending it.
-	installed := dockerExec(t, targetARM64, `set -e; f=$(ls ~/.adomnia-server/*-*/adomnia-remote | head -1); od -An -tu1 -j18 -N1 "$f" | tr -d ' '; sha256sum "$f" | cut -d' ' -f1; "$f" --version`)
-	fields := strings.Fields(installed)
-	if len(fields) < 4 || fields[0] != "183" {
-		t.Fatalf("installed helper is not an aarch64 ELF: %q", installed)
-	}
+	// The helper of this build, at the path its digest gives it (an older build with the same version
+	// string can still be there from an earlier run, so a plain `ls | head -1` would prove nothing).
 	bundle, err := helpers.For("arm64")
 	if err != nil {
 		t.Fatal(err)
 	}
+	installed := dockerExec(t, targetARM64, `set -e; f=~/`+bundle.InstallDir()+`/adomnia-remote
+	od -An -tu1 -j18 -N1 "$f" | tr -d ' '; sha256sum "$f" | cut -d' ' -f1; "$f" --version
+	pgrep -f "$f" > /dev/null && echo serving`)
+	fields := strings.Fields(installed)
+	if len(fields) < 5 || fields[0] != "183" {
+		t.Fatalf("installed helper is not an aarch64 ELF, or is not the one serving this connection: %q", installed)
+	}
 	if fields[1] != bundle.SHA256 {
 		t.Fatalf("installed digest %s, bundled %s", fields[1], bundle.SHA256)
 	}
-	if !strings.HasPrefix(strings.Join(fields[2:], " "), "adomnia-remote ") {
+	if !strings.HasPrefix(strings.Join(fields[2:4], " "), "adomnia-remote ") || fields[len(fields)-1] != "serving" {
 		t.Fatalf("--version on the server = %q", installed)
 	}
 
