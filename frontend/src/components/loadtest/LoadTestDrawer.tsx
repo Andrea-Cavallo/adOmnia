@@ -42,6 +42,45 @@ const MODE_HINT: Record<LoadMode, string> = {
   rate: 'A fixed number of requests per second, whatever the server does: if it slows down, requests keep arriving and the ones the VU pool cannot start are reported as dropped.',
 }
 
+// SECURITY(F-50fca4789d): estrae i nomi delle variabili {{name}} referenziate
+// dal target di uno scenario file (URL, header, body, auth). Usato per filtrare
+// l'ambiente della vittima prima di passarlo a uno scenario condiviso.
+function extractScenarioVariables(file: LoadTestScenarioFile): Set<string> {
+  const names = new Set<string>()
+  const pattern = /\{\{([^{}]+)\}\}/g
+  const collect = (text: string | undefined | null) => {
+    if (!text) return
+    for (const match of text.matchAll(pattern)) names.add(match[1].trim())
+  }
+  const target = file.target
+  if (target?.request) {
+    const req = target.request as unknown as Record<string, unknown>
+    collect(req.url as string)
+    collect(req.method as string)
+    for (const row of (req.headers as Array<Record<string, unknown>> | undefined) ?? []) {
+      collect(row.key as string); collect(row.value as string)
+    }
+    for (const row of (req.params as Array<Record<string, unknown>> | undefined) ?? []) {
+      collect(row.key as string); collect(row.value as string)
+    }
+    for (const body of (req.bodies as Array<Record<string, unknown>> | undefined) ?? []) {
+      collect(body.raw as string)
+      for (const row of (body.form as Array<Record<string, unknown>> | undefined) ?? []) {
+        collect(row.key as string); collect(row.value as string)
+      }
+    }
+    const auth = req.auth as Record<string, unknown> | undefined
+    if (auth) for (const value of Object.values(auth)) collect(value as string)
+  }
+  // Flow graph: raccogli da tutti i nodi request.
+  const graph = target?.graph as Record<string, unknown> | undefined
+  if (graph) collect(JSON.stringify(graph))
+  // gRPC call.
+  const grpc = target?.grpc as Record<string, unknown> | undefined
+  if (grpc) collect(JSON.stringify(grpc))
+  return names
+}
+
 interface LoadTestDrawerProps {
   request: RequestItem
   onClose: () => void
@@ -242,7 +281,23 @@ export function LoadTestDrawer({ request, onClose, onRequestChange, collectionId
     try {
       const file = await readScenarioFile(entry.path)
       setResultGated(Boolean(file.gates))
-      const runInput = await appRunInput(vars)
+      // SECURITY(F-50fca4789d): uno scenario file condiviso può referenziare
+      // {{variable}} che vengono risolte contro TUTTO l'ambiente della vittima
+      // (incl. secret vault-resolved) e inviate all'URL dell'autore del file.
+      // Ora passiamo solo le variabili effettivamente referenziate dal file.
+      const referencedVars = extractScenarioVariables(file)
+      const filteredVars: Record<string, string> = {}
+      for (const name of referencedVars) {
+        if (name in vars) filteredVars[name] = vars[name]
+      }
+      const skippedSecrets = [...referencedVars].filter((n) => !(n in vars))
+      if (skippedSecrets.length > 0) {
+        setNotice(`Scenario references unknown variables (left unresolved): ${skippedSecrets.join(', ')}`)
+      }
+      if (referencedVars.size > 0) {
+        setNotice(`Running shared scenario "${entry.name}" — it will receive these environment variables: ${[...referencedVars].join(', ')}`)
+      }
+      const runInput = await appRunInput(filteredVars)
       if (cancelled.current) return
       const run = runScenarioFile(file, runInput, (update) => setProgress(update))
       runRef.current = run

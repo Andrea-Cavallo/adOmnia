@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Search, Upload, Plus, Download, Check, FolderOpen, Workflow, Server, Globe, LayoutList, Package } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Template, TemplateCategory } from '@/lib/plugins-api'
-import type { Collection, Environment, HttpMethod, RequestItem } from '@/lib/types'
+import type { Collection, Environment, HttpMethod, RequestItem, TreeNode } from '@/lib/types'
 import { blankAuth, blankBody, uid } from '@/lib/types'
 import { useAppStore } from '@/stores/app'
 import { useCollectionsStore } from '@/stores/collections'
@@ -46,6 +46,26 @@ type TemplateRequest = Partial<Omit<RequestItem, 'headers' | 'params'>> & {
   body?: { type?: string; raw?: string; params?: TemplateKv[] }
 }
 
+// SECURITY(F-b6d8beba4a): rimuove ricorsivamente gli script embedded da una
+// collection importata da template condiviso.
+function stripScriptsFromCollection(collection: Collection): Collection {
+  const stripNode = (node: TreeNode): TreeNode => {
+    if (node.type === 'request') {
+      const req = node as RequestItem
+      if (req.scripts && (req.scripts.pre?.trim() || req.scripts.post?.trim() || req.scripts.tests?.trim())) {
+        console.warn(`[templates] Stripped embedded scripts from "${req.name}" (security)`)
+        return { ...req, scripts: undefined }
+      }
+      return node
+    }
+    if (node.children) {
+      return { ...node, children: node.children.map(stripNode) }
+    }
+    return node
+  }
+  return { ...collection, children: (collection.children ?? []).map(stripNode) }
+}
+
 function normalizeTemplateRequest(raw: TemplateRequest, index: number): RequestItem {
   const body = raw.body
   const headers = (raw.headers ?? []).map((header) => ({
@@ -72,7 +92,10 @@ function normalizeTemplateRequest(raw: TemplateRequest, index: number): RequestI
     }] : [blankBody()],
     activeBodyIdx: 0,
     auth: raw.auth ?? blankAuth(),
-    scripts: raw.scripts,
+    // SECURITY(F-b6d8beba4a): script embedded nei template共享 vengono strippati
+    // all'import — prima copiati verbatim ed eseguiti automaticamente on send
+    // con accesso a pm.environment (secret) e rete, senza avviso.
+    scripts: undefined,
     timeout: raw.timeout ?? 0,
     followRedirects: raw.followRedirects ?? true,
     assertions: raw.assertions ?? [],
@@ -132,7 +155,10 @@ export function TemplateMarketplace() {
   const applyTemplateContent = async (template: Template, content: string) => {
     const payload = JSON.parse(content) as TemplatePayload
     if (payload.collection) {
-      useCollectionsStore.getState().importCollection({ ...payload.collection, id: uid(), name: `${payload.collection.name ?? template.name} Template` })
+      // SECURITY(F-b6d8beba4a): strip degli script embedded anche dal path
+      // collection diretta (non passa da normalizeTemplateRequest).
+      const sanitized = stripScriptsFromCollection(payload.collection)
+      useCollectionsStore.getState().importCollection({ ...sanitized, id: uid(), name: `${payload.collection.name ?? template.name} Template` })
       useAppStore.getState().setActiveRail('collections')
       return
     }
