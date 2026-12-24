@@ -198,7 +198,24 @@ Everything below runs on the server, in the same Code Studio UI.
 **Not available in remote sessions** (the command is disabled and says why): Live Preview and web preview windows,
 Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, other
 languages (Java, Python, Rust, TypeScript), debuggers of other languages, extensions, container and devcontainer
-targets, and the AI features until their privacy review covers remote content.
+targets, the AI assistants and AI commit messages, Local File History, Create Gist and Reveal in File Explorer.
+The last four are a privacy decision, not a missing feature: see *What stays on this computer* below.
+
+## What stays on this computer
+
+adOmnia keeps **no copy of the files of a server** on this computer and sends none of them to anyone.
+
+- What is saved here about a remote folder: the connection profile (host, user, port, path of the identity file —
+  never a passphrase), the recent folders, the trust you granted, the run configurations (without secret values)
+  and the breakpoints. Nothing else.
+- Verified file by file: no source cache, no local file history, no crash-recovery copy, no Quick Open or search
+  index, no workspace graph for a remote project. adOmnia sends no telemetry and no crash report at all.
+- AI assistants, inline completion, AI commit messages and the agent panes stay off for remote folders, so the code
+  of a server never reaches an AI provider through adOmnia. Agents connected to the IDE (MCP) see the projects of
+  this computer only.
+- The price of that: **unsaved changes to a remote file exist only in the editor.** They survive a Reconnect, but
+  if adOmnia is killed or crashes they are gone. Save (Ctrl+S) is the only copy.
+- Logs (*Save logs…*) contain states, phases and `ssh` diagnostics, with secrets scrubbed — not file content.
 
 ## Reconnect, network loss, disconnect
 

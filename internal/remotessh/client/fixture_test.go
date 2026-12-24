@@ -684,3 +684,79 @@ awk 'BEGIN { for (i = 0; i < 10000; i++) { d = sprintf("d%02d", i % 100); if (i 
 	m.Disconnect(id)
 	waitNoHelper(t, targetA)
 }
+
+// TestFixturePrivacyNoSourceCacheP54 proves the P5.4 claim about this computer: a remote session that
+// lists, opens, searches and saves files leaves no byte of the server's source in what the desktop stores.
+// Quick Open is part of it: its file index is built in the helper, not cached here.
+func TestFixturePrivacyNoSourceCacheP54(t *testing.T) {
+	key, helpers := fixture(t)
+	m := trusted(t, key, helpers, targetA)
+	store := t.TempDir()
+	m.Store = NewStore(store)
+	id := m.Statuses()[0].ConnectionID
+	defer m.Disconnect(id)
+	ctx := t.Context()
+	const marker = "p54-secret-source-marker"
+	const edited = "p54-secret-edited-marker"
+	dockerExec(t, targetA, `rm -rf ~/p54 && mkdir -p ~/p54 && printf 'package main\n// `+marker+`\n' > ~/p54/p54_only.go`)
+	defer dockerExec(t, targetA, "rm -rf ~/p54")
+	sid, _ := remoteEvents(t, m, "/home/dev/p54")
+
+	// Trust, run configurations and breakpoints are the things the desktop does keep for a remote folder.
+	if _, err := m.Invoke(ctx, "SetToolAuthorization", []any{sid, true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Invoke(ctx, "SetBreakpoints", []any{sid, "p54_only.go", []any{2}}); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := m.Invoke(ctx, "OpenDocument", []any{sid, "p54_only.go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := opened.(map[string]any)
+	if !strings.Contains(o["content"].(string), marker) {
+		t.Fatalf("content = %q", o["content"])
+	}
+	// Quick Open answers from the server: the index lives in the helper.
+	found, err := m.Invoke(ctx, "QuickOpen", []any{sid, "p54_only", 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, _ := found.([]any)
+	if len(results) != 1 || results[0].(map[string]any)["relativePath"] != "p54_only.go" {
+		t.Fatalf("quick open = %v", found)
+	}
+	content := strings.Replace(o["content"].(string), marker, edited, 1)
+	if _, err := m.Invoke(ctx, "SaveDocument", []any{sid, o["document"].(map[string]any)["id"], content, o["diskToken"], false}); err != nil {
+		t.Fatal(err)
+	}
+	if got := dockerExec(t, targetA, "cat ~/p54/p54_only.go"); !strings.Contains(got, edited) {
+		t.Fatalf("server content = %q", got)
+	}
+	// Local history and recovery are never offered for a remote session, so no method can have written
+	// either marker; what the desktop keeps is paths and settings only.
+	var kept []string
+	if err := filepath.WalkDir(store, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		kept = append(kept, filepath.Base(path))
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, secret := range []string{marker, edited, "package main"} {
+			if bytes.Contains(data, []byte(secret)) {
+				t.Errorf("%s contains the source of the server (%q)", path, secret)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(kept)
+	t.Logf("desktop store after the session: %v", kept)
+	if !slices.Contains(kept, "trusted.json") || !slices.Contains(kept, "breakpoints.json") {
+		t.Fatalf("the session was not persisted at all, the check proves nothing: %v", kept)
+	}
+}

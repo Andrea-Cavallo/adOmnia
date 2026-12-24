@@ -7,6 +7,7 @@ import {
   type CopilotInlineItem,
 } from '@/lib/copilot-api'
 import { copilotCompletionsActive, useCopilotStore } from '@/stores/copilot'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
 
@@ -42,6 +43,8 @@ async function provide(model: Monaco.editor.ITextModel, position: Monaco.Positio
   if (!copilotCompletionsActive(useCopilotStore.getState())) return empty
   const document = documentForModel(model)
   if (!document || document.document.readOnly || document.document.external) return empty
+  // Remote SSH (P5.4): the source of a server never goes to a completion provider on this computer.
+  if (isRemoteSessionId(document.document.sessionId)) return empty
   const automatic = context.triggerKind === monaco.languages.InlineCompletionTriggerKind.Automatic
   if (automatic && !(await delay(TYPING_DEBOUNCE_MS, token))) return empty
   // Il server deve vedere il buffer esatto su cui l'utente sta scrivendo.

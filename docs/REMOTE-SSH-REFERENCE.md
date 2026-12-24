@@ -135,6 +135,29 @@ On the server:
   the active connection's helper and the current bundle; other entries there (for example `toolchains/`) never match
   and are never touched.
 
+## Privacy of remote content (P5.4 review)
+
+The rule: **nothing of a server's source is written to this computer's disk, and nothing of it is sent to a third
+party.** What the desktop keeps about a remote folder is paths and settings (the five JSON files above). Verified
+per subsystem:
+
+| Subsystem | Where it runs for a remote session | Result |
+| --- | --- | --- |
+| Documents, explorer, save | helper (`codestudio.Service` on a `MemoryStore`) | no desktop persistence is configured in the helper; nothing of the project is written outside the project itself |
+| Crash recovery of dirty buffers | nowhere | `RememberBuffer`/`ForgetBuffer` are not allowlisted, and the editor skips them for `ssh~` sessions: unsaved remote text lives in the editor only, so a crash of the app loses it |
+| Local file history | nowhere | not allowlisted; **Local File History…** is disabled with its reason and the explorer does not offer it |
+| Quick Open / file index, analysis, dependency-graph and search caches | helper, in memory | names only, rebuilt per connection, never on the desktop disk |
+| Workspace graph store (`<dataDir>/goide/graphs`) | not built | `WorkspaceGraph` is not allowlisted; the store is configured on the desktop `Service` only, which has no remote session |
+| AI assistants, inline completion (Copilot), commit-message drafting, agent review, agent tasks, MCP-driven edits | not available | the side pane states the reason, the completion provider returns nothing for `ssh~` documents, and the panes work on folders of this computer only |
+| Agent bridge and MCP (`ide_*`) | desktop sessions only | the router resolves a request's project against `Service.ListSessions()`, which never contains a remote session, so an external agent cannot name or read a remote project; `ide_database_query` resolves the session before the query |
+| Create Gist, Reveal in File Explorer | not available | removed from the explorer menu of a remote project (they would upload or look for the file on this computer) |
+| Crash reports / telemetry | none exist | adOmnia sends no crash report and no telemetry; `runtime.lock` records a heartbeat (PID, times) and no content |
+| Logs | desktop, scrubbed | states, phases and ssh diagnostics; secrets scrubbed (P5.3), exported only when the user presses *Save logs…* |
+
+Consequence worth knowing: because no copy is kept, **unsaved changes in a remote file are lost if adOmnia or the
+connection dies**. The editor keeps them while it is running (including through a Reconnect), and a save with no
+verified outcome keeps its text until the next save, but nothing survives a crash of the app.
+
 ## Dependencies
 
 | Dependency | Where | Notes |

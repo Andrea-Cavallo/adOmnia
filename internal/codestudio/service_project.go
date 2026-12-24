@@ -121,7 +121,6 @@ func (s *Service) CreateProject(request CreateProjectRequest) (CreateProjectResu
 	return CreateProjectResult{Session: session, Warning: warning}, nil
 }
 
-// ListSessions restituisce le sessioni ripristinate e attualmente aperte.
 // SessionRoot returns the real folder of an open session.
 func (s *Service) SessionRoot(sessionID string) (string, error) {
 	sessions, err := s.ListSessions()
@@ -136,7 +135,7 @@ func (s *Service) SessionRoot(sessionID string) (string, error) {
 			return session.Project.RootPath, nil
 		}
 	}
-	return "", fmt.Errorf("gO session %s is not open", sessionID)
+	return "", fmt.Errorf("session %s is not open", sessionID)
 }
 
 func (s *Service) ListSessions() ([]Session, error) {
