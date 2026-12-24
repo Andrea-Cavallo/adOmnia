@@ -251,6 +251,47 @@ touched.
 - Locally, profiles, trust, run configurations and breakpoints live in `%APPDATA%\adomnia\remote-ssh`. Uninstalling
   adOmnia keeps `%APPDATA%\adomnia` unless **Also delete my data** is ticked.
 
+## Questions you may be asked
+
+The short answers for whoever runs the server.
+
+**Why do you install a binary on my server?**
+Because gopls, Delve, Git, search, terminals and builds have to run next to the code: driving them file by file over
+SSH, or through a mount, is slow and runs the tools on the wrong OS. The helper is a headless build of the same Code
+Studio backend the desktop uses. Three things keep it under control:
+
+- **Digest verification.** The helper is embedded in the adOmnia executable with a SHA-256 manifest. The digest is
+  checked before any byte is sent and again on the server before the file becomes executable; a mismatch stops the
+  install. The directory name ends with the first 12 characters of that digest, so
+  `sha256sum ~/.adomnia-server/*/adomnia-remote` lets you check it yourself.
+- **Method allowlist.** The helper answers a fixed list of named operations (files inside the root, search, run and
+  test, terminals, Git, gopls, Delve). Any other name is refused, and the desktop refuses it before it reaches the
+  wire. Until you trust the folder only browsing and reading work: no terminal, tool, language server, debugger or Git.
+- **Removal.** Everything lives in `~/.adomnia-server`. **Remove inactive helpers** deletes old versions;
+  `rm -rf ~/.adomnia-server` removes all of it. Nothing is written elsewhere, nothing is registered as a service.
+
+**Does it need root, sudo or internet on the server?**
+No. It installs into your home with mode `0700`, copied over the SSH connection itself. The server downloads
+something only when you confirm a tool install (Go, gopls, Delve), and the command is shown first.
+
+**Does it open a port or leave a daemon running?**
+No. The helper talks only through the stdin/stdout of your SSH session and listens on no port. It stops with the
+connection: at once when the channel closes, within 60 seconds when the network goes silent, and it stops the
+processes it started. Forwarded ports listen on `127.0.0.1` of this computer and reach only the server's own loopback.
+
+**Can adOmnia run whatever it wants on my server?**
+Only the allowlisted operations above, and only after you trust the folder for anything that executes. Once you do, a
+terminal or a run is a process with your Linux user's rights, exactly as if you had typed it over `ssh`: the root
+limits file operations, not what a shell you opened can do.
+
+**Is my code copied to my computer or sent anywhere?**
+No. adOmnia keeps no copy of a server's files on this computer (see *What stays on this computer*), sends no
+telemetry, and keeps AI features off for remote folders.
+
+**Does it use my ssh agent or forward my keys?**
+It signs in with your keys and agent like `ssh` does, but agent forwarding is always off, whatever `ssh_config` says:
+Git on the server uses the server's own credentials.
+
 ## Troubleshooting
 
 Each error shows its phase and a recovery action. **Refresh logs** shows the diagnostics of that connection
