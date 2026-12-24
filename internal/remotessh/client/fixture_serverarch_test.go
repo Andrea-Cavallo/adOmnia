@@ -12,6 +12,7 @@ package client
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,16 @@ func TestFixtureARM64Server(t *testing.T) {
 	key, helpers := fixture(t)
 	if os.Getenv("ADOMNIA_REMOTE_SSH_FIXTURE_ARM64") != "1" {
 		t.Skip("set ADOMNIA_REMOTE_SSH_FIXTURE_ARM64=1 with the arm64 target up (wails3 task remote-ssh:fixture-arm64)")
+	}
+	// The arm64 target only starts with the compose profile `arm64`, so a plain fixture-up leaves it down.
+	// Say so here: without the check the test fails on a refused connection to port 2224.
+	running, err := exec.Command("docker", "inspect", "-f", "{{.State.Running}}", targetARM64.container).Output()
+	state := strings.TrimSpace(string(running))
+	if err != nil {
+		state = err.Error()
+	}
+	if state != "true" {
+		t.Fatalf("the arm64 target is not running (%s): start it with `wails3 task remote-ssh:fixture-arm64`", state)
 	}
 	m := trusted(t, key, helpers, targetARM64)
 	id := m.Statuses()[0].ConnectionID
