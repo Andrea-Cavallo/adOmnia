@@ -298,8 +298,9 @@ Common causes seen in practice:
 | Desktop | Windows 11 verified; macOS and Linux desktop clients not verified |
 | Server | Linux `amd64` and `arm64` only; no Windows servers, no 32-bit ARM |
 | Languages | Go only (gopls, Delve, `go`); other languages are local-only for now |
-| Files | UTF-8 text up to 16 MiB; no remote history, recovery stays on this computer |
+| Files | UTF-8 text up to 16 MiB; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
 | Transport | The system OpenSSH client; no bundled `ssh`, no daemon, no manual tunnel setup |
 | Project | Never mounted, copied, cloned or synced; no local fallback for a remote session |
+| Speed | Measured on a 10,000-file project: the first listing takes 16 ms over the loopback and 109 ms with 100 ms of round trip, the first search result 31 ms / 280 ms, a 100 KiB file opens in 18 ms / 311 ms. Opening a connection is the slow step on a far server (0.5 s / 3.6 s): it signs in twice, once to verify the host key and once for the helper. The helper is idle at 0.1–0.3 % CPU and about 56 MiB with a project of that size. |
 
 Protocol, trust boundaries, dependencies and storage: [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md).

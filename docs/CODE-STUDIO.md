@@ -255,6 +255,12 @@ cloned or synced, and there is no local fallback for a remote session.
   your Linux user's rights.
 - **Not available in remote sessions** (the command says so): Live Preview, Go workspace start/stop/clean, linters,
   Attach to Process, other languages, extensions, container targets and the AI features.
+- **No copy of the server on this computer.** There is no source cache, no local file history, no crash-recovery
+  copy and no local index for a remote folder: Local File History, *Create Gist…* and *Reveal in File Explorer* are
+  not offered there, and AI assistants, inline completion and AI commit messages stay off, so the code of a server
+  never reaches a provider. Quick Open and Find in Files answer from the server. What is kept here is the profile,
+  the recent folders, the trust, the run configurations (without secret values) and the breakpoints. The price:
+  **unsaved changes to a remote file survive a Reconnect but not a crash of the app** — save is the only copy.
 
 Full guide — prerequisites, sign-in prompts, bastions, install paths, updates, removal, troubleshooting:
 [REMOTE-SSH.md](REMOTE-SSH.md). Protocol and trust boundaries: [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md).
