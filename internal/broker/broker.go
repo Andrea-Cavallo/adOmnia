@@ -350,7 +350,7 @@ func mqttClient(cfg MQTTConfig) (mqtt.Client, error) {
 	opts.SetAutoReconnect(false)
 	client := mqtt.NewClient(opts)
 	token := client.Connect()
-	if !token.WaitTimeout(10*time.Second) {
+	if !token.WaitTimeout(10 * time.Second) {
 		return nil, errors.New("mqtt connect timed out")
 	}
 	if token.Error() != nil {

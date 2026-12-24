@@ -10,7 +10,7 @@ import (
 func TestStoreTruncatesASingleOversizedTrace(t *testing.T) {
 	s := NewStore(100)
 	spans := make([]Span, 0, 500)
-	for i := 0; i < 500; i++ {
+	for i := range 500 {
 		spans = append(spans, Span{TraceID: "one-trace", SpanID: fmt.Sprintf("span-%d", i)})
 	}
 	s.Add(spans)
@@ -30,7 +30,7 @@ func TestStoreTruncatesASingleOversizedTrace(t *testing.T) {
 // Several traces still evict the oldest first, as before.
 func TestStoreEvictsOldestTraceFirst(t *testing.T) {
 	s := NewStore(10)
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		s.Add([]Span{{TraceID: fmt.Sprintf("trace-%d", i), SpanID: "s"}})
 		s.Add([]Span{{TraceID: fmt.Sprintf("trace-%d", i), SpanID: "s2"}})
 	}

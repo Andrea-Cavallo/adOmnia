@@ -124,8 +124,8 @@ var (
 	breakpointSeq        int64
 	// maxPendingBreakpoints bounds the request bodies pinned waiting for a resume.
 	maxPendingBreakpoints = 32
-	proxySettings        = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
-	proxySettingsMu      sync.RWMutex
+	proxySettings         = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
+	proxySettingsMu       sync.RWMutex
 
 	caCertPEM       []byte
 	caKeyPEM        []byte

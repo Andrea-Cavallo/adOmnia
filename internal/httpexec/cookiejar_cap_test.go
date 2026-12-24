@@ -7,7 +7,7 @@ import (
 
 // Cookie jars keyed by frontend-supplied ids are bounded (security audit F-ef5409dd17).
 func TestCookieJarsAreCapped(t *testing.T) {
-	for i := 0; i < maxCookieJars+50; i++ {
+	for i := range maxCookieJars + 50 {
 		getCookieJar(fmt.Sprintf("jar-%d", i))
 	}
 	count := 0

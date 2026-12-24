@@ -27,7 +27,7 @@ const (
 	osgiRuntimePollInterval = 250 * time.Millisecond
 	// maxOSGiRuntimeProblems bounds the problems collected during one observation.
 	maxOSGiRuntimeProblems = 100
-	osgiConsoleCommandTTL   = 10 * time.Second
+	osgiConsoleCommandTTL  = 10 * time.Second
 )
 
 // osgiRuntime is the console connection and the process of one session.

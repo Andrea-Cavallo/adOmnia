@@ -12,7 +12,7 @@ func TestBruteGuardEvictsBeyondTheCap(t *testing.T) {
 	g := newBruteGuard()
 	now := time.Now()
 	g.now = func() time.Time { return now }
-	for i := 0; i < maxGuardEntries+500; i++ {
+	for i := range maxGuardEntries + 500 {
 		g.fail(fmt.Sprintf("10.0.%d.%d", i/256, i%256))
 	}
 	g.mu.Lock()
@@ -29,7 +29,7 @@ func TestBruteGuardPurgesExpiredEntries(t *testing.T) {
 	g.now = func() time.Time { return now }
 	g.fail("1.2.3.4")
 	now = now.Add(guardMaxBackoff + time.Minute)
-	for i := 0; i < maxGuardEntries+10; i++ {
+	for i := range maxGuardEntries + 10 {
 		g.fail(fmt.Sprintf("10.1.%d.%d", i/256, i%256))
 	}
 	g.mu.Lock()
