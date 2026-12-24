@@ -68,11 +68,18 @@ tasks:
     cmds:
       - docker compose --profile arm64 up -d --build --wait target-arm64
 
+  remote-ssh:fixture-langs:
+    summary: Start the Remote SSH language fixture target (127.0.0.1:2226, user dev) with a JDK, Maven, Python, Node and Rust.
+    dir: test/remote-ssh
+    deps: [remote-ssh:fixture-key]
+    cmds:
+      - docker compose --profile langs up -d --build --wait target-langs
+
   remote-ssh:fixture-down:
     summary: Stop and remove the Remote SSH fixture targets.
     dir: test/remote-ssh
     cmds:
-      - docker compose --profile arm64 down --volumes
+      - docker compose --profile arm64 --profile langs down --volumes
 
   build:
     summary: Build adOmnia for the current platform.

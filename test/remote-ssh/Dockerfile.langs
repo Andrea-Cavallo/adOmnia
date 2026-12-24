@@ -1,0 +1,58 @@
+# Remote SSH fixture target for the language tests (P6): sshd + the four runtimes a developer's server
+# would already have (JDK + Maven, Python, Node, Rust). adOmnia installs the IDE tools on top of them —
+# JDT LS, debugpy, the TypeScript server, rust-analyzer — which is exactly what the tests exercise.
+#
+# Dependencies are pre-warmed at build time (Maven plugins, npm packages, cargo registry) so the tests
+# run offline and deterministically; only a tool install started from the app needs the network.
+FROM debian:bookworm-slim
+
+ARG NODE_MAJOR=22
+ARG RUST_VERSION=1.83.0
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_HOME=/opt/rust/cargo \
+    RUSTUP_HOME=/opt/rust/rustup \
+    PATH=/opt/rust/cargo/bin:/usr/share/maven/bin:$PATH
+
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      openssh-server git ca-certificates procps vim-tiny htop curl gnupg xz-utils \
+      openjdk-17-jdk-headless maven \
+      python3 python3-pip python3-venv \
+      build-essential \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --shell /bin/bash dev \
+ && mkdir -p /run/sshd \
+ && rm -f /etc/ssh/ssh_host_*
+
+# Node from the official distribution: Debian's is too old for `node --test` with TypeScript.
+RUN curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" -o /tmp/node.sh \
+ && bash /tmp/node.sh \
+ && apt-get install -y --no-install-recommends nodejs \
+ && rm -rf /var/lib/apt/lists/* /tmp/node.sh
+
+# Rust through rustup, minimal profile: rustc, cargo and the std library, nothing else.
+RUN curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh \
+ && sh /tmp/rustup.sh -y --profile minimal --default-toolchain "${RUST_VERSION}" --no-modify-path \
+ && rm -f /tmp/rustup.sh \
+ && chmod -R a+rX /opt/rust
+
+COPY sshd_config /etc/ssh/sshd_config.d/fixture.conf
+COPY seed-langs /seed-langs
+COPY entrypoint-langs.sh /entrypoint-langs.sh
+RUN chmod 0755 /entrypoint-langs.sh
+
+# Pre-warm every dependency cache as dev, so the tests never need the network for a build or a test run.
+USER dev
+RUN cp -r /seed-langs/javaapp /tmp/warm-java \
+ && cd /tmp/warm-java \
+ && mvn -q -B -Dmaven.repo.local=/home/dev/.m2/repository test \
+ && cp -r /seed-langs/nodeapp /tmp/warm-node \
+ && cd /tmp/warm-node && npm install --no-audit --no-fund \
+ && cp -r /seed-langs/rustapp /tmp/warm-rust \
+ && cd /tmp/warm-rust && cargo fetch && cargo build --quiet \
+ && rm -rf /tmp/warm-java /tmp/warm-rust
+
+USER root
+EXPOSE 22
+ENTRYPOINT ["/entrypoint-langs.sh"]

@@ -24,3 +24,15 @@ services:
     ports: ["127.0.0.1:2224:22"]
     volumes: ["./keys/id_ed25519.pub:/seed-keys/id_ed25519.pub:ro"]
     healthcheck: { test: ["CMD", "pgrep", "-x", "sshd"], interval: 2s, retries: 60 }
+
+  # P6.5: the language fixture — a server that already has a JDK + Maven, Python, Node and Rust, the way a
+  # developer's machine would. adOmnia installs the IDE tools (JDT LS, debugpy, the TypeScript server,
+  # rust-analyzer) on top of them. The image is large, so it is off by default:
+  #   docker compose --profile langs up -d --build --wait   (or: wails3 task remote-ssh:fixture-langs)
+  target-langs:
+    build: { context: ., dockerfile: Dockerfile.langs }
+    profiles: ["langs"]
+    environment: { TARGET: langs }
+    ports: ["127.0.0.1:2226:22"]
+    volumes: ["./keys/id_ed25519.pub:/seed-keys/id_ed25519.pub:ro"]
+    healthcheck: { test: ["CMD", "pgrep", "-x", "sshd"], interval: 2s, retries: 30 }

@@ -73,6 +73,11 @@ var SessionMethods = []string{
 	"Locations", "DocumentSymbols", "WorkspaceSymbols", "FormatDocument", "CodeActions", "ResolveCodeAction",
 	"OrganizeImports", "SemanticTokens", "InlayHints", "DocumentHighlights", "RecursiveCalls", "PrepareHierarchy",
 	"ExpandHierarchy", "HierarchyPreview", "QuickDefinition", "ImplementationMarkers",
+	// Managed language servers (P6.1): the same generic provider path as a local project, for every language
+	// that implements lsp.ServerProvider. The server binary is located and installed under ~/.adomnia-server
+	// on the server; the desktop never looks at its own tools for a remote session.
+	"ProvidedLanguageServers", "StartProvidedLanguageServer", "StopProvidedLanguageServer",
+	"ProvidedLanguageServerStatus", "PreviewServerInstall", "InstallProvidedLanguageServer",
 	// Refactorings (P3.2): they only compute a change; the desktop previews it and applies it to the buffers.
 	"PrepareRename", "Rename", "ChangeSignature", "MoveSymbol",
 	// Git (P2.7): runs on the server with its credentials, only in a trusted folder. RepoGit carries the
