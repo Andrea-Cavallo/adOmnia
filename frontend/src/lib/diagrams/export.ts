@@ -6,7 +6,7 @@
 import { getNodesBounds, getViewportForBounds, type Node } from '@xyflow/react'
 import { SaveBinaryFileBase64 } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/app'
 import { toDrawio } from './drawio'
-import type { DiagramDocument } from './model'
+import { isAllowedImageSource, type DiagramDocument } from './model'
 import { syncedPages } from './model'
 import { serializeDiagram } from './serialization'
 
@@ -31,7 +31,9 @@ export function embeddedDiagram(svg: string): string | null {
 
 /** Data URLs of the app images (architecture icons) a diagram uses, for formats read outside adOmnia. */
 export async function inlineImages(doc: DiagramDocument): Promise<Map<string, string>> {
-  const sources = new Set(syncedPages(doc).flatMap((page) => page.nodes.map((node) => node.data.image)).filter((src): src is string => !!src && !src.startsWith('data:')))
+  // Only the allowed sources are fetched: an imported diagram must not make the app request an
+  // attacker-chosen URL while exporting.
+  const sources = new Set(syncedPages(doc).flatMap((page) => page.nodes.map((node) => node.data.image)).filter((src): src is string => !!src && !src.startsWith('data:') && isAllowedImageSource(src)))
   const entries = await Promise.all([...sources].map(async (src) => {
     try {
       const blob = await (await fetch(src)).blob()

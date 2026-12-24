@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openExternal } from './openExternal'
+import { openExternal, webUrlOrNull } from './openExternal'
 
 const h = vi.hoisted(() => ({ browser: vi.fn(), open: vi.fn() }))
 vi.mock('@/wailsjs/runtime/runtime', () => ({ BrowserOpenURL: h.browser }))
@@ -38,5 +38,18 @@ describe('openExternal', () => {
     h.browser.mockRejectedValueOnce(new Error('Wails unavailable'))
     openExternal('https://example.com/docs')
     await vi.waitFor(() => expect(h.open).toHaveBeenCalledWith('https://example.com/docs', '_blank', 'noopener,noreferrer'))
+  })
+})
+
+// Security regression: advisory references are remote data; only http(s) URLs may become links.
+describe('webUrlOrNull', () => {
+  it('accepts http(s) URLs and rejects everything else', () => {
+    expect(webUrlOrNull('https://example.com/a?x=1')).toBe('https://example.com/a?x=1')
+    expect(webUrlOrNull('http://example.com')).toBe('http://example.com/')
+    expect(webUrlOrNull('javascript:alert(1)')).toBeNull()
+    expect(webUrlOrNull('data:text/html,<script>alert(1)</script>')).toBeNull()
+    expect(webUrlOrNull('file:///etc/passwd')).toBeNull()
+    expect(webUrlOrNull('custom-protocol://action')).toBeNull()
+    expect(webUrlOrNull('not a URL')).toBeNull()
   })
 })
