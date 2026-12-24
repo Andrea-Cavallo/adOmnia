@@ -644,7 +644,7 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		outReq.Header.Set(k, v)
@@ -882,7 +882,7 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		upstreamReq.Header.Set(k, v)

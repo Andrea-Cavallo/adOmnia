@@ -84,9 +84,15 @@ func getRequest(url string) *httpRequest {
 }
 
 func TestManifestMasksSecretsAndHashesTheScenarioOnly(t *testing.T) {
+	// Fail closed: no variable value persists in the manifest, whatever its name.
 	m := maskVars(map[string]string{"baseUrl": "http://x", "apiToken": "abc", "user": "vault:prod/user", "PASSWORD": "p"})
-	if m["baseUrl"] != "http://x" || m["apiToken"] != "***" || m["user"] != "***" || m["PASSWORD"] != "***" {
-		t.Fatalf("masked = %v", m)
+	for name, value := range m {
+		if value != "***" {
+			t.Fatalf("value of %q persisted in cleartext: %q", name, value)
+		}
+	}
+	if len(m) != 4 {
+		t.Fatalf("variable names must be kept: %v", m)
 	}
 	a := Scenario{Request: &httpRequest{Method: "GET", URL: "http://x", Headers: map[string]string{"Authorization": "Bearer 1"}}, Workload: Workload{Executor: ExecutorProbe, Count: 1, Seed: 1}}
 	b := a
