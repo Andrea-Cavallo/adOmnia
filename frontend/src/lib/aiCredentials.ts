@@ -23,9 +23,9 @@ export function providerCredentialKeys(provider: AIProvider): string[] {
   return PROVIDER_CREDENTIAL_KEYS[provider]
 }
 
-/** Find only an exact, provider-specific key. The active Environment wins;
- * imported .env/env.yaml environments and other saved environments are the
- * fallback. Unrelated variables are never inspected or forwarded. */
+/** Find only an exact, provider-specific key in the ACTIVE Environment. Saved or
+ * imported environments are never inspected: a key sitting in a non-active
+ * environment must not be picked up silently. */
 export function findAIWorkspaceCredential(
   provider: AIProvider,
   environments: Environment[],
@@ -33,15 +33,11 @@ export function findAIWorkspaceCredential(
 ): AIWorkspaceCredential | null {
   const keys = new Set(providerCredentialKeys(provider))
   if (keys.size === 0) return null
-  const ordered = [
-    ...environments.filter((environment) => environment.id === activeEnvId),
-    ...environments.filter((environment) => environment.id !== activeEnvId),
-  ]
-  for (const environment of ordered) {
-    for (const variable of environment.variables) {
-      if (!variable.enabled || !keys.has(variable.key.trim()) || !variable.value.trim()) continue
-      return { key: variable.key.trim(), value: variable.value, environmentName: environment.name }
-    }
+  const active = environments.find((environment) => environment.id === activeEnvId)
+  if (!active) return null
+  for (const variable of active.variables) {
+    if (!variable.enabled || !keys.has(variable.key.trim()) || !variable.value.trim()) continue
+    return { key: variable.key.trim(), value: variable.value, environmentName: active.name }
   }
   return null
 }
