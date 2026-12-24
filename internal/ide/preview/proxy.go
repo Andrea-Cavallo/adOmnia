@@ -65,11 +65,46 @@ func (p *ProxyServer) handler(next http.Handler) http.Handler {
 			http.Error(w, "forbidden host", http.StatusForbidden)
 			return
 		}
+		if !p.allowedOrigin(r) {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
 		if p.serveLive(w, r) {
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// allowedOrigin refuses cross-site requests (F-08e51dea34): the proxy must not launder an
+// attacker page's Origin into the dev server's own, which would let any website drive the
+// dev server (and hijack its WebSocket channels such as HMR) as if the request came from
+// the framed page. Requests without an Origin header (same-origin GETs, non-browser
+// clients) pass; a present Origin must be the proxy's own base URL, and
+// Sec-Fetch-Site: cross-site is always refused.
+func (p *ProxyServer) allowedOrigin(r *http.Request) bool {
+	if strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	return p.isOwnOrigin(origin)
+}
+
+// isOwnOrigin reports whether origin is the proxy's own base URL (the origin of the page
+// framed in the Live Preview), in any loopback spelling.
+func (p *ProxyServer) isOwnOrigin(origin string) bool {
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Scheme != "http" {
+		return false
+	}
+	host := parsed.Hostname()
+	if host != LoopbackHost && host != "::1" && !strings.EqualFold(host, "localhost") {
+		return false
+	}
+	return parsed.Port() == strconv.Itoa(p.port)
 }
 
 // rewriteRequest manda la richiesta al dev server con il suo Host (i dev server rifiutano gli altri)
@@ -78,7 +113,9 @@ func (p *ProxyServer) rewriteRequest(r *httputil.ProxyRequest) {
 	r.SetURL(p.target)
 	r.Out.Host = p.target.Host
 	r.Out.Header.Set("Accept-Encoding", "identity")
-	if origin := r.In.Header.Get("Origin"); origin != "" {
+	if origin := r.In.Header.Get("Origin"); origin != "" && p.isOwnOrigin(origin) {
+		// Only the framed page's own origin is rewritten to the dev server's; anything
+		// else was already refused by allowedOrigin and is never laundered (F-08e51dea34).
 		r.Out.Header.Set("Origin", p.target.Scheme+"://"+p.target.Host)
 	}
 }

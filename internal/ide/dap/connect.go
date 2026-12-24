@@ -45,6 +45,17 @@ func (m *DebugManager) run(session *debugger, launch Launch, stdout io.Reader) {
 	m.connect(session, launch, endpoint)
 }
 
+// dialAdapter opens the connection to the adapter: over the spec's own Dial when it has
+// one (pipe or unix socket), otherwise over TCP to the endpoint.
+func dialAdapter(spec AdapterSpec, endpoint string) (net.Conn, error) {
+	if spec.Dial != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		return spec.Dial(ctx)
+	}
+	return net.DialTimeout("tcp", endpoint, 2*time.Second)
+}
+
 // connect apre la connessione DAP ed esegue l'handshake; la chiusura della connessione chiude la
 // sessione. Il primo collegamento può fallire perché il debug adapter appena avviato non ha ancora
 // aperto l'endpoint: si riprova per qualche secondo prima di arrendersi.
@@ -52,7 +63,7 @@ func (m *DebugManager) connect(session *debugger, launch Launch, endpoint string
 	var conn net.Conn
 	var err error
 	for range 40 {
-		conn, err = net.DialTimeout("tcp", endpoint, 2*time.Second)
+		conn, err = dialAdapter(launch.Spec, endpoint)
 		if err == nil {
 			break
 		}
@@ -130,7 +141,7 @@ func (m *DebugManager) startChildSession(session *debugger, spec AdapterSpec, re
 	var conn net.Conn
 	var err error
 	for range 40 {
-		conn, err = net.DialTimeout("tcp", spec.Address, 2*time.Second)
+		conn, err = dialAdapter(spec, spec.Address)
 		if err == nil {
 			break
 		}
