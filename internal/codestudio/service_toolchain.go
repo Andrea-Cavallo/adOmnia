@@ -21,6 +21,20 @@ func (s *Service) DetectToolchain(sessionID string) (ToolchainInfo, error) {
 	return info, nil
 }
 
+// EnsureToolchain detects Go once in an authorized project that has not looked for it yet. A missing Go is not
+// an error here: whoever needs it says so.
+func (s *Service) EnsureToolchain(sessionID string) error {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return err
+	}
+	if _, detected := s.toolchain.LastDetected(session.ID); detected || session.Project.Authorization != AuthorizationPermitted {
+		return nil
+	}
+	_, err = s.DetectToolchain(sessionID)
+	return err
+}
+
 // ConfigureToolchain registra una configurazione runtime convalidata per la sessione.
 func (s *Service) ConfigureToolchain(sessionID string, config ToolchainConfiguration) error {
 	if _, err := s.session(sessionID); err != nil {

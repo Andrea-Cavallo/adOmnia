@@ -110,6 +110,10 @@ func explainLaunchError(err error) error {
 	if strings.Contains(err.Error(), "too old for this version of Delve") {
 		return fmt.Errorf("the project Go SDK is older than this Delve supports: select a newer SDK (Go → Go SDKs & Toolchains…) or point to a compatible dlv (Go → Tool Paths…). Details: %w", err)
 	}
+	// Yama, a container without SYS_PTRACE or a seccomp profile: a policy of the machine, not ours to change.
+	if message := err.Error(); strings.Contains(message, "ptrace") || strings.Contains(message, "operation not permitted") {
+		return fmt.Errorf("the system does not let Delve control the program (ptrace is not permitted): the administrator of this machine or container decides it, adOmnia does not change it. Running without the debugger still works. Details: %w", err)
+	}
 	return fmt.Errorf("starting the program under debug failed: %w", err)
 }
 
