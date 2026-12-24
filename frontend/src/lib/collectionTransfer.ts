@@ -15,6 +15,17 @@ export interface ImportResult {
   collections: Collection[]
   format: Exclude<CollectionFormat, 'auto'>
   warnings: string[]
+  /** Request con script embedded trovati nell'import: senza il consenso allowScripts vengono rimossi. */
+  scriptCount: number
+}
+
+export interface ImportOptions {
+  /**
+   * Consenso esplicito dell'utente a installare gli script pre/post/test embedded
+   * nella collection importata. Senza di esso gli script vengono rimossi: eseguono
+   * automaticamente all'invio con accesso a env (incluse le secret) e di rete.
+   */
+  allowScripts?: boolean
 }
 
 function row(key = '', value = '', enabled = true): KVRow {
@@ -307,8 +318,9 @@ function importAdomnia(json: Loose): Collection[] {
   throw new Error('Not an adOmnia collection or workspace.')
 }
 
-export function importCollectionsFromText(text: string, forced: CollectionFormat = 'auto'): ImportResult {
+export function importCollectionsFromText(text: string, forced: CollectionFormat = 'auto', opts: ImportOptions = {}): ImportResult {
   const warnings: string[] = []
+  const allowScripts = opts.allowScripts === true
 
   // Detect Bruno .bru native text format before JSON parsing
   const trimmed = text.trimStart()
@@ -317,14 +329,8 @@ export function importCollectionsFromText(text: string, forced: CollectionFormat
   if (isBruText || forced === 'bruno') {
     try {
       const col = parseBruFile(text)
-      const bruScripts = countEmbeddedScripts([col])
-      if (bruScripts > 0) {
-        warnings.push(
-          `${bruScripts} request${bruScripts > 1 ? 's contain' : ' contains'} embedded scripts (Bruno script:* sections). ` +
-          `They run automatically on send with access to environment variables and network. Review before sending.`
-        )
-      }
-      return { collections: [col], format: 'bruno', warnings }
+      const scriptCount = applyScriptConsent([col], warnings, allowScripts)
+      return { collections: [col], format: 'bruno', warnings, scriptCount }
     } catch (e) {
       if (forced === 'bruno') throw e
       // Fall through to JSON/YAML parsing
@@ -335,7 +341,7 @@ export function importCollectionsFromText(text: string, forced: CollectionFormat
   try {
     json = JSON.parse(text)
   } catch {
-    if (forced === 'auto' || forced === 'openapi') return { collections: [openApiToCollection(text)], format: 'openapi', warnings }
+    if (forced === 'auto' || forced === 'openapi') return { collections: [openApiToCollection(text)], format: 'openapi', warnings, scriptCount: 0 }
     throw new Error('The selected file is not valid JSON.')
   }
   const detect = forced === 'auto'
@@ -353,20 +359,50 @@ export function importCollectionsFromText(text: string, forced: CollectionFormat
       : detect === 'openapi' ? [openApiToCollection(JSON.stringify(json))]
       : importAdomnia(json)
   if (!collections.length) throw new Error('No collections found in the selected file.')
-  // SECURITY(F-a9cacac4d6): rileviamo script embedded nelle collection importate
+  // SECURITY(F-6b2decf49b): gli script embedded di una collection importata/condivisa
   // (Postman event, Insomnia preRequestScript/afterResponseScript, Bruno script:*,
-  // adomnia scripts). Prima venivano salvati verbatim come req.scripts senza alcun
-  // warning: all'invio della request vengono eseguiti automaticamente in un Worker
-  // con accesso a pm.environment (tutte le env incl. secret) e fetch di rete.
-  const scriptCount = countEmbeddedScripts(collections)
-  if (scriptCount > 0) {
+  // adomnia scripts) non vengono installati ne' eseguiti senza consenso esplicito:
+  // di default sono rimossi, con allowScripts il chiamante ha raccolto il consenso.
+  const scriptCount = applyScriptConsent(collections, warnings, allowScripts)
+  return { collections, format: detect, warnings, scriptCount }
+}
+
+// applyScriptConsent applica la politica di consenso agli script embedded e ritorna
+// quante request li contenevano. Senza consenso li rimuove; con il consenso li lascia
+// e avvisa che eseguono automaticamente all'invio.
+function applyScriptConsent(collections: Collection[], warnings: string[], allowScripts: boolean): number {
+  const count = countEmbeddedScripts(collections)
+  if (count === 0) return 0
+  const noun = `${count} request${count > 1 ? 's' : ''}`
+  if (allowScripts) {
     warnings.push(
-      `${scriptCount} request${scriptCount > 1 ? 's contain' : ' contains'} embedded pre-request/test scripts. ` +
+      `${noun} contain embedded pre-request/test scripts, installed with your consent. ` +
       `They run automatically when you send the request, with access to all environment variables (including secrets) and network. ` +
       `Review them before sending, or remove them from the request settings.`
     )
+    return count
   }
-  return { collections, format: detect, warnings }
+  stripEmbeddedScripts(collections)
+  warnings.push(
+    `${noun} contained embedded pre-request/test scripts: removed because scripts from imported or shared collections ` +
+    `run automatically on send with access to environment variables (including secrets) and network, and need your explicit consent. ` +
+    `Re-import the file and confirm the dialog to install them.`
+  )
+  return count
+}
+
+// Rimuove gli script pre/post/test da ogni request dell'albero.
+function stripEmbeddedScripts(collections: Collection[]): void {
+  const walk = (list: TreeNode[]) => {
+    for (const node of list) {
+      if (node.type === 'request') {
+        delete (node as RequestItem).scripts
+      } else if (node.type === 'folder' && node.children) {
+        walk(node.children)
+      }
+    }
+  }
+  for (const col of collections) walk(col.children ?? [])
 }
 
 // Conta le request con script embedded in un albero di collection.
