@@ -301,6 +301,6 @@ Common causes seen in practice:
 | Files | UTF-8 text up to 16 MiB; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
 | Transport | The system OpenSSH client; no bundled `ssh`, no daemon, no manual tunnel setup |
 | Project | Never mounted, copied, cloned or synced; no local fallback for a remote session |
-| Speed | Measured on a 10,000-file project: the first listing takes 16 ms over the loopback and 109 ms with 100 ms of round trip, the first search result 31 ms / 280 ms, a 100 KiB file opens in 18 ms / 311 ms. Opening a connection is the slow step on a far server (0.5 s / 3.6 s): it signs in twice, once to verify the host key and once for the helper. The helper is idle at 0.1–0.3 % CPU and about 56 MiB with a project of that size. |
+| Speed | Measured on a 10,000-file project: the first listing takes 15 ms over the loopback and 109 ms with 100 ms of round trip, the first search result 28 ms / 279 ms, a 100 KiB file opens in 18 ms / 311 ms. On a 20 Mbit link only large files notice: that same 100 KiB opens in 359 ms and saves in 593 ms. Opening a connection is the slow step on a far server (0.35 s / 2.1 s): it signs in twice, once for the sign-in that also reports the server and the installed helper, once for the helper itself. The helper is idle at well under 1 % CPU and about 56 MiB with a project of that size. |
 
 Protocol, trust boundaries, dependencies and storage: [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md).

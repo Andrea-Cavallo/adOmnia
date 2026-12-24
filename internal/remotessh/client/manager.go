@@ -302,7 +302,14 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 		return ConnectResult{}, err
 	}
 	t.Proxied = effective.ProxyJump != "" || effective.ProxyCommand
-	key, fromCache := m.cachedHostKey(effective)
+	// Through a bastion the probe earns its handshake twice over: it signs in to the bastion only, with every
+	// authentication to the server itself disabled, so one question covers the key of both and the answer is
+	// already proven when the real commands run. Skipping it there would ask the user for the same passphrase
+	// a second time, marked as a retry. On a direct connection there is nothing to prime.
+	key, fromCache := HostKey{}, false
+	if !t.Proxied {
+		key, fromCache = m.cachedHostKey(effective)
+	}
 	if !fromCache {
 		key, err = t.ProbeHostKey(ctx, p, effective)
 		if err != nil {
