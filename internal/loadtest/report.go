@@ -322,10 +322,43 @@ func junitReport(r Result) ([]byte, error) {
 	return append([]byte(xml.Header), append(data, '\n')...), err
 }
 
+// csvReportCell neutralizes spreadsheet formula injection (F-569ef69cfa): a
+// cell whose first non-blank character is =, +, - or @, or that starts with a
+// tab or carriage return, is prefixed with a single quote so Excel and
+// LibreOffice treat scenario-controlled labels and error texts as literal
+// text instead of evaluating them as formulas.
+func csvReportCell(s string) string {
+	if s == "" {
+		return s
+	}
+	if s[0] == '\t' || s[0] == '\r' {
+		return "'" + s
+	}
+	trimmed := strings.TrimLeft(s, " \t\r\n\v\f")
+	if trimmed == "" {
+		return s
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + s
+	}
+	return s
+}
+
 func writeCSV(rows [][]string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
-	if err := w.WriteAll(rows); err != nil {
+	for _, row := range rows {
+		cell := make([]string, len(row))
+		for i, c := range row {
+			cell[i] = csvReportCell(c)
+		}
+		if err := w.Write(cell); err != nil {
+			return nil, fmt.Errorf("write csv: %w", err)
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
 		return nil, fmt.Errorf("write csv: %w", err)
 	}
 	return buf.Bytes(), nil

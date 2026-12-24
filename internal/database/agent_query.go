@@ -20,7 +20,9 @@ func validateAgentReadQuery(driver, query string) error {
 	code := strings.TrimSpace(maskSQLNonCode(query, backslashEscapesStrings(driver)))
 	code = strings.TrimSpace(strings.TrimSuffix(code, ";"))
 	fields := strings.Fields(strings.ToUpper(code))
-	if len(fields) == 0 || (fields[0] != "SELECT" && fields[0] != "WITH" && fields[0] != "EXPLAIN") || strings.Contains(code, ";") || agentSQLWrite.MatchString(code) {
+	// F-be88b38511: pg_cancel/pg_terminate_backend run inside a read-only
+	// transaction too, so the agent gate refuses them like the console policy.
+	if len(fields) == 0 || (fields[0] != "SELECT" && fields[0] != "WITH" && fields[0] != "EXPLAIN") || strings.Contains(code, ";") || agentSQLWrite.MatchString(code) || pgSessionAction.MatchString(code) {
 		return fmt.Errorf("agent queries support one read-only SELECT, WITH or EXPLAIN statement")
 	}
 	return nil

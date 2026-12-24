@@ -666,6 +666,45 @@ describe('data-modifying CTE', () => {
   it('does not take a quoted identifier named where for a filter', () => {
     expect(interpret('postgres', 'UPDATE t SET "where" = 1').filterPresent).toBe(false)
   })
+
+  it('does not count the outer query WHERE as the CTE write filter (F-0093880c77)', () => {
+    expect(interpret('postgres', 'WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d WHERE d.id = 1')).toMatchObject({
+      kind: 'delete',
+      risk: 'destructive',
+      filterPresent: false,
+    })
+    expect(interpret('postgres', 'WITH d AS (UPDATE users SET admin = 1 RETURNING *) SELECT * FROM d WHERE d.id = 1')).toMatchObject({
+      kind: 'update',
+      risk: 'destructive',
+      filterPresent: false,
+    })
+    // A WHERE inside the CTE body still counts as the write's own filter.
+    expect(interpret('postgres', 'WITH d AS (DELETE FROM users WHERE id = 1 RETURNING *) SELECT * FROM d WHERE d.id = 1')).toMatchObject({
+      kind: 'delete',
+      risk: 'write',
+      filterPresent: true,
+    })
+  })
+})
+
+describe('EXPLAIN ANALYZE (F-c46cb07127)', () => {
+  it('classifies EXPLAIN ANALYZE of a write as that write', () => {
+    expect(interpret('postgres', 'EXPLAIN ANALYZE DELETE FROM users')).toMatchObject({ kind: 'delete', writes: true, risk: 'destructive', filterPresent: false })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE UPDATE users SET admin = 1')).toMatchObject({ kind: 'update', writes: true, risk: 'destructive', filterPresent: false })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE DELETE FROM users WHERE id = 1')).toMatchObject({ kind: 'delete', writes: true, risk: 'write', filterPresent: true })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE INSERT INTO users VALUES (1)')).toMatchObject({ kind: 'insert', writes: true, risk: 'write' })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE MERGE INTO users USING x ON (users.id = x.id) WHEN MATCHED THEN DO NOTHING')).toMatchObject({
+      kind: 'merge',
+      writes: true,
+      risk: 'destructive',
+    })
+  })
+
+  it('leaves plain EXPLAIN and EXPLAIN ANALYZE of reads alone', () => {
+    expect(interpret('postgres', 'EXPLAIN SELECT * FROM users')).toMatchObject({ kind: 'select', writes: false, risk: 'read' })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE SELECT * FROM users WHERE id = 1')).toMatchObject({ kind: 'select', writes: false, risk: 'read' })
+    expect(interpret('postgres', 'EXPLAIN ANALYZE SELECT "delete" FROM users')).toMatchObject({ kind: 'select', writes: false, risk: 'read' })
+  })
 })
 
 it('does not call a table unknown when the same text creates it', () => {
