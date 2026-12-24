@@ -166,9 +166,36 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 		rtt  time.Duration
 	}{{"loopback", 0}, {"+100 ms RTT", 100 * time.Millisecond}} {
 		relayed, counted := throughCountedNetwork(t, targetA, scenario.rtt)
-		m := trusted(t, key, helpers, relayed)
-		id := m.Statuses()[0].ConnectionID
 		ctx := t.Context()
+		// The event sink is given to the Manager before it connects: assigning m.emit later would race with
+		// the read loop. Sends never block, so events outside the measured search are simply dropped.
+		events := make(chan map[string]any, 4096)
+		m := NewManager(nil, helpers, func(name string, payload any) {
+			if event, ok := payload.(map[string]any); ok && name == "code-studio:event" {
+				select {
+				case events <- event:
+				default:
+				}
+			}
+		})
+		m.KnownHostsFile = filepath.Join(t.TempDir(), "known_hosts")
+		first, err := m.Connect(ctx, relayed.with(key))
+		if err != nil || first.HostKeyPrompt == nil {
+			t.Fatalf("connect through the relay: %+v %v", first, err)
+		}
+		if _, err := m.AcceptHostKey(ctx, first.PromptToken); err != nil {
+			t.Fatal(err)
+		}
+		id := m.Statuses()[0].ConnectionID
+		drain := func() {
+			for {
+				select {
+				case <-events:
+				default:
+					return
+				}
+			}
+		}
 
 		// prepare runs outside the stopwatch (a disconnect, a close) so only the operation is timed.
 		measureWith := func(s *sample, runs int, prepare, step func(run int)) {
@@ -259,14 +286,8 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 		})
 
 		// First result of Find in Files over the 10,000 files; the search is cancelled right after it.
-		events := make(chan map[string]any, 4096)
-		m.emit = func(name string, payload any) {
-			if event, ok := payload.(map[string]any); ok && name == "code-studio:event" {
-				events <- event
-			}
-		}
 		search := &sample{name: "first search result", requests: 2}
-		measure(search, 20, func(int) {
+		measureWith(search, 20, func(int) { drain() }, func(int) {
 			job, err := m.Invoke(ctx, "StartProjectSearch", []any{map[string]any{"sessionId": sid, "pattern": "rare-needle", "regex": true, "include": []any{}, "exclude": []any{}}})
 			if err != nil {
 				t.Fatal(err)
@@ -279,7 +300,6 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 				t.Fatal(err)
 			}
 		})
-		m.emit = func(string, any) {}
 
 		// Idle: no call for 10 s, with the folder open and the watcher running.
 		outBefore, inBefore := counted.bytes()
