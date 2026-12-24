@@ -259,6 +259,11 @@ func EmbeddedFiles(dir string) []BinarySize {
 				pattern = strings.TrimPrefix(strings.Trim(pattern, "\""), "all:")
 				matches, _ := filepath.Glob(filepath.Join(filepath.Dir(path), filepath.FromSlash(pattern)))
 				for _, file := range matches {
+					// The embed pattern is project-controlled: a match outside dir
+					// (via ../ or an absolute pattern) must not be walked.
+					if rel, err := filepath.Rel(dir, file); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+						continue
+					}
 					_ = filepath.WalkDir(file, func(inner string, innerEntry os.DirEntry, err error) error { // #nosec G703 -- read-only size lookup of files matched by the project's own //go:embed patterns
 						if err == nil && !innerEntry.IsDir() {
 							if info, err := innerEntry.Info(); err == nil {

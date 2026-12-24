@@ -578,6 +578,11 @@ func LoadTrace(root string, relativePath string) (TraceReport, error) {
 		candidate = filepath.Join(root, candidate)
 	}
 	candidate = filepath.Clean(candidate)
+	// Resolve symlinks before the containment check: a planted symlink must not
+	// read a file outside the project root.
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		candidate = resolved
+	}
 	if err := project.EnsureWithin(root, candidate); err != nil {
 		return TraceReport{}, fmt.Errorf("trace outside the project: %w", err)
 	}

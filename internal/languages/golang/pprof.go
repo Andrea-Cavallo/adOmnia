@@ -505,6 +505,11 @@ func LoadProfile(root string, relativePath string) (ProfileReport, error) {
 		candidate = filepath.Join(root, candidate)
 	}
 	candidate = filepath.Clean(candidate)
+	// Resolve symlinks before the containment check: a planted symlink must not
+	// read a profile outside the project root.
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		candidate = resolved
+	}
 	if err := project.EnsureWithin(root, candidate); err != nil {
 		return ProfileReport{}, fmt.Errorf("profile outside the project: %w", err)
 	}

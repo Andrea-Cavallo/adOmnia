@@ -180,9 +180,13 @@ func (s *Service) fuzzInputPath(sessionID, packageDir, target, source, name stri
 	}
 	root := session.Project.RealPath
 	directory := filepath.Clean(filepath.Join(root, filepath.FromSlash(packageDir)))
-	if err := ensureWithinRoot(root, directory); err != nil {
+	// Resolve symlinks on the existing prefix: a committed symlink must not redirect
+	// corpus reads/writes outside the project (lexical containment is not enough).
+	resolved, err := resolveExistingWithin(root, directory)
+	if err != nil {
 		return "", fmt.Errorf("package outside the project: %w", err)
 	}
+	directory = resolved
 	switch source {
 	case fuzzSourceTestdata:
 		return filepath.Join(directory, "testdata", "fuzz", target, name), nil
@@ -194,6 +198,30 @@ func (s *Service) fuzzInputPath(sessionID, packageDir, target, source, name stri
 		return filepath.Join(dir, name), nil
 	}
 	return "", fmt.Errorf("invalid corpus source: %q", source)
+}
+
+// resolveExistingWithin resolves symlinks on the longest existing prefix of path and
+// verifies the resolved prefix stays within root; the non-existing tail is re-appended.
+func resolveExistingWithin(root, path string) (string, error) {
+	current := path
+	for {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			if err := ensureWithinRoot(root, resolved); err != nil {
+				return "", err
+			}
+			rel, err := filepath.Rel(current, path)
+			if err != nil {
+				return "", err
+			}
+			return filepath.Join(resolved, rel), nil
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return "", err
+		}
+		current = parent
+	}
 }
 
 func listFuzzInputs(directory, source string) ([]FuzzInput, int) {
