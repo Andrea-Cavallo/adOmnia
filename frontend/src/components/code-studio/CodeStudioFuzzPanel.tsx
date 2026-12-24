@@ -10,6 +10,7 @@ import { sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { formatDuration } from '@/lib/code-studio/codeStudioTestTree'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { fuzzReplayRequestForTarget, fuzzRunRequestForTarget } from './codeStudioQuickActions'
+import { fuzzSeedCall as buildFuzzSeedCall, fuzzSeedCopy } from './codeStudioFuzzSeed'
 
 type FuzzTab = 'corpus' | 'crashes' | 'sessions'
 interface Selection { source: GoIDEFuzzSource; name: string }
@@ -30,9 +31,8 @@ function runTarget(target: GoIDEFuzzTarget) {
   return { line: target.line, kind: 'fuzz' as const, name: target.name, packagePath: target.packageDir === '.' ? '.' : `./${target.packageDir}` }
 }
 
-/** f.Add(...) con gli stessi valori: l'input diventa un seed esplicito nel codice. */
-export function fuzzSeedCall(content: GoIDEFuzzInputContent): string {
-  return `f.Add(${content.values.map((value) => value.expression).join(', ')})`
+export function fuzzSeedCall(content: GoIDEFuzzInputContent): string | null {
+  return buildFuzzSeedCall(content)
 }
 
 /** Fuzzing Studio: target, corpus (seed e generato), crash deduplicati e storico delle sessioni. */
@@ -228,6 +228,7 @@ interface InputViewerProps {
 
 function InputViewer({ selection, content, authorized, onReplay, onPromote, onDelete, onOpen }: InputViewerProps) {
   const inTestdata = selection.source === 'testdata'
+  const seedCopy = fuzzSeedCopy(content, authorized)
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1">
@@ -236,7 +237,7 @@ function InputViewer({ selection, content, authorized, onReplay, onPromote, onDe
         <span className="ml-auto" />
         {inTestdata && <button type="button" disabled={!authorized} onClick={onReplay} title="Run the target on this input only" className={`${BUTTON} text-accent hover:bg-accent/10`}><Repeat size={11} aria-hidden="true" /> Replay</button>}
         {!inTestdata && <button type="button" disabled={!authorized} onClick={onPromote} title="Copy into testdata/fuzz: go test then runs it as a regression case" className={`${BUTTON} text-accent hover:bg-accent/10`}><Upload size={11} aria-hidden="true" /> Promote to test</button>}
-        <button type="button" disabled={!content?.values.length} onClick={() => content && void WailsClipboard.SetText(fuzzSeedCall(content))} title="Copy as an f.Add(...) seed for the fuzz function" className={`${BUTTON} text-text-3 hover:bg-surface-3 hover:text-text-1`}><Sparkles size={11} aria-hidden="true" /> Copy f.Add</button>
+        <button type="button" disabled={seedCopy.disabled} onClick={() => seedCopy.text && void WailsClipboard.SetText(seedCopy.text)} title={seedCopy.title} className={`${BUTTON} text-text-3 hover:bg-surface-3 hover:text-text-1`}><Sparkles size={11} aria-hidden="true" /> Copy f.Add</button>
         <button type="button" disabled={!content} onClick={() => content && void WailsClipboard.SetText(content.raw)} title="Copy the corpus file" className={`${BUTTON} text-text-3 hover:bg-surface-3 hover:text-text-1`}><Copy size={11} aria-hidden="true" /></button>
         {inTestdata && <button type="button" onClick={onOpen} title="Open the file in the editor" className={`${BUTTON} text-text-3 hover:bg-surface-3 hover:text-text-1`}><FileCode2 size={11} aria-hidden="true" /></button>}
         <button type="button" disabled={!authorized} onClick={onDelete} title="Delete this input" className={`${BUTTON} text-text-3 hover:bg-surface-3 hover:text-danger`}><Trash2 size={11} aria-hidden="true" /></button>
