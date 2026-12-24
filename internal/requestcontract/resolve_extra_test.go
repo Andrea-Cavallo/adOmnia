@@ -123,14 +123,15 @@ func TestExtraRequestBodyStringAllTypes(t *testing.T) {
 	if _, _, skip := RequestBodyString(req, nil); skip != "unresolved form variables" {
 		t.Fatalf("formdata unresolved skip=%q", skip)
 	}
-	// formdata missing file
+	// formdata missing file — SECURITY(F-ad9374c95c): @file: senza base dir è rifiutato
 	missing := filepath.Join(t.TempDir(), "nope.txt")
 	req = Request{ActiveBodyIdx: 0, Bodies: []Body{{Type: "formdata", Form: []KVRow{{Key: "f", Value: "@file:" + missing, Enabled: true}}}}}
-	if _, _, skip := RequestBodyString(req, nil); !strings.Contains(skip, "open multipart file") {
+	if _, _, skip := RequestBodyString(req, nil); !strings.Contains(skip, "@file: is not allowed") {
 		t.Fatalf("formdata missing file skip=%q", skip)
 	}
 	// formdata valid fields with disabled/empty skipped
-	tmp := filepath.Join(t.TempDir(), "ok.txt")
+	tmpDir := t.TempDir()
+	tmp := filepath.Join(tmpDir, "ok.txt")
 	if err := os.WriteFile(tmp, []byte("data"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestExtraRequestBodyStringAllTypes(t *testing.T) {
 		{Key: "file", Value: "@file: " + tmp, Enabled: true},
 		{Key: "skip", Value: "x", Enabled: false},
 	}}}}
-	body, ct, skip = RequestBodyString(req, nil)
+	body, ct, skip = RequestBodyStringWithBase(req, nil, tmpDir)
 	if skip != "" || body == "" || !strings.HasPrefix(ct, "multipart/form-data") {
 		t.Fatalf("formdata valid skip=%q ct=%q", skip, ct)
 	}
