@@ -8,6 +8,7 @@ Code Studio is the IDE inside adOmnia. Open a real project, trust it, then edit,
 | [Optional external tools](#optional-external-tools) | gopls, Delve, language servers, explicit installs |
 | [Keyboard shortcuts](#keyboard-shortcuts) | GoLand and VS Code keymaps |
 | [Java and Spring](#java-and-spring-in-the-same-product) | Maven/Gradle, JDT LS, Spring routes |
+| [Remote SSH](REMOTE-SSH.md) | Work on a folder that lives on a Linux server |
 | [Python](#python) | Interpreters, pytest, debugpy, basedpyright |
 | [Web projects and Live Preview](#web-projects-and-live-preview) | Dev server next to the code |
 | [Language capability matrix](LANGUAGE-CAPABILITY-MATRIX.md) | What each language can run, test, and debug |
@@ -239,6 +240,24 @@ next run, not to processes already running.
 - **Commit messages are drafted, never sent behind your back.** *Draft message with AI* in the Commit Dialog (Ctrl+K) sends the diff and the changed symbols of the ticked files to the AI provider configured in *Settings → AI* when you click. The draft fills the message box and is yours to edit before committing. Secrets in the diff are redacted and stay redacted in the draft (a commit message must not put them back into Git history), files excluded by `.adomnia/aiignore` are listed without their content, and the project AI policy is enforced like the other AI features.
 - **Makefiles and Dockerfiles are project code.** They run only in a trusted project. Arguments go to `make` and `docker` as a list, never through a shell. Make accepts targets and `VAR=value`, not flags (use `MAKEFLAGS`). Docker stages, tags and ports are validated. The Dockerfile, the build context and every volume must stay inside the project, so the Docker socket or arbitrary host folders cannot be mounted. Secret build args and secret container variables reach `docker` only through the process environment (`--build-arg NAME`, `-e NAME`), so their values never appear in the command line, the Run console or the saved state.
 - **One window edits a project.** When a project moves to a separate window, the main window cannot edit or close it until it moves back. Closing a window with unsaved files asks first.
+
+## Remote SSH
+
+A folder on a Linux server opens as a normal Code Studio project, but the project stays there: files, Go toolchain,
+`gopls`, Delve, tests and Git run on the server with the server's own credentials. Nothing is mounted, copied,
+cloned or synced, and there is no local fallback for a remote session.
+
+- **File → Remote SSH: Connect to Host…** uses the system OpenSSH client, your keys and your `~/.ssh/config`. The
+  first connection asks you to verify the host key and installs a small helper under `~/.adomnia-server`.
+- **File → Remote SSH: Open Remote Folder…** picks a folder on the server. Trust is asked separately, with the host
+  and the remote root; *Browse Only* edits files, *Trust Folder* also allows the login shell, tools, build, run,
+  tests, the debugger and Git on the server. The root limits file operations only: terminals and tools run with
+  your Linux user's rights.
+- **Not available in remote sessions** (the command says so): Live Preview, Go workspace start/stop/clean, linters,
+  Attach to Process, other languages, extensions, container targets and the AI features.
+
+Full guide — prerequisites, sign-in prompts, bastions, install paths, updates, removal, troubleshooting:
+[REMOTE-SSH.md](REMOTE-SSH.md). Protocol and trust boundaries: [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md).
 
 ## Debugger workspace (2026-10-17)
 

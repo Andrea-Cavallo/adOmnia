@@ -28,7 +28,7 @@ All features are offline-first: no account, no telemetry, and no data sent outsi
 | G | [Platform](#g-platform) | Settings, Infrastructure, UI Framework | ~76 |
 | H | [API Design](#h-api-design) | OpenAPI Import/Export, Schema Components, Visual OpenAPI Editor | ~10 |
 | I | [MCP (Model Context Protocol)](#i-mcp-model-context-protocol) | Server Generator, Agent Integration | ~12 |
-| J | [Code Studio (IDE)](#j-code-studio-ide) | Projects & Windows, Editor & gopls, Lint & AI, Run/Test/Debug, Toolchain, Git & Integration, Java/Spring/JVM | ~43 |
+| J | [Code Studio (IDE)](#j-code-studio-ide) | Projects & Windows, Editor & gopls, Lint & AI, Run/Test/Debug, Toolchain, Git & Integration, Java/Spring/JVM, Remote SSH | ~53 |
 | K | [Security Intelligence](#k-security-intelligence) | CVE Intelligence Engine, Risk-based prioritisation, Reachability, Maven & Go Analyzers, Remediation, SBOM & Export, Security Center | ~13 |
 
 ---
@@ -1028,7 +1028,7 @@ The standalone MCP client and its session transports have been removed. Existing
 
 ## J. CODE STUDIO (IDE)
 
-A Code Studio inside adOmnia. Projects open without running anything; local tools run only after the project is trusted. Full guide: [docs/CODE-STUDIO.md](CODE-STUDIO.md). Eclipse RCP/PDE (target platforms, JDT LS, applications, extensions, dependencies, export): [docs/RCP-PDE.md](RCP-PDE.md).
+A Code Studio inside adOmnia. Projects open without running anything; local tools run only after the project is trusted. Full guide: [docs/CODE-STUDIO.md](CODE-STUDIO.md). Remote SSH user guide: [docs/REMOTE-SSH.md](REMOTE-SSH.md). Eclipse RCP/PDE (target platforms, JDT LS, applications, extensions, dependencies, export): [docs/RCP-PDE.md](RCP-PDE.md).
 
 ### J1. Projects, Sessions & Windows
 
@@ -1126,6 +1126,25 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 | J7.6 | **External Libraries (Python)** | Project tree node with every distribution installed in the unit's environment, read statically from `site-packages` (name, version, declared/transitive, dev, module); browse a package read-only; a declared package that is not installed stays visible with a note. No interpreter process. |
 | J7.7 | **External Libraries (C/C++)** | Project tree node with CMake `find_package`/`pkg_check_modules`, FetchContent/CPM, `vcpkg.json`, Conan and Meson dependencies; browse the read-only code found in `build/_deps/<name>-src` or `vcpkg_installed/<triplet>/share/<name>`, with a note for system or not-downloaded packages. |
 | J7.8 | **Apache Camel routes** | *Java → Camel Routes…* reads the routes of Java, YAML and XML DSL without building or running anything (it works in an untrusted project): Camel Spring Boot / Quarkus / Main and the Camel version per Maven or Gradle module, every route with its EIP steps (choice/when/otherwise, split, doTry…), `direct:`/`seda:`/`vm:` links to the consuming route, callers, REST DSL, and diagnostics (duplicate route IDs in a module, a `direct:` with two consumers, a `direct:` nobody consumes). Each step opens its line in the source. Destinations built at runtime (`toD`, concatenations, `${…}`) are marked dynamic, never guessed; `{{placeholders}}` resolve from the module's base application properties. A *Topology* view draws REST entries, routes, links and external endpoints of the whole project. In the editor: Ctrl+click from `direct:x` to its consumer route and from `bean("x")` to the bean, a code lens with the callers above every route, markers for the diagnostics. The versioned Camel Catalog (explicit download of the official jar for the project's Camel version) adds component hover, URI option completion and offline URI validation. REST DSL and HTTP consumers (`platform-http`, `rest:`, `servlet`, `undertow`, `jetty`, `netty-http`) are Developer Context routes and Kafka/JMS/AMQP/NATS endpoints are topics, so API Workspace, Mock, cURL, OpenAPI, Live Session and Broker Studio treat them like Spring ones. |
+
+### J8. Remote SSH
+
+A folder on a Linux server opens as a Code Studio project; the project, toolchain, language server, debugger and Git stay on that server. Nothing is mounted, copied, cloned or synced, and there is no local fallback. Full guide: [docs/REMOTE-SSH.md](REMOTE-SSH.md).
+
+| ID | Feature | Description |
+|---|---|---|
+| J8.1 | **Connect with the system OpenSSH** | Saved hosts, `~/.ssh/config` aliases and manual host/user/port/identity file; `ssh -G` resolves the effective config; states shown per phase (connecting, authenticating, installing, starting, ready, reconnecting, failed, closed) and cancellable at any of them. Directives come only from the user's ssh config, never from a project. Windows 11 desktop verified; macOS/Linux desktop clients not yet. |
+| J8.2 | **Host key verification** | First connection probes the key with every auth method disabled and shows host, port, algorithm and SHA-256 fingerprint; trusting appends exactly that line to the user `known_hosts`. A changed key blocks before the helper starts and leaves `known_hosts` untouched. |
+| J8.3 | **Credentials and bastions** | Keys via `ssh-agent` or identity file; passphrase, password, one-time code and security-key confirmation asked in an in-app prompt, kept in memory for one sign-in only, never in argv, environment, logs, profiles or events. `ForwardAgent=no` always; ProxyJump/ProxyCommand supported; a prompt left unanswered for 2 minutes ends the sign-in; each connection and Reconnect asks again. |
+| J8.4 | **Helper install and update** | Both Linux helpers (`amd64`, `arm64`) embedded in the desktop executable with a digest manifest verified before transfer; installed to `~/.adomnia-server/<version>-<sha12>/adomnia-remote` (mode 0700, temp file + SHA-256 + hard link), no sudo and no internet on the server, one install per version. A new app version installs next to the old one; *Remove inactive helpers* deletes only old versions. |
+| J8.5 | **Remote folders and trust** | Folder picker at the remote home with breadcrumb, manual path, recents and paged listing; session identity is profile + user + port + verified host key + canonical root, so the same path on two servers is two projects. Trust is asked on the desktop with host and root (*Browse Only* / *Trust Folder*), remembered per connection and root; the root limits file APIs only — terminals and tools run with the Linux user's rights. |
+| J8.6 | **Server tools** | `go`, `git`, `gopls` and `dlv` detected on the server, per-host path overrides, installs only after confirming the exact command (Go to `~/.adomnia-server/toolchains`, `gopls`/Delve to `~/.adomnia-server/tools`). A tool missing on the server is an error: the desktop copy is never used. |
+| J8.7 | **Run, test, debug and intelligence on the server** | Build, run, test, Delve debugging over the helper channel (no public debug port), `gopls` completion/diagnostics/refactoring, and Git with the server's credentials (never auto-retried, token operations refused). Breakpoints and run configurations are kept on the desktop per connection and root. |
+| J8.8 | **Forwarded ports** | A server port becomes reachable on `127.0.0.1` of this computer over the connection channel, with status, copy URL, *Open in browser* and *Open in API Workspace*; a taken local port proposes a free one; URLs printed by runs and debugged programs ask before forwarding; tunnels close with the folder or connection. |
+| J8.9 | **Reconnect and network loss** | About 60 s of silence marks the connection failed; unsaved text stays and saves are refused until Reconnect. Reconnect reopens the same folders, re-sends breakpoints and never re-runs, re-saves, commits or pushes by itself; a lost save response is verified against the server before anything is resent. The helper stops its processes at once on a closed channel, within 60 s on a silent network. |
+| J8.10 | **Logs and errors** | Distinct errors per class (DNS, timeout, refused, changed key, auth, bootstrap, permissions, missing tool, conflict, disconnect), each with its phase and recovery action; per-connection logs with secrets masked, exportable to a file. |
+
+---
 
 ## K. SECURITY INTELLIGENCE
 

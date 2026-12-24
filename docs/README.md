@@ -20,6 +20,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | Guide | What it covers |
 | --- | --- |
 | [Code Studio](CODE-STUDIO.md) | Open, trust, edit, run, test, and debug a project |
+| [Remote SSH](REMOTE-SSH.md) | Work on a folder that lives on a Linux server: connect, verify the host key, trust it, update and remove the helper |
 | [Live sessions](LIVE-SESSION.md) | Connect a request to code, logs, SQL, and messages |
 | [Performance Lab](PERFORMANCE-LAB.md) | Load-test an API: presets, virtual users, SLOs, baselines, pprof |
 | [Database connections](DATABASE-CONNECTIONS.md) | Engines, credentials, SSH tunnels, TLS, read-only and Safe Mode |
@@ -43,6 +44,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Build from source](BUILD.md) | Go, Node.js, Wails 3, native packages, release metadata |
 | [Architecture](ARCHITECTURE.md) | Frontend, Wails bindings, Go services, local storage |
 | [Code Studio technical reference](CODE-STUDIO-REFERENCE.md) | IDE platform, adapters, bindings, invariants |
+| [Remote SSH technical reference](REMOTE-SSH-REFERENCE.md) | Helper protocol, allowlist, trust boundaries, storage, compatibility |
 | [IDE package rules](architecture/ide-package-rules.md) | Where Code Studio code belongs; how to add a language |
 | [Go coding rules](architecture/go-coding-rules.md) | Rules for Go changes in this repository |
 | [Modular workspace](architecture/modular-workspace.md) | Detachable tool windows and layout |
