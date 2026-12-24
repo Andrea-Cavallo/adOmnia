@@ -3,7 +3,9 @@ package remotessh
 import (
 	"context"
 	"encoding/json/jsontext"
+	"errors"
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -145,5 +147,50 @@ func TestOversizedResponseIsAnErrorNotADisconnect(t *testing.T) {
 		if f.ID == "2" && string(got.Payload) != `"ok"` {
 			t.Fatalf("small = %+v", got)
 		}
+	}
+}
+
+// A network that dies without closing the channel sends no EOF: the helper must end by itself, also while
+// the server is stuck writing to a desktop that reads nothing.
+func TestSilentDesktopEndsTheHelper(t *testing.T) {
+	limit := silenceLimit
+	silenceLimit = 300 * time.Millisecond
+	t.Cleanup(func() { silenceLimit = limit })
+	fromDesktop, desktopOut := io.Pipe()
+	desktopIn, toDesktop := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(fromDesktop, toDesktop, "test", func(*codestudio.Service) invokeFunc {
+			return func(context.Context, string, jsontext.Value) (jsontext.Value, error) { return jsontext.Value("1"), nil }
+		})
+	}()
+	stream := protocol.Stream{Reader: desktopIn, Writer: desktopOut}
+	write := func(kind protocol.Kind) {
+		t.Helper()
+		if err := stream.Write(protocol.Frame{Version: protocol.Version, Kind: kind, ID: "1", Generation: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(protocol.Handshake)
+	if _, err := stream.Read(); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 { // twice the limit: a desktop with nothing to ask stays connected
+		time.Sleep(silenceLimit / 3)
+		write(protocol.Ping)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("ended while the desktop was alive: %v", err)
+	default:
+	}
+	write(protocol.Request) // its answer is never read
+	select {
+	case err := <-done:
+		if !errors.Is(err, errSilent) {
+			t.Fatalf("err = %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the helper outlived a dead connection")
 	}
 }

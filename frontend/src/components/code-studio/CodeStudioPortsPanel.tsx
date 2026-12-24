@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { AlertCircle, ArrowRight, Copy, ExternalLink, X } from 'lucide-react'
+import { AlertCircle, ArrowRight, Copy, ExternalLink, Send, X } from 'lucide-react'
 import { Clipboard } from '@wailsio/runtime'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useRemoteSSHStore, connectionOfSession } from '@/stores/codeStudioRemoteSSH'
-import { portOfURL, sessionTunnels, tunnelURL, useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
+import { openInApiWorkspace, portOfURL, sessionTunnels, tunnelURL, useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
+import { useCodeStudioDebugStore } from '@/stores/codeStudioDebug'
 import { studioToast } from '@/stores/codeStudioToast'
 import { openExternal } from '@/lib/openExternal'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import type { Tunnel } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 import { CodeStudioAlert, CodeStudioButton } from './CodeStudioModal'
 import { consoleServerURL } from './codeStudioConsoleLines'
+import { firstLocalServerURL } from '@/lib/code-studio/runServerURL'
 
 const validPort = (text: string): boolean => /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 65535
 
@@ -69,6 +71,7 @@ function TunnelRow({ tunnel }: { tunnel: Tunnel }) {
       <ArrowRight size={12} className="shrink-0 text-text-4" aria-hidden="true" />
       <span className="gs-mono shrink-0 text-text-1">{url}</span>
       <span className={`min-w-0 flex-1 truncate ${tunnel.error ? 'text-warning' : 'text-text-4'}`} title={tunnel.error}>{tunnel.error || 'Forwarding'}</span>
+      <button type="button" onClick={() => openInApiWorkspace(`${url}/`, tunnel)} aria-label={`Open ${url} in the API Workspace`} title="Open in API Workspace" className="code-studio-icon-button h-7 w-7"><Send size={13} /></button>
       <button type="button" onClick={() => openExternal(url)} aria-label={`Open ${url} in the browser`} title="Open in browser" className="code-studio-icon-button h-7 w-7"><ExternalLink size={13} /></button>
       <button type="button" onClick={() => void copy()} aria-label={`Copy ${url}`} title="Copy URL" className="code-studio-icon-button h-7 w-7"><Copy size={13} /></button>
       <button type="button" onClick={() => void useRemotePortsStore.getState().closeTunnel(tunnel)} aria-label={`Stop forwarding port ${tunnel.remotePort}`} title="Close tunnel" className="code-studio-icon-button h-7 w-7"><X size={13} /></button>
@@ -76,17 +79,24 @@ function TunnelRow({ tunnel }: { tunnel: Tunnel }) {
   )
 }
 
-/** Server URLs printed by the programs of the session that are still running, one per port. */
+/** Debug console lines that come from the user, not from the program (Delve reports its output as "console"). */
+const USER_LINES = new Set(['input', 'result', 'error'])
+
+/** Server URLs printed by the programs of the session that still run or are being debugged, one per port. */
 function useLoggedURLs(sessionId: string): string[] {
   const executions = useCodeStudioStore((state) => state.executions)
   const consoles = useCodeStudioStore((state) => state.consoleByRun)
+  const debuggers = useCodeStudioDebugStore((state) => state.debuggers)
   return useMemo(() => {
     const byPort = new Map<number, string>()
+    const add = (url: string | null | undefined) => { if (url && !byPort.has(portOfURL(url))) byPort.set(portOfURL(url), url) }
     for (const execution of executions) {
-      if (execution.sessionId !== sessionId || execution.status !== 'running') continue
-      const url = consoleServerURL(consoles[execution.id] ?? [])
-      if (url && !byPort.has(portOfURL(url))) byPort.set(portOfURL(url), url)
+      if (execution.sessionId === sessionId && execution.status === 'running') add(consoleServerURL(consoles[execution.id] ?? []))
+    }
+    for (const view of Object.values(debuggers)) {
+      if (view.info.sessionId !== sessionId || view.info.state === 'terminated') continue
+      add(firstLocalServerURL(view.console.filter((line) => !USER_LINES.has(line.category)).map((line) => line.text).join('\n')))
     }
     return [...byPort.values()]
-  }, [executions, consoles, sessionId])
+  }, [executions, consoles, debuggers, sessionId])
 }

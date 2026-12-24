@@ -94,7 +94,24 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 	}
 	c.hello = hello
 	go c.readLoop()
+	go c.ping()
 	return c, nil
+}
+
+// ping tells the helper that this computer is still there: it stops its processes after a long silence.
+func (c *Conn) ping() {
+	ticker := time.NewTicker(protocol.PingInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			if c.stream.Write(protocol.Frame{Version: protocol.Version, Kind: protocol.Ping, Generation: c.generation}) != nil {
+				return // the read loop reports the end of the connection
+			}
+		case <-c.done:
+			return
+		}
+	}
 }
 
 func (c *Conn) handshake() (protocol.Hello, error) {

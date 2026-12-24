@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ OpenTunnel: vi.fn(), CloseTunnel: vi.fn(), Tunnels: vi.fn(), confirm: vi.fn() }))
+const mocks = vi.hoisted(() => ({ OpenTunnel: vi.fn(), CloseTunnel: vi.fn(), Tunnels: vi.fn(), confirm: vi.fn(), showModule: vi.fn(), toast: vi.fn() }))
+vi.mock('@/lib/moduleRouting', () => ({ showModule: mocks.showModule }))
+vi.mock('./codeStudioToast', () => ({ studioToast: mocks.toast }))
 vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ OpenTunnel: mocks.OpenTunnel, CloseTunnel: mocks.CloseTunnel, Tunnels: mocks.Tunnels }))
 vi.mock('@/lib/confirmDialog', () => ({ confirm: mocks.confirm }))
 
-import { useRemotePortsStore } from './codeStudioRemotePorts'
+import { openInApiWorkspace, useRemotePortsStore } from './codeStudioRemotePorts'
 
 const session = 'ssh~c1~s1'
 const tunnel = (remotePort: number, localPort = remotePort, sessionId = session) => ({ sessionId, remotePort, localPort })
@@ -57,5 +59,20 @@ describe('remote ports', () => {
     expect(await useRemotePortsStore.getState().open(session, 3000)).toBeNull()
     expect(useRemotePortsStore.getState().errors[session]).toBe('not active')
     expect(useRemotePortsStore.getState().busy[session]).toBe(false)
+  })
+
+  it('opens an unsent GET on the tunnel and reports when its local port changes', async () => {
+    const reopen = async (localPort: number) => {
+      mocks.OpenTunnel.mockResolvedValueOnce({ tunnel: tunnel(8080, localPort) })
+      await useRemotePortsStore.getState().open(session, 8080)
+    }
+    openInApiWorkspace('http://127.0.0.1:8080/hello?name=a', tunnel(8080))
+    expect(mocks.showModule).toHaveBeenCalledExactlyOnceWith('collections', { kind: 'open-request', request: expect.objectContaining({ method: 'GET', url: 'http://127.0.0.1:8080/hello?name=a' }) })
+    await reopen(8080)
+    expect(mocks.toast).not.toHaveBeenCalled()
+    await reopen(50123)
+    expect(mocks.toast).toHaveBeenCalledOnce()
+    expect(mocks.toast.mock.calls[0][0]).toContain('127.0.0.1:50123')
+    expect(mocks.toast.mock.calls[0][0]).toContain('still use port 8080')
   })
 })

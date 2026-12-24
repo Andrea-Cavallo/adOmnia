@@ -9,15 +9,38 @@ import (
 	"io"
 	"log"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/tunnel"
 )
 
+// silenceLimit ends a helper that receives nothing for this long, so its runs and terminals do not stay on
+// the server after a network that died without closing the channel. The ssh of the desktop gives up after the same time
+// (client.Transport), so a helper never leaves a connection the desktop could still use.
+var silenceLimit = 4 * protocol.PingInterval // variable for tests
+
+var errSilent = errors.New("the desktop has been silent for too long: the connection is lost")
+
+// watchedInput restarts the silence timer at every byte: a large save on a slow link is not silence.
+type watchedInput struct {
+	io.Reader
+	timer *time.Timer
+}
+
+func (w watchedInput) Read(p []byte) (int, error) {
+	n, err := w.Reader.Read(p)
+	if n > 0 {
+		w.timer.Reset(silenceLimit)
+	}
+	return n, err
+}
+
 // Serve runs one negotiated connection. EOF and close cancel all outstanding calls.
-// input must unblock Read when closed; the transport owner must also unblock output
-// on disconnect. Writes apply backpressure directly: there is no event queue, and tunnel data has a window per stream.
+// input must unblock Read when closed. output is closed at the end when it is an io.Closer, which must
+// unblock Write: a dead connection may leave one waiting for ever. Writes apply backpressure directly: there is no event queue, and tunnel data has a window per stream.
 // toolchains is where Go versions are installed (tools go in its sibling "tools"); empty disables installs.
 func Serve(input io.ReadCloser, output io.Writer, version, toolchains string) error {
 	return serve(input, output, version, func(s *codestudio.Service) invokeFunc {
@@ -32,7 +55,7 @@ func Serve(input io.ReadCloser, output io.Writer, version, toolchains string) er
 
 type invokeFunc func(context.Context, string, jsontext.Value) (jsontext.Value, error)
 
-func serve(input io.ReadCloser, output io.Writer, version string, bind func(*codestudio.Service) invokeFunc) error {
+func serve(input io.ReadCloser, output io.Writer, version string, bind func(*codestudio.Service) invokeFunc) (err error) {
 	stream := &protocol.Stream{Reader: input, Writer: output}
 	hello, err := stream.Read()
 	if err != nil {
@@ -44,6 +67,25 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 	generation := hello.Generation
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	closeOutput := func() {
+		if closer, ok := output.(io.Closer); ok {
+			_ = closer.Close() // the connection is over: nothing to do about a failure
+		}
+	}
+	var silent atomic.Bool
+	timer := time.AfterFunc(silenceLimit, func() {
+		silent.Store(true)
+		cancel()
+		_ = input.Close()
+		closeOutput() // the read loop itself may be waiting to write an answer
+	})
+	defer timer.Stop()
+	stream.Reader = watchedInput{input, timer}
+	defer func() {
+		if silent.Load() {
+			err = errSilent
+		}
+	}()
 	var workers sync.WaitGroup
 	var mu sync.Mutex
 	pending := map[string]context.CancelFunc{}
@@ -73,8 +115,9 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 			send(protocol.Frame{Version: protocol.Version, Kind: protocol.Event, SessionID: string(event.SessionID), Method: event.Type, Generation: generation, Payload: payload})
 		}
 	})
-	// Shutdown first: it also releases a call blocked on a terminal that reads no input.
-	defer func() { cancel(); service.Shutdown(); workers.Wait() }()
+	// Output first, or an event nobody reads would block Shutdown; then Shutdown, which also releases a call
+	// blocked on a terminal that reads no input.
+	defer func() { cancel(); closeOutput(); service.Shutdown(); workers.Wait() }()
 	tunnels := tunnel.New(func(frame protocol.Frame) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -117,6 +160,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 				stop()
 			}
 			mu.Unlock()
+		case protocol.Ping: // reading it restarted the silence timer
 		case protocol.Chunk:
 			tunnels.Handle(frame)
 		case protocol.Request:

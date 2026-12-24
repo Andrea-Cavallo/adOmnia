@@ -22,7 +22,7 @@ type Transport struct {
 }
 
 // commonArgs never prompts (P1: keys/agent only), never allocates a PTY and keeps ssh's own
-// keepalive as the transport heartbeat: a dead link ends the helper stream within ~45 s.
+// keepalive as the transport heartbeat: a dead link ends the helper stream within 60 s (three unanswered probes, one every 15 s).
 func (t *Transport) commonArgs(p Profile) []string {
 	args := []string{
 		"-T",

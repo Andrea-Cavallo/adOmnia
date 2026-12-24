@@ -8,7 +8,7 @@ import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
 import { consoleOutputLines } from './codeStudioConsolePresentation'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo, type ReactNode } from 'react'
 import type { CodeStudioCommandId } from './codeStudioCommands'
-import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Square, X } from 'lucide-react'
+import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Send, Square, X } from 'lucide-react'
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
 import { useCodeStudioStore, type GoIDEConsoleChunk } from '@/stores/codeStudio'
 import { selectedTestRun, useCodeStudioTestsStore } from '@/stores/codeStudioTests'
@@ -26,7 +26,7 @@ import { CodeStudioProblems, type CodeStudioBuildProblem } from './CodeStudioPro
 import { CodeStudioReferences } from './CodeStudioReferences'
 import { CodeStudioFindInFiles } from './CodeStudioFindInFiles'
 import { diagnosticCounts, mergedReports, useCodeStudioLspStore, type GoIDEToolWindow } from '@/stores/codeStudioLsp'
-import { useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
+import { openInApiWorkspace, portOfURL, sessionTunnels, useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
 import { studioToast } from '@/stores/codeStudioToast'
 import { StudioToolControls } from './StudioToolControls'
 import { toolKey, useStudioTools, useToolView } from './studioToolState'
@@ -360,6 +360,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           {active?.status === 'running' && <button ref={inputToggleRef} type="button" aria-label="Program input" aria-expanded={inputOpen} aria-controls={`run-input-${active.id}`} title="Show or hide program input" onClick={() => setInputOpen(open => !open)} className={`code-studio-icon-button h-7 w-7 ${inputOpen ? 'bg-surface-3 text-text-1' : ''}`}><SquareTerminal size={14} /></button>}
           <CodeStudioRunLogActions execution={active} chunks={chunks} />
           <button type="button" disabled={!chunks.length} onClick={() => void WailsClipboard.SetText(chunks.map((chunk) => chunk.text).join(''))} aria-label="Copy console" title="Copy console" className="code-studio-icon-button h-7 w-7"><Copy size={13} /></button>
+          {serverURL && <button type="button" onClick={() => void withReachableURL((url) => openInApiWorkspace(url, sessionTunnels(useRemotePortsStore.getState().tunnels, sessionId).find((tunnel) => tunnel.localPort === portOfURL(url))))} aria-label="Open in API Workspace" title={`Open a GET ${serverURL} request in the API Workspace`} className="code-studio-icon-button h-7 w-7"><Send size={13} /></button>}
           {serverURL && <button type="button" onClick={() => void withReachableURL(openExternal)} aria-label="Open in browser" title={`Open ${serverURL} in the browser`} className="code-studio-icon-button h-7 w-7"><ExternalLink size={13} /></button>}
           {serverURL && <button type="button" onClick={() => void withReachableURL((url) => { handOffOpenApiURL(url); useAppStore.getState().setActiveRail('apidocs') })} aria-label="API docs" title={`Import the OpenAPI document of ${serverURL} into API Docs`} className="code-studio-icon-button h-7 w-7"><FileJson size={13} /></button>}
         </div>

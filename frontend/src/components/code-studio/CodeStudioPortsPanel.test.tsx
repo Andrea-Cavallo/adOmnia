@@ -8,6 +8,7 @@ vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => m
 vi.mock('@/lib/confirmDialog', () => ({ confirm: mocks.confirm }))
 
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCodeStudioDebugStore } from '@/stores/codeStudioDebug'
 import { useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { CodeStudioPortsPanel } from './CodeStudioPortsPanel'
 
@@ -38,6 +39,16 @@ describe('Ports panel', () => {
     expect(host.textContent).toContain('http://localhost:3000/')
     expect(host.textContent).not.toContain('4000')
     expect(mocks.OpenTunnel).not.toHaveBeenCalled()
+  })
+
+  it('suggests the port printed by a program being debugged, until it ends', async () => {
+    const debugging = (state: string) => useCodeStudioDebugStore.setState({ debuggers: { d1: { info: { sessionId: session, state }, console: [{ id: 0, category: 'input', text: 'http://localhost:9999/' }, { id: 1, category: 'console', text: 'listening on http://127.0.0.1:8080/orders' }] } } } as never)
+    debugging('running')
+    await render([])
+    expect(host.textContent).toContain('http://127.0.0.1:8080/orders')
+    expect(host.textContent).not.toContain('9999')
+    await act(async () => debugging('terminated'))
+    expect(host.textContent).not.toContain('8080')
   })
 
   it('shows why a tunnel does not answer and closes it', async () => {

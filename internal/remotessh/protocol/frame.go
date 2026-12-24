@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 // Version is the incompatible wire protocol version.
@@ -24,6 +25,10 @@ var ErrFrameTooLarge = fmt.Errorf("frame exceeds %d bytes", MaxFrameSize)
 // stays below it (client.maxInFlight), so eight busy terminals cannot starve the editor.
 const MaxPending = 64
 
+// PingInterval is how often the desktop writes at least one frame. The helper ends after several missed ones
+// (remotessh.silenceLimit).
+const PingInterval = 15 * time.Second
+
 // Kind identifies a frame's typed payload.
 type Kind string
 
@@ -36,6 +41,8 @@ const (
 	Chunk     Kind = "chunk"
 	Cancel    Kind = "cancel"
 	Close     Kind = "close"
+	// Ping only says that the desktop is still there; it has no answer.
+	Ping Kind = "ping"
 )
 
 // Frame carries correlation and connection identity on every message.
@@ -105,7 +112,7 @@ func (f Frame) validate() error {
 		return &Failure{Code: "unsupported_version", Message: "incompatible protocol version"}
 	}
 	switch f.Kind {
-	case Handshake, Request, Response, Error, Event, Chunk, Cancel, Close:
+	case Handshake, Request, Response, Error, Event, Chunk, Cancel, Close, Ping:
 	default:
 		return &Failure{Code: "invalid_frame", Message: "unknown frame kind"}
 	}

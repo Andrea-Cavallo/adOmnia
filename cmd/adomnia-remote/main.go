@@ -35,10 +35,20 @@ func main() {
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
-	if err := remotessh.Serve(endOnSignal(os.Stdin, stop), os.Stdout, Version, toolchains); err != nil {
+	if err := remotessh.Serve(endOnSignal(os.Stdin, stop), closable(os.Stdout), Version, toolchains); err != nil {
 		log.Print(err)
 		os.Exit(1)
 	}
+}
+
+// closable lets Serve give up a write that the dead connection never takes: closing stdout does not unblock it.
+func closable(output io.Writer) io.WriteCloser {
+	reader, writer := io.Pipe()
+	go func() {
+		_, err := io.Copy(output, reader)
+		_ = reader.CloseWithError(err) // the next write of Serve fails with it; never fails
+	}()
+	return writer
 }
 
 // endOnSignal makes a signal look like the end of the connection, so Serve stops the runs and terminals it
