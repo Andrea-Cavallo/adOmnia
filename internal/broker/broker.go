@@ -4,6 +4,7 @@ package broker
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -39,6 +40,10 @@ type MessagePreset struct {
 
 var brokerPresetsBucket = []byte("broker_presets")
 var db *bolt.DB
+
+// mqttOperationTimeout bounds publish/subscribe token waits so a broker that
+// accepts the connection but never answers cannot hang a handler forever.
+const mqttOperationTimeout = 30 * time.Second
 
 // SetDB supplies local persistence for broker presets.
 func SetDB(database *bolt.DB) {
@@ -345,7 +350,10 @@ func mqttClient(cfg MQTTConfig) (mqtt.Client, error) {
 	opts.SetAutoReconnect(false)
 	client := mqtt.NewClient(opts)
 	token := client.Connect()
-	if token.WaitTimeout(10*time.Second) && token.Error() != nil {
+	if !token.WaitTimeout(10 * time.Second) {
+		return nil, errors.New("mqtt connect timed out")
+	}
+	if token.Error() != nil {
 		return nil, token.Error()
 	}
 	return client, nil
@@ -374,7 +382,10 @@ func mqttPublishHandler(w http.ResponseWriter, r *http.Request) {
 	defer client.Disconnect(250)
 
 	token := client.Publish(req.Topic, req.QoS, req.Retained, req.Payload)
-	token.Wait()
+	if !token.WaitTimeout(mqttOperationTimeout) {
+		httputil.JSONError(w, "publish timed out", 504)
+		return
+	}
 	if token.Error() != nil {
 		httputil.JSONError(w, "publish failed: "+token.Error().Error(), 502)
 		return
@@ -427,7 +438,10 @@ func mqttSubscribeHandler(w http.ResponseWriter, r *http.Request) {
 		default:
 		}
 	})
-	token.Wait()
+	if !token.WaitTimeout(mqttOperationTimeout) {
+		httputil.JSONError(w, "subscribe timed out", 504)
+		return
+	}
 	if token.Error() != nil {
 		httputil.JSONError(w, "subscribe failed: "+token.Error().Error(), 502)
 		return

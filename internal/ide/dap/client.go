@@ -18,6 +18,10 @@ import (
 
 const maxFrameBytes = 32 * 1024 * 1024
 
+// maxDAPHeaderBytes caps the header lines of one DAP frame: Content-Length bounds the
+// body only, so the header itself needs its own limit against a hostile debug peer.
+const maxDAPHeaderBytes = 64 * 1024
+
 // ErrClosed indica che la connessione con il debug adapter è chiusa.
 var ErrClosed = errors.New("connessione DAP chiusa")
 
@@ -246,10 +250,15 @@ func (c *Client) Err() error {
 
 func readFrame(reader *bufio.Reader) ([]byte, error) {
 	length := -1
+	headerBytes := 0
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
 			return nil, err
+		}
+		headerBytes += len(line)
+		if headerBytes > maxDAPHeaderBytes {
+			return nil, fmt.Errorf("DAP header exceeds %d bytes", maxDAPHeaderBytes)
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if line == "" {

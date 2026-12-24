@@ -141,9 +141,28 @@ func sortedCodes(r Result) []int {
 
 func mdCell(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
 
+// mdText neutralizes markdown metacharacters in free text (titles, verdicts, gate
+// failures) that comes from the scenario or the target: a crafted label must not
+// inject headings, links or images into the exported report.
+func mdText(s string) string {
+	replacer := strings.NewReplacer(
+		"\\", "\\\\",
+		"`", "\\`",
+		"*", "\\*",
+		"_", "\\_",
+		"[", "\\[",
+		"]", "\\]",
+		"<", "\\<",
+		">", "\\>",
+		"#", "\\#",
+		"|", "\\|",
+	)
+	return replacer.Replace(strings.ReplaceAll(s, "\n", " "))
+}
+
 func markdownReport(r Result) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n**%s** · started %s\n\n", reportTitle(r), verdict(r), r.StartedAt)
+	fmt.Fprintf(&b, "# %s\n\n**%s** · started %s\n\n", mdText(reportTitle(r)), mdText(verdict(r)), r.StartedAt)
 	b.WriteString("| Metric | Value |\n|---|---|\n")
 	for _, row := range summaryRows(r) {
 		fmt.Fprintf(&b, "| %s | %s |\n", row.label, row.value)
@@ -151,7 +170,7 @@ func markdownReport(r Result) string {
 	if len(r.GateFailures) > 0 {
 		b.WriteString("\n## Gate failures\n\n")
 		for _, f := range r.GateFailures {
-			fmt.Fprintf(&b, "- %s\n", f)
+			fmt.Fprintf(&b, "- %s\n", mdText(f))
 		}
 	}
 	if len(r.Steps) > 0 {

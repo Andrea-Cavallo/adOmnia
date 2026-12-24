@@ -138,6 +138,8 @@ export const useCookieJarStore = create<CookieJarState>((set, get) => ({
       .filter((e): e is JarEntry => e !== null && (!e.secure || https))
       .map((e) => ({ ...e, ownerTabId }))
     if (!incoming.length) return
+    // Bound the jar: a chatty backend must not grow the session store without limit.
+    const MAX_JAR_ENTRIES = 5000
 
     set((s) => {
       const next = [...s.entries]
@@ -153,6 +155,8 @@ export const useCookieJarStore = create<CookieJarState>((set, get) => ({
         if (idx >= 0) next[idx] = entry
         else next.push(entry)
       }
+      // Evict the oldest entries beyond the cap (array order is insertion order).
+      if (next.length > MAX_JAR_ENTRIES) next.splice(0, next.length - MAX_JAR_ENTRIES)
       return { entries: next }
     })
   },

@@ -122,8 +122,10 @@ var (
 	pendingBreakpoints   = make(map[string]*pendingBreakpoint)
 	pendingBreakpointsMu sync.Mutex
 	breakpointSeq        int64
-	proxySettings        = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
-	proxySettingsMu      sync.RWMutex
+	// maxPendingBreakpoints bounds the request bodies pinned waiting for a resume.
+	maxPendingBreakpoints = 32
+	proxySettings         = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
+	proxySettingsMu       sync.RWMutex
 
 	caCertPEM       []byte
 	caKeyPEM        []byte
@@ -460,6 +462,26 @@ func clearPendingBreakpoints() {
 
 func waitForBreakpoint(ctx context.Context, method, targetURL string, headers map[string]string, body []byte) (string, string, map[string]string, []byte, bool, error) {
 	pendingBreakpointsMu.Lock()
+	// Bound the pinned request bodies: past the cap the oldest pending breakpoint
+	// is aborted instead of letting local clients pin memory for minutes each.
+	for len(pendingBreakpoints) >= maxPendingBreakpoints {
+		oldestID := ""
+		var oldestTime string
+		for id, bp := range pendingBreakpoints {
+			if oldestID == "" || bp.Timestamp < oldestTime {
+				oldestID, oldestTime = id, bp.Timestamp
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		oldest := pendingBreakpoints[oldestID]
+		delete(pendingBreakpoints, oldestID)
+		select {
+		case oldest.resumeCh <- breakpointResume{Action: "abort"}:
+		default:
+		}
+	}
 	breakpointSeq++
 	pending := &pendingBreakpoint{
 		ID:        fmt.Sprintf("bp-%d", breakpointSeq),
@@ -622,7 +644,7 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		outReq.Header.Set(k, v)
@@ -860,7 +882,7 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		upstreamReq.Header.Set(k, v)

@@ -27,6 +27,11 @@ const (
 	maxTraceProcSpans  = 2000
 	maxTraceEvents     = 2000
 	maxTraceSize       = 512 << 20
+	// Parse-time bounds: the max* above trim the report, these stop the builder
+	// maps and slices from growing without bound while a crafted trace is parsed.
+	maxTraceGoroutinesParsed = 100_000
+	maxTraceProcsParsed      = 10_000
+	maxTraceOpenRanges       = 100_000
 )
 
 // TraceFrame è un frame di stack navigabile verso il sorgente.
@@ -174,6 +179,9 @@ func (b *traceBuilder) onGoroutineTransition(t int64, event trace.Event, transit
 	}
 	goroutine, ok := b.goroutines[id]
 	if !ok {
+		if len(b.goroutines) >= maxTraceGoroutinesParsed {
+			return
+		}
 		goroutine = &TraceGoroutine{ID: id, Start: t, Alive: true}
 		b.goroutines[id] = goroutine
 	}
@@ -210,6 +218,9 @@ func (b *traceBuilder) onProcTransition(t int64, transition trace.StateTransitio
 	_, to := transition.Proc()
 	proc, ok := b.procs[id]
 	if !ok {
+		if len(b.procs) >= maxTraceProcsParsed {
+			return
+		}
 		proc = &TraceProc{ID: id}
 		b.procs[id] = proc
 	}
@@ -231,7 +242,9 @@ func (b *traceBuilder) onRangeEnd(t int64, name string) {
 
 		b.openRanges = append(b.openRanges[:i], b.openRanges[i+1:]...)
 		if opened.kind == "gc" || opened.kind == "stw" {
-			b.report.GC = append(b.report.GC, TraceRange{Kind: opened.kind, Name: opened.name, Start: opened.start, End: t, Goroutine: opened.goroutine, Stack: opened.stack})
+			if len(b.report.GC) < maxTraceEvents {
+				b.report.GC = append(b.report.GC, TraceRange{Kind: opened.kind, Name: opened.name, Start: opened.start, End: t, Goroutine: opened.goroutine, Stack: opened.stack})
+			}
 		} else {
 			b.addEvent(TraceEvent{Time: t, Category: "region", Label: opened.name, Goroutine: opened.goroutine, Stack: opened.stack})
 		}
@@ -254,6 +267,9 @@ func (b *traceBuilder) onEvent(event trace.Event) {
 		}
 	case trace.EventRangeBegin:
 		r := event.Range()
+		if len(b.openRanges) >= maxTraceOpenRanges {
+			return
+		}
 		b.openRanges = append(b.openRanges, traceOpenRange{
 			name: r.Name, kind: traceRangeKind(r.Name), start: t, goroutine: int64(event.Goroutine()), stack: traceFrames(event.Stack(), b.root),
 		})
@@ -562,6 +578,11 @@ func LoadTrace(root string, relativePath string) (TraceReport, error) {
 		candidate = filepath.Join(root, candidate)
 	}
 	candidate = filepath.Clean(candidate)
+	// Resolve symlinks before the containment check: a planted symlink must not
+	// read a file outside the project root.
+	if resolved, err := filepath.EvalSymlinks(candidate); err == nil {
+		candidate = resolved
+	}
 	if err := project.EnsureWithin(root, candidate); err != nil {
 		return TraceReport{}, fmt.Errorf("trace outside the project: %w", err)
 	}

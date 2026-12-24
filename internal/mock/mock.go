@@ -25,6 +25,9 @@ import (
 
 var mockHitFileMu sync.Mutex
 
+// maxMockBodyBytes caps a request body read by the mock server.
+const maxMockBodyBytes = 8 << 20
+
 // appendHitToFile persists a single mock hit as a JSON line under the user config
 // dir. Best-effort: any failure is silently ignored so it never breaks the mock.
 func appendHitToFile(entry mockHitEntry) {
@@ -33,7 +36,7 @@ func appendHitToFile(entry mockHitEntry) {
 		return
 	}
 	logDir := filepath.Join(dir, "adomnia")
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return
 	}
 	line, err := jsonutil.Marshal(entry)
@@ -42,7 +45,7 @@ func appendHitToFile(entry mockHitEntry) {
 	}
 	mockHitFileMu.Lock()
 	defer mockHitFileMu.Unlock()
-	f, err := os.OpenFile(filepath.Join(logDir, "mock-hits.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(logDir, "mock-hits.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}
@@ -415,7 +418,7 @@ func readAndRestoreBody(r *http.Request) ([]byte, error) {
 	if r.Body == nil {
 		return nil, nil
 	}
-	bodyBytes, err := io.ReadAll(r.Body)
+	bodyBytes, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxMockBodyBytes))
 	if err != nil {
 		return nil, err
 	}
