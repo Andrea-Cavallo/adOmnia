@@ -58,11 +58,16 @@ export function isRunning(preview: LivePreview | null | undefined): boolean {
   return phase === 'starting' || phase === 'ready' || phase === 'stopping'
 }
 
-/** Indirizzo della pagina da mostrare: URL base più la pagina di ingresso del sito statico. */
+/** Indirizzo della pagina da mostrare: URL base più la pagina di ingresso del sito statico.
+ *  SECURITY(F-66a977eec6): se la preview ha un token, lo appendiamo come fragment
+ *  (#__adomnia_token=...) — live.js lo richiede prima di attivare il bridge, così
+ *  un sito web arbitrario che incornicia la preview non può diventare l'host fidato. */
 export function pageUrl(preview: LivePreview, path = ''): string {
   const base = (preview.url ?? '').replace(/(?<!\/)\/+$/, '')
   const target = (path || preview.entry || '').replace(/^\/+/, '')
-  return target ? `${base}/${target}` : `${base}/`
+  const url = target ? `${base}/${target}` : `${base}/`
+  const token = (preview as { token?: string }).token
+  return token ? `${url}#__adomnia_token=${encodeURIComponent(token)}` : url
 }
 
 /** Anteprima da mostrare: quella attiva se c'è, altrimenti l'ultima avviata. */
