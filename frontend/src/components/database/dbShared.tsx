@@ -470,7 +470,10 @@ export function download(filename: string, content: string, type: string) {
 export function csvEscape(value: unknown) {
   // Oggetti e array escono come JSON: `String(value)` dava `[object Object]` (DB-1.10).
   const text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  // Spreadsheet applications evaluate string cells beginning with formula markers.
+  const formula = typeof value === 'string' && /^(?:\s*[=+\-@]|[\t\r\n])/.test(text)
+  const safe = formula ? `'${text}` : text
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 // ── time ───────────────────────────────────────────────────────────────────

@@ -54,13 +54,19 @@ function csvValue(raw: string): unknown {
 function parseCsvDocuments(text: string): BsonDoc[] {
   const [header, ...rows] = parseCsvRows(text)
   if (!header?.length) throw new Error('CSV needs a header row')
+  const headers = header.map((column) => {
+    // Dotted headers (address.city) become embedded documents.
+    const parts = column.trim().split('.')
+    if (parts.some((part) => part === '__proto__' || part === 'constructor' || part === 'prototype')) {
+      throw new Error(`Unsafe CSV header: ${column}`)
+    }
+    return parts
+  })
   return rows.map((cells) => {
     const doc: BsonDoc = {}
-    header.forEach((column, i) => {
+    headers.forEach((parts, i) => {
       const value = csvValue(cells[i] ?? '')
       if (value === undefined) return
-      // Dotted headers (address.city) become embedded documents.
-      const parts = column.trim().split('.')
       let target = doc
       parts.slice(0, -1).forEach((part) => {
         if (typeof target[part] !== 'object' || target[part] === null) target[part] = {}

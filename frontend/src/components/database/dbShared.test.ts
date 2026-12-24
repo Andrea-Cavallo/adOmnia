@@ -20,6 +20,21 @@ describe('csvEscape', () => {
     expect(csvEscape(7)).toBe('7')
     expect(csvEscape(null)).toBe('')
   })
+
+  it('neutralizes spreadsheet formulas without changing numeric cells', () => {
+    expect(csvEscape('=1+1')).toBe("'=1+1")
+    expect(csvEscape('+cmd')).toBe("'+cmd")
+    expect(csvEscape('-2+3')).toBe("'-2+3")
+    expect(csvEscape('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)")
+    expect(csvEscape(' \t=1+1')).toBe("' \t=1+1")
+    expect(csvEscape('\r=1+1')).toBe("\"'\r=1+1\"")
+    expect(csvEscape(-7)).toBe('-7')
+    expect(csvEscape(7)).toBe('7')
+  })
+
+  it('quotes carriage returns as well as commas and line feeds', () => {
+    expect(csvEscape('left\rright')).toBe('"left\rright"')
+  })
 })
 
 describe('Database Studio model helpers', () => {
