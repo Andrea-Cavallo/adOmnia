@@ -217,6 +217,13 @@ func (t Target) Wrap(localRoot, executable string, arguments []string, workingDi
 			if err != nil {
 				return Command{}, err
 			}
+			// --remote-env puts the value in the local process list, exactly like
+			// the SSH branch refuses: secret-marked variables are rejected here too.
+			for _, key := range keys {
+				if secret[key] {
+					return Command{}, fmt.Errorf("variable %q is marked as secret: devcontainer --remote-env would expose its value in the local process list; store it in a file in the container and read it from the command", key)
+				}
+			}
 			arguments := append(prefix, "exec", "--workspace-folder", localRoot, "--config", t.DevContainerConfig)
 			for _, key := range keys {
 				arguments = append(arguments, "--remote-env", key+"="+mapPath(environment[key]))

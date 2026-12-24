@@ -66,7 +66,9 @@ func redactValue(value any, key, path string, paths *[]string) any {
 		return v
 	case map[string]any:
 		if isSecretRow(v) {
-			if s, ok := v["value"].(string); ok && s != "" {
+			if value, ok := v["value"]; ok && value != redactedValue {
+				// Redact whatever the value is, not only plain strings: a
+				// non-string scalar under a secret key must not pass through.
 				v["value"] = redactedValue
 				*paths = append(*paths, path+"."+rowName(v))
 			}

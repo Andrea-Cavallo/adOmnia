@@ -389,13 +389,13 @@ func sanitizeShare(s Share) (Share, error) {
 	if err != nil {
 		return Share{}, fmt.Errorf("contenuto non valido: %w", err)
 	}
-	if s.ID == "" {
-		id, err := randomToken(8)
-		if err != nil {
-			return Share{}, err
-		}
-		s.ID = id
+	// The share ID is always minted by the host: a guest-supplied ID is never
+	// relayed (it could collide with an existing share and bypass dedup).
+	id, err := randomToken(8)
+	if err != nil {
+		return Share{}, err
 	}
+	s.ID = id
 	s.Title = cleanName(s.Title)
 	data, redacted = restoreSelectedVariables(data, selected, redacted)
 	s.Data, s.Redacted = data, redacted

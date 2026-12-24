@@ -223,7 +223,12 @@ func pyprojectDependencies(root string) []DeclaredDependency {
 // arrayDependencies estrae le stringhe di un array TOML, anche su più righe.
 func arrayDependencies(lines []string, start int, first string, dev bool) []DeclaredDependency {
 	var dependencies []DeclaredDependency
-	pending := first[strings.Index(first, "["):]
+	open := strings.Index(first, "[")
+	if open < 0 {
+		// A scalar value where an array is expected: not a dependency list.
+		return nil
+	}
+	pending := first[open:]
 	for index := start; index < len(lines); index++ {
 		content := pending
 		if index > start {
