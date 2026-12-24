@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -16,13 +18,55 @@ type Platform struct {
 
 const probeScript = `printf 'os=%s\narch=%s\nhome=%s\n' "$(uname -s)" "$(uname -m)" "$HOME"`
 
+// archPattern is the `case` pattern that matches what uname -m prints for one of our architectures.
+var archPattern = map[string]string{"amd64": "x86_64|amd64", "arm64": "aarch64|arm64"}
+
+// helperVersionScript extends the platform probe with the version of the helper already installed for
+// whatever architecture the server turns out to be. The desktop cannot know the directory in advance —
+// it depends on the architecture — so it sends one branch per bundled helper and lets the server pick.
+func helperVersionScript(installDirs map[string]string) string {
+	var script strings.Builder
+	script.WriteString(probeScript + "\ncase \"$(uname -m)\" in\n")
+	for _, arch := range slices.Sorted(maps.Keys(installDirs)) {
+		if pattern, ok := archPattern[arch]; ok {
+			script.WriteString(pattern + `) f="$HOME/` + installDirs[arch] + `/adomnia-remote" ;;` + "\n")
+		}
+	}
+	script.WriteString("*) f='' ;;\nesac\n" +
+		`[ -n "$f" ] && [ -x "$f" ] && printf 'version=%s\n' "$("$f" --version 2>/dev/null)" || true`)
+	return script.String()
+}
+
 // DetectPlatform is also the authentication check: it is the first command that needs a login.
 func (t *Transport) DetectPlatform(ctx context.Context, p Profile) (Platform, error) {
-	out, err := t.run(ctx, p, probeScript, nil)
-	if err != nil {
-		return Platform{}, scriptError(err, out, CodeUnsupportedServer, "The server signed you in but did not run a command. The account may have no shell.")
+	platform, _, err := t.Probe(ctx, p, nil)
+	return platform, err
+}
+
+// Probe signs in and reports the platform, plus — when installDirs is given — the `--version` line of
+// the helper already installed there, or "" if there is none. It is one ssh invocation where asking
+// the two questions apart would be two: at 100 ms RTT every invocation pays a full SSH handshake.
+func (t *Transport) Probe(ctx context.Context, p Profile, installDirs map[string]string) (Platform, string, error) {
+	script := probeScript
+	if len(installDirs) > 0 {
+		script = helperVersionScript(installDirs)
 	}
-	return parsePlatform(string(out.stdout))
+	out, err := t.run(ctx, p, script, nil)
+	if err != nil {
+		return Platform{}, "", scriptError(err, out, CodeUnsupportedServer, "The server signed you in but did not run a command. The account may have no shell.")
+	}
+	platform, err := parsePlatform(string(out.stdout))
+	return platform, strings.TrimSpace(fieldOf(string(out.stdout), "version")), err
+}
+
+// fieldOf reads one `key=value` line of the probe output.
+func fieldOf(output, key string) string {
+	for line := range strings.SplitSeq(output, "\n") {
+		if name, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok && name == key {
+			return value
+		}
+	}
+	return ""
 }
 
 // scriptError keeps the errors of ssh and describes a remote script that failed.

@@ -77,11 +77,17 @@ type Manager struct {
 	StateHook func(State)
 
 	generation atomic.Uint64
+	dirsOnce   sync.Once
+	dirs       map[string]string // arch → remote install directory of the bundled helper
 	mu         sync.Mutex
 	openssh    *OpenSSH
 	conns      map[string]*entry
 	prompts    map[string]pendingKey
-	asks       map[string]openPrompt // open questions of ssh, by Prompt.ID
+	// hostKeys caches what ProbeHostKey learned, per user@host:port, for the life of the app. The probe
+	// is an SSH handshake of its own and the same server answers the same thing; a key that changed
+	// under us is caught by the real connection, which then re-probes to name the presented key.
+	hostKeys map[string]HostKey
+	asks     map[string]openPrompt // open questions of ssh, by Prompt.ID
 }
 
 type pendingKey struct {
@@ -213,7 +219,7 @@ func NewManager(store *Store, helpers HelperSource, emit Emitter) *Manager {
 	if emit == nil {
 		emit = func(string, any) {}
 	}
-	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}, asks: map[string]openPrompt{}}
+	return &Manager{Helpers: helpers, Store: store, emit: emit, conns: map[string]*entry{}, prompts: map[string]pendingKey{}, asks: map[string]openPrompt{}, hostKeys: map[string]HostKey{}}
 }
 
 func (m *Manager) transport(ctx context.Context) (*Transport, error) {
@@ -296,9 +302,13 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 		return ConnectResult{}, err
 	}
 	t.Proxied = effective.ProxyJump != "" || effective.ProxyCommand
-	key, err := t.ProbeHostKey(ctx, p, effective)
-	if err != nil {
-		return ConnectResult{}, t.unanswered(err)
+	key, fromCache := m.cachedHostKey(effective)
+	if !fromCache {
+		key, err = t.ProbeHostKey(ctx, p, effective)
+		if err != nil {
+			return ConnectResult{}, t.unanswered(err)
+		}
+		m.cacheHostKey(effective, key)
 	}
 	id := connectionID(effective, key)
 	m.mu.Lock()
@@ -338,6 +348,14 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 			return ConnectResult{Status: m.status(id), HostKeyPrompt: &key, PromptToken: token}, nil
 		}
 		if failure.Code == CodeHostKeyChanged {
+			// A cached key is the one this session probed, not necessarily the one the server shows
+			// now: ask again, so the message names the key the user is actually being offered.
+			if fromCache {
+				m.forgetHostKey(effective)
+				if presented, perr := t.ProbeHostKey(ctx, p, effective); perr == nil {
+					key = presented
+				}
+			}
 			failure.Detail = "presented " + key.Algorithm + " " + key.Fingerprint
 		}
 		state := StateFailed
@@ -350,13 +368,53 @@ func (m *Manager) Connect(ctx context.Context, p Profile) (ConnectResult, error)
 	return result, nil
 }
 
+// hostKeyTarget is what the cache is keyed by: the same triple the connection id is built from.
+func hostKeyTarget(e Effective) string {
+	return e.User + "@" + e.HostName + ":" + strconv.Itoa(e.Port)
+}
+
+func (m *Manager) cachedHostKey(e Effective) (HostKey, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.hostKeys[hostKeyTarget(e)]
+	return key, ok
+}
+
+func (m *Manager) cacheHostKey(e Effective, key HostKey) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.hostKeys[hostKeyTarget(e)] = key
+}
+
+func (m *Manager) forgetHostKey(e Effective) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.hostKeys, hostKeyTarget(e))
+}
+
+// installDirs is where each bundled helper lives on a server. It is memoised: HelperSource.For reads
+// and hashes a ~60 MB binary, and the answer cannot change while the app runs.
+func (m *Manager) installDirs() map[string]string {
+	m.dirsOnce.Do(func() {
+		m.dirs = map[string]string{}
+		for arch := range archPattern {
+			if bundle, err := m.Helpers.For(arch); err == nil {
+				m.dirs[arch] = bundle.InstallDir()
+			}
+		}
+	})
+	return m.dirs
+}
+
 func (m *Manager) establish(ctx context.Context, t *Transport, id string, p Profile, key HostKey, effective Effective) (ConnectResult, error) {
 	m.setState(id, StateConnecting, nil)
 	if ctx.Err() != nil {
 		return ConnectResult{}, &Error{Code: CodeCancelled, Message: "Cancelled."}
 	}
 	m.setState(id, StateAuthenticating, nil)
-	platform, err := t.DetectPlatform(ctx, p)
+	// One invocation answers both "which server is this" and "is my helper already there": a second
+	// ssh would pay a second handshake, which is what a high-latency connect is made of.
+	platform, installed, err := t.Probe(ctx, p, m.installDirs())
 	if err != nil {
 		return ConnectResult{}, err
 	}
@@ -370,10 +428,6 @@ func (m *Manager) establish(ctx context.Context, t *Transport, id string, p Prof
 	m.setState(id, StateInstalling, nil)
 	path := HelperPath(platform, bundle)
 	want := fmt.Sprintf("adomnia-remote %s protocol %d", bundle.Version, protocol.Version)
-	installed, err := t.InstalledVersion(ctx, p, path)
-	if err != nil {
-		return ConnectResult{}, err
-	}
 	if installed != want {
 		if err := t.Install(ctx, p, bundle); err != nil {
 			return ConnectResult{}, err

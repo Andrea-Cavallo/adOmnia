@@ -151,6 +151,23 @@ func TestFixtureSSH02ChangedKeyBlocksBeforeHelper(t *testing.T) {
 	if procs := helperProcesses(t, targetA); procs != "" {
 		t.Fatalf("helper started despite changed key: %s", procs)
 	}
+	// Again on the same Manager: the first attempt cached the probed key, so this one skips the probe.
+	// The message must still name the key the server presents, which means asking the server again.
+	if len(m.hostKeys) != 1 {
+		t.Fatalf("the probed key was not cached: %v", m.hostKeys)
+	}
+	_, err = m.Connect(t.Context(), targetA.with(key))
+	again, ok := errors.AsType[*Error](err)
+	if !ok || again.Code != CodeHostKeyChanged || again.Detail != e.Detail {
+		t.Fatalf("cached retry: err = %v, want the same host_key_changed detail %q", err, e.Detail)
+	}
+	after, _ = os.ReadFile(m.KnownHostsFile)
+	if !bytes.Equal(after, original) {
+		t.Fatalf("known_hosts modified by the cached retry: %q", after)
+	}
+	if procs := helperProcesses(t, targetA); procs != "" {
+		t.Fatalf("helper started despite changed key: %s", procs)
+	}
 	t.Logf("SSH-02 ok: %s", e.Message)
 }
 

@@ -16,24 +16,34 @@ import (
 )
 
 // countedNetwork is a TCP relay in front of sshd: it counts the bytes of the connection in both directions and
-// can add a one-way delay, so the same operations can be measured on the loopback and at a chosen RTT.
-// The delay is applied per chunk before writing, which models latency, not bandwidth.
+// can add a one-way delay and a throughput cap, so the same operations can be measured on the loopback, at a
+// chosen RTT and on a slow link. Both are applied per chunk before writing.
+//
+// Packet loss is deliberately absent: this is a TCP relay, so dropping bytes would corrupt the stream instead
+// of making the kernel retransmit. Modelling loss needs the server side, e.g. on a Linux host with NET_ADMIN:
+//
+//	tc qdisc add dev eth0 root netem loss 1% delay 50ms
 type countedNetwork struct {
 	toServer  atomic.Int64
 	toDesktop atomic.Int64
+	accepted  atomic.Int64 // TCP connections, i.e. SSH handshakes: what a high-RTT connect really pays for
 	oneWay    time.Duration
+	perSecond int64 // bytes per second in each direction, 0 = no limit
 }
 
-func (n *countedNetwork) bytes() (int64, int64) { return n.toServer.Load(), n.toDesktop.Load() }
+// counters returns the bytes each way and the number of TCP connections opened so far.
+func (n *countedNetwork) counters() (int64, int64, int64) {
+	return n.toServer.Load(), n.toDesktop.Load(), n.accepted.Load()
+}
 
-func throughCountedNetwork(t *testing.T, tg target, rtt time.Duration) (target, *countedNetwork) {
+func throughCountedNetwork(t *testing.T, tg target, rtt time.Duration, perSecond int64) (target, *countedNetwork) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	n := &countedNetwork{oneWay: rtt / 2}
+	n := &countedNetwork{oneWay: rtt / 2, perSecond: perSecond}
 	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(tg.profile.Port))
 	relayed := tg
 	relayed.profile.Port = listener.Addr().(*net.TCPAddr).Port
@@ -44,6 +54,9 @@ func throughCountedNetwork(t *testing.T, tg target, rtt time.Duration) (target, 
 			if count > 0 {
 				if n.oneWay > 0 {
 					time.Sleep(n.oneWay)
+				}
+				if n.perSecond > 0 {
+					time.Sleep(time.Duration(count) * time.Second / time.Duration(n.perSecond))
 				}
 				counter.Add(int64(count))
 				if _, err := to.Write(buffer[:count]); err != nil {
@@ -62,6 +75,7 @@ func throughCountedNetwork(t *testing.T, tg target, rtt time.Duration) (target, 
 			if err != nil {
 				return
 			}
+			n.accepted.Add(1)
 			far, err := net.Dial("tcp", address)
 			if err != nil {
 				_ = near.Close()
@@ -82,6 +96,7 @@ type sample struct {
 	bytesOut  int64
 	bytesIn   int64
 	requests  int
+	tcp       int64 // TCP connections opened per run
 }
 
 func (s *sample) add(d time.Duration) { s.durations = append(s.durations, d) }
@@ -96,9 +111,9 @@ func (s *sample) report(t *testing.T, scenario string) string {
 	median := sorted[len(sorted)/2]
 	p95 := sorted[max(0, len(sorted)*95/100-1)]
 	runs := len(sorted)
-	line := fmt.Sprintf("%-14s | %-22s | %4d | %9v | %9v | %7d | %7d | %5d",
+	line := fmt.Sprintf("%-14s | %-22s | %4d | %9v | %9v | %7d | %7d | %5d | %4d",
 		scenario, s.name, runs, median.Round(100*time.Microsecond), p95.Round(100*time.Microsecond),
-		s.bytesOut/int64(runs), s.bytesIn/int64(runs), s.requests)
+		s.bytesOut/int64(runs), s.bytesIn/int64(runs), s.requests, s.tcp/int64(runs))
 	t.Log(line)
 	return line
 }
@@ -159,13 +174,19 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 	}
 
 	var lines []string
-	t.Log("scenario       | operation              | runs |    median |       p95 | out/op  |  in/op  | calls")
+	t.Log("scenario       | operation              | runs |    median |       p95 | out/op  |  in/op  | calls |  tcp")
 	lines = append(lines, cold.report(t, "loopback"))
 	for _, scenario := range []struct {
-		name string
-		rtt  time.Duration
-	}{{"loopback", 0}, {"+100 ms RTT", 100 * time.Millisecond}} {
-		relayed, counted := throughCountedNetwork(t, targetA, scenario.rtt)
+		name      string
+		rtt       time.Duration
+		perSecond int64
+	}{
+		{"loopback", 0, 0},
+		{"+100 ms RTT", 100 * time.Millisecond, 0},
+		// An ordinary remote-work link: 20 Mbit/s each way with the same 100 ms of round trip.
+		{"20 Mbit/100 ms", 100 * time.Millisecond, 20_000_000 / 8},
+	} {
+		relayed, counted := throughCountedNetwork(t, targetA, scenario.rtt, scenario.perSecond)
 		ctx := t.Context()
 		// The event sink is given to the Manager before it connects: assigning m.emit later would race with
 		// the read loop. Sends never block, so events outside the measured search are simply dropped.
@@ -199,7 +220,7 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 
 		// prepare runs outside the stopwatch (a disconnect, a close) so only the operation is timed.
 		measureWith := func(s *sample, runs int, prepare, step func(run int)) {
-			outBefore, inBefore := counted.bytes()
+			outBefore, inBefore, tcpBefore := counted.counters()
 			for run := range runs {
 				if prepare != nil {
 					prepare(run)
@@ -208,8 +229,8 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 				step(run)
 				s.add(time.Since(begin))
 			}
-			out, in := counted.bytes()
-			s.bytesOut, s.bytesIn = out-outBefore, in-inBefore
+			out, in, tcp := counted.counters()
+			s.bytesOut, s.bytesIn, s.tcp = out-outBefore, in-inBefore, tcp-tcpBefore
 			lines = append(lines, s.report(t, scenario.name))
 		}
 		measure := func(s *sample, runs int, step func(run int)) { measureWith(s, runs, nil, step) }
@@ -221,6 +242,14 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 				t.Fatal(err)
 			}
 		})
+
+		// A warm connect is worth exactly two SSH handshakes: the sign-in that also reports the
+		// platform and the installed helper, and the helper stream itself. The host key is not probed
+		// again (cached for the session) and the helper version does not cost a round trip of its own.
+		// At 100 ms RTT each handshake is most of a second, so this is the number that matters.
+		if perRun := warm.tcp / int64(len(warm.durations)); perRun > 2 {
+			t.Fatalf("a warm connect opened %d TCP connections, want at most 2", perRun)
+		}
 
 		// First listing of the project root, right after the folder is opened.
 		open := &sample{name: "open folder (10k files)", requests: 0}
@@ -302,9 +331,9 @@ awk 'BEGIN { for (l = 0; l < 1600; l++) printf "%064d\n", l }' > big100k.txt`)
 		})
 
 		// Idle: no call for 10 s, with the folder open and the watcher running.
-		outBefore, inBefore := counted.bytes()
+		outBefore, inBefore, _ := counted.counters()
 		cpu, rss := helperIdle(t, targetA, 10*time.Second)
-		out, in := counted.bytes()
+		out, in, _ := counted.counters()
 		idle := fmt.Sprintf("%-14s | %-22s | idle 10 s: helper CPU %.2f%%, RSS %d KiB, %d bytes out, %d bytes in (keepalive only)",
 			scenario.name, "idle", cpu, rss, out-outBefore, in-inBefore)
 		t.Log(idle)
