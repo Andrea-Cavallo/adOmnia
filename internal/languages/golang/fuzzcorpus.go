@@ -95,5 +95,23 @@ func FuzzCacheDir(cache, importPath, target string) string {
 	if cache == "" || importPath == "" || !ValidFuzzTargetName(target) {
 		return ""
 	}
+	if !validImportPath(importPath) {
+		return ""
+	}
 	return filepath.Join(cache, "fuzz", filepath.FromSlash(importPath), target)
+}
+
+// validImportPath confina l'import path dentro la cache del fuzzing: niente percorsi assoluti,
+// separatori inversi o elementi "."/".." che lo farebbero uscire dalla cartella del corpus.
+func validImportPath(importPath string) bool {
+	slashed := filepath.FromSlash(importPath)
+	if strings.ContainsAny(importPath, `\`) || filepath.IsAbs(slashed) || filepath.Clean(slashed) != slashed {
+		return false
+	}
+	for _, element := range strings.Split(importPath, "/") {
+		if element == "" || element == "." || element == ".." {
+			return false
+		}
+	}
+	return true
 }

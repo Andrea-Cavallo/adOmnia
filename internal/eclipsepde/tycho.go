@@ -67,7 +67,7 @@ type tychoPomDocument struct {
 // tychoTargetURLs keeps the repositories p2 can read: http(s) locations with the p2 layout, in the
 // order the pom declares them.
 func ReadTychoTarget(root string) (*TychoTarget, error) {
-	chain, err := readTychoPomChain(filepath.Join(root, "pom.xml"))
+	chain, err := readTychoPomChain(root, filepath.Join(root, "pom.xml"))
 	if err != nil {
 		return nil, err
 	}
@@ -120,8 +120,9 @@ func ReadTychoTarget(root string) (*TychoTarget, error) {
 // readTychoPomChain reads pom.xml and the parents it inherits from, child first. A parent is
 // resolved the Maven way: <relativePath> when present (an empty one disables the local lookup),
 // ../pom.xml otherwise. A missing or cyclic parent ends the chain: the remaining repositories
-// would only be available from a remote repository, which is not read here.
-func readTychoPomChain(pomPath string) ([]tychoPomDocument, error) {
+// would only be available from a remote repository, which is not read here. Parents are confined
+// to root: a pom of the opened project must not make adOmnia read files outside it.
+func readTychoPomChain(root, pomPath string) ([]tychoPomDocument, error) {
 	var chain []tychoPomDocument
 	visited := map[string]bool{}
 	path := pomPath
@@ -146,7 +147,7 @@ func readTychoPomChain(pomPath string) ([]tychoPomDocument, error) {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
 		chain = append(chain, tychoPomDocument{path: path, pom: pom})
-		parent, ok := parentPomPath(path, pom)
+		parent, ok := parentPomPath(root, path, pom)
 		if !ok {
 			break
 		}
@@ -156,8 +157,9 @@ func readTychoPomChain(pomPath string) ([]tychoPomDocument, error) {
 }
 
 // parentPomPath is where Maven looks for the parent of this pom, or false when there is no
-// local parent to read.
-func parentPomPath(current string, pom tychoPom) (string, bool) {
+// local parent to read. The parent must stay inside root: an absolute relativePath or one that
+// climbs out of the opened project is refused.
+func parentPomPath(root, current string, pom tychoPom) (string, bool) {
 	if pom.Parent.ArtifactID == "" && pom.Parent.RelativePath == nil {
 		return "", false
 	}
@@ -168,8 +170,12 @@ func parentPomPath(current string, pom tychoPom) (string, bool) {
 			return "", false
 		}
 	}
-	if !filepath.IsAbs(relative) {
-		relative = filepath.Join(filepath.Dir(current), relative)
+	if filepath.IsAbs(relative) {
+		return "", false
+	}
+	relative = filepath.Join(filepath.Dir(current), relative)
+	if _, within := relativeWithin(root, relative); !within {
+		return "", false
 	}
 	if info, err := os.Stat(relative); err == nil && info.IsDir() {
 		relative = filepath.Join(relative, "pom.xml")
