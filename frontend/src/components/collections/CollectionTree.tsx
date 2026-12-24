@@ -583,7 +583,7 @@ export function CollectionTree({
     if (initialScroll.current) { initialScroll.current = false; return }
     if (!activeRequestId || query.trim()) return
     const frame = requestAnimationFrame(() => {
-      const requestRow = treeRef.current?.querySelector<HTMLElement>(`[data-node-id="${activeRequestId}"]`)
+      const requestRow = treeRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(activeRequestId)}"]`)
       requestRow?.scrollIntoView({ block: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
@@ -675,7 +675,7 @@ export function CollectionTree({
   useEffect(() => {
     if (initialFocus.current) { initialFocus.current = false; return }
     if (!focusedId) return
-    const el = treeRef.current?.querySelector<HTMLElement>(`[data-node-id="${focusedId}"]`)
+    const el = treeRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(focusedId)}"]`)
     el?.scrollIntoView({ block: 'nearest' })
     el?.focus()
   }, [focusedId])
@@ -747,7 +747,7 @@ export function CollectionTree({
         if (event.key === 'F10' && !event.shiftKey) break
         event.preventDefault()
         if (!current) break
-        const rect = document.querySelector(`[data-node-id="${current.id}"]`)?.getBoundingClientRect()
+        const rect = document.querySelector(`[data-node-id="${CSS.escape(current.id)}"]`)?.getBoundingClientRect()
         const x = rect?.left ?? 0
         const y = rect?.bottom ?? 0
         if (current.kind === 'collection') {

@@ -35,6 +35,15 @@ export function downloadText(filename: string, text: string, type = 'text/plain'
   URL.revokeObjectURL(url)
 }
 
+/**
+ * Neutralizes spreadsheet formula triggers (OWASP CSV injection): a cell whose
+ * first non-whitespace character is = + - @ or a control char gets an apostrophe
+ * prefix. Leading whitespace is skipped so " =cmd" cannot hide the trigger.
+ */
+export function csvFormulaSafe(value: string): string {
+  return /^\s*[=+\-@\t\r\n]/.test(value) ? `'${value}` : value
+}
+
 /** Maximum size of a file read into the renderer in one go (64 MiB). */
 export const MAX_FILE_BYTES = 64 * 1024 * 1024
 
