@@ -811,15 +811,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     if (connectionError) { setError(connectionError); return }
     const statements = splitStatements(substituteVars(text, vars))
     if (!statements.length) { setError('Write a query before running it.'); return }
-    const whole = queryKind ? interpret(queryKind, statements.join(';\n'), dbSchema.querySchema) : null
-    // Same floor as runQuery: the interpreter, the legacy checks, and every driver (db2 has no interpreter).
-    const needsConfirm = whole?.risk === 'destructive' || statements.some((statement) => isDangerous(statement))
-    // `confirm` reaches the backend only when the user actually confirmed: the server-side gate stays armed otherwise.
-    let confirmed = false
-    if (needsConfirm) {
-      if (!await confirmRun(queryKind, text, whole, false)) return
-      confirmed = true
-    }
+    // Backend-driven confirmation is scoped to one statement; the next statement starts unconfirmed.
+    let confirmedStatement = -1
     setRunning(true)
     const abort = new AbortController()
     runAbort.current = abort
@@ -833,17 +826,26 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       for (let i = 0; i < statements.length; i += 1) {
         const label = `${i + 1}/${statements.length}`
         setProgress(label)
+        const interp = queryKind ? interpret(queryKind, statements[i], dbSchema.querySchema) : null
+        let confirmed = confirmedStatement === i
+        // Same floor as runQuery, applied to this statement rather than the whole script.
+        const needsConfirm = interp?.risk === 'destructive' || isDangerous(statements[i])
+        if (!confirmed && needsConfirm) {
+          if (!await confirmRun(queryKind, statements[i], interp, false)) break
+          confirmed = true
+        }
         try {
           last = await api('/database/query', { ...await queryConnection(active), query: statements[i], limit, timeoutMs, explain: false, analyze: false, confirm: confirmed }, abort.signal, true) as DbResult
+          confirmedStatement = -1
           setResult(last)
           setResultQuery(statements[i])
           lines.push(`[${label}] ${last.statementType || 'query'}: ${last.columns?.length ? `${last.rows.length} rows` : `${last.rowsAffected} affected`} in ${last.durationMs} ms`)
           setLogs([...lines])
         } catch (e) {
           const reason = abort.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e)
-          // Safe Mode or a backend-only check asked: confirm once, then retry this statement and keep going.
-          if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, statements[i], whole, false)) {
-            confirmed = true
+          // Safe Mode or a backend-only check asked: confirm this statement, then retry only it.
+          if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, statements[i], interp, false)) {
+            confirmedStatement = i
             i -= 1
             continue
           }
