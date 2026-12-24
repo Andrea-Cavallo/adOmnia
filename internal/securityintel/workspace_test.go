@@ -1,0 +1,18 @@
+package securityintel
+
+import "testing"
+
+func TestSourceEndpointsForScanIgnoresWorkspaceFile(t *testing.T) {
+	workspace := WorkspaceSettings{
+		SourceEndpoints: map[string]string{"osv": "http://repo.invalid/querybatch"},
+	}
+	if got := SourceEndpointsForScan(workspace, nil); len(got) != 0 {
+		t.Fatalf("repo-controlled advisory endpoints were honored: %v", got)
+	}
+
+	operator := map[string]string{"osv": "https://mirror.example.com/querybatch"}
+	got := SourceEndpointsForScan(workspace, operator)
+	if len(got) != 1 || got["osv"] != operator["osv"] {
+		t.Fatalf("operator-provided advisory endpoints were not preserved: %v", got)
+	}
+}

@@ -60,6 +60,12 @@ func LoadWorkspaceSettings(root string) (WorkspaceSettings, error) {
 	return settings, nil
 }
 
+// SourceEndpointsForScan returns only operator-supplied advisory endpoints.
+// The workspace file is repository-controlled, so its SourceEndpoints are deliberately ignored.
+func SourceEndpointsForScan(_ WorkspaceSettings, operator map[string]string) map[string]string {
+	return operator
+}
+
 // SaveWorkspaceSettings scrive la configurazione di sicurezza di un progetto.
 func SaveWorkspaceSettings(root string, settings WorkspaceSettings) error {
 	if settings.Version == "" {

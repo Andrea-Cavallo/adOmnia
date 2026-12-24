@@ -53,12 +53,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	// SECURITY: se non ci si fida esplicitamente del workspace, azzeriamo le
-	// impostazioni che decido il risultato del gate o dove finiscono le query.
+	settings = workspaceSettingsForScan(settings, *trustWorkspace)
 	if !*trustWorkspace {
-		settings.Suppressions = nil
-		settings.SourceEndpoints = nil
-		settings.Offline = false
 		fmt.Fprintln(stderr, "secscan: ignoring repo-supplied .adomnia/dependency-security.json (use -trust-workspace-settings to honor it)")
 	}
 	cacheDirectory, err := os.UserCacheDir()
@@ -112,6 +108,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// workspaceSettingsForScan removes repo-controlled gate and network settings unless the operator opted in.
+func workspaceSettingsForScan(settings securityintel.WorkspaceSettings, trust bool) securityintel.WorkspaceSettings {
+	if trust {
+		return settings
+	}
+	settings.Suppressions = nil
+	settings.SourceEndpoints = nil
+	settings.Offline = false
+	return settings
 }
 
 func fail(stderr io.Writer, err error) int {
