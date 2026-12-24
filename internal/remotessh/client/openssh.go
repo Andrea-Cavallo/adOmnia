@@ -59,6 +59,7 @@ const (
 	CodeNoOpenSSH         = "openssh_missing"
 	CodeInvalidProfile    = "invalid_profile"
 	CodeInvalidTool       = "invalid_tool"
+	CodeInvalidPort       = "invalid_port"
 	CodeHostKeyUnknown    = "host_key_unknown"
 	CodeHostKeyChanged    = "host_key_changed"
 	CodeDNS               = "dns"

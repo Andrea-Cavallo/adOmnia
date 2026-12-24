@@ -35,6 +35,12 @@ func (s *remoteSession) noteWork(kind, remoteID string, payload any) {
 		delete(s.work, remoteID)
 	case "run.finished":
 		delete(s.work, remoteID)
+	case "debug.state":
+		if state["state"] == "terminated" {
+			delete(s.work, remoteID)
+			return
+		}
+		s.work[remoteID] = remoteWork{kind: kind, remoteID: remoteID, state: state}
 	}
 }
 
@@ -55,6 +61,9 @@ func (s *remoteSession) endWork(sessionID string) []map[string]any {
 		case "tests.updated":
 			id = sessionID + "~" + id
 			payload["runId"], payload["diagnostics"], payload["finishedAt"] = id, connectionLost, now
+		case "debug.state":
+			id = sessionID + "~" + id
+			payload["id"], payload["state"], payload["error"] = id, "terminated", connectionLost
 		default:
 			payload["message"] = connectionLost
 		}

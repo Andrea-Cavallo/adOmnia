@@ -110,9 +110,9 @@ func TestInvokeRefusesLocalAndUnlisted(t *testing.T) {
 	if _, err := m.Invoke(t.Context(), "OpenDocument", []any{"session-local", "a.go"}); err == nil {
 		t.Fatal("local session id was routed remotely")
 	}
-	_, err := m.Invoke(t.Context(), "StartDebug", []any{map[string]any{"sessionId": "ssh~c1~x"}})
+	_, err := m.Invoke(t.Context(), "StartJavaDebug", []any{map[string]any{"sessionId": "ssh~c1~x"}})
 	if e, ok := err.(*Error); !ok || e.Code != CodeUnsupported {
-		t.Fatalf("StartDebug error = %v, want unsupported", err)
+		t.Fatalf("StartJavaDebug error = %v, want unsupported", err)
 	}
 }
 

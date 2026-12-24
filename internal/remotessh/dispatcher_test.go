@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
@@ -28,6 +29,20 @@ func TestAllowlistAndNilSlices(t *testing.T) {
 		_, err := dispatcher.Invoke(t.Context(), "OpenProject", jsontext.Value(args))
 		if err == nil {
 			t.Fatalf("accepted %s", args)
+		}
+	}
+}
+func TestGoplsNeedsTrust(t *testing.T) {
+	service := codestudio.NewService(&MemoryStore{}, nil)
+	defer service.Shutdown()
+	session, err := service.OpenProject(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for method := range needsToolchain {
+		_, err := NewDispatcher(service).Invoke(t.Context(), method, jsontext.Value(`{"args":["`+string(session.ID)+`"]}`))
+		if err == nil || !strings.Contains(err.Error(), "trust this remote folder") {
+			t.Fatalf("%s before trust: %v", method, err)
 		}
 	}
 }

@@ -12,11 +12,12 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/tunnel"
 )
 
 // Serve runs one negotiated connection. EOF and close cancel all outstanding calls.
 // input must unblock Read when closed; the transport owner must also unblock output
-// on disconnect. Writes apply backpressure directly: there is no event/chunk queue.
+// on disconnect. Writes apply backpressure directly: there is no event queue, and tunnel data has a window per stream.
 // toolchains is where Go versions are installed (tools go in its sibling "tools"); empty disables installs.
 func Serve(input io.ReadCloser, output io.Writer, version, toolchains string) error {
 	return serve(input, output, version, func(s *codestudio.Service) invokeFunc {
@@ -74,6 +75,14 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 	})
 	// Shutdown first: it also releases a call blocked on a terminal that reads no input.
 	defer func() { cancel(); service.Shutdown(); workers.Wait() }()
+	tunnels := tunnel.New(func(frame protocol.Frame) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		frame.Version, frame.Generation = protocol.Version, generation
+		return stream.Write(frame)
+	}, true)
+	defer tunnels.Close()
 	invoke := bind(service)
 	payload, err := json.Marshal(protocol.Hello{Version: version, Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, MaxPending: protocol.MaxPending})
 	if err != nil {
@@ -108,6 +117,8 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 				stop()
 			}
 			mu.Unlock()
+		case protocol.Chunk:
+			tunnels.Handle(frame)
 		case protocol.Request:
 			mu.Lock()
 			if frame.ID == "" || pending[frame.ID] != nil || len(pending) >= protocol.MaxPending {

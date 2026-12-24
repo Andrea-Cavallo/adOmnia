@@ -98,9 +98,10 @@ func (r *RemoteSSH) OpenFolder(ctx context.Context, connectionID, path string) (
 
 // Invoke runs one allowlisted GoIDE method of a remote session (called by the generated proxy).
 func (r *RemoteSSH) Invoke(ctx context.Context, method string, args []any) (any, error) {
-	ctx, cancel := context.WithTimeout(ctx, client.InvokeTimeout(method))
+	limited, cancel := context.WithTimeout(ctx, client.InvokeTimeout(method))
 	defer cancel()
-	return r.manager.Invoke(ctx, method, args)
+	value, err := r.manager.Invoke(limited, method, args)
+	return settleCancelled(ctx, value, err)
 }
 
 // ServerTools detects go, git, gopls and dlv on the server of a trusted remote session.
@@ -115,6 +116,23 @@ func (r *RemoteSSH) SetServerTool(ctx context.Context, sessionID, tool, path str
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	return r.manager.SetServerTool(ctx, sessionID, tool, path)
+}
+
+// OpenTunnel makes a port of the server reachable on 127.0.0.1 of this computer. localPort 0 asks for the
+// same number; when it is taken the result has no tunnel but a free port to propose.
+func (r *RemoteSSH) OpenTunnel(ctx context.Context, sessionID string, remotePort, localPort int) (client.TunnelResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return r.manager.OpenTunnel(ctx, sessionID, remotePort, localPort)
+}
+
+func (r *RemoteSSH) CloseTunnel(sessionID string, localPort int) error {
+	return r.manager.CloseTunnel(sessionID, localPort)
+}
+
+// Tunnels lists the open tunnels of a connection; changes arrive as "remote-ssh:tunnels".
+func (r *RemoteSSH) Tunnels(connectionID string) []client.Tunnel {
+	return r.manager.Tunnels(connectionID)
 }
 
 // SessionMethods lets the frontend disable what remote sessions cannot do, with a reason.

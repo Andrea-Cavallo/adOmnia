@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"reflect"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 )
 
 // The frontend proxy routes GoIDE binding names to the helper's codestudio.Service methods of the
-// same name: every allowlisted name must exist on the GoIDE facade too.
+// same name (or the one in ServiceNames): every allowlisted name must exist on the GoIDE facade too.
 func TestRemoteSessionMethodsExistOnGoIDE(t *testing.T) {
 	goide, service := reflect.TypeFor[*GoIDE](), reflect.TypeFor[*codestudio.Service]()
 	for _, name := range remotessh.SessionMethods {
@@ -21,7 +22,11 @@ func TestRemoteSessionMethodsExistOnGoIDE(t *testing.T) {
 			t.Errorf("GoIDE has no binding %s", name)
 			continue
 		}
-		target, _ := service.MethodByName(name)
+		target, ok := service.MethodByName(cmp.Or(remotessh.ServiceNames[name], name))
+		if !ok {
+			t.Errorf("codestudio.Service has no method for %s", name)
+			continue
+		}
 		if binding.Type.NumIn() != target.Type.NumIn() {
 			t.Errorf("%s: GoIDE takes %d arguments, codestudio.Service %d", name, binding.Type.NumIn()-1, target.Type.NumIn()-1)
 		}

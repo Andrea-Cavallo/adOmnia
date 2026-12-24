@@ -262,6 +262,30 @@ func (s *Store) SetRunConfigurations(connectionID, root string, configs []map[st
 	return s.write("run-configurations.json", hosts)
 }
 
+// Breakpoints are the breakpoints saved for a folder of that connection.
+func (s *Store) Breakpoints(connectionID, root string) (savedBreakpoints, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string]savedBreakpoints{}
+	err := s.read("breakpoints.json", &hosts)
+	return hosts[connectionID][root], err
+}
+
+// SetBreakpoints replaces them.
+func (s *Store) SetBreakpoints(connectionID, root string, saved savedBreakpoints) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts := map[string]map[string]savedBreakpoints{}
+	if err := s.read("breakpoints.json", &hosts); err != nil {
+		return err
+	}
+	if hosts[connectionID] == nil {
+		hosts[connectionID] = map[string]savedBreakpoints{}
+	}
+	hosts[connectionID][root] = saved
+	return s.write("breakpoints.json", hosts)
+}
+
 func (s *Store) read(name string, target any) error {
 	data, err := os.ReadFile(filepath.Join(s.dir, name))
 	if errors.Is(err, os.ErrNotExist) {

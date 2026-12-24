@@ -93,21 +93,23 @@ type entry struct {
 	cancel   context.CancelFunc
 	logs     *LogRing
 	sessions map[string]*remoteSession // desktop session id → remote
+	tunnels  []*openTunnel
 }
 
 type remoteSession struct {
-	root     string
-	remoteID string
-	docs     map[string]remoteDocument // desktop document id → current helper document
-	// breakpoints by relative path: the helper keeps them in memory, so every new one gets them again.
-	breakpoints map[string]any
+	root        string
+	remoteID    string
+	docs        map[string]remoteDocument // desktop document id → current helper document
+	breakpoints savedBreakpoints
 	// terminals of the current helper process: they end with it and never survive a reconnect.
 	terminals map[string]remoteTerminal // desktop terminal id → helper terminal
 	trusted   bool                      // the user allowed tools: pushed again to every new helper
-	// runs are the runs and test runs of the current helper process, finished ones too.
+	// runs are the runs, test runs and debug sessions of the current helper process, finished ones too.
 	runs map[string]string // desktop run id → helper run id
 	// work are the runs and downloads in progress on the helper, by id: they end with it too.
 	work map[string]remoteWork
+	// servers are the languages whose server runs on the current helper.
+	servers map[string]bool
 }
 
 type remoteWork struct {
@@ -136,11 +138,29 @@ func (s *remoteSession) noteTerminal(desktopID, kind, remoteID string) {
 	}
 }
 
+// noteServer follows the language servers of the helper: they end with it, without a last status event.
+func (s *remoteSession) noteServer(payload any) {
+	status, _ := payload.(map[string]any)
+	language, _ := status["language"].(string)
+	if language == "" {
+		return
+	}
+	if status["state"] == "stopped" {
+		delete(s.servers, language)
+		return
+	}
+	if s.servers == nil {
+		s.servers = map[string]bool{}
+	}
+	s.servers[language] = true
+}
+
 // remoteDocument survives a reconnect: the helper derives document ids from its own session id,
 // so the desktop keeps the first id it saw and maps it to the current one.
 type remoteDocument struct {
 	path     string
 	remoteID string
+	external bool // a read-only source outside the project (SDK, module cache)
 }
 
 // ids maps the session and its open documents, desktop → helper or the reverse.
@@ -179,7 +199,8 @@ func (s *remoteSession) remember(opened any) {
 			return
 		}
 	}
-	s.docs[remoteID] = remoteDocument{path: path, remoteID: remoteID}
+	external, _ := document["external"].(bool)
+	s.docs[remoteID] = remoteDocument{path: path, remoteID: remoteID, external: external}
 }
 
 // NewManager creates a manager; emit may be nil.
@@ -394,9 +415,10 @@ func (m *Manager) watch(id string, conn *Conn) {
 	}
 }
 
-// endServerWork reports the shells, runs and downloads that went away with the helper: its own exit events
-// cannot arrive.
+// endServerWork closes the tunnels and reports the shells, runs and downloads that went away with the
+// helper: its own exit events cannot arrive.
 func (m *Manager) endServerWork(id string) {
+	m.closeTunnels(id, "")
 	m.mu.Lock()
 	var events []map[string]any
 	if current := m.conns[id]; current != nil {
@@ -413,6 +435,10 @@ func (m *Manager) endServerWork(id string) {
 			}
 			clear(session.terminals)
 			clear(session.runs)
+			for language := range session.servers {
+				events = append(events, map[string]any{"version": 1, "type": "lsp.status", "sessionId": sessionID, "resourceId": "", "sequence": 0, "timestamp": time.Now().UTC(), "payload": map[string]any{"sessionId": sessionID, "language": language, "state": "stopped", "restarts": 0}})
+			}
+			clear(session.servers)
 			events = append(events, session.endWork(sessionID)...)
 		}
 	}
@@ -649,7 +675,11 @@ func (m *Manager) reopenDocuments(ctx context.Context, id string, session *remot
 	docs := maps.Clone(session.docs)
 	m.mu.Unlock()
 	for docID, doc := range docs {
-		raw, err := m.call(ctx, id, "OpenDocument", session.remoteID, doc.path)
+		method := "OpenDocument"
+		if doc.external {
+			method = "OpenExternalDocument"
+		}
+		raw, err := m.call(ctx, id, method, session.remoteID, doc.path)
 		if err != nil {
 			continue
 		}
@@ -662,20 +692,8 @@ func (m *Manager) reopenDocuments(ctx context.Context, id string, session *remot
 			continue
 		}
 		m.mu.Lock()
-		session.docs[docID] = remoteDocument{path: doc.path, remoteID: opened.Document.ID}
+		session.docs[docID] = remoteDocument{path: doc.path, remoteID: opened.Document.ID, external: doc.external}
 		m.mu.Unlock()
-	}
-}
-
-// restoreBreakpoints gives them to a new helper; the file of one may be gone, and the others still count.
-func (m *Manager) restoreBreakpoints(ctx context.Context, id string, session *remoteSession) {
-	m.mu.Lock()
-	breakpoints := maps.Clone(session.breakpoints)
-	m.mu.Unlock()
-	for path, list := range breakpoints {
-		if _, err := m.call(ctx, id, "SetBreakpoints", session.remoteID, path, list); err != nil {
-			m.log(id, "breakpoints of "+path+" not restored: "+err.Error())
-		}
 	}
 }
 
@@ -722,6 +740,12 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 	if err := m.restoreRunConfigurations(ctx, id, root, remoteID); err != nil {
 		m.log(id, "run configurations not restored: "+err.Error())
 	}
+	var breakpoints savedBreakpoints
+	if m.Store != nil {
+		if breakpoints, err = m.Store.Breakpoints(id, root); err != nil {
+			m.log(id, "breakpoints not restored: "+err.Error())
+		}
+	}
 	m.mu.Lock()
 	current := m.conns[id]
 	if desktopID == "" {
@@ -735,17 +759,18 @@ func (m *Manager) openRemote(ctx context.Context, id, path, desktopID string) (m
 		desktopID = SessionPrefix + id + "~" + newID()
 	}
 	previous := current.sessions[desktopID]
-	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, breakpoints: map[string]any{}, terminals: map[string]remoteTerminal{}, trusted: trusted, runs: map[string]string{}, work: map[string]remoteWork{}}
+	fresh := previous == nil || previous.remoteID != remoteID
+	opened := &remoteSession{root: root, remoteID: remoteID, docs: map[string]remoteDocument{}, breakpoints: breakpoints, terminals: map[string]remoteTerminal{}, trusted: trusted, runs: map[string]string{}, work: map[string]remoteWork{}}
 	if previous != nil {
 		maps.Copy(opened.docs, previous.docs)
-		maps.Copy(opened.breakpoints, previous.breakpoints)
-		if previous.remoteID == remoteID {
-			opened.terminals, opened.runs, opened.work = previous.terminals, previous.runs, previous.work // the same helper session, reopened
+		opened.breakpoints = previous.breakpoints
+		if !fresh {
+			opened.terminals, opened.runs, opened.work, opened.servers = previous.terminals, previous.runs, previous.work, previous.servers // the same helper session, reopened
 		}
 	}
 	current.sessions[desktopID] = opened
 	m.mu.Unlock()
-	if previous != nil && previous.remoteID != remoteID {
+	if fresh {
 		m.reopenDocuments(ctx, id, opened)
 		m.restoreBreakpoints(ctx, id, opened)
 	}
@@ -854,6 +879,7 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		m.mu.Lock()
 		delete(current.sessions, sessionID)
 		m.mu.Unlock()
+		m.closeTunnels(id, sessionID)
 		m.emit("remote-ssh:state", m.status(id))
 	}
 	var result any
@@ -887,12 +913,7 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		}
 	case "CloseTerminal":
 		delete(session.terminals, target)
-	case "SetBreakpoints":
-		if len(args) > 2 {
-			path, _ := args[1].(string)
-			session.breakpoints[path] = args[2]
-		}
-	case "OpenDocument":
+	case "OpenDocument", "OpenExternalDocument":
 		session.remember(result)
 	case "CloseDocument":
 		if len(args) > 1 {
@@ -901,7 +922,15 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 		}
 	}
 	toDesktop := session.ids(sessionID, true)
+	var saveErr error
+	if session.noteBreakpoints(method, args) && m.Store != nil {
+		// Under the lock: two quick changes must reach the file in order.
+		saveErr = m.Store.SetBreakpoints(id, session.root, session.breakpoints)
+	}
 	m.mu.Unlock()
+	if saveErr != nil {
+		m.log(id, "breakpoints not saved: "+saveErr.Error())
+	}
 	return rewrite(result, id, toDesktop, true), nil
 }
 
@@ -937,10 +966,13 @@ func (m *Manager) forwardEvent(id string, generation uint64, frame protocol.Fram
 	for desktopID, s := range current.sessions {
 		if s.remoteID == event["sessionId"] {
 			s.noteTerminal(desktopID, kind, remoteID)
-			if strings.HasPrefix(kind, "run.") || kind == "tests.updated" {
+			if strings.HasPrefix(kind, "run.") || kind == "tests.updated" || kind == "debug.state" {
 				s.noteRun(desktopID, remoteID)
 			}
 			s.noteWork(kind, remoteID, event["payload"])
+			if kind == "lsp.status" {
+				s.noteServer(event["payload"])
+			}
 		}
 		maps.Copy(ids, s.ids(desktopID, true))
 	}

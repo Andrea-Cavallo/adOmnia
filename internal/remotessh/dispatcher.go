@@ -2,6 +2,7 @@
 package remotessh
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -37,7 +38,7 @@ func (s *MemoryStore) Save(data []byte) error {
 
 // SessionMethods are the GoIDE methods a remote session may call; the first argument (or its
 // sessionId field) is the session. The desktop refuses every other name before it reaches the wire.
-// Each name is the same method on codestudio.Service.
+// Each name is the same method on codestudio.Service, except those in ServiceNames.
 var SessionMethods = []string{
 	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
@@ -56,13 +57,42 @@ var SessionMethods = []string{
 	"StartConfiguredRun", "StartConfiguredBuild", "SaveRunConfiguration", "DuplicateRunConfiguration",
 	"RenameRunConfiguration", "ReorderRunConfigurations", "DeleteRunConfiguration",
 	"StartTests", "GetTestRun", "GetTestOutput", "ListTestRuns", "AffectedTestPackages",
-	// Breakpoints (P2.8): kept per session on the server; the debugger that uses them comes with P4.1.
-	"ListBreakpoints", "SetBreakpoints",
+	// Breakpoints (P2.8, P4.1): kept per session on the server, and on the desktop for the next helper.
+	"ListBreakpoints", "SetBreakpoints", "ListFunctionBreakpoints", "SetFunctionBreakpoints",
+	"ListExceptionBreakpoints", "SetExceptionBreakpoints",
+	// Go debugger (P4.1): Delve of the server, started only in a trusted project. It listens on the loopback of
+	// the server for the helper alone. A debug id carries its session like a terminal id.
+	"DetectDelve", "StartDebug", "StopDebug", "ListDebugSessions", "DebugStep", "DebugRunToCursor", "DebugThreads",
+	"DebugStackTrace", "DebugGoroutines", "DebugGoroutineCreation", "DebugPendingDefers", "DebugScopes",
+	"DebugVariables", "DebugEvaluate", "DebugReadMemory", "DebugShowRegisters", "DebugDisassemble",
+	// Go code intelligence (P3.1): gopls of the server, started only in a trusted project.
+	"DetectGopls", "StartLanguageServer", "RestartLanguageServer", "StartAutomaticLanguageServer",
+	"RestartAutomaticLanguageServer", "StopLanguageServer", "GetLanguageServerStatus", "GetLanguageServerLog",
+	"UpdateDocumentBuffer", "OpenExternalDocument", "ListExternalDirectory", "Completion", "Hover", "SignatureHelp",
+	"Locations", "DocumentSymbols", "WorkspaceSymbols", "FormatDocument", "CodeActions", "ResolveCodeAction",
+	"OrganizeImports", "SemanticTokens", "InlayHints", "DocumentHighlights", "RecursiveCalls", "PrepareHierarchy",
+	"ExpandHierarchy", "HierarchyPreview", "QuickDefinition", "ImplementationMarkers",
+	// Refactorings (P3.2): they only compute a change; the desktop previews it and applies it to the buffers.
+	"PrepareRename", "Rename", "ChangeSignature", "MoveSymbol",
 	// Git (P2.7): runs on the server with its credentials, only in a trusted folder. RepoGit carries the
 	// repository operations of the Git panel (RepoGitMethods).
 	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",
 	"VCSBlame", "VCSChangedSymbols", "VCSPatchLines", "VCSCommitFiles", "VCSCheckout", "VCSStage", "VCSRevert",
 	"VCSPull", "VCSPush", "RepoGit",
+}
+
+// ServiceNames maps the GoIDE bindings whose codestudio.Service method has another name.
+var ServiceNames = map[string]string{
+	"StartLanguageServer": "StartLanguageServerFromUser", "RestartLanguageServer": "RestartLanguageServerFromUser",
+	"StartAutomaticLanguageServer": "StartLanguageServer", "RestartAutomaticLanguageServer": "RestartLanguageServer",
+	"GetLanguageServerStatus": "LanguageServerStatus", "GetLanguageServerLog": "LanguageServerLog",
+}
+
+// needsToolchain are the methods that use GOPATH, GOROOT or the module cache, unknown to a new helper.
+var needsToolchain = map[string]bool{
+	"DetectGopls": true, "StartLanguageServer": true, "RestartLanguageServer": true, "StartAutomaticLanguageServer": true,
+	"RestartAutomaticLanguageServer": true, "OpenExternalDocument": true, "ListExternalDirectory": true,
+	"MoveSymbol": true, "DetectDelve": true, "StartDebug": true,
 }
 
 // helperMethods are called by the desktop itself, outside a session.
@@ -85,7 +115,7 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 		if methods[name].IsValid() {
 			continue // not a Service method
 		}
-		method := value.MethodByName(name)
+		method := value.MethodByName(cmp.Or(ServiceNames[name], name))
 		if !method.IsValid() {
 			panic("remotessh: allowlisted method missing on codestudio.Service: " + name)
 		}
@@ -116,6 +146,18 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	if err := d.tools.trustedGit(method, call.Args); err != nil {
 		return nil, err
 	}
+	if needsToolchain[method] && len(call.Args) > 0 {
+		sessionID, err := sessionOf(call.Args[0])
+		if err != nil {
+			return nil, err
+		}
+		if err := d.tools.requireTrust(sessionID); err != nil {
+			return nil, err // even reading the version of gopls runs it
+		}
+		if err := d.tools.service.EnsureToolchain(sessionID); err != nil {
+			return nil, err
+		}
+	}
 	result, err := callMethod(ctx, fn, call.Args)
 	if err != nil {
 		return nil, err
@@ -123,6 +165,20 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	// JSON v2 encodes nil slices as [], including nested result fields.
 	// Linux file names and program output need not be UTF-8: invalid bytes become U+FFFD.
 	return json.Marshal(result, jsontext.AllowInvalidUTF8(true))
+}
+
+// sessionOf reads the session of a call: its first argument, or the sessionId field of a request.
+func sessionOf(raw jsontext.Value) (string, error) {
+	if raw.Kind() != '{' {
+		var sessionID string
+		err := unmarshalArg(raw, &sessionID)
+		return sessionID, err
+	}
+	var request struct {
+		SessionID string `json:"sessionId"`
+	}
+	err := unmarshalArg(raw, &request)
+	return request.SessionID, err
 }
 
 func unmarshalArg(raw jsontext.Value, target any) error {

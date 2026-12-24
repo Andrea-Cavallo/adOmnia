@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"slices"
+	"strings"
 )
 
 // runConfigurationChanges are the calls after which the desktop saves the run configurations again.
@@ -24,7 +25,7 @@ func (s *remoteSession) noteRun(desktopID, remoteID string) {
 func (s *remoteSession) noteStarted(desktopID, method string, result any) {
 	key := ""
 	switch method {
-	case "StartRun", "StartConfiguredRun", "StartConfiguredBuild", "RestartRun", "InstallGopls", "InstallDelve":
+	case "StartRun", "StartConfiguredRun", "StartConfiguredBuild", "RestartRun", "InstallGopls", "InstallDelve", "StartDebug":
 		key = "id"
 	case "StartTests":
 		key = "runId"
@@ -37,10 +38,13 @@ func (s *remoteSession) noteStarted(desktopID, method string, result any) {
 // deadResource answers a call about a terminal or run that ended with its connection.
 func deadResource(method string) error {
 	switch method {
-	case "CloseTerminal", "ForgetRun", "StopRun":
+	case "CloseTerminal", "ForgetRun", "StopRun", "StopDebug":
 		return nil // already gone: only the tab is left to close
 	case "RestartRun", "WriteRunInput", "GetTestRun", "GetTestOutput":
 		return &Error{Code: CodeDisconnected, Message: "This run ended with its connection. Start it again."}
+	}
+	if strings.HasPrefix(method, "Debug") {
+		return &Error{Code: CodeDisconnected, Message: "This debug session ended with its connection. Start it again."}
 	}
 	return &Error{Code: CodeDisconnected, Message: "This terminal ended with its connection. Open a new one."}
 }

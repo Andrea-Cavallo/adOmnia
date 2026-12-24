@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/protocol"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/tunnel"
 )
 
 // Conn is one running helper reached through one ssh process (no PTY; stdout = frames,
@@ -28,6 +29,7 @@ type Conn struct {
 	hello      protocol.Hello
 	logs       *LogRing
 	onEvent    func(protocol.Frame)
+	tunnels    *tunnel.Mux
 
 	seq     atomic.Uint64
 	mu      sync.Mutex
@@ -75,6 +77,7 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 		}
 	}()
 	c := &Conn{generation: generation, cmd: cmd, stdin: stdin, stream: &protocol.Stream{Reader: bufio.NewReaderSize(stdout, 64<<10), Writer: stdin}, logs: logs, onEvent: onEvent, slots: make(chan struct{}, maxInFlight), pending: map[string]chan protocol.Frame{}, done: make(chan struct{})}
+	c.tunnels = tunnel.New(c.sendTunnel, false)
 	hello, err := c.handshake()
 	if err != nil {
 		c.kill()
@@ -153,6 +156,8 @@ func (c *Conn) readLoop() {
 			if c.onEvent != nil {
 				c.onEvent(frame)
 			}
+		case protocol.Chunk:
+			c.tunnels.Handle(frame)
 		}
 	}
 }
@@ -211,6 +216,20 @@ func (c *Conn) Call(ctx context.Context, method string, args []jsontext.Value) (
 	}
 }
 
+func (c *Conn) sendTunnel(frame protocol.Frame) error {
+	frame.Version, frame.Generation = protocol.Version, c.generation
+	return c.stream.Write(frame)
+}
+
+func (c *Conn) ended() bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Conn) forget(id string) {
 	c.mu.Lock()
 	delete(c.pending, id)
@@ -246,6 +265,7 @@ func (c *Conn) shutdown() {
 		delete(c.pending, id)
 	}
 	c.mu.Unlock()
+	c.tunnels.Close()
 	_ = c.stdin.Close()
 	_ = c.cmd.Wait()
 	close(c.done)
