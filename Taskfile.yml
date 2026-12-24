@@ -70,7 +70,6 @@ tasks:
   build:
     summary: Build adOmnia for the current platform.
     cmds:
-      - task: remote-ssh:build
       - task: '{{OS}}:build'
 
   package:
