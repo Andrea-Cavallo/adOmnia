@@ -8,6 +8,8 @@ import (
 )
 
 func TestMCPEnvironmentLifecyclePersistsSecretsAndSupportsMerge(t *testing.T) {
+	// SECURITY(F-1381cb4acc): upsert/delete environment ora richiedono il gate --write.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	root := exportTestCollection(t, "{{baseUrl}}", "200")
 	environment := map[string]any{
 		"name": "dev",
