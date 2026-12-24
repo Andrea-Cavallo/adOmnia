@@ -35,7 +35,7 @@ func scriptError(err error, out captured, code, message string) error {
 
 func parsePlatform(output string) (Platform, error) {
 	values := map[string]string{}
-	for _, line := range strings.Split(output, "\n") {
+	for line := range strings.SplitSeq(output, "\n") {
 		if key, value, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
 			values[key] = value
 		}
@@ -149,12 +149,12 @@ func helperDirName(name string) bool {
 		return false
 	}
 	for _, c := range name[:i] {
-		if !('a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9' || c == '.' || c == '_' || c == '-') {
+		if ('a' > c || c > 'z') && ('A' > c || c > 'Z') && ('0' > c || c > '9') && c != '.' && c != '_' && c != '-' {
 			return false
 		}
 	}
 	for _, c := range name[i+1:] {
-		if !('0' <= c && c <= '9' || 'a' <= c && c <= 'f') {
+		if ('0' > c || c > '9') && ('a' > c || c > 'f') {
 			return false
 		}
 	}
@@ -170,7 +170,7 @@ func (t *Transport) ListHelperDirs(ctx context.Context, p Profile) ([]string, er
 		return nil, scriptError(err, out, CodePermission, "Cannot list ~/.adomnia-server on the server.")
 	}
 	var names []string
-	for _, line := range strings.Split(string(out.stdout), "\n") {
+	for line := range strings.SplitSeq(string(out.stdout), "\n") {
 		if name := strings.TrimSpace(line); name != "" {
 			names = append(names, name)
 		}

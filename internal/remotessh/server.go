@@ -175,9 +175,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 			callCtx, stop := context.WithCancel(ctx)
 			pending[frame.ID] = stop
 			mu.Unlock()
-			workers.Add(1)
-			go func() {
-				defer workers.Done()
+			workers.Go(func() {
 				defer func() { stop(); mu.Lock(); delete(pending, frame.ID); mu.Unlock() }()
 				result, err := invoke(callCtx, frame.Method, frame.Payload)
 				if ctx.Err() != nil {
@@ -194,7 +192,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 				frame.Kind = protocol.Response
 				frame.Payload = result
 				send(frame)
-			}()
+			})
 		default:
 			return fmt.Errorf("unexpected client frame kind %q", frame.Kind)
 		}

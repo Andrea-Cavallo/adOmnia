@@ -6,6 +6,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -139,7 +140,7 @@ func TestFixtureSSH02ChangedKeyBlocksBeforeHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := m.Connect(t.Context(), targetA.with(key))
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok || e.Code != CodeHostKeyChanged || !strings.Contains(e.Detail, "SHA256:") {
 		t.Fatalf("err = %v, want host_key_changed with presented fingerprint", err)
 	}
@@ -235,21 +236,22 @@ func TestFixtureCancelDuringEachPhaseLeavesNoProcess(t *testing.T) {
 				if s != phase {
 					return
 				}
-				if phase == StateInstalling {
+				switch phase {
+				case StateInstalling:
 					time.AfterFunc(400*time.Millisecond, cancel) // mid-transfer: kills a running ssh
-				} else if phase == StateReady {
+				case StateReady:
 					go func() {
 						for _, st := range m.Statuses() {
 							m.Cancel(st.ConnectionID)
 						}
 					}()
-				} else {
+				default:
 					cancel()
 				}
 			}
 			result, err := m.Connect(ctx, targetA.with(key))
 			if phase != StateReady {
-				if e, ok := err.(*Error); !ok || e.Code != CodeCancelled {
+				if e, ok := errors.AsType[*Error](err); !ok || e.Code != CodeCancelled {
 					t.Fatalf("err = %v (state %s), want cancelled", err, result.Status.State)
 				}
 			}

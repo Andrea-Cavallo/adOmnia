@@ -91,8 +91,7 @@ func startHelper(ctx context.Context, t *Transport, p Profile, path string, gene
 		if ctx.Err() != nil {
 			return nil, &Error{Code: CodeCancelled, Message: "Cancelled."}
 		}
-		var sshErr *Error
-		if errors.As(err, &sshErr) {
+		if _, ok := errors.AsType[*Error](err); ok {
 			return nil, err
 		}
 		return nil, &Error{Code: CodeHandshake, Message: "The helper did not answer with a valid handshake. A shell startup file that prints to stdout can cause this.", Detail: lastLines(logs.Text()+"\n"+err.Error(), 3)}

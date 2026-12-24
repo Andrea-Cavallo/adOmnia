@@ -530,9 +530,7 @@ func (m *Manager) Reconnect(ctx context.Context, id string) (ConnectResult, erro
 	}
 	m.mu.Lock()
 	sessions := make(map[string]*remoteSession, len(current.sessions))
-	for desktopID, s := range current.sessions {
-		sessions[desktopID] = s
-	}
+	maps.Copy(sessions, current.sessions)
 	m.mu.Unlock()
 	for desktopID, s := range sessions {
 		if _, err := m.openRemote(ctx, result.Status.ConnectionID, s.root, desktopID); err != nil {
