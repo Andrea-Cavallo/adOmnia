@@ -363,10 +363,32 @@ function readCells(model: Element): DiagramGraph {
 }
 
 /** A compressed page: Base64 of raw-deflated, URI-encoded XML. */
+const MAX_INFLATED_PAGE_BYTES = 16 * 1024 * 1024
+
 async function inflatePage(text: string): Promise<string> {
   const bytes = Uint8Array.from(atob(text.trim()), (char) => char.charCodeAt(0))
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  return decodeURIComponent(await new Response(stream).text())
+  // Read with a byte budget: a crafted page must not decompress into gigabytes.
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_INFLATED_PAGE_BYTES) {
+      await reader.cancel()
+      throw new DrawioFormatError('decompressed page exceeds the size limit')
+    }
+    chunks.push(value)
+  }
+  const inflated = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    inflated.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return decodeURIComponent(new TextDecoder().decode(inflated))
 }
 
 export class DrawioFormatError extends Error {}

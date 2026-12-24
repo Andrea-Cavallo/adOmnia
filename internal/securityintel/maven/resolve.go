@@ -73,7 +73,7 @@ func (r *Resolver) resolveLocal(pomPath string, options securityintel.ResolveOpt
 	if repository == "" {
 		repository = LocalRepository(r.Environment)
 	}
-	chain, properties, managed, warnings, err := r.loadModel(pomPath, repository)
+	chain, properties, managed, warnings, err := r.loadModel(pomPath, repository, options.Root)
 	if err != nil {
 		return Result{}, err
 	}
@@ -171,7 +171,7 @@ func (r *Resolver) resolveLocal(pomPath string, options securityintel.ResolveOpt
 
 	// Transitive: visita dei POM della repository locale, senza Maven. Completa solo se nessun POM manca.
 	if repository != "" {
-		walked := r.walkTransitive(seeds, managed, repository, pomPath)
+		walked := r.walkTransitive(seeds, managed, repository, pomPath, options.Root)
 		result.Components = append(result.Components, walked.Components...)
 		result.Warnings = append(result.Warnings, transitiveWarnings(walked)...)
 		result.Transitive = walked.Missing == 0 && !walked.Truncated
@@ -184,7 +184,7 @@ func (r *Resolver) resolveLocal(pomPath string, options securityintel.ResolveOpt
 
 // loadModel risale la catena dei parent POM e raccoglie proprietà, dipendenze e
 // versioni gestite, includendo i BOM importati.
-func (r *Resolver) loadModel(pomPath, repository string) ([]POM, map[string]string, map[string]managedVersion, []string, error) {
+func (r *Resolver) loadModel(pomPath, repository, root string) ([]POM, map[string]string, map[string]managedVersion, []string, error) {
 	var chain []POM
 	properties := map[string]string{}
 	managed := map[string]managedVersion{}
@@ -237,7 +237,7 @@ func (r *Resolver) loadModel(pomPath, repository string) ([]POM, map[string]stri
 		if !ok {
 			break
 		}
-		next := parentPath(pom, parent, current)
+		next := parentPath(pom, parent, current, parentRoots(pomPath, repository, root))
 		if next == "" || !isFile(next) {
 			// Un POM della repository locale non ha un parent a ../pom.xml: sta anch'esso nella repository.
 			next = PomPath(repository, parent)
@@ -289,16 +289,52 @@ func (r *Resolver) mergeBOM(bomPath, repository string, properties map[string]st
 	return warnings
 }
 
+// parentRoots are the trees a pom-controlled <relativePath> may point into: the
+// local repository always, plus the project directory when the chain starts outside
+// it. Anything else falls back to the repository lookup, like Maven does.
+func parentRoots(pomPath, repository, root string) []string {
+	if root == "" {
+		// Chiamate dirette al Resolver senza root di scansione: comportamento legacy.
+		return nil
+	}
+	roots := []string{repository, root}
+	return roots
+}
+
+// pathWithin reports whether path is root or a descendant of root (lexical, after Clean).
+func pathWithin(root, path string) bool {
+	if root == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
 // parentPath decide dove cercare il parent POM: il relativePath del pom se porta a un
-// file, altrimenti la repository locale.
-func parentPath(pom POM, parent Coordinate, current string) string {
+// file dentro le radici consentite, altrimenti la repository locale.
+func parentPath(pom POM, parent Coordinate, current string, roots []string) string {
 	if pom.Parent != nil && pom.Parent.RelativePath != "" && pom.Parent.RelativePath != "non-existent" {
-		candidate := filepath.Join(filepath.Dir(current), filepath.FromSlash(pom.Parent.RelativePath))
-		if isFile(candidate) {
-			return candidate
-		}
-		if isFile(filepath.Join(candidate, "pom.xml")) {
-			return filepath.Join(candidate, "pom.xml")
+		relative := filepath.FromSlash(pom.Parent.RelativePath)
+		if !filepath.IsAbs(relative) && filepath.VolumeName(relative) == "" {
+			candidate := filepath.Clean(filepath.Join(filepath.Dir(current), relative))
+			allowed := roots == nil
+			for _, root := range roots {
+				if pathWithin(root, candidate) {
+					allowed = true
+					break
+				}
+			}
+			if allowed {
+				if isFile(candidate) {
+					return candidate
+				}
+				if isFile(filepath.Join(candidate, "pom.xml")) {
+					return filepath.Join(candidate, "pom.xml")
+				}
+			}
 		}
 	}
 	return ""

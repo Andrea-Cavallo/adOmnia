@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { DiagramFromMarkdown } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/app'
 import type { BlueprintFile } from '@/lib/diagrams/importFile'
 import { useDiagramStudio } from '@/stores/diagramStudio'
+import { readTextFileCapped } from '../../lib/fileUtils'
 
 export type GenerateMode = 'markdown' | 'sequence'
 
@@ -100,7 +101,7 @@ export function GenerateDialog({ mode, onClose }: { mode: GenerateMode; onClose:
               <input ref={fileInput} type="file" accept=".md,.markdown,.txt,text/markdown" hidden onChange={(event) => {
                 const file = event.target.files?.[0]
                 event.target.value = ''
-                if (file) void file.text().then(setText)
+                if (file) void readTextFileCapped(file).then(setText).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not read the file'))
               }} />
             </>
           )}

@@ -42,7 +42,7 @@ func writeUnique(dir, name, content string) (string, error) {
 			candidate = fmt.Sprintf("%s (%d)%s", stem, attempt, ext)
 		}
 		path := filepath.Join(dir, candidate)
-		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G304 G302 -- a new file on the user's Desktop, by their drag
+		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 G302 -- a new file on the user's Desktop, by their drag
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}

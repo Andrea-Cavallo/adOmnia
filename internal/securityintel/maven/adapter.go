@@ -62,6 +62,9 @@ func (*Adapter) Discover(ctx context.Context, root string) ([]securityintel.Targ
 
 // Resolve implementa securityintel.EcosystemAdapter.
 func (a *Adapter) Resolve(ctx context.Context, target securityintel.Target, options securityintel.ResolveOptions) (securityintel.Resolution, error) {
+	if options.Root == "" {
+		options.Root = target.Root
+	}
 	if isGradleManifest(target.Manifest) {
 		return a.Resolver.resolveGradle(ctx, target.Manifest)
 	}

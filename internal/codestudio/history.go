@@ -21,7 +21,7 @@ const (
 )
 
 // sensitiveHistoryPatterns: file che non entrano mai nella local history, perché spesso contengono segreti.
-var sensitiveHistoryPatterns = []string{".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "id_rsa*", "id_ed25519*", ".netrc", "*.kdbx"}
+var sensitiveHistoryPatterns = []string{".env", ".env.*", "*.env", ".envrc", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", ".netrc", "*.kdbx"}
 
 // HistoryRevision è una versione salvata di un file, senza contenuto.
 type HistoryRevision struct {

@@ -1,4 +1,5 @@
 import type { FlowStressConfig, StressRun } from '@/lib/flowStress'
+import { csvFormulaSafe } from '@/lib/fileUtils'
 import type { FlowGraphDefinition } from '@/lib/flowStorage'
 import type { StepStats, StressSample, StressStats } from '@/lib/flowStressStats'
 import { analyzeStressRun } from '@/lib/flowStressAnalysis'
@@ -69,7 +70,7 @@ const CSV_COLUMNS = ['t_ms', 'vu', 'iteration', 'phase', 'measured', 'step', 'st
 
 function csvCell(value: string | number | undefined): string {
   if (value === undefined) return ''
-  const text = String(value)
+  const text = csvFormulaSafe(String(value))
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

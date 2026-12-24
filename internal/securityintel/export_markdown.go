@@ -19,7 +19,7 @@ func MarkdownReport(report ScanReport) string {
 	}
 	out.WriteString("## Summary\n\n| Priority | Vulnerability | Component | Reachability | Fix |\n| --- | --- | --- | --- | --- |\n")
 	for _, f := range report.Findings {
-		fmt.Fprintf(&out, "| %s | %s | %s %s | %s | %s |\n", f.Risk.Band, cell(f.Advisory.ID), cell(f.Component.Name), cell(f.Component.Version), f.Reachability, fixOf(f))
+		fmt.Fprintf(&out, "| %s | %s | %s %s | %s | %s |\n", f.Risk.Band, cell(f.Advisory.ID), cell(f.Component.Name), cell(f.Component.Version), cell(string(f.Reachability)), cell(fixOf(f)))
 	}
 	out.WriteString("\n## Findings\n")
 	for _, f := range report.Findings {
@@ -27,16 +27,16 @@ func MarkdownReport(report ScanReport) string {
 		if f.Ignored != nil {
 			status = " _(suppressed)_"
 		}
-		fmt.Fprintf(&out, "\n### %s — %s%s\n\n", f.Advisory.ID, firstNonEmpty(f.Advisory.Summary, "vulnerability"), status)
-		fmt.Fprintf(&out, "- **Priority:** %s\n- **Component:** `%s` %s (%s)\n- **Reachability:** %s\n- **Fix:** %s\n", f.Risk.Band, f.Component.Name, f.Component.Version, originOf(f), f.Reachability, fixOf(f))
+		fmt.Fprintf(&out, "\n### %s — %s%s\n\n", mdText(f.Advisory.ID), mdText(firstNonEmpty(f.Advisory.Summary, "vulnerability")), status)
+		fmt.Fprintf(&out, "- **Priority:** %s\n- **Component:** `%s` %s (%s)\n- **Reachability:** %s\n- **Fix:** %s\n", f.Risk.Band, mdText(f.Component.Name), mdText(f.Component.Version), originOf(f), mdText(string(f.Reachability)), mdText(fixOf(f)))
 		if len(f.Advisory.Aliases) > 0 {
-			fmt.Fprintf(&out, "- **Aliases:** %s\n", strings.Join(f.Advisory.Aliases, ", "))
+			fmt.Fprintf(&out, "- **Aliases:** %s\n", mdText(strings.Join(f.Advisory.Aliases, ", ")))
 		}
 		if f.Remediation.IndirectVia != "" {
-			fmt.Fprintf(&out, "- **Brought in by:** %s\n", f.Remediation.IndirectVia)
+			fmt.Fprintf(&out, "- **Brought in by:** %s\n", mdText(f.Remediation.IndirectVia))
 		}
 		for _, reference := range f.Advisory.References {
-			fmt.Fprintf(&out, "- %s\n", reference)
+			fmt.Fprintf(&out, "- %s\n", mdText(reference))
 		}
 	}
 	return out.String()
@@ -57,6 +57,25 @@ func fixOf(f Finding) string {
 }
 
 func cell(value string) string { return strings.ReplaceAll(value, "|", `\|`) }
+
+// mdText neutralizes markdown metacharacters in free text from advisories and
+// components: the report is exported and often handed to an AI triage, so a
+// crafted advisory must not inject headings, links or images.
+func mdText(value string) string {
+	replacer := strings.NewReplacer(
+		"\\", "\\\\",
+		"`", "\\`",
+		"*", "\\*",
+		"_", "\\_",
+		"[", "\\[",
+		"]", "\\]",
+		"<", "\\<",
+		">", "\\>",
+		"#", "\\#",
+		"|", "\\|",
+	)
+	return replacer.Replace(strings.ReplaceAll(value, "\n", " "))
+}
 
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {

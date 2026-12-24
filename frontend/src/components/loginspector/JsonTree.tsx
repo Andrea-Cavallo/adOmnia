@@ -88,8 +88,13 @@ function collectPaths(value: unknown, path: string, out: Set<string>, budget?: {
   }
 }
 
+const MAX_SEARCH_DEPTH = 64
+const MAX_SEARCH_NODES = 100_000
+
 /** Flat list of every leaf whose key or value matches, used while searching. */
-function searchRows(value: unknown, path: string, key: string, depth: number, needle: string, out: TreeRow[]): void {
+function searchRows(value: unknown, path: string, key: string, depth: number, needle: string, out: TreeRow[], budget: { nodes: number }): void {
+  if (depth > MAX_SEARCH_DEPTH || budget.nodes <= 0) return
+  budget.nodes--
   const kind = kindOf(value)
   const entries = childEntries(value)
   const haystack = `${key} ${kind === 'object' || kind === 'array' ? '' : String(value)}`.toLowerCase()
@@ -98,7 +103,7 @@ function searchRows(value: unknown, path: string, key: string, depth: number, ne
   }
   const isArray = kind === 'array'
   for (const [childKey, childValue] of entries) {
-    searchRows(childValue, joinPath(path, childKey, isArray), childKey, depth + 1, needle, out)
+    searchRows(childValue, joinPath(path, childKey, isArray), childKey, depth + 1, needle, out, budget)
   }
 }
 
@@ -158,7 +163,7 @@ export function JsonTree({ value, title, className, actions, startExpanded = 0, 
   const rows = useMemo(() => {
     const out: TreeRow[] = []
     const needle = search.trim().toLowerCase()
-    if (needle) searchRows(value, '$', '$', 0, needle, out)
+    if (needle) searchRows(value, '$', '$', 0, needle, out, { nodes: MAX_SEARCH_NODES })
     else flatten(value, '$', '$', 0, expanded, out)
     return out
   }, [value, expanded, search])

@@ -1,3 +1,5 @@
+import { MAX_FILE_BYTES } from './fileUtils'
+
 export type DroppedDocument = { kind: 'markdown'; name: string; text: string } | { kind: 'mermaid'; name: string; text: string }
 
 export type RoutedToolFile =
@@ -35,6 +37,10 @@ const PEM_ARMOR = /^\s*-----BEGIN [A-Z0-9 ]+-----/
 
 export async function routeGlobalDropFile(file: File): Promise<GlobalDropFile> {
   const lower = file.name.toLowerCase()
+  // A dropped file is read whole into the renderer: refuse oversized ones.
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error(`${file.name} is too large to open (max ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MiB)`)
+  }
 
   if (lower.endsWith('.class')) {
     return { kind: 'class', name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }

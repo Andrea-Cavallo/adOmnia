@@ -56,12 +56,20 @@ func StartSQLProxy(kind, target string, port int, record func(Statement)) (*SQLP
 
 func (p *SQLProxy) accept() {
 	defer p.wg.Done()
+	sem := make(chan struct{}, maxSQLProxyConnections)
 	for {
 		client, err := p.listener.Accept()
 		if err != nil {
 			return
 		}
+		select {
+		case sem <- struct{}{}:
+		default:
+			_ = client.Close()
+			continue
+		}
 		p.wg.Go(func() {
+			defer func() { <-sem }()
 			p.serve(client)
 		})
 	}
@@ -142,7 +150,9 @@ func (p *SQLProxy) Close() {
 const (
 	pgSSLRequest    = 80877103
 	pgGSSENCRequest = 80877104
-	maxSQLMessage   = 64 << 20
+	maxSQLMessage   = 16 << 20
+	// maxSQLProxyConnections bounds the goroutines and buffers one proxy may hold.
+	maxSQLProxyConnections = 64
 )
 
 // pgClientToServer forwards the Postgres frontend stream and reads Query, Parse, Bind and Execute.
@@ -237,6 +247,9 @@ func readMySQLPacket(reader io.Reader) ([]byte, []byte, error) {
 		return nil, nil, err
 	}
 	length := int(header[0]) | int(header[1])<<8 | int(header[2])<<16
+	if length > maxSQLMessage {
+		return nil, nil, errors.New("mysql packet exceeds the size limit")
+	}
 	payload := make([]byte, length)
 	if _, err := io.ReadFull(reader, payload); err != nil {
 		return nil, nil, err

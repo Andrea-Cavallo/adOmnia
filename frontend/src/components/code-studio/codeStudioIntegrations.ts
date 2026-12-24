@@ -84,7 +84,13 @@ export function configuredDatabaseHandoff(
   if (database.driver === 'sqlite') {
     return { name, driver: 'sqlite', sqlitePath: database.database, credentialWarning: warning }
   }
-  const sslMode = database.sslMode && database.sslMode !== 'disable' && database.sslMode !== 'false' ? 'require' : 'disable'
+  // Never invent an sslMode the project configuration does not declare: an
+  // undeclared mode stays undeclared instead of silently downgrading to disable.
+  const sslMode = database.sslMode && database.sslMode !== 'disable' && database.sslMode !== 'false'
+    ? 'require'
+    : database.sslMode === 'disable' || database.sslMode === 'false'
+      ? 'disable'
+      : undefined
   return {
     name,
     driver: database.driver as DbConnection['driver'],
@@ -92,7 +98,7 @@ export function configuredDatabaseHandoff(
     ...(database.port ? { port: database.port } : {}),
     database: database.database ?? '',
     user: database.user ?? '',
-    sslMode,
+    ...(sslMode ? { sslMode } : {}),
     credentialWarning: warning,
   }
 }

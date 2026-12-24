@@ -62,10 +62,19 @@ func PersistableEnvironment(environment map[string]string) map[string]string {
 	return clean
 }
 
+// urlCredentialsPattern matches user:pass@ in both hierarchical (scheme://user:pass@host)
+// and opaque (jdbc:user:pass@host) URL forms; group 1 is the scheme prefix.
+var urlCredentialsPattern = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*:(//)?)[^\s/]*:[^\s@]*@`)
+
 // HasURLCredentials dice se un valore (anche una lista separata da , | o spazi) contiene user:pass@.
 func HasURLCredentials(value string) bool {
 	for _, part := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == '|' || r == ' ' }) {
 		if parsed, err := url.Parse(part); err == nil && parsed.User != nil {
+			return true
+		}
+		// Opaque forms (jdbc:...) and unparseable values keep the credentials in
+		// the raw string: match them directly.
+		if urlCredentialsPattern.MatchString(part) {
 			return true
 		}
 	}
@@ -76,7 +85,8 @@ func HasURLCredentials(value string) bool {
 func RedactURLList(value string) string {
 	parts := strings.Split(value, ",")
 	for index, part := range parts {
-		parsed, err := url.Parse(strings.TrimSpace(part))
+		trimmed := strings.TrimSpace(part)
+		parsed, err := url.Parse(trimmed)
 		if err == nil && parsed.Scheme != "" && parsed.Host != "" {
 			if parsed.User != nil {
 				parsed.User = url.User("••••")
@@ -84,6 +94,12 @@ func RedactURLList(value string) string {
 			parsed.RawQuery = ""
 			parsed.Fragment = ""
 			parts[index] = parsed.String()
+			continue
+		}
+		// Opaque or unparseable forms: mask the credential segment in place,
+		// keeping the scheme prefix.
+		if urlCredentialsPattern.MatchString(trimmed) {
+			parts[index] = urlCredentialsPattern.ReplaceAllString(trimmed, "${1}••••@")
 		}
 	}
 	return strings.Join(parts, ",")

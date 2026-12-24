@@ -25,6 +25,9 @@ import (
 const (
 	maxWSSessions        = 20
 	wsSessionIdleTimeout = 5 * time.Minute
+	// maxWSMessageBytes caps one inbound WS message (also bounds permessage-deflate
+	// expansion, which gorilla applies before the limit check on the read side).
+	maxWSMessageBytes = 16 << 20
 )
 
 type WSEvent struct {
@@ -270,6 +273,9 @@ func wsConnectHandler(w http.ResponseWriter, r *http.Request) {
 		_ = jsonutil.MarshalWrite(w, map[string]string{"error": handshakeError(err, response)})
 		return
 	}
+	// A malicious server must not exhaust the app process with one huge (or
+	// decompression-bomb) message: cap every read.
+	conn.SetReadLimit(maxWSMessageBytes)
 
 	now := time.Now().UnixNano()
 	sessionID := wsNewSessionID()

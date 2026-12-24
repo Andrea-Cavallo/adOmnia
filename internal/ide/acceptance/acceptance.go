@@ -28,6 +28,8 @@ const (
 	maxCriteria    = 50
 	maxTextLength  = 8 * 1024
 	maxLinksPerSet = 50
+	// maxScenarioFilesExamined bounds the directory entries Load inspects.
+	maxScenarioFilesExamined = 2000
 )
 
 // Status is where a scenario stands as a requirement.
@@ -103,10 +105,18 @@ func Load(root string) (LoadResult, error) {
 	if err != nil {
 		return result, fmt.Errorf("read the acceptance scenarios: %w", err)
 	}
+	examined := 0
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
 			continue
 		}
+		// The cap counts examined files, not parsed successes: unparseable files
+		// must not let the loop read an unbounded directory.
+		if examined >= maxScenarioFilesExamined {
+			result.Problems = append(result.Problems, fmt.Sprintf("more than %d scenario files: the others were not read", maxScenarioFilesExamined))
+			break
+		}
+		examined++
 		if len(result.Scenarios) >= maxScenarios {
 			result.Problems = append(result.Problems, fmt.Sprintf("more than %d scenarios: the others were not read", maxScenarios))
 			break

@@ -29,6 +29,10 @@ import (
 var inFlight sync.Map   // map[string]context.CancelFunc
 var cookieJars sync.Map // map[string]http.CookieJar
 
+// maxCookieJars bounds the jars keyed by frontend-supplied ids: beyond this count the
+// oldest-stored jars are dropped (sync.Map has no age, so eviction is arbitrary but bounded).
+const maxCookieJars = 256
+
 func ClearCookieJar(id string) {
 	if id != "" {
 		cookieJars.Delete(id)
@@ -43,7 +47,22 @@ func getCookieJar(id string) http.CookieJar {
 		return existing.(http.CookieJar)
 	}
 	jar, _ := cookiejar.New(nil)
-	actual, _ := cookieJars.LoadOrStore(id, jar)
+	actual, loaded := cookieJars.LoadOrStore(id, jar)
+	if !loaded {
+		count := 0
+		cookieJars.Range(func(_, _ any) bool { count++; return true })
+		if count > maxCookieJars {
+			evict := count - maxCookieJars
+			cookieJars.Range(func(key, _ any) bool {
+				if evict <= 0 {
+					return false
+				}
+				cookieJars.Delete(key)
+				evict--
+				return true
+			})
+		}
+	}
 	return actual.(http.CookieJar)
 }
 
@@ -91,6 +110,8 @@ type HTTPExecResponse struct {
 	Ms          int64             `json:"ms"`
 	Size        int               `json:"size"`
 	Error       *HTTPExecError    `json:"error,omitempty"`
+	// BodyTruncated is set when the batch aggregate budget dropped this body.
+	BodyTruncated bool `json:"bodyTruncated,omitempty"`
 }
 
 // HTTPExecError carries a stable code and a human-readable message.

@@ -1,8 +1,6 @@
 package declared
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"fmt"
@@ -146,13 +144,10 @@ func buildRunSources(source string) ([]string, error) {
 // writeBuildRunMakefile writes the generated Makefile and returns the output path and the Makefile
 // path. Every source gets its own folder, so two files with the same name never collide.
 func writeBuildRunMakefile(root, source, compiler string, sources []string) (output, makefile string, err error) {
-	relative, relErr := filepath.Rel(root, source)
-	if relErr != nil {
-		relative = source
-	}
-	sum := sha256.Sum256([]byte(filepath.ToSlash(relative)))
-	directory := filepath.Join(os.TempDir(), "adomnia-build", hex.EncodeToString(sum[:6]))
-	if err = os.MkdirAll(directory, 0o755); err != nil {
+	// A private, unpredictably-named directory: a shared predictable path would let
+	// another local user swap the Makefile or the output binary between write and run.
+	directory, err := os.MkdirTemp("", "adomnia-build-")
+	if err != nil {
 		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
 	}
 	name := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))

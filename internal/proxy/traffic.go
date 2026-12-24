@@ -10,7 +10,7 @@ func maskSensitiveHeaders(headers map[string]string) map[string]string {
 	out := make(map[string]string, len(headers))
 	for k, v := range headers {
 		lk := strings.ToLower(k)
-		if lk == "authorization" || lk == "cookie" || lk == "set-cookie" || strings.Contains(lk, "token") || strings.Contains(lk, "secret") || strings.Contains(lk, "key") {
+		if lk == "authorization" || lk == "proxy-authorization" || lk == "cookie" || lk == "set-cookie" || strings.Contains(lk, "token") || strings.Contains(lk, "secret") || strings.Contains(lk, "key") {
 			out[k] = "***redacted***"
 		} else {
 			out[k] = v
