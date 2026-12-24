@@ -17,7 +17,9 @@ import (
 func main() {
 	addr := os.Getenv("ADDR")
 	if addr == "" {
-		addr = ":50051"
+		// Loopback by default: the generated server holds no authentication, so it
+		// must not be reachable from the network unless the developer chooses so.
+		addr = "127.0.0.1:50051"
 	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
