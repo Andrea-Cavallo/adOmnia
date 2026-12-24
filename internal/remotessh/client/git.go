@@ -31,7 +31,7 @@ func repoGitOperation(method string, args []any) string {
 var gitReads = map[string]bool{
 	"VCSStatus": true, "VCSSelectRepository": true, "VCSFileAtRevision": true, "VCSWorkingDiff": true, "VCSFileHistory": true,
 	"VCSLineHistory": true, "VCSBlame": true, "VCSChangedSymbols": true, "VCSPatchLines": true,
-	"Overview": true, "ListWorktrees": true, "RemoteWebURL": true, "LocalReplaces": true, "FileDiff": true,
+	"Overview": true, "ListWorktrees": true, "RemoteWebURL": true, "Log": true, "LocalReplaces": true, "FileDiff": true,
 	"GetRepoState": true, "GetConflictFileVersions": true,
 }
 

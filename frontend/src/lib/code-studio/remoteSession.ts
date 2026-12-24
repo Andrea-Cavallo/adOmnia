@@ -10,6 +10,25 @@ export function projectStorageKey(sessionId: string, projectPath: string): strin
   return isRemoteSessionId(sessionId) ? `${REMOTE_SESSION_PREFIX}${sessionId.split('~')[1]}:${projectPath}` : projectPath
 }
 
+/** projectStorageKey of an open project, for what the desktop remembers about it (histories, marks). */
+export function sessionStorageKey(session: { id: string; project: { realPath: string } }): string {
+  return projectStorageKey(session.id, session.project.realPath)
+}
+
+/** The projects on this computer: a folder of this computer must never match the same path on a server. */
+export function localSessions<T extends { id: string }>(sessions: readonly T[]): T[] {
+  return sessions.filter((session) => !isRemoteSessionId(session.id))
+}
+
+/** Name of an open project in a list; its place follows when the name alone does not tell it apart. */
+export function sessionMenuLabel(session: NamedSession, sessions: readonly NamedSession[], host?: string): string {
+  const { name, rootPath } = session.project
+  if (isRemoteSessionId(session.id)) return `${name} · SSH · ${host ?? session.id.split('~')[1]} · ${rootPath}`
+  return sessions.some((other) => other.id !== session.id && other.project.name === name) ? `${name} · ${rootPath}` : name
+}
+
+interface NamedSession { id: string; project: { name: string; rootPath: string } }
+
 /**
  * Repository path of a session, as the Git API takes it. On a server it carries the session
  * (`ssh~<connection>~<session>:/path`), so it can never be read as a folder of this computer.

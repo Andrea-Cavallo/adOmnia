@@ -1,5 +1,5 @@
 import { isGoModPath, syncLocalReplaces } from '@/lib/goModLocalReplaces'
-import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
+import { isRemoteSessionId, sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { fuzzTargetOfCommand, parseFuzzSession, recordFuzzSession } from '@/lib/code-studio/codeStudioFuzzSessions'
 import { recordRunHistory } from '@/lib/code-studio/codeStudioRunHistory'
 import { caretsFor, restoreCarets } from '@/lib/code-studio/codeStudioCaretMemory'
@@ -119,7 +119,7 @@ function recordConfiguredRun(state: Pick<GoIDEState, 'configByRun' | 'sessions' 
   const session = state.sessions.find((item) => item.id === execution.sessionId)
   const config = state.runConfigsBySession[execution.sessionId]?.find((item) => item.id === configId)
   if (!session) return
-  recordRunHistory(session.project.realPath, {
+  recordRunHistory(sessionStorageKey(session), {
     configId, configName: config?.name ?? configId, status: execution.status, exitCode: execution.exitCode ?? null,
     startedAt: execution.startedAt, durationMillis: execution.durationMillis, command: execution.command,
   })
@@ -132,7 +132,7 @@ function recordFuzzRun(state: Pick<GoIDEState, 'sessions' | 'consoleByRun'>, exe
   if (!session) return
   const output = (state.consoleByRun[execution.id] ?? []).map((chunk) => chunk.text).join('')
   const parsed = parseFuzzSession({ id: execution.id, command: execution.command, status: execution.status, startedAt: execution.startedAt, durationMillis: execution.durationMillis }, output)
-  if (parsed) recordFuzzSession(session.project.realPath, parsed)
+  if (parsed) recordFuzzSession(sessionStorageKey(session), parsed)
 }
 
 function replaceExecution(executions: GoIDEExecution[], next: GoIDEExecution): GoIDEExecution[] {
@@ -210,8 +210,9 @@ export function registerSessionViewExtension(extension: GoIDESessionViewExtensio
   sessionViewExtensions.push(extension)
 }
 
-/** Lets the Hub offer "Continue coding" and the recent files list. */
+/** Lets the Hub offer "Continue coding" and the recent files list, which reopen folders of this computer. */
 function rememberRecentFile(sessions: GoIDESession[], document: { sessionId: string; name: string; relativePath: string }) {
+  if (isRemoteSessionId(document.sessionId)) return
   const project = sessions.find((session) => session.id === document.sessionId)?.project
   if (project) recordRecentFile({ name: document.name, relativePath: document.relativePath, projectName: project.name, projectRoot: project.rootPath })
 }

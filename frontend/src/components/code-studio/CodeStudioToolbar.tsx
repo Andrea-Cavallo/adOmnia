@@ -1,5 +1,6 @@
 import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
-import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { isRemoteSessionId, sessionMenuLabel } from '@/lib/code-studio/remoteSession'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { FEATURE_REGISTRY, RAIL_CATEGORIES, getFeatureLabel } from '@/lib/featureRegistry'
 import { canDetachPanel } from '@/lib/panel-windows-api'
 import { codeStudioWindowContext } from '@/lib/code-studio-window-api'
@@ -133,6 +134,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const requiresGoTools = activeConfig ? templateFor(activeConfig).language === 'go' : profile.hasGo
   const toolsReady = !!(authorized && (!requiresGoTools || toolchain?.available))
   const capabilities = useCodeStudioStore(state => state.capabilities)
+  const remoteStatuses = useRemoteSSHStore(state => state.statuses)
   const language = activeConfig?.language || (activeConfig ? unitOfConfiguration(activeConfig, activeSession.project)?.language : null) || activeSession.project.units?.[0]?.language
   const provider = capabilities?.languages?.find(item => item.id === language)
   const debugReason = remote ? REMOTE_UNAVAILABLE : !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
@@ -160,7 +162,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
 
   const menuItems = (kind: ToolbarMenu): ContextMenuItem[] => {
     if (kind === 'project') return [
-      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: session.project.name, icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
+      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: sessionMenuLabel(session, sessions, remoteStatuses[connectionOfSession(session.id) ?? '']?.label), icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
       ...recentItems(),
       ...(canSwitchWorkspaces ? [{ id: 'workspaces', label: 'Code Studio workspaces…', icon: Layers, separatorBefore: true }] : []),
       { id: 'open', label: 'Open Project…', shortcut: 'Ctrl+O', icon: FolderOpen, separatorBefore: true },

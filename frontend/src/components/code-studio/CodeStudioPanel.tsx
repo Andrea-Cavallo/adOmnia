@@ -38,7 +38,7 @@ import { CodeStudioCloneDialog } from './CodeStudioCloneDialog'
 import { CodeStudioRemoteSSHDialog } from './CodeStudioRemoteSSHDialog'
 import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useRemoteToolsStore } from '@/stores/codeStudioRemoteTools'
-import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
+import { isRemoteSessionId, localSessions } from '@/lib/code-studio/remoteSession'
 import { CodeStudioGenerateMenu } from './CodeStudioGenerateMenu'
 import { useAppStore } from '@/stores/app'
 import { CodeStudioToolbar } from './CodeStudioToolbar'
@@ -256,7 +256,9 @@ export function CodeStudioPanel() {
     ? store.sessions.filter((session) => session.id === pinnedSessionId)
     : sessionsInWorkspace(store.sessions, store.activeWorkspaceId), [pinnedSessionId, store.activeWorkspaceId, store.sessions])
   const activeSession = useMemo(() => store.sessions.find((session) => session.id === store.activeSessionId) ?? null, [store.activeSessionId, store.sessions])
-  useCodeStudioCopilot(activeSession?.project.realPath ?? null, summary.activeId)
+  // The AI tools work on folders of this computer: a remote path must not select a local one.
+  const localRoot = activeSession && !isRemoteSessionId(activeSession.id) ? activeSession.project.realPath : null
+  useCodeStudioCopilot(localRoot, localRoot ? summary.activeId : null)
   const closeFlow = useCodeStudioCloseFlow(activeSession)
   const sessionExecutions = store.executions.filter((execution) => execution.sessionId === store.activeSessionId)
   const activeRunId = store.activeSessionId ? store.activeRunBySession[store.activeSessionId] : null
@@ -1072,9 +1074,9 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
   // The switch returns whatever the handler returns; the ref only needs a void call.
   runCommandRef.current = (id) => { void runCommand(id) }
 
-  const openRealPaths = new Set(store.sessions.map((session) => session.project.realPath))
+  const openRealPaths = new Set(localSessions(store.sessions).map((session) => session.project.realPath))
   const recentNotOpen = store.recentProjects.filter((project) => !openRealPaths.has(project.realPath))
-  const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={workspaceSessions.map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
+  const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={localSessions(workspaceSessions).map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
   const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioRemoteSSHDialog /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
@@ -1181,7 +1183,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioBreakpointPopover />
       <CodeStudioBreakpointsDialog sessionId={activeSession.id} />
       {localHistoryOpen && <Suspense fallback={null}><CodeStudioLocalHistoryDialog document={currentActiveDocument()} open onClose={() => setLocalHistoryOpen(false)} /></Suspense>}
-      <CodeStudioCopilotDialog projectRoot={activeSession.project.realPath} projectName={activeSession.project.name} />
+      <CodeStudioCopilotDialog projectRoot={localRoot} projectName={activeSession.project.name} />
       <CodeStudioMilkDialog />
       <CodeStudioClaudeDialog />
       <CodeStudioAgentReviewDialog />

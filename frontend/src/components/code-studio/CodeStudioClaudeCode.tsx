@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { Fragment, useEffect, useState } from 'react'
 import { AlertCircle, Download, ExternalLink } from 'lucide-react'
 import { Browser } from '@wailsio/runtime'
@@ -125,7 +126,7 @@ function ClaudeDialogForm({ settings }: { settings: MilkSettings }) {
   const [config, setConfig] = useState<ClaudeCodeConfig | null>(null)
   const [diagnosis, setDiagnosis] = useState<ClaudeCodeDiagnosis | null>(null)
   const [actionBusy, setActionBusy] = useState(false)
-  const root = useCodeStudioStore((state) => state.sessions.find((session) => session.id === state.activeSessionId)?.project.realPath ?? '')
+  const root = useCodeStudioStore((state) => localSessions(state.sessions).find((session) => session.id === state.activeSessionId)?.project.realPath ?? '')
   const close = () => useClaudeCodeStore.getState().setDialogOpen(false)
 
   useEffect(() => {

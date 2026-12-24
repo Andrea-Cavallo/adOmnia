@@ -137,6 +137,10 @@ func checkRemoteGit(t *testing.T, s *shells, server func(string) string) {
 	if err := json.Unmarshal([]byte(s.repo("Overview", 10).(string)), &overview); err != nil || len(overview.Commits) != 3 || overview.Commits[0].Message != "other" {
 		t.Fatalf("overview = %+v %v", overview, err)
 	}
+	// The Hub shows the last commit of the open project.
+	if log := s.repo("Log", 1).(string); !strings.HasPrefix(log, "[") || !strings.Contains(log, " other (") {
+		t.Fatalf("log = %s", log)
+	}
 
 	other("theirs")
 	server("echo ours > ~/git01/b.txt")

@@ -6,6 +6,7 @@ import {
   type GoIDEFuzzInput, type GoIDEFuzzInputContent, type GoIDEFuzzSource, type GoIDEFuzzTarget, type GoIDESession,
 } from '@/lib/code-studio-api'
 import { clearFuzzSessions, groupFuzzCrashes, loadFuzzSessions, type CodeStudioFuzzSession } from '@/lib/code-studio/codeStudioFuzzSessions'
+import { sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { formatDuration } from '@/lib/code-studio/codeStudioTestTree'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { fuzzReplayRequestForTarget, fuzzRunRequestForTarget } from './codeStudioQuickActions'
@@ -37,7 +38,7 @@ export function fuzzSeedCall(content: GoIDEFuzzInputContent): string {
 /** Fuzzing Studio: target, corpus (seed e generato), crash deduplicati e storico delle sessioni. */
 export function CodeStudioFuzzPanel({ session }: { session: GoIDESession }) {
   const sessionId = session.id
-  const projectRoot = session.project.realPath
+  const projectRoot = sessionStorageKey(session)
   const authorized = session.project.authorization === 'tooling-permitted'
   const [targets, setTargets] = useState<GoIDEFuzzTarget[]>([])
   const [loading, setLoading] = useState(false)

@@ -1,3 +1,4 @@
+import { sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { useOriginTreeReveal } from './codeStudioOriginTree'
 import { goModules } from '@/lib/code-studio/goProject'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
@@ -326,7 +327,8 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const [pathRequest, setPathRequest] = useState<CodeStudioPathRequest | null>(null)
   const [compareRequest, setCompareRequest] = useState<{ path: string; directory: boolean } | null>(null)
   const [gistRequest, setGistRequest] = useState<string | null>(null)
-  const [directoryMarks, setDirectoryMarks] = useState<Record<string, CodeStudioDirectoryMark>>(() => loadDirectoryMarks(session.project.realPath))
+  const marksKey = sessionStorageKey(session)
+  const [directoryMarks, setDirectoryMarks] = useState<Record<string, CodeStudioDirectoryMark>>(() => loadDirectoryMarks(marksKey))
   // Solo un workspace OSGi mostra il menu OSGi: la risposta è in cache per sessione.
   const [osgi, setOsgi] = useState(false)
   useEffect(() => {
@@ -348,7 +350,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const vcsStatus = useCodeStudioVCSStore((state) => state.status[session.id])
   const vcsAvailable = !!vcsStatus?.available
   const onMove = useCallback<TreeMoveHandler>((source, targetFolder) => { void moveTreePath(session.id, source, targetFolder) }, [session.id])
-  useEffect(() => setDirectoryMarks(loadDirectoryMarks(session.project.realPath)), [session.project.realPath])
+  useEffect(() => setDirectoryMarks(loadDirectoryMarks(marksKey)), [marksKey])
 
   /** Esegue un'azione del menu o di una scorciatoia; entry null = radice del progetto. */
   const runTreeAction = (id: string, entry: GoIDEFileEntry | null) => {
@@ -423,9 +425,9 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
       case 'gitStudio': onCommand('vcs.gitStudio'); break
       case 'compareWith': if (entry) setCompareRequest({ path, directory }); break
       case 'markSources': case 'markTests': case 'markResources': case 'markExcluded': if (entry?.directory) {
-        setDirectoryMarks(saveDirectoryMark(session.project.realPath, path, id.slice('mark'.length).toLowerCase() as CodeStudioDirectoryMark))
+        setDirectoryMarks(saveDirectoryMark(marksKey, path, id.slice('mark'.length).toLowerCase() as CodeStudioDirectoryMark))
       } break
-      case 'unmarkDirectory': if (entry?.directory) setDirectoryMarks(saveDirectoryMark(session.project.realPath, path, null)); break
+      case 'unmarkDirectory': if (entry?.directory) setDirectoryMarks(saveDirectoryMark(marksKey, path, null)); break
       case 'createGist': if (entry && !entry.directory) setGistRequest(path); break
       case 'diagramDependencies': case 'diagramCalls': onCommand('view.architecture'); break
       case 'diagramInterfaces': onCommand('view.interfaces'); break

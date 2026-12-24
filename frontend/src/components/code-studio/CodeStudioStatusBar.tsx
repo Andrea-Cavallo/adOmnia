@@ -1,4 +1,4 @@
-import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { isRemoteSessionId, projectStorageKey } from '@/lib/code-studio/remoteSession'
 import { CodeStudioRemoteIndicator } from './CodeStudioRemoteIndicator'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -87,8 +87,8 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
   const lintResult = lint?.result
   useEffect(() => {
     // Solo le run complete: un lint dei soli file modificati non misura il debito del progetto.
-    if (lintResult && !lintResult.changedOnly) recordLintSample(session.project.rootPath, { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
-  }, [lintResult, session.project.rootPath])
+    if (lintResult && !lintResult.changedOnly) recordLintSample(projectStorageKey(session.id, session.project.rootPath), { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
+  }, [lintResult, session.id, session.project.rootPath])
   const showToolWindow = useCodeStudioLspStore((state) => state.showToolWindow)
   const counts = diagnosticCounts(mergedReports(reports, lint?.reports))
   const watcher = useWatcherStatus(session.id)

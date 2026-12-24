@@ -22,6 +22,7 @@ var repoGitFunctions = map[string]reflect.Value{
 	"Overview":                reflect.ValueOf(git.GetOverview),
 	"ListWorktrees":           reflect.ValueOf(git.ListWorktrees),
 	"RemoteWebURL":            reflect.ValueOf(git.RemoteWebURL),
+	"Log":                     reflect.ValueOf(git.Log),
 	"LocalReplaces":           reflect.ValueOf(git.LocalReplacesAtHead),
 	"FileDiff":                reflect.ValueOf(git.FileDiff),
 	"ApplyHunk":               reflect.ValueOf(git.ApplyHunkToIndex),

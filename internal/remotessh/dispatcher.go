@@ -56,6 +56,8 @@ var SessionMethods = []string{
 	"StartConfiguredRun", "StartConfiguredBuild", "SaveRunConfiguration", "DuplicateRunConfiguration",
 	"RenameRunConfiguration", "ReorderRunConfigurations", "DeleteRunConfiguration",
 	"StartTests", "GetTestRun", "GetTestOutput", "ListTestRuns", "AffectedTestPackages",
+	// Breakpoints (P2.8): kept per session on the server; the debugger that uses them comes with P4.1.
+	"ListBreakpoints", "SetBreakpoints",
 	// Git (P2.7): runs on the server with its credentials, only in a trusted folder. RepoGit carries the
 	// repository operations of the Git panel (RepoGitMethods).
 	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",

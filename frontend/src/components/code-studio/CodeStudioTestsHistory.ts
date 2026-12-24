@@ -1,3 +1,4 @@
+import { projectStorageKey } from '@/lib/code-studio/remoteSession'
 import { useEffect, useMemo, useState } from 'react'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import type { GoIDETestRun } from '@/lib/code-studio-tests-api'
@@ -19,7 +20,7 @@ export interface TestHistories {
 /** Storico locale dei test instabili e dei benchmark: si aggiorna a ogni nuova run, vive nel browser del progetto. */
 export function useTestHistories(session: GoIDESession, runs: GoIDETestRun[]): TestHistories {
   const sessionId = session.id
-  const root = session.project.rootPath
+  const root = projectStorageKey(sessionId, session.project.rootPath)
   const vcs = useCodeStudioVCSStore((state) => state.status[sessionId] ?? null)
   const [benchmarkHistory, setBenchmarkHistory] = useState<CodeStudioBenchmarkHistoryEntry[]>([])
   const [benchmarkSettings, setBenchmarkSettings] = useState<CodeStudioBenchmarkCompareSettings>(() => loadBenchmarkCompareSettings(root))
