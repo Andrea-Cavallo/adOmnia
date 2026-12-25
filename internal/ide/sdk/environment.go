@@ -64,7 +64,7 @@ func PersistableEnvironment(environment map[string]string) map[string]string {
 
 // urlCredentialsPattern matches user:pass@ in both hierarchical (scheme://user:pass@host)
 // and opaque (jdbc:user:pass@host) URL forms; group 1 is the scheme prefix.
-var urlCredentialsPattern = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*:(//)?)[^\s/]*:[^\s@]*@`)
+var urlCredentialsPattern = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*:(//)?|://)[^\s/]*:[^\s@]*@`)
 
 // HasURLCredentials dice se un valore (anche una lista separata da , | o spazi) contiene user:pass@.
 func HasURLCredentials(value string) bool {
