@@ -42,12 +42,18 @@ func openShells(t *testing.T, m *Manager, root string) *shells {
 			s.exits[id] = data
 		}
 	}
-	session, err := m.OpenFolder(t.Context(), m.Statuses()[0].ConnectionID, root)
+	s.openFolder(root)
+	return s
+}
+
+// openFolder opens another session with the same listener: replacing m.emit would race with a closing connection.
+func (s *shells) openFolder(root string) {
+	s.t.Helper()
+	session, err := s.m.OpenFolder(s.t.Context(), s.m.Statuses()[0].ConnectionID, root)
 	if err != nil {
-		t.Fatal(err)
+		s.t.Fatal(err)
 	}
 	s.session = session["id"].(string)
-	return s
 }
 
 func (s *shells) invoke(method string, args ...any) any {
@@ -279,7 +285,7 @@ func TestFixtureTerminalsFloodAndDisconnect(t *testing.T) {
 	if _, err := m.Connect(t.Context(), targetB.with(key)); err != nil {
 		t.Fatal(err)
 	}
-	s = openShells(t, m, "/home/dev/project")
+	s.openFolder("/home/dev/project")
 	s.run(s.open(""), "sleep 7014 & echo re\"\"-opened", "re-opened")
 	s.invoke("CloseSession", s.session)
 	s.alive(targetB, "0", "^sleep 7014")
