@@ -4,6 +4,7 @@ import { requestLocations } from '@/lib/code-studio-lsp-api'
 import { getGoIDEFileAtRevision } from '@/lib/code-studio-vcs-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { useCopilotStore } from '@/stores/copilot'
+import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioTestsStore } from '@/stores/codeStudioTests'
 import { isChatPane, type CodeStudioChatPane, useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
@@ -16,8 +17,9 @@ import type { GoIDEArchitecture } from '@/lib/code-studio-api'
 import { architectureFor, cachedArchitecture } from '@/lib/code-studio/architectureCache'
 import { mergedReports } from '@/stores/codeStudioLsp'
 import { liveDatabaseSchema, liveKafkaMetadata } from './codeStudioAILiveContext'
+import { testFailurePaths } from '@/lib/code-studio/testFailureAI'
 import {
-  CODE_STUDIO_AI_ACTIONS, architectureBrief, buildAIActionPrompt, enclosingTopLevelBlock, unifiedDiff,
+  CODE_STUDIO_AI_ACTIONS, architectureBrief, architectureBriefPaths, buildAIActionPrompt, enclosingTopLevelBlock, unifiedDiff,
   type CodeStudioAIAction, type CodeStudioAIBrief, type CodeStudioAIContext,
 } from './codeStudioAIActions'
 
@@ -51,32 +53,39 @@ function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextMo
   return { startLine: 1, endLine: lines.length, code: model.getValue(), kind: 'file' }
 }
 
-async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string): Promise<{ symbol?: string; references: string[] }> {
+async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
   const model = editor.getModel()
   const position = editor.getPosition()
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
-  if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [] }
+  if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
   try {
     const locations = await requestLocations(sessionId, documentId, 'references', position.lineNumber, position.column)
-    const references = locations.filter((location) => !location.external).slice(0, MAX_REFERENCES)
-      .map((location) => `${location.relativePath ?? location.path}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
-    return { symbol, references }
+    const internal = locations.filter((location) => !location.external && location.relativePath).slice(0, MAX_REFERENCES)
+    const references = internal.map((location) => `${location.relativePath}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
+    return { symbol, references, paths: internal.map((location) => location.relativePath!) }
   } catch {
-    return { symbol, references: [] }
+    return { symbol, references: [], paths: [] }
   }
 }
 
-/** Ultima esecuzione dei test: test falliti e coverage del file, se c'è. */
-function testContext(sessionId: string, relativePath: string): Pick<CodeStudioAIContext, 'failingTests' | 'coverage'> {
+/** Latest test context, with every source path used by failing output kept for policy validation. */
+function testContext(sessionId: string, relativePath: string, projectRoot: string): Pick<CodeStudioAIContext, 'failingTests' | 'coverage'> & { paths: string[] } {
   const runs = useCodeStudioTestsStore.getState().runs[sessionId] ?? []
   const latest = runs[runs.length - 1]
-  const failingTests = (latest?.results ?? [])
-    .filter((result) => result.status === 'fail' && result.name)
-    .slice(0, MAX_FAILING_TESTS)
-    .map((result) => ({ name: `${result.package}.${result.name}`, output: result.output ?? '' }))
   const covered = [...runs].reverse().find((run) => run.coverage)?.coverage?.files.find((file) => file.relativePath === relativePath)
   const coverage = covered ? { percent: covered.percent, uncovered: covered.functions.filter((fn) => fn.percent < 100).map((fn) => `${fn.name} (${fn.percent.toFixed(0)}%)`).slice(0, 20) } : undefined
-  return { failingTests, coverage }
+  if (!latest) return { failingTests: [], coverage, paths: [] }
+  const failed = latest.results.filter((result) => result.status === 'fail' && result.name).slice(0, MAX_FAILING_TESTS)
+  const paths = [...new Set(failed.flatMap((result) => [
+    ...(result.directory ? [result.directory] : []),
+    ...testFailurePaths(latest, result, result.output ?? '', projectRoot),
+  ]).map((path) => path.replace(/\\/g, '/')))]
+  const safe = paths.every((path) => path && !path.startsWith('/') && !/^[A-Za-z]:\//.test(path) && !path.split('/').includes('..'))
+  return {
+    failingTests: safe ? failed.map((result) => ({ name: `${result.package}.${result.name}`, output: result.output ?? '' })) : [],
+    coverage,
+    paths: safe ? paths : [],
+  }
 }
 
 async function diffAgainstHead(sessionId: string, relativePath: string, buffer: string): Promise<string | undefined> {
@@ -87,8 +96,10 @@ async function diffAgainstHead(sessionId: string, relativePath: string, buffer: 
   }
 }
 
+type ProjectBrief = Pick<CodeStudioAIContext, 'architecture' | 'databaseSchema' | 'brokerMetadata'> & { paths?: string[] }
+
 /** Analisi dell'Architecture Explorer (in cache se già fatta); senza analisi l'azione parte col solo codice. */
-async function briefFor(sessionId: string, brief: CodeStudioAIBrief): Promise<Pick<CodeStudioAIContext, 'architecture' | 'databaseSchema' | 'brokerMetadata'>> {
+async function briefFor(sessionId: string, brief: CodeStudioAIBrief): Promise<ProjectBrief> {
   let report: GoIDEArchitecture
   try {
     if (!cachedArchitecture(sessionId)) notify('Analysing the project architecture for the AI…')
@@ -96,17 +107,19 @@ async function briefFor(sessionId: string, brief: CodeStudioAIBrief): Promise<Pi
   } catch {
     return {} // progetto non autorizzato o go/packages non disponibile
   }
+  const paths = architectureBriefPaths(report, brief)
+  if (!paths) return {} // A section without verifiable source paths is omitted.
   const architecture = architectureBrief(report, brief) || undefined
   // I servizi veri del progetto, quando ci sono: un database o un broker spento non blocca l'azione.
   if (brief === 'data') {
     const tables = report.queries.flatMap((query) => query.tables)
-    return { architecture, databaseSchema: await liveDatabaseSchema(sessionId, tables).catch(() => undefined) }
+    return { architecture, paths, databaseSchema: await liveDatabaseSchema(sessionId, tables).catch(() => undefined) }
   }
   if (brief === 'events') {
     const topics = [...new Set(report.entries.flatMap((entry) => entry.topics ?? []))]
-    return { architecture, brokerMetadata: await liveKafkaMetadata(sessionId, topics).catch(() => undefined) }
+    return { architecture, paths, brokerMetadata: await liveKafkaMetadata(sessionId, topics).catch(() => undefined) }
   }
-  return { architecture }
+  return { architecture, paths }
 }
 
 /** Errori di compilazione degli altri file del workspace (gopls e linter): spesso la causa sta lì. */
@@ -118,9 +131,9 @@ function workspaceErrors(sessionId: string, relativePath: string): CodeStudioAIC
     .slice(0, MAX_WORKSPACE_ERRORS)
 }
 
-async function blockedByPolicy(sessionId: string, relativePath: string): Promise<string | null> {
+async function blockedByPolicy(sessionId: string, relativePath: string, localProvider: boolean): Promise<string | null> {
   // ponytail: milk e Copilot sono trattati come provider remoti (milk può avere agenti cloud).
-  const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], targetAssistant() === 'local')
+  const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], localProvider)
   if (!excluded.includes(relativePath)) return null
   const policy = await getGoIDEAIPolicy(sessionId).catch(() => 'allowed')
   if (policy === 'off') return 'AI is turned off for this project (.adomnia/ai-policy.json)'
@@ -143,26 +156,45 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
     return
   }
   try {
-    const blocked = await blockedByPolicy(sessionId, relativePath)
+    const assistant = targetAssistant()
+    const localProvider = assistant === 'local'
+    const blocked = await blockedByPolicy(sessionId, relativePath, localProvider)
     if (blocked) {
       notify(`${action.label}: ${blocked}.`)
       return
     }
     notify(`${action.label}: collecting context…`)
     const buffer = model.getValue()
+    const projectRoot = useCodeStudioStore.getState().sessions.find((session) => session.id === sessionId)?.project.realPath ?? ''
     const [references, diff, project] = await Promise.all([
       referencesAt(editor, sessionId, documentId),
       diffAgainstHead(sessionId, relativePath, buffer),
-      action.brief ? briefFor(sessionId, action.brief) : Promise.resolve({}),
+      action.brief ? briefFor(sessionId, action.brief) : Promise.resolve<ProjectBrief>({}),
     ])
+    const errors = workspaceErrors(sessionId, relativePath) ?? []
+    const tests = testContext(sessionId, relativePath, projectRoot)
+    const { paths: referencePaths, ...referenceContext } = references
+    const { paths: projectPaths = [], ...projectContext } = project
+    const { paths: testPaths, ...testContextValue } = tests
+    const paths = [...new Set([
+      ...referencePaths,
+      ...projectPaths,
+      ...errors.map((error) => error.path),
+      ...testPaths,
+    ])].filter(Boolean)
+    const excluded = await listGoIDEAIExcludedPaths(sessionId, paths, localProvider)
+    if (excluded.length) {
+      notify(`${action.label}: context excluded by project AI rules: ${excluded.slice(0, 3).join(', ')}.`)
+      return
+    }
     const context: CodeStudioAIContext = {
-      relativePath, focus: focusOf(editor, model), problems, diff, workspaceErrors: workspaceErrors(sessionId, relativePath),
-      ...project, ...references, ...testContext(sessionId, relativePath),
+      relativePath, focus: focusOf(editor, model), problems, diff, workspaceErrors: errors,
+      ...projectContext, ...referenceContext, ...testContextValue,
     }
     // I segreti nel codice restano sulla macchina anche quando il prompt si rilegge prima dell'invio.
     const prompt = createAIRedactor().redact(buildAIActionPrompt(action, context))
     notify(null)
-    useCodeStudioAssistantStore.getState().openWithDraft(targetAssistant(), prompt)
+    useCodeStudioAssistantStore.getState().openWithDraft(assistant, prompt)
   } catch (error) {
     notify(`${action.label} failed: ${error instanceof Error ? error.message : String(error)}`)
   }

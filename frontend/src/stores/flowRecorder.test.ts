@@ -62,4 +62,35 @@ describe('flow recorder', () => {
     store.capture(request, null, { status: 200, statusText: 'OK', headers: {}, body: '', contentType: '', ms: 1, size: 0 })
     expect(useFlowRecorderStore.getState().calls[0].request.bodies[0].raw).toBe('<login><password></password><token>{{sessionToken}}</token></login>')
   })
+
+  it('redacts secrets in params, path params and the URL query string (F-54042e6b59)', () => {
+    const request = blankRequest('GET', 'Search')
+    request.url = 'https://api.example.com/search?token=secret123&query=hello'
+    request.params = [
+      { id: 'p1', key: 'apiKey', value: 'xyz', enabled: true },
+      { id: 'p2', key: 'query', value: 'hello', enabled: true },
+    ]
+    request.pathParams = [{ id: 'pp1', key: 'session', value: 'abc', enabled: true }]
+    const store = useFlowRecorderStore.getState()
+    store.start()
+    store.capture(request, null, { status: 200, statusText: 'OK', headers: {}, body: '', contentType: '', ms: 1, size: 0 })
+    const call = useFlowRecorderStore.getState().calls[0]
+    expect(call.request.url).toBe('https://api.example.com/search?token=&query=hello')
+    expect(call.execution.urlTemplate).toBe('https://api.example.com/search?token=&query=hello')
+    expect(call.request.params[0].value).toBe('')
+    expect(call.request.params[1].value).toBe('hello')
+    expect(call.request.pathParams?.[0].value).toBe('')
+  })
+
+  it('keeps variable references in URL query strings and params', () => {
+    const request = blankRequest('GET', 'Refs')
+    request.url = 'https://api.example.com/search?token={{token}}&query=hello'
+    request.params = [{ id: 'p1', key: 'apiKey', value: 'vault:api-key', enabled: true }]
+    const store = useFlowRecorderStore.getState()
+    store.start()
+    store.capture(request, null, { status: 200, statusText: 'OK', headers: {}, body: '', contentType: '', ms: 1, size: 0 })
+    const call = useFlowRecorderStore.getState().calls[0]
+    expect(call.request.url).toBe('https://api.example.com/search?token={{token}}&query=hello')
+    expect(call.request.params[0].value).toBe('vault:api-key')
+  })
 })

@@ -98,7 +98,10 @@ func Scan(root string, analyzers ...Analyzer) (Report, error) {
 			return nil
 		}
 		if entry.IsDir() {
-			if path != root && (skippedDirectories[entry.Name()] || strings.HasPrefix(entry.Name(), ".") && entry.Name() != ".github") {
+			// Only the explicit skip list (VCS, dependencies, build output) is
+			// excluded: hidden directories like .deploy or .config can hold real
+			// credentials (.env) and must be scanned like any other folder.
+			if path != root && skippedDirectories[entry.Name()] {
 				return filepath.SkipDir
 			}
 			return nil

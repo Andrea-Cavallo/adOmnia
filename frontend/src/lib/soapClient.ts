@@ -591,7 +591,7 @@ export function generateSoapClientCode(
   // senza escaping. Ora usiamo JSON.stringify per i literal di stringa.
   const safeUrl = JSON.stringify(url)
   const safeAction = JSON.stringify(soapAction)
-  const ct = soapVersion === '1.2' ? `application/soap+xml${soapAction ? `; action="${soapAction.replace(/"/g, '\\"')}"` : ''}` : 'text/xml'
+  const ct = soapVersion === '1.2' ? `application/soap+xml${soapAction ? `; action="${soapAction.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : ''}` : 'text/xml'
   const safeCt = JSON.stringify(ct)
   const soapActionHeader = soapVersion === '1.1' && soapAction ? `\n    "SOAPAction": ${safeAction},` : ''
 

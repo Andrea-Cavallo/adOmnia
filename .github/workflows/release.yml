@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -121,6 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -192,6 +194,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -244,6 +247,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -286,6 +290,15 @@ jobs:
 
       # One MCP bundle (MCPB) with the three binaries: MCP clients and the MCP Registry install
       # `adomnia mcp` from it. The binaries come from the updater zips, so they are the released ones.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.13.0'
+          cache: npm
+          cache-dependency-path: build/mcpb/package-lock.json
+
+      - name: Install MCP bundle tool
+        run: npm ci --prefix build/mcpb --ignore-scripts
+
       - name: Build MCP bundle
         env:
           VER: ${{ steps.ver.outputs.version }}
@@ -298,7 +311,7 @@ jobs:
           unzip -j "dist/adomnia-$VER-macos-universal-update.zip" 'adomnia.app/Contents/MacOS/adomnia' -d "$stage/bin/darwin"
           chmod +x "$stage/bin/linux/adomnia" "$stage/bin/darwin/adomnia"
           jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
-          npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
+          build/mcpb/node_modules/.bin/mcpb pack "$stage" "dist/adomnia-$VER.mcpb"
 
       # A release is published only when every download and the signed manifest are present.
       - name: Check release contents
@@ -446,6 +459,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

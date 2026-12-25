@@ -17,6 +17,7 @@ import { CellInput, InsertRow, PendingValue } from './edit/EditableCell'
 import { StructureDialog } from './edit/StructureDialog'
 import type { TableEditing } from './edit/useTableEditing'
 import { cellText, validateCell, type CellValue } from './edit/tableEdit'
+import { csvFormulaSafe } from '@/lib/fileUtils'
 
 type ResultTab = 'plan' | 'results' | 'stats' | 'logs'
 type ResultsMode = 'table' | 'tree' | 'json'
@@ -444,7 +445,9 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
                     if (isEditing) return
                     event.preventDefault()
                     const value = changed ? pending[col] : row[col]
-                    event.clipboardData.setData('text/plain', value == null ? 'NULL' : cellText(value))
+                    // Neutralize spreadsheet formula triggers on copy: a cell value
+                    // must not become a formula when pasted into Excel.
+                    event.clipboardData.setData('text/plain', value == null ? 'NULL' : csvFormulaSafe(cellText(value)))
                   }}
                   onKeyDown={event => {
                     if (event.target !== event.currentTarget) return

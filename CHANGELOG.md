@@ -6,6 +6,22 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **Code Studio Remote SSH workspace.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it as if it were local: editor, search, terminals, run and test, Git, gopls and Delve all run on the server, with no mount, sync or local copy. A remote port opens straight in the API Workspace, so a request can stop on a breakpoint in the server's handler. Guide: [docs/REMOTE-SSH.md](docs/REMOTE-SSH.md), technical note: [docs/REMOTE-SSH-REFERENCE.md](docs/REMOTE-SSH-REFERENCE.md).
+
+### Remote SSH in detail
+
+- **Connect**: aliases from `~/.ssh/config` or host, user and port, through the system OpenSSH client (keys, agent, ProxyJump, passphrases and passwords). A new host shows its SHA-256 fingerprint and needs your confirmation; a changed key is blocked and `known_hosts` is left untouched.
+- **Trust**: trusting the host and trusting the folder are separate. Until the folder is trusted you can browse and read only.
+- **Reconnect** restores the open buffers and never re-runs, re-saves, commits or pushes anything by itself. A save cut by the network is checked against the server before anything is sent again.
+- **Privacy**: no copy of the server's files on this computer, no telemetry, AI features off for remote folders.
+- **Speed**: a warm connect costs two SSH handshakes; listing and the first search result take tens of milliseconds on a LAN.
+- **"Why do you install a binary on my server?"** Because gopls, Delve, Git, search and builds have to run next to the code. The helper is a headless build of the Code Studio backend, and three things keep it under control:
+  - **Digest verification**: it is embedded in the adOmnia executable with a SHA-256 manifest, checked before any byte is sent and again on the server before it becomes executable. The directory name ends with the first 12 characters of the digest, so `sha256sum ~/.adomnia-server/*/adomnia-remote` lets you check it.
+  - **Method allowlist**: the helper answers a fixed list of named operations and refuses anything else, and the desktop refuses it before it reaches the wire. No terminal, tool, language server, debugger or Git before the folder is trusted.
+  - **Removal**: everything lives in `~/.adomnia-server`; **Remove inactive helpers** deletes old versions and `rm -rf ~/.adomnia-server` removes all of it. No sudo, no service, no listening port: the helper speaks only over your SSH session and stops with it.
+  - More answers of this kind (root, ports, daemons, keys, code leaving the server): *Questions you may be asked* in [docs/REMOTE-SSH.md](docs/REMOTE-SSH.md).
+- **Not yet**: languages other than Go in a remote session, macOS and Linux desktop clients, 32-bit ARM, Windows servers.
+
 ## [1.0.39] — 2026-12-22
 
 - **Camel route diagrams and topology map.** In Code Studio's Camel Routes explorer a route opens as a diagram read from the sources (choice, filter, split, doTry, multicast), with a simulated message you can play step by step. The Topology and Overview tabs show the whole project as one producer → consumer map.

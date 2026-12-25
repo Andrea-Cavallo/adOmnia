@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Ban, ExternalLink, GitBranch, ShieldCheck, Wrench, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { openExternal, webUrlOrNull } from '@/lib/openExternal'
 import {
   putSecuritySuppression,
   removeSecuritySuppression,
@@ -314,18 +315,25 @@ export function SecurityFindingInspector({
           <p className="text-[11px] leading-relaxed text-text-2">{finding.advisory.details || finding.advisory.summary}</p>
           {(finding.advisory.references?.length ?? 0) > 0 && (
             <div className="mt-2 space-y-1">
-              {finding.advisory.references?.slice(0, 5).map((reference) => (
-                <a
-                  key={reference}
-                  href={reference}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 truncate text-[10px] text-accent hover:underline"
-                >
-                  <ExternalLink size={10} className="shrink-0" />
-                  {reference}
-                </a>
-              ))}
+              {finding.advisory.references?.slice(0, 5).map((reference) => {
+                // References come from a remote advisory: only http(s) URLs become links, opened in
+                // the real browser; anything else is shown as plain text.
+                const href = webUrlOrNull(reference)
+                return href ? (
+                  <a
+                    key={reference}
+                    href={href}
+                    onClick={(event) => { event.preventDefault(); openExternal(href) }}
+                    rel="noreferrer"
+                    className="flex items-center gap-1.5 truncate text-[10px] text-accent hover:underline"
+                  >
+                    <ExternalLink size={10} className="shrink-0" />
+                    {reference}
+                  </a>
+                ) : (
+                  <p key={reference} className="truncate text-[10px] text-text-3">{reference}</p>
+                )
+              })}
             </div>
           )}
           {(finding.advisory.vulnerableRanges?.length ?? 0) > 0 && (

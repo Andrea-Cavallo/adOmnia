@@ -141,6 +141,44 @@ export function architectureBrief(report: GoIDEArchitecture, brief: CodeStudioAI
   return sections.filter(([, lines]) => lines.length).map(([title, lines]) => `${title}:\n${lines.join('\n')}`).join('\n\n')
 }
 
+type ArchSite = { relativePath: string }
+
+/** Source paths behind the exact architecture sections embedded by architectureBrief. */
+export function architectureBriefPaths(report: GoIDEArchitecture, brief: CodeStudioAIBrief): string[] | null {
+  const paths = new Set<string>()
+  let complete = true
+  const addSite = (site: ArchSite | undefined) => {
+    if (site?.relativePath) paths.add(site.relativePath)
+    else complete = false
+  }
+  const addEntry = (entry: ArchEntry) => addSite(entry.handlerSite ?? entry.site)
+  const entries = (kinds?: readonly string[]) => report.entries.filter((entry) => !kinds || kinds.includes(entry.kind)).forEach(addEntry)
+  switch (brief) {
+    case 'architecture':
+      report.packages.forEach((pkg) => addSite(pkg.site))
+      entries()
+      break
+    case 'dependencies':
+      report.modules.forEach((module) => addSite(module.site))
+      report.packages.forEach((pkg) => addSite(pkg.site))
+      break
+    case 'api':
+      entries(['http', 'grpc', 'middleware'])
+      report.schemas.forEach((schema) => addSite(schema.site))
+      break
+    case 'data':
+      report.queries.forEach((query) => addSite(query.site))
+      entries(['repository'])
+      report.schemas.forEach((schema) => addSite(schema.site))
+      break
+    case 'events':
+      entries(['kafka-producer', 'kafka-consumer'])
+      report.schemas.forEach((schema) => addSite(schema.site))
+      break
+  }
+  return complete ? [...paths] : null
+}
+
 function clip(text: string, limit: number): string {
   return text.length <= limit ? text : `${text.slice(0, limit)}\n… [truncated]`
 }

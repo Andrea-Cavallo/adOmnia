@@ -22,9 +22,11 @@ const (
 	binarySniffBytes = 8000
 )
 
-// skippedDirs non entrano nella baseline: metadati VCS, dipendenze scaricate e output di build.
+// skippedDirs non entrano nella baseline: metadati VCS (tranne .git: le modifiche che
+// l'agente fa li', hook inclusi, devono restare visibili alla review), dipendenze
+// scaricate e output di build.
 var skippedDirs = map[string]bool{
-	".git": true, ".hg": true, ".svn": true, "node_modules": true, "vendor": true,
+	".hg": true, ".svn": true, "node_modules": true, "vendor": true,
 	".idea": true, ".next": true, ".nuxt": true, ".cache": true, ".gradle": true, "target": true, "dist": true,
 }
 

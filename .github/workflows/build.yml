@@ -131,6 +131,69 @@ jobs:
           use_oidc: true
           fail_ci_if_error: false
 
+  # The Remote SSH client is mostly exercised against real sshd servers: two Debian containers
+  # with the same project path. Without this job Codecov sees only the unit tests of that code.
+  # The arm64 target (QEMU) and the timing test stay local: they are slow and add no coverage.
+  remote-ssh-fixtures:
+    name: Remote SSH fixtures
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write # Codecov OIDC upload; no repository secret needed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build the Linux helpers and their manifest
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+        run: |
+          for arch in amd64 arm64; do
+            GOARCH="$arch" go build -trimpath -ldflags '-s -w -X main.Version=dev' \
+              -o "bin/remote-ssh/linux-$arch/adomnia-remote" ./cmd/adomnia-remote
+          done
+          GOOS= go run ./cmd/adomnia-remote-manifest bin/remote-ssh dev internal/remotessh/helperbin/helpers
+
+      - name: Start the sshd targets
+        working-directory: test/remote-ssh
+        run: |
+          ssh-keygen -q -t ed25519 -N "" -C adomnia-fixture -f keys/id_ed25519
+          docker compose up -d --build --wait target-a target-b
+
+      - name: Fixture tests
+        env:
+          ADOMNIA_REMOTE_SSH_FIXTURE: '1'
+          ADOMNIA_REMOTE_SSH_FIXTURE_NET: '1'
+        run: >-
+          go test -count=1 -timeout=30m -run Fixture -skip 'PerfP55|ARM64|VMServer'
+          -coverpkg=./internal/remotessh/... -coverprofile=remote-ssh-coverage.out
+          ./internal/remotessh/client/
+
+      - name: Container logs
+        if: failure()
+        working-directory: test/remote-ssh
+        run: docker compose logs --no-color --tail=200
+
+      - name: Upload coverage to Codecov
+        if: ${{ !cancelled() && hashFiles('remote-ssh-coverage.out') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: remote-ssh-coverage.out
+          disable_search: true
+          flags: go
+          use_oidc: true
+          fail_ci_if_error: false
+
   windows:
     name: Windows exe
     needs: changes
@@ -355,6 +418,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Locate release notes
         id: notes
@@ -382,6 +447,17 @@ jobs:
 
       # One MCP bundle (MCPB) with the three binaries: MCP clients and the MCP Registry install
       # `adomnia mcp` from it. The binaries come from the updater artifacts, so they are the released ones.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: build/mcpb/package-lock.json
+
+      - name: Install MCP bundle tool
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm ci --prefix build/mcpb --ignore-scripts
+
       - name: Build MCP bundle
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -394,7 +470,7 @@ jobs:
           unzip -j "dist/adomnia-$VER-macos-universal-update.zip" 'adomnia.app/Contents/MacOS/adomnia' -d "$stage/bin/darwin"
           chmod +x "$stage/bin/linux/adomnia" "$stage/bin/darwin/adomnia"
           jq --arg v "$VER" '.version = $v' build/mcpb/manifest.json > "$stage/manifest.json"
-          npx --yes @anthropic-ai/mcpb@2.1.2 pack "$stage" "dist/adomnia-$VER.mcpb"
+          build/mcpb/node_modules/.bin/mcpb pack "$stage" "dist/adomnia-$VER.mcpb"
 
       # WinGet manifest, Homebrew cask and Flatpak bundle, stable releases only.
       - name: Package stable desktop downloads
@@ -515,6 +591,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
+          persist-credentials: false
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { saveBase64File } from '@/lib/fileUtils'
+import { utf8ToBase64 } from '@/lib/flowStressExport'
 import { todosToMarkdown } from '@/lib/code-studio/todoExport'
 import { requestProjectSearch, type GoIDESearchMatch } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -75,7 +76,7 @@ export const CodeStudioTodoPanel = memo(function CodeStudioTodoPanel({ sessionId
       items.map((item) => ({ keyword: item.keyword, text: item.text, relativePath: item.match.relativePath ?? '', line: item.match.line })),
       { projectName, projectRoot, units: project.units ?? [] },
     )
-    const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(markdown)))
+    const base64 = utf8ToBase64(markdown)
     saveBase64File(`TODO-${projectName}.md`, base64).catch((reason: unknown) => setSettled({ key: scanKey, error: reason instanceof Error ? reason.message : String(reason) }))
   }, [items, project, scanKey])
 

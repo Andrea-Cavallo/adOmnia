@@ -40,6 +40,23 @@ function keepReference(value: string): string {
   return reference.test(value) ? value : ''
 }
 
+/** Redact sensitive query-string values in a recorded URL (F-54042e6b59). */
+function sanitizeRecordedUrl(url: string): string {
+  const q = url.indexOf('?')
+  if (q === -1) return url
+  const redacted = url
+    .slice(q + 1)
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=')
+      const key = eq === -1 ? pair : pair.slice(0, eq)
+      if (!secretField.test(key)) return pair
+      return `${key}=${keepReference(eq === -1 ? '' : pair.slice(eq + 1))}`
+    })
+    .join('&')
+  return `${url.slice(0, q)}?${redacted}`
+}
+
 /** Exported for tests and for any future non-UI send entry point. */
 export function sanitizeRecordedRequest(request: RequestItem): RequestItem {
   const auth = { ...request.auth }
@@ -76,14 +93,15 @@ export function sanitizeRecordedRequest(request: RequestItem): RequestItem {
   }
   return {
     ...request,
+    url: sanitizeRecordedUrl(request.url),
     headers: request.headers.map((header) => secretField.test(header.key)
       ? { ...header, value: keepReference(header.value) }
       : { ...header, value: recordedHeaderToken(header.key, header.value) ?? header.value }),
     cookies: request.cookies?.map((cookie) => ({ ...cookie, value: keepReference(cookie.value) })),
     auth,
     // Snapshot nested structures so subsequent composer edits cannot mutate a recording.
-    params: request.params.map((value) => ({ ...value })),
-    pathParams: request.pathParams?.map((value) => ({ ...value })),
+    params: request.params.map((value) => secretField.test(value.key) ? { ...value, value: keepReference(value.value) } : { ...value }),
+    pathParams: request.pathParams?.map((value) => secretField.test(value.key) ? { ...value, value: keepReference(value.value) } : { ...value }),
     bodies: (request.bodies ?? []).map((body) => ({
       ...body,
       raw: redactBody(body.raw ?? ''),
@@ -119,7 +137,7 @@ export const useFlowRecorderStore = create<FlowRecorderState>((set, get) => ({
         request: sanitizeRecordedRequest(linked.request),
         execution: {
           method: request.method,
-          urlTemplate: request.url,
+          urlTemplate: sanitizeRecordedUrl(request.url),
           status: response.status || undefined,
           durationMs: response.ms,
           error: response.error?.message,

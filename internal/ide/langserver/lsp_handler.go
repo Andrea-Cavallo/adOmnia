@@ -202,7 +202,24 @@ func (m *LSPManager) publishDiagnostics(state *lspSession, report lsp.PublishDia
 	if len(report.Diagnostics) == 0 {
 		delete(state.diagnostics, report.URI)
 	} else {
+		// The full report stays available per URI (the UI cap is separate), but the
+		// aggregate across URIs is bounded: a chatty server must not grow the
+		// retained state without limit. Other URIs are evicted, never the current one.
 		state.diagnostics[report.URI] = report.Diagnostics
+		total := 0
+		for _, diags := range state.diagnostics {
+			total += len(diags)
+		}
+		for uri, diags := range state.diagnostics {
+			if total <= maxRetainedDiagnostics {
+				break
+			}
+			if uri == report.URI {
+				continue
+			}
+			delete(state.diagnostics, uri)
+			total -= len(diags)
+		}
 	}
 	if state.closed {
 		return

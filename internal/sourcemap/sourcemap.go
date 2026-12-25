@@ -222,6 +222,20 @@ func editorCommand(template, path string, line int) (*exec.Cmd, error) {
 	return exec.Command(fields[0], args...), nil // NOSONAR -- no shell is involved (args are passed literally): the template is the editor command the user configured and path was validated by withinRoots
 }
 
+// resolvedRoots resolves the roots themselves, so a file inside a symlinked
+// root still matches its resolved target.
+func resolvedRoots(roots []string) []string {
+	resolved := make([]string, 0, len(roots))
+	for _, root := range roots {
+		real, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			real = root
+		}
+		resolved = append(resolved, real)
+	}
+	return resolved
+}
+
 // Open launches the configured editor on path:line. The path must live inside
 // one of the roots the user selected — a stack trace is untrusted input.
 func Open(roots []string, path string, line int, editor string) error {
@@ -231,12 +245,27 @@ func Open(roots []string, path string, line int, editor string) error {
 	if !withinRoots(path, roots) {
 		return fmt.Errorf("%q is outside the selected repositories", path)
 	}
-	if _, err := os.Stat(path); err != nil { // NOSONAR -- the path was confined to the user-selected roots above; the existence check is part of opening it in the editor
+	// SECURITY(F-5d6195a8ca): withinRoots is purely lexical and os.Stat follows
+	// symlinks, so a link inside a root could open a file outside it. Resolve the
+	// path, re-check containment on the resolved target and refuse non-regular
+	// files before anything is launched.
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
 		return fmt.Errorf("file not found: %w", err)
 	}
-	cmd, err := editorCommand(editor, path, line)
+	if !withinRoots(resolved, resolvedRoots(roots)) {
+		return fmt.Errorf("%q resolves outside the selected repositories", path)
+	}
+	info, err := os.Lstat(resolved)
 	if err != nil {
-		cmd = osOpenCommand(path)
+		return fmt.Errorf("file not found: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%q is not a regular file", path)
+	}
+	cmd, err := editorCommand(editor, resolved, line)
+	if err != nil {
+		cmd = osOpenCommand(resolved)
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("could not launch the editor: %w", err)

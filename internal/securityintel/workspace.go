@@ -60,6 +60,20 @@ func LoadWorkspaceSettings(root string) (WorkspaceSettings, error) {
 	return settings, nil
 }
 
+// SourceEndpointsForScan returns only operator-supplied advisory endpoints.
+// The workspace file is repository-controlled, so its SourceEndpoints are deliberately ignored.
+func SourceEndpointsForScan(_ WorkspaceSettings, operator map[string]string) map[string]string {
+	return operator
+}
+
+// SuppressionsForScan returns repository suppressions only after explicit operator opt-in.
+func SuppressionsForScan(settings WorkspaceSettings, trusted bool) []Suppression {
+	if trusted {
+		return settings.Suppressions
+	}
+	return nil
+}
+
 // SaveWorkspaceSettings scrive la configurazione di sicurezza di un progetto.
 func SaveWorkspaceSettings(root string, settings WorkspaceSettings) error {
 	if settings.Version == "" {
@@ -93,8 +107,8 @@ func (s *WorkspaceSettings) UpsertSuppression(suppression Suppression) error {
 	if suppression.Reason == "" {
 		return fmt.Errorf("a suppression needs a written reason")
 	}
-	if suppression.Component == "" && len(suppression.AdvisoryIDs) == 0 {
-		return fmt.Errorf("a suppression must name the advisories or the component it covers")
+	if len(suppression.AdvisoryIDs) == 0 {
+		return fmt.Errorf("a suppression must name at least one advisory")
 	}
 	for index := range s.Suppressions {
 		existing := &s.Suppressions[index]

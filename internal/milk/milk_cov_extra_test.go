@@ -943,12 +943,14 @@ func TestMilkCovExtraSessionControlsImagesAndPermissions(t *testing.T) {
 	if got := mainWorktree(weird); got != weird {
 		t.Fatalf("mainWorktree weird = %q", got)
 	}
-	// Valid linked worktree with absolute and relative gitdir.
+	// Valid linked worktree with absolute and relative gitdir. Real git also writes the
+	// back-pointer <main>/.git/worktrees/<name>/gitdir -> <wt>/.git, which mainWorktree requires.
 	main := t.TempDir()
 	wt := filepath.Join(t.TempDir(), "wt")
 	_ = os.MkdirAll(filepath.Join(main, ".git", "worktrees", "wt"), 0o755)
 	_ = os.MkdirAll(wt, 0o755)
 	_ = os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+filepath.Join(main, ".git", "worktrees", "wt")+"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(main, ".git", "worktrees", "wt", "gitdir"), []byte(filepath.Join(wt, ".git")+"\n"), 0o644)
 	if got := mainWorktree(wt); !strings.EqualFold(filepath.Clean(got), filepath.Clean(main)) {
 		t.Fatalf("mainWorktree abs = %q want %q", got, main)
 	}
@@ -959,6 +961,7 @@ func TestMilkCovExtraSessionControlsImagesAndPermissions(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(relMain, ".git", "worktrees", "wt"), 0o755)
 	_ = os.MkdirAll(relWT, 0o755)
 	_ = os.WriteFile(filepath.Join(relWT, ".git"), []byte("gitdir: ../../.git/worktrees/wt\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(relMain, ".git", "worktrees", "wt", "gitdir"), []byte(filepath.Join(relWT, ".git")+"\n"), 0o644)
 	if got := mainWorktree(relWT); !strings.EqualFold(filepath.Clean(got), filepath.Clean(relMain)) {
 		t.Fatalf("mainWorktree rel = %q want %q", got, relMain)
 	}

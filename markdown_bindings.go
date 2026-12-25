@@ -11,12 +11,12 @@ func (a *App) ListMarkdownFiles(root string) ([]markdown.FileEntry, error) {
 	return markdown.ListFiles(root)
 }
 
-func (a *App) ReadMarkdownFile(path string) (string, error) {
-	return markdown.ReadFile(path)
+func (a *App) ReadMarkdownFile(root string, path string) (string, error) {
+	return markdown.ReadFile(root, path)
 }
 
-func (a *App) WriteMarkdownFile(path string, content string) error {
-	return markdown.WriteFile(path, content)
+func (a *App) WriteMarkdownFile(root string, path string, content string) error {
+	return markdown.WriteFile(root, path, content)
 }
 
 func (a *App) SaveMarkdownFileAs(defaultName string, content string) (markdown.FileEntry, error) {

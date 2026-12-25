@@ -340,6 +340,13 @@ func (s *piSession) ui(data []byte) {
 			}
 			err := s.owner.conn.Call(ctx, "session/request_permission", map[string]any{"sessionId": s.id, "title": "Pi · " + tool.Tool, "description": request.Message, "toolCall": map[string]string{"toolCallId": request.ID, "title": tool.Tool}, "options": []map[string]string{{"optionId": "allow", "kind": "allow_once", "name": "Allow"}, {"optionId": "deny", "kind": "reject_once", "name": "Deny"}}}, &answer)
 			allowed = err == nil && answer.Outcome.OptionID == "allow"
+			// Re-resolve the path after the (up to 85s) user wait: the confirmation
+			// must reflect the path as it is now, not as it was at request time.
+			if allowed {
+				if path, ok := tool.Input["path"].(string); ok {
+					allowed = allowedPath(s.root, path)
+				}
+			}
 		}
 		response = map[string]any{"type": "extension_ui_response", "id": request.ID, "confirmed": allowed}
 	} else {

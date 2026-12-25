@@ -25,7 +25,9 @@ const (
 	// osgiRuntimeSettleBudget bounds the ACTIVE observation after the first answer.
 	osgiRuntimeSettleBudget = 25 * time.Second
 	osgiRuntimePollInterval = 250 * time.Millisecond
-	osgiConsoleCommandTTL   = 10 * time.Second
+	// maxOSGiRuntimeProblems bounds the problems collected during one observation.
+	maxOSGiRuntimeProblems = 100
+	osgiConsoleCommandTTL  = 10 * time.Second
 )
 
 // osgiRuntime is the console connection and the process of one session.
@@ -196,7 +198,12 @@ func (s *Service) captureJavaOsgiRuntime(session Session, runtime *osgiRuntime) 
 	for {
 		output, err := runtime.ask("ss")
 		if err != nil {
-			snapshot.Problems = append(snapshot.Problems, "ss: "+err.Error())
+			if len(snapshot.Problems) < maxOSGiRuntimeProblems {
+				snapshot.Problems = append(snapshot.Problems, "ss: "+err.Error())
+			}
+			if time.Now().After(deadline) {
+				break
+			}
 			if reconnect, dialErr := s.connectRuntimeConsole(runtime); dialErr == nil {
 				console = reconnect
 				continue
@@ -326,7 +333,9 @@ func (runtime *osgiRuntime) ask(command string) (string, error) {
 	}
 	// One reconnect: Equinox's console closes the socket when the framework stops.
 	runtime.closeConsole()
-	reconnected, dialErr := osgiConsoleDial(context.Background(), runtime.address)
+	dialCtx, dialCancel := context.WithTimeout(context.Background(), osgiConsoleCommandTTL)
+	defer dialCancel()
+	reconnected, dialErr := osgiConsoleDial(dialCtx, runtime.address)
 	if dialErr != nil {
 		return output, err
 	}

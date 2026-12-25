@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CODE_STUDIO_AI_ACTIONS, architectureBrief, buildAIActionPrompt, enclosingTopLevelBlock, unifiedDiff, type CodeStudioAIContext } from './codeStudioAIActions'
+import { CODE_STUDIO_AI_ACTIONS, architectureBrief, architectureBriefPaths, buildAIActionPrompt, enclosingTopLevelBlock, unifiedDiff, type CodeStudioAIContext } from './codeStudioAIActions'
 
 const SOURCE = [
   'package demo',
@@ -106,6 +106,18 @@ describe('architectureBrief', () => {
     schemas: [{ name: 'Order', package: 'demo/api', fields: [{ name: 'id', goName: 'ID', type: 'string' }], site }],
     queries: [{ library: 'database/sql', operation: 'exec', method: 'ExecContext', sql: 'INSERT INTO orders\n (id) VALUES ($1)', tables: ['orders'], function: 'Save', package: 'demo/store', site }],
   } as unknown as Parameters<typeof architectureBrief>[0]
+
+  it('returns every source path behind a brief and fails closed on missing paths', () => {
+    const scoped = {
+      ...report,
+      queries: [{ ...report.queries[0], site: { ...site, relativePath: 'store/private.go' } }],
+      schemas: [{ ...report.schemas[0], site: { ...site, relativePath: 'types.go' } }],
+    } as unknown as Parameters<typeof architectureBrief>[0]
+    expect(architectureBriefPaths(scoped, 'data')).toEqual(['store/private.go', 'types.go'])
+    expect(architectureBriefPaths(scoped, 'api')).toEqual(['api/handler.go', 'types.go'])
+    const incomplete = { ...scoped, schemas: [{ ...scoped.schemas[0], site: { ...site, relativePath: '' } }] }
+    expect(architectureBriefPaths(incomplete, 'api')).toBeNull()
+  })
 
   it('gives each action only the part it needs', () => {
     expect(architectureBrief(report, 'api')).toContain('- http POST /orders request: Order response: Order — api/handler.go:12')

@@ -14,16 +14,49 @@ import (
 const gitRoot = "/home/dev/git01"
 
 // withoutDesktopGit removes every folder with a git executable from PATH: nothing can fall back to it.
-func withoutDesktopGit(t *testing.T) {
+func withoutDesktopGit(t *testing.T) { withoutDesktopTools(t, "git") }
+
+// withoutDesktopTools removes from PATH every folder that holds one of names, then links back from a folder of
+// its own the tools the tests and the client still need (ssh, ssh-keygen, docker): on Linux git and go share
+// /usr/bin with them, on Windows they live apart and nothing needs linking.
+func withoutDesktopTools(t *testing.T, names ...string) {
 	t.Helper()
+	keep := map[string]string{}
+	for _, tool := range []string{"ssh", "ssh-keygen", "docker"} {
+		if path, err := exec.LookPath(tool); err == nil {
+			keep[tool] = path
+		}
+	}
 	dirs := slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(dir string) bool {
-		_, unix := os.Stat(filepath.Join(dir, "git"))
-		_, windows := os.Stat(filepath.Join(dir, "git.exe"))
-		return unix == nil || windows == nil
+		for _, name := range names {
+			for _, file := range []string{name, name + ".exe"} {
+				if _, err := os.Stat(filepath.Join(dir, file)); err == nil {
+					return true
+				}
+			}
+		}
+		return false
 	})
 	t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
-	if path, err := exec.LookPath("git"); err == nil {
-		t.Fatalf("Git is still on the desktop PATH: %s", path)
+	links := ""
+	for tool, path := range keep {
+		if now, err := exec.LookPath(tool); err == nil && now == path {
+			continue
+		}
+		if links == "" {
+			links = t.TempDir()
+		}
+		if err := os.Symlink(path, filepath.Join(links, filepath.Base(path))); err != nil {
+			t.Fatalf("link %s back on PATH: %v", tool, err)
+		}
+	}
+	if links != "" {
+		t.Setenv("PATH", links+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	for _, name := range names {
+		if path, err := exec.LookPath(name); err == nil {
+			t.Fatalf("%s is still on the desktop PATH: %s", name, path)
+		}
 	}
 }
 

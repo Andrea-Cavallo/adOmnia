@@ -67,13 +67,13 @@ export function buildCallWaterfall(events: LogEvent[]): LogCallSpan[] {
   for (const [spanId, spanEvents] of explicit) {
     const stamps = spanEvents.map((event) => event.ts).filter((value): value is number => value !== null)
     const declared = spanEvents.map(duration).filter((value): value is number => value !== null)
-    const observed = stamps.length > 1 ? Math.max(...stamps) - Math.min(...stamps) : null
+    const observed = stamps.length > 1 ? maxOf(stamps) - minOf(stamps) : null
     spans.push({
       id: spanId,
       parentId: spanEvents.find((event) => event.parentSpanId)?.parentSpanId || '',
       service: spanEvents.find((event) => event.service)?.service || 'unknown service',
       label: label(spanEvents[0]),
-      startMs: stamps.length ? Math.min(...stamps) : null,
+      startMs: stamps.length ? minOf(stamps) : null,
       durationMs: declared.length ? declared[declared.length - 1] : observed,
       eventIds: spanEvents.map((event) => event.id),
       inferred: false,
@@ -96,4 +96,17 @@ export function buildCallWaterfall(events: LogEvent[]): LogCallSpan[] {
   }
 
   return spans.sort((a, b) => (a.startMs ?? Number.MAX_SAFE_INTEGER) - (b.startMs ?? Number.MAX_SAFE_INTEGER))
+}
+
+/** Iterative min/max: Math.min(...stamps) throws RangeError on very large buckets. */
+function minOf(values: number[]): number {
+  let min = values[0]
+  for (const value of values) if (value < min) min = value
+  return min
+}
+
+function maxOf(values: number[]): number {
+  let max = values[0]
+  for (const value of values) if (value > max) max = value
+  return max
 }

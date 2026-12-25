@@ -532,13 +532,20 @@ function matchStatusCode(pattern: string, status: number): boolean {
 
 // ─── Report Export ─────────────────────────────────────────────
 
+/** Server-controlled text in an HTML report: escape it before interpolation. */
+const escapeHtml = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+
+/** Server-controlled text in a Markdown report: neutralize the characters that carry structure. */
+const escapeMarkdown = (value: string) => value.replace(/[\\`*_[\]<>#]/g, '\\$&').replace(/\r?\n/g, ' ')
+
 export function exportContractReportMarkdown(
   result: ContractValidationResult,
   requestName?: string,
 ): string {
   const lines: string[] = []
   lines.push(`# Contract Test Report`)
-  if (requestName) lines.push(`**Request:** ${requestName}`)
+  if (requestName) lines.push(`**Request:** ${escapeMarkdown(requestName)}`)
   lines.push(`**Result:** ${result.valid ? '✅ Passed' : '❌ Failed'}`)
   lines.push(`**Errors:** ${result.errors.length} | **Warnings:** ${result.warnings.length}`)
   lines.push('')
@@ -556,9 +563,9 @@ export function exportContractReportMarkdown(
   }
 
   for (const [cat, errs] of byCategory) {
-    lines.push(`### ${cat} (${errs.length})`)
+    lines.push(`### ${escapeMarkdown(cat)} (${errs.length})`)
     for (const e of errs) {
-      lines.push(`- ❌ ${e.message}`)
+      lines.push(`- ❌ ${escapeMarkdown(e.message)}`)
     }
     lines.push('')
   }
@@ -566,7 +573,7 @@ export function exportContractReportMarkdown(
   if (result.warnings.length > 0) {
     lines.push('### Warnings')
     for (const w of result.warnings) {
-      lines.push(`- ⚠️ ${w.message}`)
+      lines.push(`- ⚠️ ${escapeMarkdown(w.message)}`)
     }
     lines.push('')
   }
@@ -586,7 +593,7 @@ export function exportContractReportHtml(
   parts.push(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Contract Test Report</title>`)
   parts.push(`<style>body{font-family:system-ui;background:#1e1e2e;color:#cdd6f4;padding:20px;max-width:800px;margin:0 auto}.pass{color:#a6e3a1}.fail{color:#f38ba8}.warn{color:#f9e2af}.cat{margin-top:16px;font-weight:bold;color:#89b4fa}li{margin:4px 0;font-size:14px}.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:bold}.badge-pass{background:#a6e3a120;color:#a6e3a1}.badge-fail{background:#f38ba820;color:#f38ba8}</style></head><body>`)
   parts.push(`<h1>Contract Test Report</h1>`)
-  if (requestName) parts.push(`<p><strong>Request:</strong> ${requestName}</p>`)
+  if (requestName) parts.push(`<p><strong>Request:</strong> ${escapeHtml(requestName)}</p>`)
   parts.push(`<p><strong>Result:</strong> ${result.valid ? '<span class="pass">PASS</span>' : '<span class="fail">FAIL</span>'}</p>`)
   parts.push(`<p>Errors: <span class="badge ${result.errors.length ? 'badge-fail' : 'badge-pass'}">${result.errors.length}</span> | Warnings: ${result.warnings.length}</p>`)
 
@@ -604,10 +611,10 @@ export function exportContractReportHtml(
   }
 
   for (const [cat, errs] of byCategory) {
-    parts.push(`<div class="cat">${cat} (${errs.length})</div>`)
+    parts.push(`<div class="cat">${escapeHtml(cat)} (${errs.length})</div>`)
     parts.push('<ul>')
     for (const e of errs) {
-      parts.push(`<li class="fail">${e.message}</li>`)
+      parts.push(`<li class="fail">${escapeHtml(e.message)}</li>`)
     }
     parts.push('</ul>')
   }
@@ -615,7 +622,7 @@ export function exportContractReportHtml(
   if (result.warnings.length > 0) {
     parts.push('<div class="cat">Warnings</div><ul>')
     for (const w of result.warnings) {
-      parts.push(`<li class="warn">${w.message}</li>`)
+      parts.push(`<li class="warn">${escapeHtml(w.message)}</li>`)
     }
     parts.push('</ul>')
   }

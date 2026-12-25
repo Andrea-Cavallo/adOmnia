@@ -25,6 +25,9 @@ import (
 
 var mockHitFileMu sync.Mutex
 
+// maxMockBodyBytes caps a request body read by the mock server.
+const maxMockBodyBytes = 8 << 20
+
 // appendHitToFile persists a single mock hit as a JSON line under the user config
 // dir. Best-effort: any failure is silently ignored so it never breaks the mock.
 func appendHitToFile(entry mockHitEntry) {
@@ -33,7 +36,7 @@ func appendHitToFile(entry mockHitEntry) {
 		return
 	}
 	logDir := filepath.Join(dir, "adomnia")
-	if err := os.MkdirAll(logDir, 0o755); err != nil {
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return
 	}
 	line, err := jsonutil.Marshal(entry)
@@ -42,7 +45,7 @@ func appendHitToFile(entry mockHitEntry) {
 	}
 	mockHitFileMu.Lock()
 	defer mockHitFileMu.Unlock()
-	f, err := os.OpenFile(filepath.Join(logDir, "mock-hits.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(logDir, "mock-hits.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}
@@ -304,9 +307,11 @@ func mockRequestHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if cfg.Password != "" {
+	// Recorded responses replay real API traffic, which can hold sensitive data:
+	// they are served only behind auth, even when no password is set (fail closed).
+	if cfg.Password != "" || hasRecordedResponses(cfg) {
 		auth := r.Header.Get("X-Mock-Auth")
-		if auth != cfg.Password {
+		if cfg.Password == "" || auth != cfg.Password {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
 			w.Write([]byte(`{"error":"unauthorized","message":"invalid or missing mock auth"}`))
@@ -396,11 +401,24 @@ func mockRequestHandler(w http.ResponseWriter, r *http.Request) {
 	recordHitDetailed(reqMethod, reqPath, true, resp.ID, status, mockHitDetails{EndpointID: matched.ID, EndpointPath: matched.Path, ResponseName: resp.Name})
 }
 
+// hasRecordedResponses is true when any endpoint serves a response captured from
+// a real API (the recorder tags them with a "rec-" id).
+func hasRecordedResponses(cfg mockServerConfig) bool {
+	for _, ep := range cfg.Endpoints {
+		for _, resp := range ep.Responses {
+			if strings.HasPrefix(resp.ID, "rec-") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func readAndRestoreBody(r *http.Request) ([]byte, error) {
 	if r.Body == nil {
 		return nil, nil
 	}
-	bodyBytes, err := io.ReadAll(r.Body)
+	bodyBytes, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxMockBodyBytes))
 	if err != nil {
 		return nil, err
 	}

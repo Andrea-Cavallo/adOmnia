@@ -254,11 +254,17 @@ func runElasticsearchQuery(parent context.Context, req dbQueryRequest) (dbQueryR
 			method = http.MethodPost
 		}
 	}
-	destructive, strict := esClassify(method, cmd.Path)
+	// Classify the path in the same decoded form that resolve() sends: a raw
+	// %5F-encoded segment must not dodge the strict-confirm gate.
+	classified := cmd.Path
+	if parsed, err := url.Parse(cmd.Path); err == nil && parsed.Path != "" {
+		classified = parsed.Path
+	}
+	destructive, strict := esClassify(method, classified)
 	if strict && !req.Confirm {
 		return dbQueryResponse{}, errConfirmES
 	}
-	isSearch := slices.Contains(esSegments(cmd.Path), "_search")
+	isSearch := slices.Contains(esSegments(classified), "_search")
 	body, ndjson, err := esBody(cmd.Body, isSearch, req.Limit)
 	if err != nil {
 		return dbQueryResponse{}, err

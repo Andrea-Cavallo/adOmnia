@@ -9,7 +9,7 @@ import { Parser } from 'htmlparser2'
 import { createEdge, createNode } from './graphOps'
 import { LIFELINE_HEAD, SEQ_BAR_HALF, SEQ_FIRST_ROW, SEQ_ROW, lifelineRows } from './geometry'
 import {
-  emptyDiagram, newPage, syncedPages,
+  emptyDiagram, isAllowedImageSource, newPage, syncedPages,
   type ArrowHead, type DiagramDocument, type DiagramEdge, type DiagramGraph, type DiagramNode, type DiagramPage, type EdgeRouting,
 } from './model'
 import { orderParentsFirst } from './serialization'
@@ -50,11 +50,15 @@ const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, 
 const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')
 const color = (value: string) => (value && value !== 'transparent' ? value : '')
 
+/** A legend color written into the label HTML: only a plain CSS color, never something that could break out of the attribute. */
+const CSS_COLOR = /^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]+$/
+const legendColor = (value: string) => (CSS_COLOR.test(value.trim()) ? value.trim() : '')
+
 function nodeValue(node: DiagramNode): string {
   const { data } = node
   const geometry = shapeOf(data.shape).geometry
   if (geometry === 'uml-class') return [`<b>${escapeHtml(data.label)}</b>`, escapeHtml(data.attributes ?? ''), escapeHtml(data.operations ?? '')].join('<hr>')
-  if (geometry === 'legend') return [`<b>${escapeHtml(data.label)}</b>`, ...(data.legend ?? []).map((entry) => `<font color="${entry.color}">■</font> ${escapeHtml(entry.label)}`)].join('<br>')
+  if (geometry === 'legend') return [`<b>${escapeHtml(data.label)}</b>`, ...(data.legend ?? []).map((entry) => `<font color="${legendColor(entry.color)}">■</font> ${escapeHtml(entry.label)}`)].join('<br>')
   if (geometry === 'fragment') return `${escapeHtml(data.label)} ${escapeHtml(data.subtitle ?? '')}`.trim()
   return data.subtitle ? `${escapeHtml(data.label)}<br><font style="font-size:10px">${escapeHtml(data.subtitle)}</font>` : escapeHtml(data.label)
 }
@@ -300,6 +304,9 @@ function readCells(model: Element): DiagramGraph {
     const fill = importFill(style.get('fillColor'))
     const stroke = importStroke(style.get('strokeColor'))
     const image = style.get('image')
+    // draw.io writes data URLs without ";base64" because ";" separates style keys. The file is
+    // untrusted: only a data image URL or an app icon URL may become the node's image.
+    const nodeImage = image && image.startsWith('data:') && !image.includes(';base64') ? image.replace(',', ';base64,') : image
     const text = splitLabel(rawLabel)
     nodes.push({
       ...base,
@@ -312,7 +319,7 @@ function readCells(model: Element): DiagramGraph {
         label: text.label,
         subtitle: text.subtitle,
         rotation: number(style.get('rotation')),
-        ...(image ? { image: image.startsWith('data:') && !image.includes(';base64') ? image.replace(',', ';base64,') : image } : {}),
+        ...(nodeImage && isAllowedImageSource(nodeImage) ? { image: nodeImage } : {}),
         style: {
           ...base.data.style,
           ...(fill !== undefined ? { fill } : {}),
@@ -356,10 +363,32 @@ function readCells(model: Element): DiagramGraph {
 }
 
 /** A compressed page: Base64 of raw-deflated, URI-encoded XML. */
+const MAX_INFLATED_PAGE_BYTES = 16 * 1024 * 1024
+
 async function inflatePage(text: string): Promise<string> {
   const bytes = Uint8Array.from(atob(text.trim()), (char) => char.charCodeAt(0))
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
-  return decodeURIComponent(await new Response(stream).text())
+  // Read with a byte budget: a crafted page must not decompress into gigabytes.
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_INFLATED_PAGE_BYTES) {
+      await reader.cancel()
+      throw new DrawioFormatError('decompressed page exceeds the size limit')
+    }
+    chunks.push(value)
+  }
+  const inflated = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    inflated.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return decodeURIComponent(new TextDecoder().decode(inflated))
 }
 
 export class DrawioFormatError extends Error {}

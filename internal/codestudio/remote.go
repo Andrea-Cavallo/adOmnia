@@ -35,7 +35,7 @@ func applyRemote(session Session, request RunRequest, spec CommandSpec) (Command
 	if request.Remote == nil {
 		return spec, nil
 	}
-	command, err := request.Remote.Wrap(session.Project.RealPath, spec.Executable, spec.Arguments, spec.WorkingDirectory, request.Environment)
+	command, err := request.Remote.Wrap(session.Project.RealPath, spec.Executable, spec.Arguments, spec.WorkingDirectory, request.Environment, request.Secrets)
 	if err != nil {
 		return CommandSpec{}, fmt.Errorf("esecuzione su %s: %w", request.Remote.Label(), err)
 	}

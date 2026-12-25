@@ -317,7 +317,22 @@ export function buildReproduction(input: ReproInput): { dir: string; files: Repr
   const headers = stripHeaders(request.headers)
   const rawBody = bodyText(request.body)
   const body = rawBody ? stripBody(rawBody) : ''
+  // SECURITY(F-782fb667a6): kafka fixture keys and headers could carry secrets
+  // verbatim while value/SQL/logs already went through stripText.
+  const kafkaMessages = input.messages.map((message) => {
+    const key = stripText(message.key ?? '')
+    const messageHeaders = Object.entries(message.headers ?? {})
+    const headers = Object.fromEntries(
+      messageHeaders
+        .filter(([name]) => !SECRET_HEADER.test(name))
+        .map(([name, value]) => [name, stripText(String(value))]),
+    )
+    const stripped = (key !== (message.key ?? '') ? 1 : 0)
+      + messageHeaders.filter(([name, value]) => SECRET_HEADER.test(name) || stripText(String(value)) !== String(value)).length
+    return { message, key, headers, stripped }
+  })
   const secretsStripped = headers.filter((header) => header.secret).length + (body !== rawBody && rawBody ? 1 : 0)
+    + kafkaMessages.reduce((count, entry) => count + entry.stripped, 0)
   const env = variablesIn(request.url, ...headers.map((header) => header.value), body)
   const sql = input.queries.map((query) => query.sql)
   const flaky = nonDeterministic([request.url, rawBody, ...headers.map((header) => header.value)], sql)
@@ -337,9 +352,9 @@ export function buildReproduction(input: ReproInput): { dir: string; files: Repr
   if (input.queries.length) {
     add('queries.sql', input.queries.map((query) => `-- ${query.at}${query.datasource ? ` · ${query.datasource}` : ''}${query.error ? ` · ERROR ${query.error}` : ''}\n${stripText(query.sql.trim())};\n`).join('\n'))
   }
-  input.messages.forEach((message, index) => {
+  kafkaMessages.forEach(({ message, key, headers }, index) => {
     add(`kafka/${String(index + 1).padStart(2, '0')}-${slug(message.topic)}.kafka.json`, `${JSON.stringify({
-      format: FIXTURE_FORMAT, version: 1, topic: message.topic, key: message.key ?? '', headers: message.headers ?? {},
+      format: FIXTURE_FORMAT, version: 1, topic: message.topic, key, headers,
       value: stripText(message.preview ?? ''), source: { partition: message.partition, offset: message.offset, timestamp: message.at },
     }, null, 2)}\n`)
   })

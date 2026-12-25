@@ -54,7 +54,13 @@ func ServiceComponents(bundle *Bundle) []ServiceComponent {
 func readBundleEntry(bundle *Bundle, entry string) ([]byte, bool) {
 	location := bundle.Location
 	if info, err := os.Stat(location); err == nil && info.IsDir() {
-		data, err := os.ReadFile(filepath.Join(location, filepath.FromSlash(entry)))
+		// The Service-Component header is bundle-controlled: the entry must stay
+		// inside the exploded bundle and within the read cap.
+		joined := filepath.Join(location, filepath.FromSlash(entry))
+		if _, ok := relativeWithin(location, joined); !ok {
+			return nil, false
+		}
+		data, err := readFileCapped(joined, maxBundleManifestBytes)
 		return data, err == nil
 	}
 	reader, err := zip.OpenReader(location)

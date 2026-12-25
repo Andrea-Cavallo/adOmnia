@@ -65,7 +65,7 @@ func AskpassRequested() bool { return os.Getenv(askpassEnv) != "" }
 // RunAskpass forwards the question of ssh to the desktop that started ssh and prints the answer.
 func RunAskpass(args []string, out io.Writer) int {
 	port, token, _ := strings.Cut(os.Getenv(askpassEnv), ".")
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 5*time.Second)
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", port), 5*time.Second) // #nosec G704 -- loopback only: the askpass listener of the desktop that started ssh
 	if err != nil {
 		return 1
 	}

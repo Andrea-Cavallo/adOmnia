@@ -124,3 +124,56 @@ func TestDecodeWSLOutput(t *testing.T) {
 		t.Fatalf("utf-8 passthrough: %q", got)
 	}
 }
+
+func TestWrapSSHKeepsSecretValuesOffTheCommandLine(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "proj")
+	target := Target{Kind: KindSSH, Name: "build-box", Directory: "/home/me/project"}
+
+	// A variable whose name marks it as a secret must not be inlined into the
+	// remote command: ssh puts the whole command in the process list of both machines.
+	if _, err := target.Wrap(root, "go", []string{"run", "."}, root, map[string]string{"API_TOKEN": "s3cret"}); err == nil {
+		t.Fatal("secret-looking variable accepted on SSH: its value would sit in the process list")
+	}
+
+	// Non-secret variables still pass through.
+	command, err := target.Wrap(root, "go", []string{"run", "."}, root, map[string]string{"GOFLAGS": "-tags=ci"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(command.Arguments, " ")
+	if strings.Contains(joined, "s3cret") {
+		t.Fatalf("secret value in ssh arguments: %v", command.Arguments)
+	}
+	if !strings.Contains(joined, "GOFLAGS=-tags=ci") {
+		t.Fatalf("non-secret variable not forwarded: %v", command.Arguments)
+	}
+}
+
+func TestWrapSSHRefusesExplicitlyMarkedSecrets(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "proj")
+	target := Target{Kind: KindSSH, Name: "build-box", Directory: "/home/me/project"}
+	// A key with an innocuous name can still be marked as secret by the caller.
+	if _, err := target.Wrap(root, "go", []string{"run", "."}, root, map[string]string{"MY_VAR": "s3cret"}, []string{"MY_VAR"}); err == nil {
+		t.Fatal("explicitly marked secret accepted on SSH")
+	}
+	// The same key on a container target is fine: docker reads the value from the client environment.
+	container := Target{Kind: KindContainer, Name: "dev", Directory: "/workspace"}
+	if _, err := container.Wrap(root, "go", []string{"run", "."}, root, map[string]string{"MY_VAR": "s3cret"}, []string{"MY_VAR"}); err != nil {
+		t.Fatalf("container target refused a marked secret: %v", err)
+	}
+}
+
+func TestSecretEnvKey(t *testing.T) {
+	secret := []string{"TOKEN", "API_TOKEN", "API_KEY", "GRAFANA_PASSWORD", "MY_SECRET", "PRIVATE_KEY", "ACCESS_KEY", "CREDENTIALS", "DB_PASSWD"}
+	for _, key := range secret {
+		if !secretEnvKey(key) {
+			t.Errorf("secretEnvKey(%q) = false, want true", key)
+		}
+	}
+	plain := []string{"GOFLAGS", "MY_VAR", "TOKENIZER", "MONKEY", "KEYBOARD", "PATH", "HOME"}
+	for _, key := range plain {
+		if secretEnvKey(key) {
+			t.Errorf("secretEnvKey(%q) = true, want false", key)
+		}
+	}
+}
