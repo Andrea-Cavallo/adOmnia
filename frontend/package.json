@@ -65,7 +65,7 @@
     "nanoid": "^5.1.16",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
-    "penpal": "^7.0.6",
+    "penpal": "^8.0.1",
     "prettier": "^3.10.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
