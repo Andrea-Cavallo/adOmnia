@@ -6,7 +6,7 @@ require (
 	filippo.io/age v1.3.2
 	github.com/HdrHistogram/hdrhistogram-go v1.4.0
 	github.com/IBM/sarama v1.61.1
-	github.com/Microsoft/go-winio v0.6.2
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/apache/cassandra-gocql-driver/v2 v2.2.0
 	github.com/aws/aws-sdk-go-v2 v1.50.0
