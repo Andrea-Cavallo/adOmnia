@@ -180,14 +180,14 @@ No CGO (`CGO_ENABLED=0`) in the helper. `internal/codestudio` imports no Wails p
 | Server OS and arch | Linux `amd64` and `arm64` only; other OS/arch are refused with an explicit message before anything is installed |
 | Server account | A shell and a writable, executable home directory; no `sudo`; no internet required for the connection |
 | `sshd` | Public-key, password or keyboard-interactive authentication, ProxyJump; SSH port forwarding is not needed (tunnels are carried over the helper channel) |
-| Languages | Go: `gopls`, Delve, `go build/run/test`. Java, Python, Rust and TypeScript remote sessions need their own end-to-end proof |
+| Languages | Go: `gopls`, Delve, `go build/run/test`. Java, Python, Rust and TypeScript: server, tests, debugger and installs, proved by `TestFixtureLanguagesOnTheServer`. Developer Context: `DevContextSnapshot`, `DevContextStale` and `DevContextFile` scan on the server, proved by `TestFixtureRoutesOfRemoteProjects` |
 | Editor sizes | UTF-8 documents up to 16 MiB (48 MiB frame limit); binary files are refused with a reason |
 | Local history | Off for remote sessions: no persistent source cache on the desktop; recovery buffers stay on the desktop keyed by remote identity |
 | AI, MCP, agent bridge | Not routed to remote sessions; disabled with a reason until the privacy review covers remote content |
 
 Disabled in remote sessions and reported with a reason by the availability layer: Live Preview and web preview
 windows, Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve,
-other languages and their debuggers, extensions, container and devcontainer targets, credential and registry Git
+declared languages (C/C++, C#…) and their debuggers, extensions, container and devcontainer targets, credential and registry Git
 calls, token operations.
 
 ## Tests and fixtures

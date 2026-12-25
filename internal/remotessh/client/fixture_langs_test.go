@@ -22,6 +22,7 @@ type langCase struct {
 	debugInstall   func(s *shells) any
 	debugMethod    string
 	debug, tests   map[string]any
+	runs           string   // part of the title of the suggested run that prints the greeting
 	leftovers      []string // processes that must not survive a stop or a cut connection
 }
 
@@ -30,7 +31,7 @@ var langCases = []langCase{
 		name: "javaapp", server: "java", file: "src/main/java/com/example/Greeter.java",
 		call: `System.out.println(greet("remote"));`, complete: "gre", breakLine: 7,
 		debugMethod: "StartJavaDebug", debug: map[string]any{"mainClass": "com.example.Greeter"},
-		tests:     map[string]any{"language": "java"},
+		tests: map[string]any{"language": "java"}, runs: "Greeter",
 		leftovers: []string{"[j]dtls", "[c]om.example.Greeter"},
 	},
 	{
@@ -38,7 +39,7 @@ var langCases = []langCase{
 		call: `print(greet("remote"))`, complete: "gre", breakLine: 5,
 		debugInstall: func(s *shells) any { return s.invoke("InstallPythonTool", s.session, "", "debugpy", true) },
 		debugMethod:  "StartPythonDebug", debug: map[string]any{"kind": "script", "script": "main.py"},
-		tests:     map[string]any{"language": "python"},
+		tests: map[string]any{"language": "python"}, runs: "main.py",
 		leftovers: []string{"[b]asedpyright", "[d]ebugpy"},
 	},
 	{
@@ -46,7 +47,7 @@ var langCases = []langCase{
 		call: `println!("{}", greet("remote"));`, complete: "gre", broken: "\nfn (\n", breakLine: 4,
 		debugInstall: func(s *shells) any { return s.invoke("InstallRustDebugger", s.session, true) },
 		debugMethod:  "StartRustDebug", debug: map[string]any{"bin": "rustapp"},
-		tests:     map[string]any{"language": "rust"},
+		tests: map[string]any{"language": "rust"}, runs: "run",
 		leftovers: []string{"[r]ust-analyzer", "[c]odelldb", "[d]ebug/rustapp"},
 	},
 	{
@@ -54,7 +55,7 @@ var langCases = []langCase{
 		call: `console.log(greet('remote'))`, complete: "gre", breakLine: 3,
 		debugInstall: func(s *shells) any { return s.invoke("InstallWebDebugger", s.session, true) },
 		debugMethod:  "StartWebDebug", debug: map[string]any{"kind": "script", "program": "src/index.ts"},
-		tests:     map[string]any{"language": "typescript"},
+		tests: map[string]any{"language": "typescript"}, runs: "start",
 		leftovers: []string{"[t]ypescript-language-server", "[j]s-debug", "[s]rc/index.ts"},
 	},
 }
@@ -69,7 +70,7 @@ func TestFixtureLanguagesOnTheServer(t *testing.T) {
 	dockerExec(t, targetLangs, `rm -rf ~/.adomnia-server/tools
 ~/.cargo/bin/rustup component remove rust-analyzer 2>/dev/null
 ~/pyapp/.venv/bin/pip uninstall -y -q debugpy 2>/dev/null
-for p in javaapp pyapp rustapp nodeapp; do git -C ~/$p checkout -q . ; done`)
+for p in javaapp springapp pyapp fastapiapp rustapp nodeapp; do git -C ~/$p checkout -q . ; git -C ~/$p clean -fdq; done`)
 	first := trusted(t, key, helpers, targetLangs) // installs the helper once for the parallel subtests
 	first.Disconnect(first.Statuses()[0].ConnectionID)
 	for _, lang := range langCases {
@@ -113,17 +114,48 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	}
 
 	step("code intelligence")
+	lang.saveAndRun(t, s, r, docID, text, "hello")
+	step("save and run")
 	// Tests, then the debugger.
 	started := s.invoke("StartTests", merge(lang.tests, map[string]any{"sessionId": s.session, "workingDirectory": "", "packages": []string{}})).(map[string]any)
 	if done := r.wait("tests.updated", started["runId"].(string), finishedTests); done["status"] != "finished" {
 		t.Fatalf("tests = %v", done)
 	}
+	cut := func() {
+		m.mu.Lock()
+		conn := m.conns[id].conn
+		m.mu.Unlock()
+		conn.kill()
+	}
+	if lang.name == "rustapp" {
+		// An install cut halfway leaves nothing where the debugger is looked for, and can be started again.
+		lang.debugInstall(s)
+		lang.eventually(t, "download", func() bool {
+			return dockerExec(t, targetLangs, "ls -d ~/.adomnia-server/tools/codelldb*/extract.part 2>/dev/null || true") != ""
+		})
+		cut()
+		lang.eventually(t, "end of the download", func() bool { return dockerExec(t, targetLangs, "pgrep -f '[c]url -fsSL' || true") == "" })
+		if left := dockerExec(t, targetLangs, "find ~/.adomnia-server/tools/codelldb*/ -path '*/extract/*' -o -name install-report.json"); left != "" {
+			t.Fatalf("a cut install left %s", left)
+		}
+		if _, err := m.Reconnect(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if lang.debugInstall != nil {
 		lang.finish(t, r, lang.debugInstall(s))
 	}
 	step("tests and debugger install")
+	if lang.name == "nodeapp" {
+		webPages(t, s, r, lang)
+		step("HTML, CSS and JSON")
+	}
 	s.invoke("SetBreakpoints", s.session, lang.file, []any{map[string]any{"line": lang.breakLine}})
 	debugID, thread := lang.pause(t, s, r)
+	// Every debugger listens on the loopback of the server, except the one of Java: known limit, see exposedPorts.
+	if exposed := exposedPorts(t); exposed != "" {
+		t.Fatalf("listening beyond loopback: %s", exposed)
+	}
 	s.invoke("DebugStep", debugID, "next", thread)
 	r.wait("debug.state", debugID, debugIn("stopped"))
 	s.invoke("StopDebug", debugID)
@@ -132,10 +164,7 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	step("first debug")
 	// A cut connection while paused leaves nothing of this language on the server.
 	debugID, _ = lang.pause(t, s, r)
-	m.mu.Lock()
-	conn := m.conns[id].conn
-	m.mu.Unlock()
-	conn.kill()
+	cut()
 	if ended := r.wait("debug.state", debugID, debugIn("terminated")); ended["error"] != connectionLost {
 		t.Fatalf("after the cut = %v", ended)
 	}
@@ -149,9 +178,94 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	s.invoke("StartProvidedLanguageServer", s.session, lang.server)
 	lang.intelligence(t, s, r, docID, text, 20)
 	step("intelligence after reconnect")
+	lang.saveAndRun(t, s, r, docID, text, "welcome")
+	started = s.invoke("StartTests", merge(lang.tests, map[string]any{"sessionId": s.session, "workingDirectory": "", "packages": []string{}})).(map[string]any)
+	if done := r.wait("tests.updated", started["runId"].(string), finishedTests); done["status"] != "finished" {
+		t.Fatalf("tests after reconnect = %v", done)
+	}
+	step("save, run and tests after reconnect")
 	lang.pause(t, s, r)
 	m.Disconnect(id)
 	lang.gone(t)
+}
+
+// exposedPorts lists the processes of dev that listen on more than the loopback of the target. JDT LS is left out:
+// its debug server takes every address and has no option for it (docs/REMOTE-SSH.md says so).
+func exposedPorts(t *testing.T) string {
+	t.Helper()
+	return dockerExec(t, targetLangs, `for inode in $(awk '$4 == "0A" && $2 !~ /7F:|0+1000000:|:0016$/ { print $10 }' /proc/net/tcp /proc/net/tcp6); do
+  fd=$(find /proc/[0-9]*/fd -lname "socket:\\[$inode\\]" 2>/dev/null | head -1); pid=${fd#/proc/}; pid=${pid%%/*}
+  test -n "$pid" && tr "\0" " " < /proc/$pid/cmdline | cut -c1-300 | grep -v -i 'jdt' ; done; true`)
+}
+
+// saveAndRun saves another greeting on the server, runs the project as its Run menu suggests and reads it.
+func (lang langCase) saveAndRun(t *testing.T, s *shells, r *runEvents, docID, text, word string) {
+	t.Helper()
+	path := "~/" + lang.name + "/" + lang.file
+	token := s.invoke("OpenDocument", s.session, lang.file).(map[string]any)["diskToken"]
+	save := func(content string) {
+		token = s.invoke("SaveDocument", s.session, docID, content, token, false).(map[string]any)["diskToken"]
+		if disk := dockerExec(t, targetLangs, "cat "+path); disk != strings.TrimSpace(content) {
+			t.Fatalf("saved = %q", disk)
+		}
+	}
+	save(strings.Replace(text, "hello ", word+" new ", 1))
+	run := startSuggested(t, s, lang.runs)
+	if done := r.wait("run.finished", run, nil); done["status"] != "exited" || !strings.Contains(r.output[run], word+" new remote") {
+		t.Fatalf("run = %v %q", done, r.output[run])
+	}
+	save(text)
+}
+
+// startSuggested saves and starts the first run the project suggests whose title contains part.
+func startSuggested(t *testing.T, s *shells, part string) string {
+	t.Helper()
+	var titles []string
+	for _, item := range s.invoke("GetRunSuggestions", s.session).([]any) {
+		suggestion := item.(map[string]any)
+		titles = append(titles, fmt.Sprint(suggestion["title"]))
+		if suggestion["action"] != "run" || !strings.Contains(fmt.Sprint(suggestion["title"]), part) {
+			continue
+		}
+		config := merge(suggestion["configuration"].(map[string]any), map[string]any{"id": "", "sessionId": s.session})
+		saved := s.invoke("SaveRunConfiguration", s.session, config).(map[string]any)
+		return s.invoke("StartConfiguredRun", s.session, saved["id"], map[string]string{}).(map[string]any)["id"].(string)
+	}
+	t.Fatalf("no run suggested with %q in %q", part, titles)
+	return ""
+}
+
+// webPages completes in an HTML, a CSS and a JSON file with their servers (LSP-web).
+func webPages(t *testing.T, s *shells, r *runEvents, lang langCase) {
+	t.Helper()
+	for _, page := range []struct{ language, file, text, broken string }{
+		{"html", "page/index.html", "<", ""}, {"css", "page/style.css", "body { col", "{"}, {"json", "page/data.json", "{ ", "["},
+	} {
+		if _, err := s.m.Invoke(t.Context(), "StartProvidedLanguageServer", []any{s.session, page.language}); err != nil {
+			lang.finish(t, r, s.invoke("InstallProvidedLanguageServer", s.session, page.language, true))
+			s.invoke("StartProvidedLanguageServer", s.session, page.language)
+		}
+		docID := s.invoke("OpenDocument", s.session, page.file).(map[string]any)["document"].(map[string]any)["id"].(string)
+		s.invoke("UpdateDocumentBuffer", s.session, docID, 2, page.text+page.broken)
+		if page.broken != "" {
+			r.wait("lsp.diagnostics", "", func(p map[string]any) bool {
+				list, _ := p["diagnostics"].([]any)
+				return len(list) > 0 && strings.HasSuffix(fmt.Sprint(p["uri"]), page.file)
+			})
+		}
+		if page.language == "json" {
+			continue // no schema, nothing to complete: the diagnostics are the answer of its server
+		}
+		s.invoke("UpdateDocumentBuffer", s.session, docID, 3, page.text)
+		lang.eventually(t, page.language+" completion", func() bool {
+			result, err := s.m.Invoke(t.Context(), "Completion", []any{s.session, docID, 1, len(page.text) + 1})
+			if err != nil {
+				return false
+			}
+			items, _ := result.(map[string]any)["items"].([]any)
+			return len(items) > 0
+		})
+	}
 }
 
 // intelligence asks for completion, diagnostics and a definition on unsaved text.

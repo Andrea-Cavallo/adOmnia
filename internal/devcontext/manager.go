@@ -231,6 +231,17 @@ func (m *Manager) CheckStale(sessionID string) (bool, error) {
 	return true, nil
 }
 
+// Scanned reports whether the session has a snapshot.
+func (m *Manager) Scanned(sessionID string) bool {
+	st := m.existing(sessionID)
+	if st == nil {
+		return false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.files != nil
+}
+
 func (m *Manager) Drop(sessionID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

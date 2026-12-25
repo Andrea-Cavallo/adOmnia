@@ -53,19 +53,21 @@ func (d Download) posix() string {
 		check = "shasum -a 256 -c -"
 	}
 	file := `"$d/` + d.Archive + `"`
-	extract := `mkdir -p "$d/extract"; tar -xzf ` + file + ` -C "$d/extract"; rm -f ` + file + "; "
+	// Everything lands in $x and is moved in place when it is complete: an install that is killed leaves no
+	// executable where a tool is looked for.
+	extract := `tar -xzf ` + file + ` -C "$x"; rm -f ` + file + "; "
 	switch {
 	case d.Binary:
-		file, extract = `"$d/extract/`+d.Archive+`"`, ""
+		file, extract = `"$x/`+d.Archive+`"`, ""
 	case d.zip():
-		extract = "unzip -oq " + file + ` -d "$d/extract"; rm -f ` + file + "; "
+		extract = "unzip -oq " + file + ` -d "$x"; rm -f ` + file + "; "
 	}
 	var chmod strings.Builder
 	for _, executable := range d.Executables {
-		chmod.WriteString(`chmod +x "$d/extract/` + executable + `"; `)
+		chmod.WriteString(`chmod +x "$x/` + executable + `"; `)
 	}
-	return "set -e; d=" + quote(d.Directory) + `; mkdir -p "$d/extract"; curl -fsSL ` + quote(d.URL) + " -o " + file + "; " +
+	return "set -e; d=" + quote(d.Directory) + `; x="$d/extract.part"; rm -rf "$x"; mkdir -p "$x"; curl -fsSL ` + quote(d.URL) + " -o " + file + "; " +
 		"echo '" + d.SHA256 + "  '" + file + " | " + check + "; " +
-		extract + chmod.String() +
+		extract + chmod.String() + `rm -rf "$d/extract"; mv "$x" "$d/extract"; ` +
 		"printf '%s' " + quote(d.Report) + ` >"$d/` + ReportFile + `"`
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devsession"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -23,6 +25,7 @@ type DevSession struct {
 	desktop *application.App
 	names   *devsession.ServiceNames
 	tools   *devsession.CaptureTools
+	remote  *client.Manager // the projects on servers; set by RemoteSSH.follow
 }
 
 func NewDevSession(goIDE *GoIDE) *DevSession {
@@ -31,10 +34,20 @@ func NewDevSession(goIDE *GoIDE) *DevSession {
 		Stack:   d.stack,
 		Threads: d.threads,
 		Step: func(debugID, action string, threadID int) error {
+			if onServer(debugID) {
+				_, err := client.Call[any](d.remote, "DebugStep", debugID, action, threadID)
+				return err
+			}
 			return goIDE.service.DebugStep(debugID, action, threadID)
 		},
-		StopDebug: goIDE.service.StopDebug,
-		StopRun:   goIDE.service.StopRun,
+		StopDebug: d.stopWith("StopDebug", goIDE.service.StopDebug),
+		StopRun:   d.stopWith("StopRun", goIDE.service.StopRun),
+		Tunnel: func(goSessionID string, port int) (int, bool) {
+			if !onServer(goSessionID) {
+				return 0, false
+			}
+			return d.remote.LocalPort(goSessionID, port), true
+		},
 		RunPort:   d.runPort,
 		ListPorts: devsession.ListLocalPorts,
 		Project:   d.project,
@@ -47,6 +60,32 @@ func NewDevSession(goIDE *GoIDE) *DevSession {
 	devsession.AttachTrafficSources(d.manager)
 	goIDE.onServiceEvent(d.handleGoIDEEvent)
 	return d
+}
+
+// onServer tells a session, run or debug id of a Remote SSH project.
+func onServer(id string) bool { return strings.HasPrefix(id, client.SessionPrefix) }
+
+func (d *DevSession) stopWith(method string, local func(string) error) func(string) error {
+	return func(id string) error {
+		if !onServer(id) {
+			return local(id)
+		}
+		_, err := client.Call[any](d.remote, method, id)
+		return err
+	}
+}
+
+// serviceRoot is the folder of a project and the key of its declared service name.
+func (d *DevSession) serviceRoot(goSessionID string) (root, key string, err error) {
+	if !onServer(goSessionID) {
+		root, err = d.goIDE.sessionRoot(goSessionID)
+		return root, root, err
+	}
+	if root = d.remote.SessionRoot(goSessionID); root == "" {
+		return "", "", errors.New("the remote session is closed")
+	}
+	connection, _ := client.ConnectionOf(goSessionID)
+	return root, client.SessionPrefix + connection + ":" + root, nil
 }
 
 func (d *DevSession) attachDesktop(desktop *application.App) { d.desktop = desktop }
@@ -86,7 +125,12 @@ func (d *DevSession) handleGoIDEEvent(event codestudio.EventEnvelope) {
 }
 
 func (d *DevSession) stack(debugID string, threadID int) ([]devsession.Frame, error) {
-	frames, err := d.goIDE.service.DebugStackTrace(debugID, threadID)
+	frames, err := []codestudio.DebugFrame(nil), error(nil)
+	if onServer(debugID) {
+		frames, err = client.Call[[]codestudio.DebugFrame](d.remote, "DebugStackTrace", debugID, threadID)
+	} else {
+		frames, err = d.goIDE.service.DebugStackTrace(debugID, threadID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -108,11 +152,11 @@ func (d *DevSession) runPort(runID string) int {
 
 // project names a gO session: the declared service name or the folder name.
 func (d *DevSession) project(goSessionID string) (string, string) {
-	root, err := d.goIDE.sessionRoot(goSessionID)
+	root, key, err := d.serviceRoot(goSessionID)
 	if err != nil {
 		return "service", ""
 	}
-	name := d.names.Get(root)
+	name := d.names.Get(key)
 	if name == "" {
 		name = filepath.Base(root)
 	}
@@ -195,11 +239,11 @@ func (d *DevSession) Messages(runID string) []devsession.Message { return d.mana
 
 // SetServiceName declares the service a gO project represents ("users-service").
 func (d *DevSession) SetServiceName(goSessionID, name string) error {
-	root, err := d.goIDE.sessionRoot(goSessionID)
+	_, key, err := d.serviceRoot(goSessionID)
 	if err != nil {
 		return err
 	}
-	if err := d.names.Set(root, name); err != nil {
+	if err := d.names.Set(key, name); err != nil {
 		return err
 	}
 	service, _ := d.project(goSessionID)
@@ -214,7 +258,12 @@ func (d *DevSession) ProjectServiceName(goSessionID string) string {
 }
 
 func (d *DevSession) threads(debugID string) ([]devsession.Thread, error) {
-	threads, err := d.goIDE.service.DebugThreads(debugID)
+	threads, err := []codestudio.DebugThread(nil), error(nil)
+	if onServer(debugID) {
+		threads, err = client.Call[[]codestudio.DebugThread](d.remote, "DebugThreads", debugID)
+	} else {
+		threads, err = d.goIDE.service.DebugThreads(debugID)
+	}
 	out := make([]devsession.Thread, 0, len(threads))
 	for _, thread := range threads {
 		out = append(out, devsession.Thread{ID: thread.ID, Name: thread.Name})

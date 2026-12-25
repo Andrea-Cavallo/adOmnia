@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LiveSession } from '@/lib/devsession-api'
+import { useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
 import { useDevSessionStore } from '@/stores/devSession'
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -35,7 +36,17 @@ export function PortEditor({ session }: { session: LiveSession }) {
       />
     )
   }
-  const title = session.port ? `localhost:${session.port} · ${SOURCE_LABEL[session.portSource ?? ''] ?? ''} · click to change` : 'No listening port detected (a worker or consumer has none) · click to set it'
+  const serverPort = session.serverPort
+  if (serverPort && !session.port) {
+    return (
+      <button type="button" title={`The service listens on port ${serverPort} of the server · click to forward it to this computer`}
+        onClick={() => void useRemotePortsStore.getState().reachableURL(session.goSessionId, `http://127.0.0.1:${serverPort}`)}
+        className="text-text-4 hover:text-accent">
+        Forward :{serverPort}
+      </button>
+    )
+  }
+  const title = session.port ? `localhost:${session.port}${serverPort ? ` → port ${serverPort} of the server` : ''} · ${SOURCE_LABEL[session.portSource ?? ''] ?? ''} · click to change` : 'No listening port detected (a worker or consumer has none) · click to set it'
   return (
     <button type="button" title={title} onClick={() => { setValue(session.port ? String(session.port) : ''); setEditing(true) }}
       className={session.port ? 'font-mono text-text-2 hover:text-accent' : 'text-text-4 hover:text-accent'}>

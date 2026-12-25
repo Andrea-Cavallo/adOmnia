@@ -45,6 +45,7 @@ func openSSHLanguagesTrustedSession(t *testing.T, manager *Manager, root string)
 }
 
 func TestSSHLanguagesServerToolsRequireAnOpenRemoteSession(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH")) // the in-process helper adopts the PATH of a login shell: undo it
 	manager, _ := localHelper(t)
 	for _, test := range []struct {
 		sessionID string

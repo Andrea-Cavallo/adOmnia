@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/remote"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
@@ -16,6 +17,9 @@ import (
 type RemoteSSH struct {
 	manager *client.Manager
 	desktop *application.App
+	// listeners follow the remote sessions like GoIDE.onServiceEvent does the local ones; registered before the app starts.
+	listeners []func(codestudio.EventEnvelope)
+	tunnels   func()
 }
 
 // RemoteSSHHosts is what the connect dialog offers: ~/.ssh/config aliases and saved profiles.
@@ -28,11 +32,34 @@ func NewRemoteSSH() *RemoteSSH {
 	r := &RemoteSSH{}
 	// Release builds resolve the helpers embedded in the executable; dev falls back to disk.
 	r.manager = client.NewManager(client.NewStore(filepath.Join(dataDir(), "remote-ssh")), helperbin.Source{Fallback: client.DefaultHelpers()}, func(name string, payload any) {
+		r.notify(name, payload)
 		if r.desktop != nil {
 			r.desktop.Event.Emit(name, payload)
 		}
 	})
 	return r
+}
+
+func (r *RemoteSSH) notify(name string, payload any) {
+	switch name {
+	case "code-studio:event":
+		if event, ok := client.ServiceEvent(payload); ok {
+			for _, listener := range r.listeners {
+				listener(event)
+			}
+		}
+	case "remote-ssh:tunnels":
+		if r.tunnels != nil {
+			r.tunnels()
+		}
+	}
+}
+
+// follow makes the live sessions and the project context work for the projects on servers.
+func (r *RemoteSSH) follow(live *DevSession, project *DevContext) {
+	live.remote, project.remote = r.manager, r.manager
+	r.listeners = append(r.listeners, live.handleGoIDEEvent, project.handleRemoteEvent)
+	r.tunnels = live.manager.TunnelsChanged
 }
 
 func (r *RemoteSSH) attachDesktop(app *application.App) { r.desktop = app }

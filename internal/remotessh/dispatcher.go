@@ -80,6 +80,8 @@ var SessionMethods = slices.Concat([]string{
 	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",
 	"VCSBlame", "VCSChangedSymbols", "VCSPatchLines", "VCSCommitFiles", "VCSCheckout", "VCSStage", "VCSRevert",
 	"VCSPull", "VCSPush", "RepoGit",
+	// Developer Context (P6.7): the server parses its own sources, the desktop gets the entities.
+	"DevContextSnapshot", "DevContextStale", "DevContextFile",
 }, languageToolMethods)
 
 // ServiceNames maps the GoIDE bindings whose codestudio.Service method has another name.
@@ -111,6 +113,11 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 	methods := map[string]reflect.Value{"BrowseDirectory": reflect.ValueOf(BrowseDirectory)}
 	tools := &toolbox{service: service, basePath: os.Getenv("PATH")}
 	methods["RepoGit"] = reflect.ValueOf(tools.RepoGit)
+	projects := newProjectContext(service)
+	methods["DevContextSnapshot"] = reflect.ValueOf(projects.Snapshot)
+	methods["DevContextStale"] = reflect.ValueOf(projects.Stale)
+	methods["DevContextFile"] = reflect.ValueOf(projects.manager.ReadFile)
+	methods["CloseSession"] = reflect.ValueOf(projects.CloseSession)
 	value := reflect.ValueOf(service)
 	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
 		if methods[name].IsValid() {

@@ -43,12 +43,16 @@ RUN curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh \
  && rm -f /tmp/rustup.sh
 WORKDIR /home/dev/javaapp
 RUN mvn -q -B test && rm -rf target
+WORKDIR /home/dev/springapp
+RUN mvn -q -B test-compile && rm -rf target
 WORKDIR /home/dev/nodeapp
 RUN npm install --no-audit --no-fund
 WORKDIR /home/dev/pyapp
 RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir pytest==8.4.2
+WORKDIR /home/dev/fastapiapp
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir fastapi==0.121.0 uvicorn==0.38.0
 WORKDIR /home/dev
-RUN for project in javaapp pyapp rustapp nodeapp; do \
+RUN for project in javaapp springapp pyapp fastapiapp rustapp nodeapp; do \
       git -C "$project" init -q -b main \
       && git -C "$project" add -A \
       && git -C "$project" -c user.name=fixture -c user.email=fixture@localhost commit -qm 'fixture seed' || exit 1; \

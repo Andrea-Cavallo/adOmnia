@@ -8,6 +8,7 @@ import (
 )
 
 func TestSSHLanguagesRestoreBreakpointsKeepsValidEntriesAfterOneFailure(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH")) // the in-process helper adopts the PATH of a login shell: undo it
 	manager, _ := localHelper(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "main.go"), []byte("package main\n"), 0o600); err != nil {

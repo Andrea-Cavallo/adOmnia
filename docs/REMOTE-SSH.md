@@ -195,9 +195,32 @@ Everything below runs on the server, in the same Code Studio UI.
   program you run or debug are offered with **Forward…** and always ask first (URLs printed in a terminal are not
   suggested). Tunnels close with the folder or the connection.
 
+## Languages on the server
+
+Go, Java, Python, Rust and TypeScript/JavaScript (with HTML, CSS and JSON) work in a trusted remote folder: code
+intelligence, run, tests and debug all execute on the server. The runtime must be on the server, on the `PATH` of
+your login shell; adOmnia installs the rest under `~/.adomnia-server/tools` after showing the exact command.
+
+| Language | You provide on the server | adOmnia offers to install |
+| --- | --- | --- |
+| Java | JDK 21 or later, Maven or Gradle (or the wrapper of the project) | JDT LS with the Java debugger, test launcher, decompiler |
+| Python | Python 3 with `venv` | the language server; debugpy in the environment of the project |
+| Rust | `rustup` and a C linker | rust-analyzer, CodeLLDB |
+| TypeScript, JavaScript, HTML, CSS, JSON | Node.js 22 or later with `npm` | the language servers, js-debug |
+
+- An install that is interrupted, even by a lost connection, leaves no tool in use: start it again.
+- HTTP routes, gRPC services, topics and contracts found in the project appear in the command palette, in the lenses
+  above the handlers and in the Live Session, as for a local project. A service on the server becomes reachable once
+  you forward its port (*Forward :8080* in the Live Session, or the Ports panel): `{{service:name}}` then points to
+  the tunnel. SQL and Kafka capture work only for services of this computer.
+- **Java debug and shared servers.** The debug server inside JDT LS listens on every network address of the server,
+  on a random port, and has no option to restrict it. Anyone who can reach that port could start a debug session as
+  your user. On a server that other machines can reach, allow only SSH through its firewall before debugging Java.
+  Every other debugger listens on the loopback of the server only.
+
 **Not available in remote sessions** (the command is disabled and says why): Live Preview and web preview windows,
-Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, other
-languages (Java, Python, Rust, TypeScript), debuggers of other languages, extensions, container and devcontainer
+Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, the
+remaining languages (C/C++, C#, PHP…), OSGi, Camel and JVM monitor tools, extensions, container and devcontainer
 targets, the AI assistants and AI commit messages, Local File History, Create Gist and Reveal in File Explorer.
 The last four are a privacy decision, not a missing feature: see *What stays on this computer* below.
 
@@ -338,7 +361,7 @@ Common causes seen in practice:
 | --- | --- |
 | Desktop | Windows 11 verified; macOS and Linux desktop clients not verified |
 | Server | Linux `amd64` and `arm64` only; no Windows servers, no 32-bit ARM |
-| Languages | Go only (gopls, Delve, `go`); other languages are local-only for now |
+| Languages | Go, Java, Python, Rust, TypeScript/JavaScript, HTML, CSS, JSON: see *Languages on the server* |
 | Files | UTF-8 text up to 16 MiB; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
 | Transport | The system OpenSSH client; no bundled `ssh`, no daemon, no manual tunnel setup |
 | Project | Never mounted, copied, cloned or synced; no local fallback for a remote session |

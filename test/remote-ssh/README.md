@@ -22,3 +22,10 @@ wails3 task remote-ssh:fixture-down
 - Only key authentication; the project is a Go module with two packages, a test and an HTTP handler on
   `127.0.0.1:8080`, committed in a git repo. No Go toolchain on the server in P1.
 - Integration tests run only with `ADOMNIA_REMOTE_SSH_FIXTURE=1` and the fixture up.
+
+## Languages target
+
+`wails3 task remote-ssh:fixture-langs` starts `dev@127.0.0.1:2226` with a JDK, Maven, Python, Node and Rust, and the
+projects of `seed-langs/`. `TestFixtureLanguagesOnTheServer` and `TestFixtureRoutesOfRemoteProjects` also need
+`ADOMNIA_REMOTE_SSH_FIXTURE_LANGS=1`: without it they skip. They remove the IDE tools of the target and download
+them again. CI does not run them: they download four toolchains and their IDE tools.

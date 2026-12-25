@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
@@ -14,8 +15,8 @@ import (
 func TestRemoteSessionMethodsExistOnGoIDE(t *testing.T) {
 	goide, service := reflect.TypeFor[*GoIDE](), reflect.TypeFor[*codestudio.Service]()
 	for _, name := range remotessh.SessionMethods {
-		if name == "RepoGit" {
-			continue // the GitSync calls of the Git panel, routed by repository path and not by GoIDE name
+		if name == "RepoGit" || strings.HasPrefix(name, "DevContext") {
+			continue // the GitSync calls of the Git panel and the calls of the DevContext binding, not GoIDE names
 		}
 		binding, ok := goide.MethodByName(name)
 		if !ok {

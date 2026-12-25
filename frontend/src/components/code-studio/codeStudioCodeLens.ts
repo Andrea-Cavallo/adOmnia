@@ -48,7 +48,7 @@ function lensRange(line: number): Monaco.IRange {
 function lensesFor(document: GoIDEEditorDocument, text: string): Monaco.languages.CodeLens[] {
   const { relativePath, id } = document.document
   const remote = isRemoteSessionId(document.document.sessionId)
-  // Remote SSH: azioni su go.mod e route non ancora supportate sul server.
+  // Remote SSH: le azioni su go.mod usano il Go e i sorgenti delle dipendenze di questo computer.
   if (remote && fileName(relativePath) === 'go.mod') return []
   if (fileName(relativePath) === 'go.mod') {
     return goModLenses(parseGoMod(text)).map((lens) => ({
@@ -60,7 +60,7 @@ function lensesFor(document: GoIDEEditorDocument, text: string): Monaco.language
     range: lensRange(lens.line),
     command: { id: PACKAGE_COMMAND, title: lens.title, tooltip: lens.tooltip, arguments: [id, lens.kind] },
   }))
-  if (remote || relativePath.endsWith('_test.go')) return packages
+  if (relativePath.endsWith('_test.go')) return packages
   const routes = findHttpRoutes(text).flatMap((route) => [
     { range: lensRange(route.line), command: { id: HTTP_ROUTE_COMMAND, title: `Open ${route.method} ${route.path} in API Client`, tooltip: 'Creates a prefilled request in the adOmnia API client', arguments: [id, route.line] } },
     ...ROUTE_INLINE_ACTIONS.map((item) => ({ range: lensRange(route.line), command: { id: ROUTE_ACTION_COMMAND, title: item.title, tooltip: item.tooltip, arguments: [id, route.line, item.action] } })),

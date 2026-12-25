@@ -6,6 +6,8 @@ import { useEnvironmentsStore } from '@/stores/environments'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { openApiFromRoutes } from './codeStudioDocsGen'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { useDevSessionStore } from '@/stores/devSession'
 import { generateCode } from '@/lib/codegen'
 import type { DevEntity } from '@/lib/devcontext-api'
 import { springStateOf } from '@/stores/codeStudioSpring'
@@ -44,6 +46,8 @@ export async function runRouteInlineAction(document: GoIDEEditorDocument, line: 
 
 /** Spring: `{{baseUrl}}` dell'ambiente se c'è, altrimenti `server.port` dell'applicazione, altrimenti 8080. */
 function springBaseUrl(sessionId: string, variables: Record<string, string>): string {
+  const live = isRemoteSessionId(sessionId) && Object.values(useDevSessionStore.getState().sessions).find((item) => item.goSessionId === sessionId && !item.endedAt && item.port)
+  if (live) return `http://127.0.0.1:${live.port}` // the tunnel to the running service: its server port is not one of this computer
   if (variables.baseUrl) return variables.baseUrl.replace(/(^|[^/])\/+$/, '$1')
   return `http://localhost:${springStateOf(sessionId).index?.serverPort || '8080'}`
 }
