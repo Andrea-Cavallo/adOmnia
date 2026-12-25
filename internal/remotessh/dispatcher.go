@@ -39,7 +39,7 @@ func (s *MemoryStore) Save(data []byte) error {
 // SessionMethods are the GoIDE methods a remote session may call; the first argument (or its
 // sessionId field) is the session. The desktop refuses every other name before it reaches the wire.
 // Each name is the same method on codestudio.Service, except those in ServiceNames.
-var SessionMethods = []string{
+var SessionMethods = slices.Concat([]string{
 	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
@@ -73,11 +73,6 @@ var SessionMethods = []string{
 	"Locations", "DocumentSymbols", "WorkspaceSymbols", "FormatDocument", "CodeActions", "ResolveCodeAction",
 	"OrganizeImports", "SemanticTokens", "InlayHints", "DocumentHighlights", "RecursiveCalls", "PrepareHierarchy",
 	"ExpandHierarchy", "HierarchyPreview", "QuickDefinition", "ImplementationMarkers",
-	// Managed language servers (P6.1): the same generic provider path as a local project, for every language
-	// that implements lsp.ServerProvider. The server binary is located and installed under ~/.adomnia-server
-	// on the server; the desktop never looks at its own tools for a remote session.
-	"ProvidedLanguageServers", "StartProvidedLanguageServer", "StopProvidedLanguageServer",
-	"ProvidedLanguageServerStatus", "PreviewServerInstall", "InstallProvidedLanguageServer",
 	// Refactorings (P3.2): they only compute a change; the desktop previews it and applies it to the buffers.
 	"PrepareRename", "Rename", "ChangeSignature", "MoveSymbol",
 	// Git (P2.7): runs on the server with its credentials, only in a trusted folder. RepoGit carries the
@@ -85,7 +80,7 @@ var SessionMethods = []string{
 	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",
 	"VCSBlame", "VCSChangedSymbols", "VCSPatchLines", "VCSCommitFiles", "VCSCheckout", "VCSStage", "VCSRevert",
 	"VCSPull", "VCSPush", "RepoGit",
-}
+}, languageToolMethods)
 
 // ServiceNames maps the GoIDE bindings whose codestudio.Service method has another name.
 var ServiceNames = map[string]string{
@@ -152,7 +147,7 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	if err := d.tools.trustedGit(method, call.Args); err != nil {
 		return nil, err
 	}
-	if needsToolchain[method] && len(call.Args) > 0 {
+	if (needsToolchain[method] || languageTools[method]) && len(call.Args) > 0 {
 		sessionID, err := sessionOf(call.Args[0])
 		if err != nil {
 			return nil, err
@@ -160,8 +155,10 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 		if err := d.tools.requireTrust(sessionID); err != nil {
 			return nil, err // even reading the version of gopls runs it
 		}
-		if err := d.tools.service.EnsureToolchain(sessionID); err != nil {
-			return nil, err
+		if needsToolchain[method] {
+			if err := d.tools.service.EnsureToolchain(sessionID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	result, err := callMethod(ctx, fn, call.Args)

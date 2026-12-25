@@ -25,7 +25,11 @@ func (s *remoteSession) noteRun(desktopID, remoteID string) {
 func (s *remoteSession) noteStarted(desktopID, method string, result any) {
 	key := ""
 	switch method {
-	case "StartRun", "StartConfiguredRun", "StartConfiguredBuild", "RestartRun", "InstallGopls", "InstallDelve", "StartDebug":
+	case "StartRun", "StartConfiguredRun", "StartConfiguredBuild", "RestartRun", "InstallGopls", "InstallDelve", "StartDebug",
+		"StartJavaDebug", "StartPythonDebug", "StartRustDebug", "StartWebDebug", "StartJavaMain",
+		"InstallProvidedLanguageServer", "InstallDebugger", "InstallTestRunner", "InstallRustDebugger", "InstallWebDebugger",
+		"InstallJavaDecompiler", "CreatePythonEnvironment", "InstallPythonDependencies", "InstallPythonTool",
+		"InstallWebDependencies", "InstallRust", "InstallRustToolchain", "InstallRustComponent":
 		key = "id"
 	case "StartTests":
 		key = "runId"

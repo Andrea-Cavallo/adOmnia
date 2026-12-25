@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/activity"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
@@ -255,15 +257,35 @@ func (s *Service) QuickDefinition(ctx context.Context, sessionID, documentID str
 	return s.lsp.QuickDefinition(ctx, SessionID(sessionID), DocumentID(documentID), line, column)
 }
 
+// requireGoUnit stops the gopls actions on a project of other languages, which would be told that gopls is
+// missing: their servers start through StartProvidedLanguageServer. A folder with no project file is let through.
+func (s *Service) requireGoUnit(sessionID string) error {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return err
+	}
+	units := session.Project.Units
+	if len(units) == 0 || slices.ContainsFunc(units, func(unit project.Unit) bool { return unit.Language == golang.ID }) {
+		return nil
+	}
+	return fmt.Errorf("this project has no Go module: the language server of its files starts when you open one")
+}
+
 // Public user actions pin a server; automatic editor starts use the existing
 // lifecycle entry points and never remove an explicit pin.
 func (s *Service) StartLanguageServerFromUser(sessionID string, settings LanguageServerSettings) (LanguageServerStatus, error) {
+	if err := s.requireGoUnit(sessionID); err != nil {
+		return LanguageServerStatus{}, err
+	}
 	if err := s.ProtectLanguageServer(sessionID, golang.ID); err != nil {
 		return LanguageServerStatus{}, err
 	}
 	return s.StartLanguageServer(sessionID, settings)
 }
 func (s *Service) RestartLanguageServerFromUser(sessionID string, settings LanguageServerSettings) (LanguageServerStatus, error) {
+	if err := s.requireGoUnit(sessionID); err != nil {
+		return LanguageServerStatus{}, err
+	}
 	if err := s.ProtectLanguageServer(sessionID, golang.ID); err != nil {
 		return LanguageServerStatus{}, err
 	}

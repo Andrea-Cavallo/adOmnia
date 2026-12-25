@@ -32,7 +32,12 @@ func jsDebugDirectory(toolsRoot string) string {
 
 // managedJSDebug è il percorso del server DAP nell'installazione gestita.
 func managedJSDebug(toolsRoot string) string {
-	return filepath.Join(jsDebugDirectory(toolsRoot), "js-debug", filepath.FromSlash(jsDebugServer))
+	server := filepath.Join("js-debug", filepath.FromSlash(jsDebugServer))
+	// Installs made before toolmanifest.Download extracted next to the report, without its "extract" folder.
+	if older := filepath.Join(jsDebugDirectory(toolsRoot), server); isFile(older) {
+		return older
+	}
+	return filepath.Join(jsDebugDirectory(toolsRoot), "extract", server)
 }
 
 // jsDebugAssetURL è l'URL della release pinnata: lo usano il piano di installazione e la verifica,
