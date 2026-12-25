@@ -15,7 +15,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.0
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/digitorus/pdf v0.3.0
-	github.com/digitorus/pdfsign v1.0.0
+	github.com/digitorus/pdfsign v1.0.1
 	github.com/dop251/goja v0.0.0-20261102140139-622d10077b6c
 	github.com/dustin/go-humanize v1.1.0
 	github.com/eclipse/paho.mqtt.golang v1.5.2
@@ -134,7 +134,7 @@ require (
 	github.com/yuin/gopher-lua v1.1.1 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	golang.org/x/image v0.46.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
