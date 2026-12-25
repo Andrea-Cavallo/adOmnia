@@ -13,7 +13,7 @@ var languageToolMethods = []string{
 	// Installs (P6.3): always after the user confirmed the exact command, in the Run console.
 	"PreviewDebuggerInstall", "InstallDebugger", "PreviewTestRunnerInstall", "InstallTestRunner",
 	"PreviewRustDebuggerInstall", "InstallRustDebugger", "PreviewWebDebuggerInstall", "InstallWebDebugger",
-	"PreviewJavaDecompilerInstall", "InstallJavaDecompiler",
+	"PreviewJavaDecompilerInstall", "InstallJavaDecompiler", "DecompileJavaJar",
 	"CreatePythonEnvironment", "InstallPythonDependencies", "InstallPythonTool", "InstallWebDependencies",
 	"PreviewRustInstall", "InstallRust", "PreviewRustToolchainInstall", "InstallRustToolchain",
 	"PreviewRustComponentInstall", "InstallRustComponent",
@@ -21,6 +21,7 @@ var languageToolMethods = []string{
 	"JavaJDKs", "SetJavaJDK", "JavaMainClasses", "StartJavaMain", "JavaDependencyTree",
 	"PythonInterpreters", "PythonUnitInterpreters", "PythonEnvironment", "SetPythonInterpreter", "PythonDependencies",
 	"RustToolchains", "RustEnvironment", "SetRustToolchain", "RustDependencyTree",
+	"SetRustLowResources", "CleanRustAnalyzerCache",
 	"DetectWebProject",
 }
 

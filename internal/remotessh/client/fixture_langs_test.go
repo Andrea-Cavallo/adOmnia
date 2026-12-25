@@ -92,6 +92,8 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 			r.events <- event
 		}
 	}
+	begin := time.Now()
+	step := func(name string) { t.Logf("%s at %.1f s", name, time.Since(begin).Seconds()) }
 	s.fails("trust this remote folder", "StartProvidedLanguageServer", s.session, lang.server)
 	s.invoke("SetToolAuthorization", s.session, true)
 
@@ -110,6 +112,7 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 		t.Fatalf("written without a save: %q", disk)
 	}
 
+	step("code intelligence")
 	// Tests, then the debugger.
 	started := s.invoke("StartTests", merge(lang.tests, map[string]any{"sessionId": s.session, "workingDirectory": "", "packages": []string{}})).(map[string]any)
 	if done := r.wait("tests.updated", started["runId"].(string), finishedTests); done["status"] != "finished" {
@@ -118,6 +121,7 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	if lang.debugInstall != nil {
 		lang.finish(t, r, lang.debugInstall(s))
 	}
+	step("tests and debugger install")
 	s.invoke("SetBreakpoints", s.session, lang.file, []any{map[string]any{"line": lang.breakLine}})
 	debugID, thread := lang.pause(t, s, r)
 	s.invoke("DebugStep", debugID, "next", thread)
@@ -125,6 +129,7 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	s.invoke("StopDebug", debugID)
 	r.wait("debug.state", debugID, debugIn("terminated"))
 
+	step("first debug")
 	// A cut connection while paused leaves nothing of this language on the server.
 	debugID, _ = lang.pause(t, s, r)
 	m.mu.Lock()
@@ -136,12 +141,14 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	}
 	lang.gone(t)
 
+	step("cut")
 	// Reconnect: the installed tools are still there, the same document id is served from the resent buffer.
 	if _, err := m.Reconnect(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	s.invoke("StartProvidedLanguageServer", s.session, lang.server)
 	lang.intelligence(t, s, r, docID, text, 20)
+	step("intelligence after reconnect")
 	lang.pause(t, s, r)
 	m.Disconnect(id)
 	lang.gone(t)

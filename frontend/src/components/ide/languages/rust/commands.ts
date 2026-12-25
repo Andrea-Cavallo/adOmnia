@@ -3,6 +3,8 @@ import { RUST_LANGUAGE_ID } from '.'
 
 export type RustLanguageCommandId = 'rust.installDebugger' | 'rust.selectToolchain' | 'rust.dependencyTree' | 'rust.environment' | 'rust.attach'
 
+/** Work on a Remote SSH server too: see `CodeStudioCommand.remote`. */
+const REMOTE = new Set<string>(['rust.selectToolchain', 'rust.environment', 'rust.installDebugger', 'rust.dependencyTree'])
 const requires = { language: RUST_LANGUAGE_ID }
 
 /** Comandi Rust: menu "Rust", visibile solo se il backend registra Rust. */
@@ -12,4 +14,4 @@ export const RUST_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'rust.installDebugger', menu: 'rust', label: 'Install CodeLLDB (debugger)…' },
   { id: 'rust.dependencyTree', menu: 'rust', label: 'Cargo.lock Dependency Tree…' },
   { id: 'rust.attach', menu: 'rust', label: 'Attach to Rust Process…', separatorBefore: true },
-] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires }))
+] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires, remote: REMOTE.has(command.id) }))

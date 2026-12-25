@@ -214,12 +214,18 @@ func (m *DebugManager) childHandshake(session *debugger, child *childSession, sp
 func (m *DebugManager) handshake(session *debugger, launch Launch, client *Client, initialized <-chan struct{}) error {
 	ctx, cancel := context.WithTimeout(context.Background(), debugRequestTimeout)
 	defer cancel()
+	var capabilities struct {
+		FunctionBreakpoints bool `json:"supportsFunctionBreakpoints"`
+	}
 	if err := client.Call(ctx, "initialize", map[string]any{
 		"clientID": "adomnia", "clientName": "adOmnia IDE", "adapterID": launch.Spec.AdapterID, "pathFormat": "path",
 		"linesStartAt1": true, "columnsStartAt1": true, "supportsVariableType": true, "locale": "en",
-	}, nil); err != nil {
+	}, &capabilities); err != nil {
 		return fmt.Errorf("initialize DAP fallito: %w", err)
 	}
+	session.mu.Lock()
+	session.functionBreakpoints = capabilities.FunctionBreakpoints
+	session.mu.Unlock()
 	command, arguments := launch.Spec.Launch(session.buildDir)
 	launchCtx, cancelLaunch := context.WithTimeout(context.Background(), debugLaunchTimeout)
 	// Il contesto vive finché questa funzione aspetta la risposta: cancellarlo prima farebbe

@@ -1013,7 +1013,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       case 'go.dependencies': return setDependenciesOpen(true)
       case 'go.tidy': return void tidy()
       case 'go.trust': return void authorize(!authorized)
-      case 'run.run': return activeSession && !activeConfig && isWebOnlyProject(activeSession.project) ? void goLiveOrConfigure(activeSession.id) : startConfigured('run')
+      case 'run.run': return activeSession && !activeConfig && !isRemoteSessionId(activeSession.id) && isWebOnlyProject(activeSession.project) ? void goLiveOrConfigure(activeSession.id) : startConfigured('run')
       case 'run.build': return startConfigured('build')
       case 'run.startWorkspace': return startWorkspace()
       case 'run.stopWorkspace': return void Promise.all(workspaceRunIds.map((runId) => store.stopRun(runId)))
@@ -1113,7 +1113,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
       <CodeStudioRecoveryBanner sessionId={activeSession.id} />
       <CodeStudioCrashRecoveryDialog sessionId={activeSession.id} />
       <CodeStudioWorkspace session={activeSession} {...store.layout} zen={zen} onProjectResize={beginResize('projectWidth')} onStructureResize={beginResize('structureWidth', -1)} onBottomResize={beginResize('bottomHeight', -1)} onCursor={setCursor} onRequestCloseDocument={closeFlow.requestCloseDocuments} onRunTarget={(target, anchor) => setRunTargetMenu({ target, ...anchor })} onBookmarks={() => setBookmarksOpen(true)} onDependencies={() => setDependenciesOpen(true)} onCommand={runCommandStable} />
-      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} remote={isRemoteSessionId(activeSession.id)} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
+      {runTargetMenu && <CodeStudioRunTargetMenu {...runTargetMenu} onAction={runTarget} onClose={() => setRunTargetMenu(null)} />}
       <CodeStudioRunTargetPicker
         open={!!runTargetChoice}
         targets={runTargetChoice?.targets ?? []}

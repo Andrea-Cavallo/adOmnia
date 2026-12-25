@@ -114,6 +114,8 @@ type debugger struct {
 	exited chan struct{}
 	info   DebugSessionInfo
 	root   string
+	// functionBreakpoints: the adapter declares setFunctionBreakpoints. js-debug does not, and never answers it.
+	functionBreakpoints bool
 	// buildDir ospita il binario compilato da debug adapter, fuori dal progetto; si elimina all'uscita di adapter.
 	buildDir string
 	// detach: allo Stop debug adapter si stacca senza terminare il programma (attach e remote).

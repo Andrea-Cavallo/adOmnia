@@ -26,7 +26,7 @@ const htmlCommands: ReadonlyArray<Omit<CodeStudioCommand, 'requires'>> = [
 
 /** Comandi della Live Preview e degli strumenti web: nei menu Run, View e Tools. */
 export const WEB_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
-  ...htmlCommands.map((command) => ({ ...command, requires })),
+  ...htmlCommands.map((command) => ({ ...command, requires, remote: command.id === 'web.installTools' })),
   // js-debug serve JavaScript/TypeScript, non HTML: dichiara il proprio linguaggio.
-  { id: 'web.installDebugger', menu: 'tools', label: 'Install the JavaScript debugger (js-debug)…', requires: { language: WEB_SCRIPT_ID } },
+  { id: 'web.installDebugger', menu: 'tools', label: 'Install the JavaScript debugger (js-debug)…', requires: { language: WEB_SCRIPT_ID }, remote: true },
 ]

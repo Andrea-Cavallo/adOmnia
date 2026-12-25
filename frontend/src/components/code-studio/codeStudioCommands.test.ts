@@ -89,6 +89,19 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/gopls/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
     expect(commandAvailability('go.trust', { ...remote, authorized: false })).toBe(true)
+    for (const id of ['java.debugMain', 'java.runTest', 'java.mvnTest', 'java.selectJdk', 'python.selectInterpreter', 'python.installDebugpy', 'rust.installDebugger', 'rust.selectToolchain', 'web.installTools', 'web.installDebugger'] as const) {
+      expect(commandAvailability(id, remote), id).toBe(true)
+      expect(commandAvailability(id, ready), id).toBe(true)
+      if (!id.endsWith('Jdk') && !id.includes('select')) expect(commandAvailability(id, { ...remote, authorized: false }), id).toMatch(/[Tt]rust/)
+    }
+    for (const id of ['java.jvmMonitor', 'java.osgi', 'java.camelDebug', 'python.attach', 'rust.attach', 'cpp.installDebugger'] as const) expect(commandAvailability(id, remote), id).toMatch(/this computer/)
+    expect(commandAvailability('preview.goLive', remote)).toMatch(/Ports panel/)
+    expect(commandAvailability('run.run', { ...remote, webOnly: true })).toBe(true)
+    // No Go module, no Go SDK: the other languages run and debug with their own tools, here and on a server.
+    for (const context of [ready, remote]) {
+      for (const id of ['run.run', 'run.context', 'run.rerunFailedTests', 'debug.debug'] as const) expect(commandAvailability(id, { ...context, hasGo: false, toolchainReady: false }), id).toBe(true)
+      expect(commandAvailability('run.run', { ...context, hasGo: false, toolchainReady: false, authorized: false })).toMatch(/[Tt]rust/)
+    }
     expect(commandAvailability('remote.disconnect', remote)).toBe(true)
     expect(commandAvailability('nav.searchEverywhere', { ...remote, lspState: 'stopped' })).toBe(true)
     expect(commandAvailability('remote.disconnect', { ...ready, hasSession: false })).toMatch(/remote folder/)

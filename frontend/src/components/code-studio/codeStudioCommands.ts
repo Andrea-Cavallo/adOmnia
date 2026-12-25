@@ -69,6 +69,8 @@ export interface CodeStudioCommand {
   separatorBefore?: boolean
   /** Linguaggio che deve essere registrato nel backend: lo dichiarano le contribuzioni di linguaggio. */
   requires?: { language: string }
+  /** Funziona anche in una sessione Remote SSH: tutto ciò che chiama gira sul server (internal/remotessh, SessionMethods). */
+  remote?: boolean
 }
 
 export const CODE_STUDIO_MENUS: ReadonlyArray<{ id: CodeStudioMenuId; label: string }> = [
@@ -451,6 +453,9 @@ function runAvailability(context: CodeStudioCommandContext): true | string {
   return context.toolchainReady ? true : 'Detect or install a Go SDK first'
 }
 
+/** Run and debug of any language: only a project with Go code needs the Go SDK for them. */
+const ANY_LANGUAGE_RUN_COMMANDS = new Set<CodeStudioCommandId>(['run.run', 'run.context', 'run.rerunFailedTests', 'debug.debug'])
+
 /** Calcola se un comando è eseguibile nello stato corrente e, se no, perché. */
 const MAIN_WINDOW_ONLY = new Set<CodeStudioCommandId>(['file.openProject', 'file.newProject', 'tools.services', 'tools.httpRequest', 'tools.plugins', 'view.apiWorkspaceSplit'])
 
@@ -471,15 +476,20 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, navigation, Go code intelligence, run, test and debug, Git, the connection). */
-const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.', 'nav.', 'code.', 'debug.', 'go.lsp']
+/** Families of commands of every project that work on a server too; a language declares its own with `remote`. */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.', 'nav.', 'code.', 'debug.']
+const REMOTE_COMMANDS = new Set(CODE_STUDIO_COMMANDS.filter((command) => command.remote).map((command) => command.id))
 /** Commands that work on this computer (Compose detection, snapshots, linters, its processes and debug servers). */
 const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
   'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup',
   'code.changeImpact', 'code.quality', 'code.lint', 'code.lintChanged', 'code.lintConfig', 'code.lintOnSave', 'code.lintBaseline', 'code.lintBaselineClear',
   'debug.attach', 'debug.remote',
 ])
-export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
+export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions: this works on the files and programs of this computer'
+/** The languages without `remoteDebug`. */
+export const REMOTE_NO_DEBUGGER = 'The debugger of this language does not run on a Remote SSH server'
+/** Live Preview serves the files and opens the ports of this computer. */
+export const REMOTE_NO_PREVIEW = 'Not available in Remote SSH sessions: Live Preview serves files of this computer. Run the dev server and forward its port from the Ports panel'
 /** Privacy (P5.4): the versions of a file would be a copy of the server's source on this computer. */
 const REMOTE_NO_LOCAL_COPY = 'Not available in Remote SSH sessions: adOmnia keeps no copy of the files of a server on this computer'
 
@@ -488,8 +498,9 @@ function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, aut
   if (!remoteSession) return null
   if (id === 'file.localHistory') return REMOTE_NO_LOCAL_COPY
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
+  if (id.startsWith('preview.')) return REMOTE_NO_PREVIEW
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
-  return id === 'go.trust' || id === 'go.tidy' || id === 'go.installDelve' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  return REMOTE_COMMANDS.has(id) || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {
@@ -508,7 +519,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (remote !== null) return remote
   if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
-  if (id === 'run.run' && context.webOnly && context.remoteSession) return REMOTE_UNAVAILABLE // Live Preview
+  if (context.hasGo === false && ANY_LANGUAGE_RUN_COMMANDS.has(id)) return context.authorized ? true : NOT_TRUSTED
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installer') return true
