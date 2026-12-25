@@ -29,10 +29,10 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/monaspace-radon": "5.3.0",
     "@fontsource/recursive": "^5.3.0",
-    "@fontsource/roboto-mono": "^5.3.0",
+    "@fontsource/roboto-mono": "^5.3.1",
     "@fontsource/source-code-pro": "^5.3.2",
     "@fontsource/space-mono": "^5.3.1",
-    "@fontsource/ubuntu-mono": "^5.3.0",
+    "@fontsource/ubuntu-mono": "^5.3.1",
     "@monaco-editor/react": "^4.7.0",
     "@radix-ui/react-tabs": "^1.2.4",
     "@taplo/lib": "0.5.0",
@@ -54,7 +54,7 @@
     "html-to-image": "1.11.13",
     "htmlparser2": "12.0.0",
     "lodash": "^4.18.1",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.95.0",
     "mermaid": "^12.3.0",
     "mobx": "^7.1.8",
     "mobx-react-lite": "^5.1.4",
@@ -65,7 +65,7 @@
     "nanoid": "^5.1.16",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
-    "penpal": "^7.0.6",
+    "penpal": "^8.0.1",
     "prettier": "^3.10.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -75,7 +75,7 @@
     "yaml": "^2.9.1",
     "yjs": "^13.6.33",
     "zod": "^4.6.7",
-    "zustand": "^5.0.16"
+    "zustand": "^5.1.1"
   },
   "overrides": {
     "monaco-editor": {
