@@ -38,6 +38,7 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 //   - projectRoot vuoto (nessun progetto aperto): solo connessioni globali (ProjectRoot vuoto).
 //   - projectRoot valorizzato: solo connessioni con ProjectRoot uguale a projectRoot.
 //     Le connessioni personali (ProjectRoot vuoto) NON sono esposte all'agente di progetto.
+//
 // SECURITY(F-f9a4f13f25): senza scoping l'agente di un progetto leggeva tutte le
 // connessioni salvate, incluse quelle personali e di altri progetti.
 func AgentQueryScoped(parent context.Context, projectRoot, connectionID, query string, limit int) (any, error) {
@@ -159,11 +160,11 @@ func agentQueryNoSQL(parent context.Context, config dbConnectionRequest, eng eng
 		return nil, fmt.Errorf("%s", safeDatabaseError(err))
 	}
 	return map[string]any{
-		"columns":    resp.Columns,
-		"rows":       resp.Rows,
-		"limited":    resp.Limited,
-		"driver":     resp.Driver,
-		"documents":  resp.Documents,
+		"columns":   resp.Columns,
+		"rows":      resp.Rows,
+		"limited":   resp.Limited,
+		"driver":    resp.Driver,
+		"documents": resp.Documents,
 	}, nil
 }
 

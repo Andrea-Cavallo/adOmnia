@@ -460,9 +460,6 @@ func TestAgentConnectionsListsOnlySQLDriversWithoutSecrets(t *testing.T) {
 	ids := map[string]bool{}
 	for _, c := range list {
 		ids[c["id"]] = true
-		if c["name"] == "" && c["id"] != "" {
-			// name is optional; just check no secrets below
-		}
 	}
 	if !ids["pg"] || !ids["lite"] || !ids["mongo"] {
 		t.Fatalf("connections = %v", list)

@@ -21,8 +21,7 @@ func TestSSHLanguagesElasticsearchEncodedWritesNeedConfirmationBeforeNetwork(t *
 			Connection: connection,
 			Query:      `{"method":"POST","path":"` + path + `"}`,
 		})
-		var confirmation confirmationError
-		if !errors.As(err, &confirmation) {
+		if _, ok := errors.AsType[confirmationError](err); !ok {
 			t.Errorf("%s without confirmation = %v", path, err)
 		}
 	}
