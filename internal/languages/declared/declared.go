@@ -162,14 +162,24 @@ func (a adapter) LocateServer(_, toolsRoot string) lsp.ServerInfo {
 	return lsp.ServerInfo{Language: a.id, Name: candidate.command, Available: true, Binary: binary, Source: source}
 }
 
+// ServersPerUnit implements language.UnitServers: clangd reads one compilation database, so every
+// C/C++ project of a monorepo gets its own server. The other rows keep one server per opened folder.
+func (a adapter) ServersPerUnit() bool {
+	return a.servers[0].command == "clangd" && len(a.manifests) > 0
+}
+
 func (a adapter) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
+	return a.UnitServerSpec(root, root, toolsRoot)
+}
+
+func (a adapter) UnitServerSpec(projectRoot, root, toolsRoot string) (lsp.ServerSpec, error) {
 	candidate, binary, _, ok := a.find(toolsRoot)
 	if !ok {
 		return lsp.ServerSpec{}, fmt.Errorf("%s", a.LocateServer(root, toolsRoot).Error)
 	}
 	arguments := candidate.args
 	if candidate.command == "clangd" {
-		arguments = clangdArguments(root, toolsRoot, arguments)
+		arguments = clangdArguments(projectRoot, root, toolsRoot, arguments)
 	}
 	return lsp.ServerSpec{Language: a.id, Name: candidate.command, Binary: binary, Arguments: arguments}, nil
 }

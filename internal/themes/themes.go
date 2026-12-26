@@ -4,6 +4,7 @@ package themes
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -195,8 +196,12 @@ func (tm *ThemeManager) ImportThemeFile(filePath string) (*Theme, error) {
 // GetActiveThemeID returns the currently active theme ID from settings.
 func (tm *ThemeManager) GetActiveThemeID() (string, error) {
 	var activeID string
+	db := storage.DB()
+	if db == nil {
+		return "", errors.New("local storage is not open yet")
+	}
 
-	err := storage.DB().View(func(tx *bolt.Tx) error {
+	err := db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket([]byte("settings"))
 		if b == nil {
 			return nil

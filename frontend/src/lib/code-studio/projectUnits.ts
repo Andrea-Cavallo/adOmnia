@@ -67,6 +67,12 @@ export function languageName(language: string): string {
   return language.charAt(0).toUpperCase() + language.slice(1)
 }
 
+/** Kind delle unità C/C++ con sorgenti di un solo linguaggio (backend: declared.UnitC, declared.UnitCpp). */
+const KIND_NAMES: Readonly<Record<string, string>> = { 'c-project': 'C', 'cpp-project': 'C++' }
+
+/** Nome mostrato del linguaggio di un'unità: C e C++ hanno lo stesso adapter ma non la stessa etichetta. */
+export const unitLanguageName = (unit: UnitRef): string => KIND_NAMES[unit.kind ?? ''] ?? languageName(unit.language)
+
 /**
  * Linguaggio di un file per le etichette: prima l'unità (il caso normale), poi l'estensione per i
  * file fuori progetto (SDK, `go.mod`, un `.md`) dove l'unità non c'è.
@@ -82,7 +88,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
 /** Linguaggio di un file: `{ id, name }`, o `null` se non è riconoscibile. */
 export function languageOfPath(project: ProjectRef | null | undefined, path: string): { id: string; name: string } | null {
   const unit = unitForPath(project, path)
-  if (unit) return { id: unit.language, name: languageName(unit.language) }
+  if (unit) return { id: unit.language, name: unitLanguageName(unit) }
   const file = normalizePath(path).split('/').pop() ?? ''
   const lower = file.toLowerCase()
   if (lower === 'go.mod' || lower === 'go.sum' || lower === 'go.work') return { id: 'go', name: languageName('go') }
@@ -119,7 +125,7 @@ export function unitBadges(project: ProjectRef | null | undefined): Record<strin
     else if (base && root.toLowerCase() === base.toLowerCase()) relative = ''
     // La radice del progetto non ha una riga propria nell'albero: niente badge da mostrare.
     if (!relative) continue
-    if (!(relative in badges)) badges[relative] = languageName(unit.language)
+    if (!(relative in badges)) badges[relative] = unitLanguageName(unit)
   }
   return badges
 }

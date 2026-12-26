@@ -34,7 +34,7 @@ running is worth more than a retry loop.
 ## Builds and checks fail
 
 - **Wrong toolchain.** `go.mod` pins the Go version and `docs/BUILD.md` pins the
-  Wails CLI (`v3.1.0`). `node scripts/check-wails-version.mjs` fails when a
+  Wails CLI (`v3.2.0`). `node scripts/check-wails-version.mjs` fails when a
   document or workflow names a different Wails version.
 - **Version mismatch inside the repository.** `node scripts/check-version-consistency.mjs`
   compares `build/config.yml`, both npm manifests and both lockfiles; a partial

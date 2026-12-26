@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { languageServerLabel, localAnalysisLabel } from './CodeStudioStatusBar'
+import { languageServerLabel, localAnalysisLabel, statusLayout } from './CodeStudioStatusBar'
 import { CodeStudioStatusMenu } from './CodeStudioStatusMenu'
 import { IDE_LANGUAGES } from '@/components/ide/languages'
 
@@ -33,4 +33,10 @@ describe('CodeStudioStatusMenu', () => {
     expect(html).toContain('aria-expanded="false"')
     expect(html).not.toContain('role="menu"')
   })
+})
+
+it('allocates quick actions by workspace width, including split panes', () => {
+  expect([480, 640, 859, 860, 1120, 1440].map(statusLayout)).toEqual([
+    'small', 'compact', 'compact', 'normal', 'wide', 'expanded',
+  ])
 })

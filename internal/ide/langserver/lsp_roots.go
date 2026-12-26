@@ -288,10 +288,16 @@ func (m *LSPManager) startUnits(session Session, options LanguageServerOptions, 
 		m.setState(state, LanguageServerStopped, fmt.Sprintf("not started: language server limit reached (%d)", maxUnitServers))
 	}
 	started := make(map[string]bool, len(launch))
-	var firstErr error
+	// Gli stati nascono tutti prima delle spec, che possono richiedere secondi (configurazione CMake):
+	// una chiusura o uno stop nel frattempo li trova e annulla anche le unità non ancora partite.
+	pending := make([]pendingUnit, 0, len(launch))
 	for _, root := range launch {
 		started[root] = true
-		if err := m.startUnit(session, options, root, reason); err != nil && firstErr == nil {
+		pending = append(pending, newPendingUnit(m.ensureUnit(session, options.Language, root), root))
+	}
+	var firstErr error
+	for _, unit := range pending {
+		if err := m.startUnit(session, options, unit, reason); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -299,7 +305,8 @@ func (m *LSPManager) startUnits(session Session, options LanguageServerOptions, 
 	// già documenti tracciati, per non aggiungere un server vuoto.
 	projectRoot := filepath.Clean(session.Project.RealPath)
 	if !started[projectRoot] && m.trackedDocuments(session.ID, options.Language, projectRoot) > 0 {
-		if err := m.startUnit(session, options, projectRoot, reason); err != nil && firstErr == nil {
+		unit := newPendingUnit(m.ensureUnit(session, options.Language, projectRoot), projectRoot)
+		if err := m.startUnit(session, options, unit, reason); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
@@ -317,16 +324,41 @@ func capServerRoots(roots []string) (launch, skipped []string) {
 	return roots[:maxUnitServers], roots[maxUnitServers:]
 }
 
+// pendingUnit è un server che aspetta la propria spec; epoch dice se nel frattempo è stato fermato.
+type pendingUnit struct {
+	state *lspSession
+	root  string
+	epoch uint64
+}
+
+func newPendingUnit(state *lspSession, root string) pendingUnit {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return pendingUnit{state: state, root: root, epoch: state.restartEpoch}
+}
+
+func (p pendingUnit) cancelled() bool {
+	p.state.mu.Lock()
+	defer p.state.mu.Unlock()
+	return p.state.closed || p.state.restartEpoch != p.epoch
+}
+
 // startUnit avvia il server di una unità costruendone la spec con la radice dell'unità.
-func (m *LSPManager) startUnit(session Session, options LanguageServerOptions, root, reason string) error {
-	spec, err := options.PerUnitSpec(root)
+func (m *LSPManager) startUnit(session Session, options LanguageServerOptions, unit pendingUnit, reason string) error {
+	if unit.cancelled() {
+		return nil
+	}
+	spec, err := options.PerUnitSpec(unit.root)
+	if unit.cancelled() {
+		return nil
+	}
 	if err != nil {
 		// L'unità senza spec (ambiente o server mancante) resta visibile nel suo log e nel suo stato.
-		m.setState(m.ensureUnit(session, options.Language, root), LanguageServerCrashed, err.Error())
-		return fmt.Errorf("%s: %w", root, err)
+		m.setState(unit.state, LanguageServerCrashed, err.Error())
+		return fmt.Errorf("%s: %w", unit.root, err)
 	}
 	spec.PerUnitSpec = nil
-	_, err = m.startState(session, m.ensureUnit(session, options.Language, root), spec, reason)
+	_, err = m.startState(session, unit.state, spec, reason)
 	return err
 }
 

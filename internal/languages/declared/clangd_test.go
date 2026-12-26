@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 )
 
 func writeProjectFile(t *testing.T, root, name, content string) {
@@ -32,7 +34,7 @@ func TestClangdSuppressesImplicitIntForLegacyC(t *testing.T) {
 	root, tools := t.TempDir(), t.TempDir()
 	writeProjectFile(t, root, "helloworld.c", "main() {\n\treturn 0;\n}\n")
 
-	args := clangdArguments(root, tools, []string{"--background-index"})
+	args := clangdArguments(root, root, tools, []string{"--background-index"})
 	directory := clangdFallbackDirOf(args)
 	if directory == "" {
 		t.Fatalf("legacy C project got no fallback flags: %v", args)
@@ -51,7 +53,7 @@ func TestClangdLeavesTypedSourcesAlone(t *testing.T) {
 	writeProjectFile(t, root, "main.c", "int main(void) {\n\treturn 0;\n}\n")
 	writeProjectFile(t, root, "main.cpp", "int main() {\n\treturn 0;\n}\n")
 
-	if directory := clangdFallbackDirOf(clangdArguments(root, tools, nil)); directory != "" {
+	if directory := clangdFallbackDirOf(clangdArguments(root, root, tools, nil)); directory != "" {
 		t.Fatalf("typed sources got fallback flags in %s", directory)
 	}
 }
@@ -62,7 +64,7 @@ func TestClangdRespectsAnExistingCompilationDatabase(t *testing.T) {
 			root, tools := t.TempDir(), t.TempDir()
 			writeProjectFile(t, root, "legacy.c", "usage() {\n}\n")
 			writeProjectFile(t, root, name, "[]\n")
-			if directory := clangdFallbackDirOf(clangdArguments(root, tools, nil)); directory != "" {
+			if directory := clangdFallbackDirOf(clangdArguments(root, root, tools, nil)); directory != "" && project.EnsureWithin(root, directory) != nil {
 				t.Fatalf("%s: adOmnia overrode the project database with %s", name, directory)
 			}
 		})
@@ -70,7 +72,7 @@ func TestClangdRespectsAnExistingCompilationDatabase(t *testing.T) {
 }
 
 func TestClangdFallbackNeedsAProjectRoot(t *testing.T) {
-	if directory := clangdFallbackDirOf(clangdArguments("", t.TempDir(), nil)); directory != "" {
+	if directory := clangdFallbackDirOf(clangdArguments("", "", t.TempDir(), nil)); directory != "" {
 		t.Fatalf("no root, but got %s", directory)
 	}
 }

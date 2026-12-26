@@ -81,6 +81,12 @@ describe('unitBadges', () => {
     })
   })
 
+  it('distingue C da C++, e tiene C/C++ solo per i progetti misti', () => {
+    const native = (name: string, kind: string) => ({ language: 'cpp', kind, root: `C:\\p\\${name}` })
+    expect(unitBadges({ rootPath: 'C:\\p', units: [native('a', 'cpp-project'), native('b', 'c-project'), native('c', 'project')] }))
+      .toEqual({ a: 'C++', b: 'C', c: 'C/C++' })
+  })
+
   it('non inventa etichette per progetti senza unità', () => {
     expect(unitBadges({ rootPath: 'C:\\p', units: [] })).toEqual({})
     expect(unitBadges(null)).toEqual({})
@@ -89,11 +95,11 @@ describe('unitBadges', () => {
 
 describe('libraryOwnerLabel', () => {
   const project = {
-    rootPath: 'C:/Users/Andrea/Desktop/adomnia-logistics',
+    rootPath: 'C:/Users/devuser/Desktop/adomnia-logistics',
     units: [
-      { language: 'go', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/shipment-legacy' },
-      { language: 'java', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/tracking-service' },
-      { language: 'python', root: 'C:/Users/Andrea/Desktop/adomnia-logistics/ops-analytics' },
+      { language: 'go', root: 'C:/Users/devuser/Desktop/adomnia-logistics/shipment-legacy' },
+      { language: 'java', root: 'C:/Users/devuser/Desktop/adomnia-logistics/tracking-service' },
+      { language: 'python', root: 'C:/Users/devuser/Desktop/adomnia-logistics/ops-analytics' },
     ],
   }
   it('names the unit each External Libraries node belongs to', () => {

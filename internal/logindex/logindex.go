@@ -342,8 +342,16 @@ func (j *Job) index(ctx context.Context) {
 	}
 	defer file.Close()
 
+	// Close may run at any time and clears j.writer under the lock: take the
+	// file once here. A write after Close fails cleanly with os.ErrClosed.
+	j.mu.Lock()
+	writer := j.writer
+	j.mu.Unlock()
+	if writer == nil {
+		return
+	}
 	reader := bufio.NewReaderSize(file, readBufferBytes)
-	indexWriter := bufio.NewWriterSize(j.writer, 512*1024)
+	indexWriter := bufio.NewWriterSize(writer, 512*1024)
 	var offset int64
 	var pending []byte
 	checkEvery := 0

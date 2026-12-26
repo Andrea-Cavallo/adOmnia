@@ -168,3 +168,29 @@ func TestLanguageServersArePerUnit(t *testing.T) {
 	}
 	t.Fatal("stopping the language did not stop every unit server")
 }
+
+// La spec di un'unità può richiedere secondi (CMake): chiudere o fermare intanto non deve lasciare server vivi.
+func TestStopWhileBuildingAUnitSpecStartsNothing(t *testing.T) {
+	for name, interrupt := range map[string]func(*LSPManager, SessionID){
+		"close": func(m *LSPManager, id SessionID) { m.CloseSession(id) },
+		"stop":  func(m *LSPManager, id SessionID) { m.Stop(id, "grouped") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			manager := NewLSPManager(nil)
+			t.Cleanup(manager.Shutdown)
+			root := t.TempDir()
+			session := Session{ID: "slow", Project: Project{RealPath: root, Units: []project.Unit{
+				{Language: "grouped", Root: filepath.Join(root, "a")}, {Language: "grouped", Root: filepath.Join(root, "b")},
+			}}}
+			calls := 0
+			_, err := manager.Start(session, LanguageServerOptions{Language: "grouped", PerUnitSpec: func(string) (LanguageServerOptions, error) {
+				calls++
+				interrupt(manager, session.ID)
+				return LanguageServerOptions{Language: "grouped", Binary: "must-not-start"}, nil
+			}})
+			if err != nil || calls != 1 {
+				t.Fatalf("calls = %d, err = %v", calls, err)
+			}
+		})
+	}
+}
