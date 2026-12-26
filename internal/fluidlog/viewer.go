@@ -75,6 +75,9 @@ func newViewer(name string, source Source, closer func()) *Viewer {
 	return v
 }
 
+// Name is the file name, for a tab title.
+func (v *Viewer) Name() string { return v.name }
+
 // Title is the window title.
 func (v *Viewer) Title() string { return v.name + " · adOmnia Log Viewer" }
 

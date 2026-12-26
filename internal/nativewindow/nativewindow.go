@@ -42,6 +42,28 @@ func flagOn() bool {
 	return value == "1" || value == "true"
 }
 
+// PanelOpener shows a web module in its own window (internal/panelwindow).
+type PanelOpener interface {
+	Open(panel, title string) error
+}
+
+// ShellRequested reports whether the native shell should be the main window:
+// the feature flag is on and this build can draw it.
+func ShellRequested() bool {
+	status := Available()
+	return status.Enabled && status.Supported
+}
+
+// ShellOptions wires the native shell to the rest of the desktop.
+type ShellOptions struct {
+	// Panels opens a not-yet-ported module in its own web window.
+	Panels PanelOpener
+	// Classic is the classic web main window, kept hidden behind the shell.
+	Classic *application.WebviewWindow
+	// ThemeID is the active adOmnia theme (builtin-dark, builtin-anthracite…).
+	ThemeID string
+}
+
 // Opener opens native module windows for one desktop application.
 type Opener struct {
 	app *application.App

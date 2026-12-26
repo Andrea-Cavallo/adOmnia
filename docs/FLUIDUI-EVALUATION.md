@@ -30,7 +30,22 @@ Status on branch `feat/wails-3.2-fluidui`, 2026-12-26.
 
 Tests: `go test -race ./internal/fluidlog ./internal/nativewindow`. They cover paging, the row cap, errors, cancellation, filters on a real file and a headless mount and layout of the FluidUI tree.
 
-## 3. Findings
+## 3. Native shell: the main window is FluidUI (beta)
+
+With `ADOMNIA_FLUIDUI=1`, on Windows, macOS and the GTK4 Linux build, the main window is now native. No WebView draws it.
+
+- **Sidebar:** the same categories as the web rail, as an expandable tree. The badge says where a module runs: a chip for native modules, an outward arrow for those that still open a web window.
+- **Tabs and docking:** native modules open as tabs. Drag a tab to split, dock or float it. Closing a tab releases its resources (the log index).
+- **adOmnia theme:** the colours come from `internal/themes`, the same tokens the web app uses. Graphite (default), Anthracite and Light follow the active theme.
+- **Modules not ported yet** open in their own web window (`internal/panelwindow`), with all their features. Code Studio and Settings open the classic window.
+- **Classic window:** it starts hidden. "Classic adOmnia" shows it; closing it only hides it. Closing the shell quits the app.
+- **Safe fallback:** if the shell cannot open, the classic window comes back. The GTK3 build and a run without the flag behave as before.
+
+Code: `internal/nativeshell` (UI, catalogue, theme, no desktop dependency, headless tests) and `internal/nativewindow/shell_native.go` (window, dialogs, web fallback). A test checks that every web module in the sidebar exists in the frontend rail (`frontend/src/lib/navigation.ts`).
+
+Bug found along the way: `logindex` read the index file without the lock while `Close` cleared it. Closing a log during indexing was a data race; it now takes the file under the lock.
+
+## 4. Findings
 
 ### Linux: FluidUI needs GTK4, so there are now two Linux builds
 
@@ -65,7 +80,7 @@ All MIT, so compatible with the project license: `charmbracelet/x/{ansi,conpty,x
 - It is marked **experimental**, and the API "may change". We pin an exact version and keep the module behind a flag.
 - `Property` values are safe from any goroutine. The Log Viewer loader writes rows from a goroutine with no extra synchronization.
 
-## 4. Baseline: current engine (to compare against)
+## 5. Baseline: current engine (to compare against)
 
 `ADOMNIA_LOGINDEX_BENCH_MB=256 go test ./internal/logindex -run TestBenchmarkLargeFile -v` on linux/amd64, 4 CPUs:
 
@@ -81,10 +96,10 @@ All MIT, so compatible with the project license: `charmbracelet/x/{ansi,conpty,x
 
 The engine is shared, so these numbers apply to both UIs. The comparison that matters is on the UI side: startup time, RSS memory, idle CPU and fps while scrolling, WebView vs native. It has to be measured on Windows and macOS, where the native window draws.
 
-## 5. Next steps
+## 6. Next steps
 
 1. **Manual check on Windows and macOS** with `ADOMNIA_FLUIDUI=1`: open a large log, scroll, filter, close the window (the index must be released).
 2. **UI measurements** (startup, RSS, CPU, fps) WebView vs native, on the same file.
 3. Watch the first GTK4 tarball from CI on a real desktop (Ubuntu 24.04 / Fedora).
-4. **adOmnia theme:** a FluidUI skin with the graphite/anthracite palette from `globals.css` (Phase 3).
+4. **Native shell:** switch theme live, restore the dock layout (`SaveJSON`/`RestoreJSON`), open the last modules on startup.
 5. Next module only if the numbers justify it: Dashboard or Kafka Monitor (Phase 4).

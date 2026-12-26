@@ -231,6 +231,7 @@ func (m *Manager) attach(tabID string, closeWindow bool) {
 
 	if mainWindow != nil {
 		mainWindow.EmitEvent(eventAttached, session)
+		mainWindow.Show() // hidden behind the native shell (#421)
 		mainWindow.Restore()
 		mainWindow.Focus()
 	}

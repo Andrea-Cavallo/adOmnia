@@ -47,6 +47,7 @@ type App struct {
 	requestWindows *requestwindow.Manager
 	swaggerWindow  *swaggerwindow.Manager
 	nativeWindows  *nativewindow.Opener
+	shellWindow    *application.WebviewWindow
 	panelWindows   *panelwindow.Manager
 	startupStages  map[string]any
 	shutdownOnce   sync.Once
