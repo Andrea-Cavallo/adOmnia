@@ -147,6 +147,15 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 		lang.finish(t, r, lang.debugInstall(s))
 	}
 	step("tests and debugger install")
+	if lang.name == "javaapp" {
+		jar := dockerExec(t, targetLangs, `find ~/.m2 -name "junit-jupiter-api-*.jar" ! -name "*sources*" | head -1`)
+		s.fails("", "DecompileJavaJar", s.session, jar) // the decompiler is not installed yet
+		lang.finish(t, r, s.invoke("InstallJavaDecompiler", s.session, true))
+		source := s.invoke("DecompileJavaJar", s.session, jar).(map[string]any)
+		if directory, _ := source["directory"].(string); dockerExec(t, targetLangs, `find "`+directory+`" -name Assertions.java | wc -l`) != "1" {
+			t.Fatalf("decompiled = %v", source)
+		}
+	}
 	if method := map[string]string{"javaapp": "JavaLibraries", "pyapp": "PythonLibraries"}[lang.name]; method != "" {
 		if found, _ := s.invoke(method, s.session).(map[string]any)["libraries"].([]any); len(found) == 0 {
 			t.Fatalf("%s found no library on the server", method)
