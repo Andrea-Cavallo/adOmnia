@@ -24,7 +24,8 @@ func TestRustTemplateCargo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(cargo, "test", "--offline")
+	// An existing target folder: on Windows cargo renames a new one into place, which an antivirus can block.
+	cmd := exec.Command(cargo, "test", "--offline", "--target-dir", t.TempDir())
 	cmd.Dir = filepath.Join(parent, "demo.app")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("cargo test: %v\n%s", err, out)
