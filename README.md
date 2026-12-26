@@ -163,14 +163,16 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.39
+## What's new in v1.0.40
 
-- **Camel route diagrams and topology map.** In Code Studio's Camel Routes explorer a route opens as a diagram read from the sources (choice, filter, split, doTry, multicast), with a simulated message you can play step by step. The Topology and Overview tabs show the whole project as one producer → consumer map.
-- **Database Studio** adds an administration view and a schema cache. Selecting a MongoDB collection no longer asks to confirm a write: listing indexes, collections and databases is read-only.
-- **Fixes.** Opening a request's handler keeps the active Code Studio project and offers the other matching projects in a chooser. The updater keeps its backup when the installed app cannot be checked. Stopping a run tolerates child processes that already exited. The mock server no longer panics on array schemas with negative bounds.
-- **Security posture.** The OpenSSF Scorecard runs in its own workflow and fails loudly if publishing is rejected, so the README badge stays current.
+- **Remote SSH workspaces.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it in Code Studio as if it were local. Editor, search, terminals, Git, build, run, tests and debug run on the server, for Go, Java, Python, Rust and TypeScript/JavaScript. Nothing is mounted, synced or copied. A remote port opens in the API Workspace, so a request can stop on a breakpoint on the server.
+- **Security audit.** About 200 findings of an internal audit are fixed, one of them critical: trust checks before any tool starts, stricter limits for AI agents and MCP, no secrets in exports, logs and AI context, confined file paths, authenticated local channels and size limits on untrusted input.
+- **C and C++ with CMake.** The editor reads the real CMake configuration, so valid projects no longer show false errors. ▶ builds the CMake target with its libraries, and projects are labelled C or C++.
+- **Team workspace and Play for every language.** Export a workspace for your team without credentials, start any unit from the project tree, and install Rust with a guided setup.
+- **Database Studio.** Valkey and KiviDB in the Redis selector, a query toolbar that adapts to narrow panes, and a foreign key mapping fix.
+- **Wails 3.2.0** and updated dependencies.
 
-[Read the full v1.0.39 release notes](docs/releases/v1.0.39.md).
+[Read the full v1.0.40 release notes](docs/releases/v1.0.40.md).
 
 ## Install
 
@@ -309,7 +311,7 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
 | [App performance measurements](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, and MCP measurements of adOmnia itself |
-| [Release notes](docs/releases/v1.0.39.md) | What changed, support scope and known limits per release |
+| [Release notes](docs/releases/v1.0.40.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
 

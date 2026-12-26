@@ -6,7 +6,16 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-- **Code Studio Remote SSH workspace.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it as if it were local: editor, search, terminals, run and test, Git, gopls and Delve all run on the server, with no mount, sync or local copy. A remote port opens straight in the API Workspace, so a request can stop on a breakpoint in the server's handler. Guide: [docs/REMOTE-SSH.md](docs/REMOTE-SSH.md), technical note: [docs/REMOTE-SSH-REFERENCE.md](docs/REMOTE-SSH-REFERENCE.md).
+## [1.0.40] — 2026-12-26
+
+- **Remote SSH workspaces.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it in Code Studio as if it were local. Editor, search, terminals, Git, build, run, tests and debug run on the server, for Go, Java, Python, Rust and TypeScript/JavaScript. Nothing is mounted, synced or copied. A remote port opens in the API Workspace, so a request can stop on a breakpoint on the server.
+- **Security audit.** About 200 findings of an internal audit are fixed, one of them critical: trust checks before any tool starts, stricter limits for AI agents and MCP, no secrets in exports, logs and AI context, confined file paths, authenticated local channels and size limits on untrusted input.
+- **C and C++ with CMake.** The editor reads the real CMake configuration, so valid projects no longer show false errors. ▶ builds the CMake target with its libraries, and projects are labelled C or C++.
+- **Team workspace and Play for every language.** Export a workspace for your team without credentials, start any unit from the project tree, and install Rust with a guided setup.
+- **Database Studio.** Valkey and KiviDB in the Redis selector, a query toolbar that adapts to narrow panes, and a foreign key mapping fix.
+- **Wails 3.2.0** and updated dependencies.
+
+Full notes: [docs/releases/v1.0.40.md](docs/releases/v1.0.40.md).
 
 ### Remote SSH in detail
 
@@ -20,7 +29,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
   - **Method allowlist**: the helper answers a fixed list of named operations and refuses anything else, and the desktop refuses it before it reaches the wire. No terminal, tool, language server, debugger or Git before the folder is trusted.
   - **Removal**: everything lives in `~/.adomnia-server`; **Remove inactive helpers** deletes old versions and `rm -rf ~/.adomnia-server` removes all of it. No sudo, no service, no listening port: the helper speaks only over your SSH session and stops with it.
   - More answers of this kind (root, ports, daemons, keys, code leaving the server): *Questions you may be asked* in [docs/REMOTE-SSH.md](docs/REMOTE-SSH.md).
-- **Not yet**: languages other than Go in a remote session, macOS and Linux desktop clients, 32-bit ARM, Windows servers.
+- **Not yet**: macOS and Linux desktop clients, 32-bit ARM, Windows servers.
 
 ## [1.0.39] — 2026-12-22
 
