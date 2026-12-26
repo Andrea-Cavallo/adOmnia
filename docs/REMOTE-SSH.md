@@ -13,6 +13,7 @@ computer as a fallback.
 | [Keys, passwords and bastions](#keys-passwords-and-bastions) | Sign-in prompts, agent, ProxyJump, MFA |
 | [What is installed on the server](#what-is-installed-on-the-server) | Helper path, tools, updates |
 | [Working on a remote folder](#working-on-a-remote-folder) | Files, search, terminals, run, debug, Git, ports |
+| [Sending requests from the server](#sending-requests-from-the-server) | API Workspace, load tests, brokers and network tools over SSH |
 | [Reconnect, network loss, disconnect](#reconnect-network-loss-disconnect) | What survives a dropped link |
 | [Update and removal](#update-and-removal) | New versions, removing old helpers |
 | [Troubleshooting](#troubleshooting) | Errors by phase and what to do |
@@ -224,6 +225,29 @@ remaining languages (C/C++, C#, PHP…), OSGi, Camel and JVM monitor tools, exte
 targets, the AI assistants and AI commit messages, Local File History, Create Gist and Reveal in File Explorer.
 The last four are a privacy decision, not a missing feature: see *What stays on this computer* below.
 
+## Sending requests from the server
+
+The status bar has a selector, **Requests: this computer**. Choose a connected server, or **Connect to an SSH host…**:
+no folder and no port to forward are needed. From then on these connections start from the server, which resolves the
+names itself, so `localhost` is the server and names or private addresses only the server can reach work as written.
+
+| Starts from the chosen server | Always starts from this computer |
+| --- | --- |
+| API Workspace: HTTP, GraphQL, SOAP, file uploads, parallel sends, collections, flows, OAuth2/OIDC tokens | Mock server and proxy: they listen here |
+| WebSocket, SSE, gRPC (reflection included) | Browser debugging |
+| Load tests | DNS tools and the list of listening ports |
+| Kafka, RabbitMQ, MQTT (`tcp://`, `ssl://`), Redis, NATS | Database Studio: each connection has its own **SSH tunnel** settings |
+| Port scan and CORS tester | AI, updates, Git, the command line and the MCP server |
+
+- The choice is for the whole app and every window, and is not kept after a restart. Open streams stay where they started.
+- If the server disconnects, the selector turns red and requests **fail**: they never leave from this computer instead.
+  **Reconnect** brings them back; choose *Requests: this computer* to send from here.
+- The hosts map still applies. The proxy of *Settings → Network* does not: it belongs to the network of this computer.
+  TLS is verified on this computer, end to end: the server only carries the encrypted bytes.
+- Load tests measure the time through the SSH link too, and share its bandwidth with the editor. A connection carries at
+  most 256 TCP connections at a time.
+- MQTT over WebSocket is refused with a message while a server is chosen.
+
 ## What stays on this computer
 
 adOmnia keeps **no copy of the files of a server** on this computer and sends none of them to anyone.
@@ -301,6 +325,8 @@ something only when you confirm a tool install (Go, gopls, Delve), and the comma
 No. The helper talks only through the stdin/stdout of your SSH session and listens on no port. It stops with the
 connection: at once when the channel closes, within 60 seconds when the network goes silent, and it stops the
 processes it started. Forwarded ports listen on `127.0.0.1` of this computer and reach only the server's own loopback.
+When you choose the server in the *Requests* selector, the helper opens TCP connections to the hosts of your requests,
+as your Linux user, like `ssh -W` would, also where `AllowTcpForwarding` is off.
 
 **Can adOmnia run whatever it wants on my server?**
 Only the allowlisted operations above, and only after you trust the folder for anything that executes. Once you do, a

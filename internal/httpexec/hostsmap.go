@@ -5,6 +5,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 )
 
 // HostMapEntry is the DNS-override entry sent by the frontend.
@@ -21,7 +23,7 @@ type HostMapEntry struct {
 // Resolution priority:
 //  1. "hostname:port" exact match (most specific)
 //  2. "hostname" match (port-agnostic)
-//  3. system DNS (fallback)
+//  3. DNS of the machine the request starts from: this computer or the Remote SSH server (fallback)
 //
 // The Host header and TLS ServerName are NOT modified here — only the TCP
 // dial target changes — so SNI and virtual hosting continue to work correctly.
@@ -45,16 +47,13 @@ func buildDialerWithHosts(entries []HostMapEntry) func(ctx context.Context, netw
 		}
 	}
 
-	base := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
+	dial := netroute.Dialer(30 * time.Second)
 
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
 			// addr has no port — dial as-is
-			return base.DialContext(ctx, network, addr)
+			return dial(ctx, network, addr)
 		}
 
 		lowerHost := strings.ToLower(host)
@@ -66,6 +65,6 @@ func buildDialerWithHosts(entries []HostMapEntry) func(ctx context.Context, netw
 			addr = net.JoinHostPort(ip, port)
 		}
 
-		return base.DialContext(ctx, network, addr)
+		return dial(ctx, network, addr)
 	}
 }

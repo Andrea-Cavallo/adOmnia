@@ -72,6 +72,17 @@ Version 1, documented in code and enforced in `frame.go`.
 - **Helper output**: stdout carries only frames; diagnostics go to stderr; `--version` prints
   `adomnia-remote <version> protocol 1`. The helper is started over `ssh -T` (no PTY).
 
+### Tunnel streams and routed requests
+
+`internal/remotessh/tunnel` multiplexes TCP streams as `chunk` frames, each with a 256 KiB window. `open` reaches a
+loopback port of the server (forwarded ports); `dial` reaches any host the server can (`client.Manager.Dial`). Only the
+helper dials: a server can never reach a port of the desktop. A `Stream` is a `net.Conn` with deadlines.
+
+`internal/netroute` holds the one active route. `RemoteSSH.RouteRequests(connectionId)` sets it, `remote-ssh:route`
+reports it, and `httpexec`, `ws`, `sse`, `grpc`, `kafka`, `broker` and `nettools` dial through `netroute.Dialer`. A new
+client that the user points at a server must do the same; `internal/netroute/clients_test.go` lists them all. A route
+whose connection is lost returns `netroute.ErrUnavailable`: there is no fallback to this computer.
+
 ### Allowlisted dispatcher
 
 `remotessh.NewDispatcher` binds a fixed table by name — `SessionMethods`, `helperMethods`
@@ -94,6 +105,7 @@ Delve debugger methods, `gopls` methods, refactorings that only compute a change
 | Boundary | Decision | Enforced by |
 | --- | --- | --- |
 | Host trust | A new or changed host key needs explicit confirmation | `StrictHostKeyChecking=yes` on every command; probe with an empty temporary `known_hosts`, all auth methods disabled, `StrictHostKeyChecking=accept-new` into that temp file only; exactly the probed line appended to the user `known_hosts`; changed key blocked before the helper starts. The probe is a connection of its own, so its result is cached per `user@host:port` for the life of the app: a key that changed under the cache is still refused by `StrictHostKeyChecking` on the next command, and the desktop then probes again so the message names the key the server now presents |
+| Requests from the server | Off until the user picks a server in the *Requests* selector; needs no folder trust, as it runs nothing | `RemoteSSH.RouteRequests`; the helper dials with the rights of the Linux user, and `AllowTcpForwarding no` does not stop it (nor would it stop a shell) |
 | Sign-in | Secrets exist only in memory, for one sign-in | `SSH_ASKPASS` is the desktop executable itself; the askpass process talks to the desktop over `127.0.0.1` with a single-use token; answers never enter argv, environment, logs, profiles or events; questions are sanitized before display |
 | Project trust | Decided on the desktop with host and root, independent of host trust | Stored in `trusted.json` per connection id + root, pushed to the helper with `SetToolAuthorization`; credentials, terminals, tools, `gopls`, Delve and Git refuse an untrusted folder |
 | Root confinement | The root limits file APIs only | Server-side `EnsureWithin` and `os.Root`-backed operations, symlinks included. Terminals and authorized tools run with the Linux user's rights and are not confined to the root |

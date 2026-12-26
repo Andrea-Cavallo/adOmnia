@@ -117,6 +117,75 @@ func filterSQL(driver string, col tableColumn, f columnFilter, mark func(tableCo
 			marks[i] = p
 		}
 		return q + " IN (" + strings.Join(marks, ", ") + ")", nil
+	case "regex":
+		// Native regex match, per engine dialect. The pattern is bound, never interpolated.
+		if f.Value == nil || fmt.Sprint(f.Value) == "" {
+			return "", fmt.Errorf("regex filter on %s needs a pattern", col.Name)
+		}
+		textCol := tableColumn{Name: col.Name, Type: "text", Nullable: true}
+		p, err := mark(textCol, fmt.Sprint(f.Value))
+		if err != nil {
+			return "", err
+		}
+		switch driver {
+		case "postgres":
+			return textExpr(driver, q) + " ~ " + p, nil
+		case "mysql":
+			return textExpr(driver, q) + " REGEXP " + p, nil
+		case "sqlite":
+			return q + " REGEXP " + p, nil
+		case "oracle":
+			return "REGEXP_LIKE(" + textExpr(driver, q) + ", " + p + ")", nil
+		case "sqlserver":
+			return textExpr(driver, q) + " LIKE " + p, nil // SQL Server has no regex: LIKE pattern fallback
+		}
+		return "", fmt.Errorf("regex filter is not supported for %s", driver)
+	case "fulltext":
+		// Native full-text search, per engine dialect.
+		if f.Value == nil || fmt.Sprint(f.Value) == "" {
+			return "", fmt.Errorf("fulltext filter on %s needs a term", col.Name)
+		}
+		textCol := tableColumn{Name: col.Name, Type: "text", Nullable: true}
+		p, err := mark(textCol, fmt.Sprint(f.Value))
+		if err != nil {
+			return "", err
+		}
+		switch driver {
+		case "postgres":
+			return "to_tsvector('simple', " + textExpr(driver, q) + ") @@ plainto_tsquery('simple', " + p + ")", nil
+		case "mysql":
+			return "MATCH(" + q + ") AGAINST (" + p + " IN NATURAL LANGUAGE MODE)", nil
+		case "sqlserver":
+			return "CONTAINS(" + q + ", " + p + ")", nil
+		case "oracle":
+			return "CONTAINS(" + q + ", " + p + ") > 0", nil
+		case "sqlite":
+			return q + " IN (SELECT rowid FROM " + q + "_fts WHERE " + q + "_fts MATCH " + p + ")", nil
+		}
+		return "", fmt.Errorf("fulltext filter is not supported for %s", driver)
+	case "jsonpath":
+		// JSON path extraction and comparison, per engine dialect.
+		if f.Value == nil || fmt.Sprint(f.Value) == "" {
+			return "", fmt.Errorf("jsonpath filter on %s needs a path", col.Name)
+		}
+		pathCol := tableColumn{Name: col.Name, Type: "text", Nullable: true}
+		p, err := mark(pathCol, fmt.Sprint(f.Value))
+		if err != nil {
+			return "", err
+		}
+		switch driver {
+		case "postgres":
+			return q + " @> " + p + "::jsonb", nil
+		case "mysql":
+			return "JSON_CONTAINS_PATH(" + q + ", 'one', " + p + ")", nil
+		case "sqlite":
+			return "json_extract(" + q + ", " + p + ") IS NOT NULL", nil
+		case "sqlserver":
+			return "JSON_VALUE(" + q + ", " + p + ") IS NOT NULL", nil
+		case "oracle":
+			return "JSON_EXISTS(" + q + ", " + p + ")", nil
+		}
+		return "", fmt.Errorf("jsonpath filter is not supported for %s", driver)
 	}
 	return "", fmt.Errorf("unknown filter operator %q", f.Op)
 }

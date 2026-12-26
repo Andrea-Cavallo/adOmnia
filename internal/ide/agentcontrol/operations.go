@@ -28,6 +28,10 @@ type QueryRequest struct {
 	Query        string `json:"query"`
 	Limit        int    `json:"limit"`
 }
+type SchemaRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Schema       string `json:"schema"`
+}
 type documentIDE interface {
 	SessionRoot(string) (string, error)
 	OpenDocument(string, string) (workspace.OpenDocument, error)

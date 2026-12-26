@@ -48,6 +48,13 @@ export interface DbConnection {
   /** MongoDB: extra URI options (authSource=admin&tls=true) and SRV lookup. Oracle: sid=ORCL. Cassandra: datacenter=dc1&consistency=LOCAL_QUORUM. */
   options?: string
   srv?: boolean
+  /**
+   * Project root path this connection is shared with for MCP/agent access.
+   * Empty = personal/global connection, not exposed to project-scoped agents.
+   * When set, ide_database_* tools can use this connection only in a session
+   * whose project root matches this path.
+   */
+  projectRoot?: string
 }
 
 /** SSH tunnel to the database host. Host may be an alias of ~/.ssh/config. Password and passphrase are sealed. */
@@ -137,10 +144,16 @@ export interface HistoryItem {
   ts: number
 }
 
+export type SchemaObjectKind = 'table' | 'view' | 'index' | 'foreign_key' | 'procedure' | 'function' | 'trigger' | 'sequence' | 'package' | 'synonym' | 'collection' | 'key'
+
 export interface SchemaItem {
   view?: boolean
   name: string
   count: number | null
+  /** Object kind beyond table/view: index, procedure, trigger, etc. */
+  kind?: SchemaObjectKind
+  /** Parent table for indices, foreign keys and triggers. */
+  parent?: string
 }
 
 export interface SchemaColumn {
@@ -352,22 +365,63 @@ export function introspectionQuery(driver: DbDriver, schema = 'public'): string 
   switch (driver) {
     case 'redis':    return JSON.stringify({ operation: 'scan', pattern: '*' })
     case 'mongodb':  return JSON.stringify({ operation: 'listCollections' })
-    case 'sqlite':   return "SELECT name, type AS object_type FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name"
-    case 'postgres': return `SELECT table_name AS name, table_type AS object_type FROM information_schema.tables WHERE table_schema=E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}' ORDER BY table_name`
-    case 'mysql':    return "SELECT table_name AS name, table_type AS object_type FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY table_name"
-    case 'sqlserver': return "SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS name, TABLE_TYPE AS object_type FROM INFORMATION_SCHEMA.TABLES ORDER BY TABLE_SCHEMA, TABLE_NAME"
+    case 'sqlite':   return "SELECT name, type AS object_type, tbl_name AS parent_name FROM sqlite_master WHERE type IN ('table','view','index','trigger') AND name NOT LIKE 'sqlite_%' ORDER BY type, name"
+    case 'postgres': return `SELECT n.nspname AS schema_name, c.relname AS name,
+      CASE c.relkind WHEN 'r' THEN 'TABLE' WHEN 'v' THEN 'VIEW' WHEN 'i' THEN 'INDEX' WHEN 'S' THEN 'SEQUENCE' ELSE c.relkind::text END AS object_type,
+      NULL AS parent_name
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}'
+        AND c.relkind IN ('r','v','i','S')
+      UNION ALL
+      SELECT n.nspname, p.proname,
+        CASE p.prokind WHEN 'p' THEN 'PROCEDURE' WHEN 'f' THEN 'FUNCTION' WHEN 'a' THEN 'AGGREGATE' WHEN 'w' THEN 'WINDOW' ELSE 'FUNCTION' END,
+        NULL
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}'
+      UNION ALL
+      SELECT n.nspname, t.tgname, 'TRIGGER', c.relname
+      FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}' AND NOT t.tgisinternal
+      UNION ALL
+      SELECT n.nspname, con.conname, 'FOREIGN_KEY', c.relname
+      FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = E'${schema.replace(/\\/g, '\\\\').replace(/'/g, "''")}' AND con.contype = 'f'
+      ORDER BY 2`
+    case 'mysql':    return `SELECT TABLE_NAME AS name, TABLE_TYPE AS object_type, NULL AS parent_name FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+      UNION ALL SELECT TRIGGER_NAME, 'TRIGGER', EVENT_OBJECT_TABLE FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()
+      UNION ALL SELECT ROUTINE_NAME, ROUTINE_TYPE, NULL FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
+      UNION ALL SELECT CONSTRAINT_NAME, 'FOREIGN_KEY', TABLE_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='FOREIGN KEY'
+      UNION ALL SELECT DISTINCT INDEX_NAME, 'INDEX', TABLE_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND INDEX_NAME != 'PRIMARY'
+      ORDER BY 1`
+    case 'sqlserver': return `SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS name, TABLE_TYPE AS object_type, NULL AS parent_name FROM INFORMATION_SCHEMA.TABLES
+      UNION ALL SELECT s.name + '.' + o.name, o.type_desc, NULL FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id WHERE o.type IN ('P','FN','IF','TF')
+      UNION ALL SELECT s.name + '.' + tr.name, 'TRIGGER', OBJECT_NAME(tr.parent_id) FROM sys.triggers tr JOIN sys.schemas s ON s.schema_id = tr.schema_id
+      UNION ALL SELECT s.name + '.' + i.name, 'INDEX', OBJECT_NAME(i.object_id) FROM sys.indexes i JOIN sys.schemas s ON s.schema_id = OBJECT_SCHEMA_NAME(i.object_id) WHERE i.name IS NOT NULL AND i.is_primary_key = 0
+      UNION ALL SELECT s.name + '.' + fk.name, 'FOREIGN_KEY', OBJECT_NAME(fk.parent_object_id) FROM sys.foreign_keys fk JOIN sys.schemas s ON s.schema_id = fk.schema_id
+      UNION ALL SELECT s.name + '.' + sq.name, 'SEQUENCE', NULL FROM sys.sequences sq JOIN sys.schemas s ON s.schema_id = sq.schema_id
+      ORDER BY 1`
     case 'elasticsearch': return JSON.stringify({ method: 'GET', path: '/_cat/indices?format=json&h=index&s=index' })
-    // Current schema; sequences, packages, procedures and triggers are listed with SELECT … FROM user_objects in the console.
-    case 'oracle':   return "SELECT object_name AS name, object_type FROM user_objects WHERE object_type IN ('TABLE','VIEW','SYNONYM') ORDER BY object_name"
-    case 'cassandra': return schema === 'public' ? '' : `SELECT table_name AS name FROM system_schema.tables WHERE keyspace_name = ${cqlString(schema)}`
+    case 'oracle':   return `SELECT object_name AS name, object_type, NULL AS parent_name FROM all_objects
+      WHERE owner = COALESCE(NULLIF('${schema.replace(/'/g, "''")}', ''), USER)
+        AND object_type IN ('TABLE','VIEW','SYNONYM','SEQUENCE','PROCEDURE','FUNCTION','PACKAGE','PACKAGE BODY','TRIGGER','TYPE')
+      UNION ALL
+      SELECT index_name, 'INDEX', table_name FROM all_indexes
+      WHERE owner = COALESCE(NULLIF('${schema.replace(/'/g, "''")}', ''), USER)
+      UNION ALL
+      SELECT constraint_name, 'FOREIGN_KEY', table_name FROM all_constraints
+      WHERE owner = COALESCE(NULLIF('${schema.replace(/'/g, "''")}', ''), USER) AND constraint_type = 'R'
+      ORDER BY 1`
+    case 'cassandra': return schema === 'public' ? '' : `SELECT table_name AS name, 'TABLE' AS object_type, null AS parent_name FROM system_schema.tables WHERE keyspace_name = ${cqlString(schema)}`
     default:         return ''
   }
 }
 
-/** Lists the namespaces the schema selector offers: PostgreSQL schemas, Cassandra keyspaces. */
+/** Lists the namespaces the schema selector offers: PostgreSQL schemas, Cassandra keyspaces, Oracle schemas. */
 export function namespacesQuery(driver: DbDriver): string {
   if (driver === 'postgres') return "SELECT schema_name AS name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog', 'information_schema') ORDER BY schema_name"
   if (driver === 'cassandra') return 'SELECT keyspace_name AS name FROM system_schema.keyspaces'
+  if (driver === 'oracle') return 'SELECT username AS name FROM all_users ORDER BY username'
+  if (driver === 'sqlserver') return 'SELECT name FROM sys.schemas ORDER BY name'
   return ''
 }
 
@@ -426,10 +480,14 @@ export function countQuery(driver: DbDriver, name: string, schema?: string): str
   return `SELECT COUNT(*) AS n FROM ${driver === 'postgres' && schema ? quoteIdent(driver, schema) + '.' : ''}${quoteIdent(driver, name)}`
 }
 
-export function browseQuery(driver: DbDriver, name: string, schema?: string): string {
+export function browseQuery(driver: DbDriver, name: string, schema?: string, kind?: SchemaObjectKind): string {
   if (driver === 'redis') return JSON.stringify({ operation: 'inspect', key: name }, null, 2)
   if (driver === 'elasticsearch') {
     return JSON.stringify({ method: 'POST', path: `/${encodeURIComponent(name)}/_search`, body: { query: { match_all: {} }, size: 100, seq_no_primary_term: true } }, null, 2)
+  }
+  // Non-browsable objects: show their definition/source instead of rows.
+  if (kind && kind !== 'table' && kind !== 'view' && kind !== 'collection' && kind !== 'key') {
+    return definitionQuery(driver, name, schema, kind)
   }
   if (driver === 'sqlserver') return `SELECT TOP 100 * FROM ${quoteIdent(driver, name)}`
   if (driver === 'oracle') return `SELECT * FROM ${quoteIdent(driver, name)} FETCH FIRST 100 ROWS ONLY`
@@ -440,12 +498,82 @@ export function browseQuery(driver: DbDriver, name: string, schema?: string): st
   return `SELECT * FROM ${driver === 'postgres' && schema ? quoteIdent(driver, schema) + '.' : ''}${quoteIdent(driver, name)} LIMIT 100`
 }
 
+/** Returns a query that shows the definition/source of a non-browsable object. */
+export function definitionQuery(driver: DbDriver, name: string, schema: string | undefined, kind: SchemaObjectKind): string {
+  const escaped = name.replace(/'/g, "''")
+  const schemaEscaped = (schema ?? '').replace(/'/g, "''")
+  switch (driver) {
+    case 'postgres':
+      if (kind === 'procedure' || kind === 'function') return `SELECT pg_get_functiondef(p.oid) AS definition FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname = '${escaped}' AND n.nspname = COALESCE(NULLIF('${schemaEscaped}', ''), current_schema())`
+      if (kind === 'trigger') return `SELECT pg_get_triggerdef(t.oid) AS definition FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE t.tgname = '${escaped}' AND n.nspname = COALESCE(NULLIF('${schemaEscaped}', ''), current_schema())`
+      if (kind === 'index') return `SELECT pg_get_indexdef(i.oid) AS definition FROM pg_class i JOIN pg_namespace n ON n.oid = i.relnamespace WHERE i.relname = '${escaped}' AND n.nspname = COALESCE(NULLIF('${schemaEscaped}', ''), current_schema())`
+      if (kind === 'foreign_key') return `SELECT pg_get_constraintdef(con.oid) AS definition FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE con.conname = '${escaped}' AND n.nspname = COALESCE(NULLIF('${schemaEscaped}', ''), current_schema())`
+      return `SELECT '${escaped}' AS name, '${kind}' AS object_type`
+    case 'mysql':
+      if (kind === 'procedure' || kind === 'function') return `SELECT ROUTINE_DEFINITION AS definition FROM information_schema.ROUTINES WHERE ROUTINE_NAME = '${escaped}' AND ROUTINE_SCHEMA = DATABASE()`
+      if (kind === 'trigger') return `SELECT ACTION_STATEMENT AS definition FROM information_schema.TRIGGERS WHERE TRIGGER_NAME = '${escaped}' AND TRIGGER_SCHEMA = DATABASE()`
+      if (kind === 'index') return `SELECT INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX, NON_UNIQUE FROM information_schema.STATISTICS WHERE INDEX_NAME = '${escaped}' AND TABLE_SCHEMA = DATABASE() ORDER BY SEQ_IN_INDEX`
+      return `SELECT '${escaped}' AS name, '${kind}' AS object_type`
+    case 'sqlserver':
+      if (kind === 'procedure' || kind === 'function') return `SELECT OBJECT_DEFINITION(OBJECT_ID('${escaped}')) AS definition`
+      if (kind === 'trigger') return `SELECT OBJECT_DEFINITION(OBJECT_ID('${escaped}')) AS definition`
+      if (kind === 'index') return `SELECT i.name AS index_name, c.name AS column_name, ic.key_ordinal, i.is_unique FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id WHERE i.name = '${escaped}' ORDER BY ic.key_ordinal`
+      return `SELECT '${escaped}' AS name, '${kind}' AS object_type`
+    case 'oracle':
+      if (kind === 'procedure' || kind === 'function' || kind === 'package' || kind === 'trigger') return `SELECT text FROM all_source WHERE name = '${escaped}' AND owner = COALESCE(NULLIF('${schemaEscaped}', ''), USER) ORDER BY line`
+      if (kind === 'index') return `SELECT index_name, column_name, column_position, uniqueness FROM all_ind_columns JOIN all_indexes USING (index_name, table_name, owner) WHERE index_name = '${escaped}' AND owner = COALESCE(NULLIF('${schemaEscaped}', ''), USER) ORDER BY column_position`
+      if (kind === 'sequence') return `SELECT sequence_name, min_value, max_value, increment_by, last_number FROM all_sequences WHERE sequence_name = '${escaped}' AND sequence_owner = COALESCE(NULLIF('${schemaEscaped}', ''), USER)`
+      return `SELECT '${escaped}' AS name, '${kind}' AS object_type FROM dual`
+    case 'sqlite':
+      return `SELECT sql AS definition FROM sqlite_master WHERE name = '${escaped}'`
+    default:
+      return `SELECT '${escaped}' AS name, '${kind}' AS object_type`
+  }
+}
+
 export function extractNames(result: DbResult): string[] {
   if (!result?.rows?.length) return []
   const cols = result.columns || []
   const key = cols.find((c) => /^name$/i.test(c)) ?? cols.find((c) => /(table_name|collection)/i.test(c)) ?? cols[0]
   if (!key) return []
   return result.rows.map((r) => String(r[key] ?? '')).filter(Boolean)
+}
+
+/** Maps a catalog object_type string to a SchemaObjectKind. */
+export function objectKindOf(objectType: string): SchemaObjectKind {
+  const t = objectType.toUpperCase()
+  if (t === 'VIEW' || t.includes('VIEW')) return 'view'
+  if (t === 'INDEX') return 'index'
+  if (t === 'FOREIGN_KEY' || t === 'FOREIGN KEY') return 'foreign_key'
+  if (t === 'PROCEDURE' || t === 'P') return 'procedure'
+  if (t === 'FUNCTION' || t === 'FN' || t === 'IF' || t === 'TF' || t === 'AGGREGATE' || t === 'WINDOW') return 'function'
+  if (t === 'TRIGGER' || t === 'TR') return 'trigger'
+  if (t === 'SEQUENCE' || t === 'S') return 'sequence'
+  if (t === 'PACKAGE' || t === 'PACKAGE BODY') return 'package'
+  if (t === 'SYNONYM') return 'synonym'
+  return 'table'
+}
+
+/** Extracts full schema items with kind and parent from an introspection result. */
+export function extractSchemaItems(result: DbResult): SchemaItem[] {
+  if (!result?.rows?.length) return []
+  const cols = result.columns || []
+  const nameKey = cols.find((c) => /^name$/i.test(c)) ?? cols[0]
+  const typeKey = cols.find((c) => /object_type|type_desc|routine_type/i.test(c))
+  const parentKey = cols.find((c) => /parent_name|parent/i.test(c))
+  if (!nameKey) return []
+  return result.rows.map((r) => {
+    const rawType = typeKey ? String(r[typeKey] ?? '') : ''
+    const kind = objectKindOf(rawType)
+    const parent = parentKey ? String(r[parentKey] ?? '') || undefined : undefined
+    return {
+      name: String(r[nameKey] ?? ''),
+      count: null,
+      view: kind === 'view',
+      kind,
+      parent: parent && parent !== 'NULL' ? parent : undefined,
+    }
+  }).filter((item) => item.name)
 }
 
 export function extractCount(result: DbResult): number | null {

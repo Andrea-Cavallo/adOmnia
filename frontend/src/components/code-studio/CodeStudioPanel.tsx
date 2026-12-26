@@ -35,7 +35,6 @@ import { CodeStudioSecretsPrompt } from './CodeStudioSecretsPrompt'
 import { CodeStudioHierarchyDialog } from './CodeStudioHierarchyDialog'
 import { CodeStudioGoWorkDialog } from './CodeStudioGoWorkDialog'
 import { CodeStudioCloneDialog } from './CodeStudioCloneDialog'
-import { CodeStudioRemoteSSHDialog } from './CodeStudioRemoteSSHDialog'
 import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useRemoteToolsStore } from '@/stores/codeStudioRemoteTools'
 import { isRemoteSessionId, localSessions } from '@/lib/code-studio/remoteSession'
@@ -1080,7 +1079,7 @@ Trusting lets Code Studio run gopls, go build, tests, the debugger and the termi
   const recentNotOpen = store.recentProjects.filter((project) => !openRealPaths.has(project.realPath))
   const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={localSessions(workspaceSessions).map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
-  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioRemoteSSHDialog /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
+  const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
   const windowError = windows.error && <ErrorBanner message={windows.error} onClose={windows.clearError} />
   if (!activeSession && pinnedSessionId && store.initialized) {

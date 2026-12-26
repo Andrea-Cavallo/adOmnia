@@ -1,7 +1,34 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DialogBody, DialogContent, DialogFooter, DialogHeader, DialogOverlay } from '@/components/ui/dialog'
 import { DDL_LABELS, ddlFor, ddlUnsupported, type DdlChange, type DdlKind } from './ddl'
 import type { TableInfo } from './tableEdit'
+import { KeyRound, Link2, ListOrdered, ShieldCheck, Trash2 } from 'lucide-react'
+
+interface TableObject {
+  name: string
+  kind: string
+  columns: string[]
+  definition?: string
+  refTable?: string
+  refColumns?: string[]
+}
+
+const KIND_ICON: Record<string, typeof ListOrdered> = {
+  index: ListOrdered,
+  primary: KeyRound,
+  unique: ShieldCheck,
+  foreign: Link2,
+  check: ShieldCheck,
+}
+
+const KIND_LABEL: Record<string, string> = {
+  index: 'Index',
+  primary: 'Primary key',
+  unique: 'Unique',
+  foreign: 'Foreign key',
+  check: 'Check',
+  constraint: 'Constraint',
+}
 
 const FIELD = 'mt-1 h-8 w-full rounded-md border border-border-2 bg-surface-0 px-2.5 font-mono text-[12px] text-text-1 outline-none focus:border-accent'
 const LABEL = 'block text-[11px] font-medium text-text-2'
@@ -40,13 +67,37 @@ function changeOf(kind: DdlKind, d: Draft, info: TableInfo): DdlChange {
 }
 
 /** Builds one ALTER/CREATE/DROP for the table and opens it in the console, where Safe Mode reviews it. */
-export function StructureDialog({ driver, info, onClose, onOpenSql }: {
+export function StructureDialog({ driver, info, onClose, onOpenSql, loadObjects }: {
   driver: string
   info: TableInfo
   onClose: () => void
   onOpenSql: (sql: string) => void
+  /** Loads the existing indices and constraints of the table. */
+  loadObjects?: () => Promise<TableObject[]>
 }) {
   const [kind, setKind] = useState<DdlKind>('addColumn')
+  const [objects, setObjects] = useState<TableObject[] | null>(null)
+  const [objectsError, setObjectsError] = useState('')
+  
+  useEffect(() => {
+    if (!loadObjects) return
+    let cancelled = false
+    loadObjects()
+      .then((list) => { if (!cancelled) setObjects(list) })
+      .catch((e) => { if (!cancelled) setObjectsError(e instanceof Error ? e.message : String(e)) })
+    return () => { cancelled = true }
+  }, [loadObjects])
+
+  const dropObject = (obj: TableObject) => {
+    const change: DdlChange = obj.kind === 'index'
+      ? { kind: 'dropIndex', name: obj.name }
+      : { kind: 'dropConstraint', name: obj.name }
+    try {
+      const sql = ddlFor(driver, info, change)
+      onOpenSql(sql)
+      onClose()
+    } catch { /* unsupported: the user can still type the name below */ }
+  }
   const first = info.columns[0]
   const [draft, setDraft] = useState<Draft>({
     column: first?.name ?? '', to: '', type: 'VARCHAR(255)', nullable: true, default: '', name: '', columns: first?.name ?? '',
@@ -65,6 +116,41 @@ export function StructureDialog({ driver, info, onClose, onOpenSql }: {
       <DialogContent size="md">
         <DialogHeader><h3 className="text-[13px] font-semibold text-text-1">Structure of {info.table}</h3></DialogHeader>
         <DialogBody className="space-y-3">
+          {loadObjects && (
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-text-2">Existing indexes and constraints</p>
+              {objectsError && <p className="rounded border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-[11px] text-warning">{objectsError}</p>}
+              {objects === null && !objectsError && <p className="text-[11px] text-text-4">Loading…</p>}
+              {objects !== null && objects.length === 0 && <p className="text-[11px] text-text-4">No indexes or constraints on this table.</p>}
+              {objects !== null && objects.length > 0 && (
+                <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-md border border-border-1 bg-surface-0 p-1">
+                  {objects.map((obj) => {
+                    const Icon = KIND_ICON[obj.kind] ?? ListOrdered
+                    const droppable = obj.kind === 'index' || obj.kind === 'unique' || obj.kind === 'foreign' || obj.kind === 'check'
+                    return (
+                      <li key={`${obj.kind}:${obj.name}`} className="group flex items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-surface-2">
+                        <Icon size={12} className="flex-none text-text-4" />
+                        <span className="font-mono text-text-1">{obj.name}</span>
+                        <span className="rounded bg-surface-3 px-1.5 py-px text-[10px] text-text-3">{KIND_LABEL[obj.kind] ?? obj.kind}</span>
+                        {obj.refTable && <span className="truncate text-[10px] text-text-4">→ {obj.refTable}</span>}
+                        {droppable && (
+                          <button
+                            type="button"
+                            onClick={() => dropObject(obj)}
+                            title={`Drop ${obj.name}`}
+                            aria-label={`Drop ${obj.name}`}
+                            className="ml-auto grid h-5 w-5 flex-none place-items-center rounded text-text-4 opacity-0 hover:bg-error/10 hover:text-error group-hover:opacity-100"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
           <label className={LABEL}>Change
             <select className={FIELD} value={kind} onChange={(e) => setKind(e.target.value as DdlKind)}>
               {(Object.keys(DDL_LABELS) as DdlKind[]).map((k) => (

@@ -136,8 +136,11 @@ function recordFuzzRun(state: Pick<GoIDEState, 'sessions' | 'consoleByRun'>, exe
 }
 
 function replaceExecution(executions: GoIDEExecution[], next: GoIDEExecution): GoIDEExecution[] {
-  const index = executions.findIndex((execution) => execution.id === next.id)
-  if (index < 0) return [...executions, next]
+  const known = executions.find((execution) => execution.id === next.id)
+  if (!known) return [...executions, next]
+  // A short run can end before the answer to its start arrives (over SSH it often does): that answer still
+  // says "running" and must not bring the run back. A restart has a new id.
+  if (next.status === 'running' && known.status !== 'running') return executions
   return executions.map((execution) => execution.id === next.id ? next : execution)
 }
 
@@ -501,6 +504,9 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         activeRunBySession: { ...state.activeRunBySession, [sessionId]: execution.id },
         configByRun: { ...state.configByRun, [execution.id]: configId },
       }))
+      // Already over: its end arrived before the configuration was known here, so it is recorded now.
+      const stored = get().executions.find((item) => item.id === execution.id)
+      if (stored && stored.status !== 'running') recordConfiguredRun(get(), stored)
     } catch (error) {
       set({ error: errorMessage(error) })
     }

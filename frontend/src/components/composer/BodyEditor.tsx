@@ -1,3 +1,4 @@
+import { httpText } from '@/lib/httpText'
 import { JsonColorsMenu } from '@/components/ui/JsonColorsMenu'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import type { MutableRefObject, ReactNode } from 'react'
@@ -389,17 +390,11 @@ function GraphQLEditor({ body, onChange, requestUrl, search }: { body: RequestBo
     if (!requestUrl) { setError(tr('No request URL configured')); return }
     setLoading(true); setError('')
     try {
-      const res = await fetch(requestUrl, {
+      const json = JSON.parse(await httpText(requestUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ query: GRAPHQL_INTROSPECTION_QUERY }),
-      })
-      if (!res.ok) {
-        const text = await res.text()
-        setError(`HTTP ${res.status}: ${text.slice(0, 200)}`)
-        return
-      }
-      const json = await res.json()
+      }))
       if (json.errors && json.errors.length) {
         setError(json.errors[0].message ?? tr('Introspection failed'))
         return
@@ -408,7 +403,7 @@ function GraphQLEditor({ body, onChange, requestUrl, search }: { body: RequestBo
       setShowSchema(true)
       setCachedSchema(requestUrl, json.data)
     } catch (e) {
-      setError(String(e))
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
       setLoading(false)
     }
