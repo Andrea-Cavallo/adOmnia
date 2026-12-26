@@ -25,6 +25,9 @@ import * as diagrams$0 from "./internal/diagrams/models.js";
 import * as markdown$0 from "./internal/markdown/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as nativewindow$0 from "./internal/nativewindow/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as netpolicy$0 from "./internal/netpolicy/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -365,6 +368,16 @@ export function LoadSettings(): $CancellablePromise<string> {
     return $Call.ByID(3551729052);
 }
 
+/**
+ * NativeUIStatus says whether the experimental native (FluidUI) modules can
+ * open on this build, so the UI offers them only where they work (#421).
+ */
+export function NativeUIStatus(): $CancellablePromise<nativewindow$0.Status> {
+    return $Call.ByID(2594487182).then(($result: any) => {
+        return $$createType18($result);
+    });
+}
+
 export function OnApplicationShutdown(): $CancellablePromise<void> {
     return $Call.ByID(4168079000);
 }
@@ -386,6 +399,14 @@ export function OnStartup(): $CancellablePromise<void> {
  */
 export function OpenDevLogsFolder(): $CancellablePromise<void> {
     return $Call.ByID(410991487);
+}
+
+/**
+ * OpenNativeLogViewer opens path in the native GPU-drawn Log Viewer window.
+ * The WebView Log Inspector stays the default and the fallback.
+ */
+export function OpenNativeLogViewer(path: string): $CancellablePromise<void> {
+    return $Call.ByID(4257982710, path);
 }
 
 /**
@@ -591,7 +612,7 @@ export function StorageGet(bucket: string, key: string): $CancellablePromise<str
 
 export function StorageGetAll(bucket: string): $CancellablePromise<$models.StorageEntry[]> {
     return $Call.ByID(2257741921, bucket).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -640,5 +661,6 @@ const $$createType14 = $Create.Array($Create.Any);
 const $$createType15 = bootstrap$0.State.createFrom;
 const $$createType16 = bootstrap$0.StateV2.createFrom;
 const $$createType17 = collectionsstore$0.WorkspacePayload.createFrom;
-const $$createType18 = $models.StorageEntry.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType18 = nativewindow$0.Status.createFrom;
+const $$createType19 = $models.StorageEntry.createFrom;
+const $$createType20 = $Create.Array($$createType19);

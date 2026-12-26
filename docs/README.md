@@ -50,6 +50,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Modular workspace](architecture/modular-workspace.md) | Detachable tool windows and layout |
 | [JSON marshaling](JSON-V2.md) | `encoding/json/v2` and the remaining v1 seams |
 | [Quality toolchain](QUALITY.md) | Lint, vulnerability, and security scans for this repo |
+| [FluidUI evaluation](FLUIDUI-EVALUATION.md) | Native GPU-drawn windows (issue #421): Wails 3.2 upgrade, native Log Viewer, findings, baseline |
 | [Product soul](SOUL.md) | Why adOmnia exists and how it should feel |
 | [Branding](BRANDING.md) | App mark, icons, and generated artwork |
 | [Desktop acceptance](ACCEPTANCE-DESKTOP.md) | Manual checks that decide a desktop release |

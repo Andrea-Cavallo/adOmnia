@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Database, Loader2, Search, X } from 'lucide-react'
+import { Cpu, Database, Loader2, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { visibleInterval } from '@/lib/visiblePolling'
 import { safeSelectFolder } from '@/lib/fileUtils'
 import { useServerPort } from '@/lib/useServerPort'
+import { isNativeUIReady, nativeUIStatus, openNativeLogViewer, type NativeUIStatus } from '@/lib/nativeui-api'
 import {
   cancelLogIndex,
   closeLogIndex,
@@ -46,6 +47,20 @@ export function LargeFilePanel({ onClose, onImportPage }: LargeFilePanelProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const idRef = useRef('')
+  const [nativeUI, setNativeUI] = useState<NativeUIStatus | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void nativeUIStatus().then((next) => { if (alive) setNativeUI(next) })
+    return () => { alive = false }
+  }, [])
+
+  const openNative = () => {
+    setError('')
+    openNativeLogViewer(path).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    })
+  }
 
   // The index is a backend resource: leaving the panel must release it.
   useEffect(() => () => { if (idRef.current) void closeLogIndex(port, idRef.current) }, [port])
@@ -140,6 +155,17 @@ export function LargeFilePanel({ onClose, onImportPage }: LargeFilePanelProps) {
           >
             Index
           </button>
+          {isNativeUIReady(nativeUI) && (
+            <button
+              onClick={openNative}
+              title="Open in the native GPU-drawn Log Viewer window (experimental, no WebView)"
+              className="flex h-6 items-center gap-1 rounded border border-border-2 px-2 text-[10px] text-text-3 hover:border-accent/40 hover:text-text-1"
+            >
+              <Cpu size={10} />
+              Native window
+              <span className="rounded bg-surface-2 px-1 text-[8px] uppercase tracking-wider text-text-4">beta</span>
+            </button>
+          )}
           {status && !status.done && (
             <button
               onClick={() => void cancelLogIndex(port, idRef.current)}
