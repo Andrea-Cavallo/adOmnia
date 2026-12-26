@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// TemporaryPrefix starts the name of the temporary file an atomic save writes beside its target.
+const TemporaryPrefix = ".adomnia-save-"
+
 // RenameFile è sostituibile nei test; saveRenameAttempts e saveRenameBackoff gestiscono i blocchi momentanei di Windows.
 var RenameFile = os.Rename
 
@@ -37,7 +40,7 @@ func AtomicWriteFile(path string, data []byte, mode os.FileMode) error {
 		path = resolved
 	}
 	directory := filepath.Dir(path)
-	temporary, err := os.CreateTemp(directory, ".adomnia-save-*")
+	temporary, err := os.CreateTemp(directory, TemporaryPrefix+"*")
 	if err != nil {
 		return fmt.Errorf("could not prepare the save: %w", err)
 	}

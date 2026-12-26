@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/fileio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 
 	"github.com/fsnotify/fsnotify"
@@ -235,7 +236,9 @@ func (w *sessionWatch) ignoredPath(path string) bool {
 
 // record accumula l'evento; le cartelle nuove entrano subito nell'osservazione.
 func (w *sessionWatch) record(event fsnotify.Event) {
-	if w.ignoredPath(event.Name) {
+	// Our own atomic saves: the batch window can close between the creation and the rename, so the
+	// create/delete pairing below is not enough to hide them.
+	if w.ignoredPath(event.Name) || strings.HasPrefix(filepath.Base(event.Name), fileio.TemporaryPrefix) {
 		return
 	}
 	kind := FileChanged
