@@ -104,7 +104,7 @@ Use these files as the fastest way to understand adOmnia before changing behavio
 Requires Go 1.27.5+, Node.js 22.13.0+, and the Wails 3 CLI:
 
 ```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 ```
 
 ### Development
