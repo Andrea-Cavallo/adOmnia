@@ -447,8 +447,12 @@ func TestRedactionAndStartupMessages(t *testing.T) {
 	if strings.Contains(redacted, "abc") || strings.Contains(redacted, "token=1") || strings.Contains(redacted, "pw@") {
 		t.Fatalf("redacted = %q", redacted)
 	}
-	if !strings.Contains(redacted, "https://proxy.corp/login") {
+	if !strings.Contains(redacted, "https://proxy.corp") {
 		t.Fatalf("redacted URL lost host: %q", redacted)
+	}
+	// URL paths can carry tokens: only scheme and host survive redaction.
+	if strings.Contains(redacted, "/login") {
+		t.Fatalf("redacted URL kept the path: %q", redacted)
 	}
 	code := 2
 	tests := []struct {

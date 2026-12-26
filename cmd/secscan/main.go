@@ -34,6 +34,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	deep := flags.Bool("deep", false, "authorize govulncheck and mvn to analyze reachability and the effective dependency graph")
 	offline := flags.Bool("offline", false, "use only the local advisory cache")
 	ecosystems := flags.String("ecosystems", "", "comma-separated subset of: Go, Maven")
+	// SECURITY(F-315f87f450 + F-34444f7db3): di default ignoriamo le impostazioni
+	// dal file .adomnia/dependency-security.json della root scansionata, perché quel
+	// file è controllato dall'autore del repo (es. un contributor di una PR). Senza
+	// questo gate un contributor poteva sopprimere i propri finding, reindirizzare
+	// le query advisory a un server attaccante o forcing offline mode.
+	// Con -trust-workspace-settings si ripristina il comportamento precedente.
+	trustWorkspace := flags.Bool("trust-workspace-settings", false, "honor suppressions/sourceEndpoints/offline from the scanned repo's .adomnia/dependency-security.json (unsafe for CI on untrusted repos)")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -45,6 +52,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	settings, err := securityintel.LoadWorkspaceSettings(absolute)
 	if err != nil {
 		return fail(stderr, err)
+	}
+	settings = workspaceSettingsForScan(settings, *trustWorkspace)
+	if !*trustWorkspace {
+		fmt.Fprintln(stderr, "secscan: ignoring repo-supplied .adomnia/dependency-security.json (use -trust-workspace-settings to honor it)")
 	}
 	cacheDirectory, err := os.UserCacheDir()
 	if err != nil {
@@ -97,6 +108,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// workspaceSettingsForScan removes repo-controlled gate and network settings unless the operator opted in.
+func workspaceSettingsForScan(settings securityintel.WorkspaceSettings, trust bool) securityintel.WorkspaceSettings {
+	if trust {
+		return settings
+	}
+	settings.Suppressions = securityintel.SuppressionsForScan(settings, trust)
+	settings.SourceEndpoints = nil
+	settings.Offline = false
+	return settings
 }
 
 func fail(stderr io.Writer, err error) int {

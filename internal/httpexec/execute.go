@@ -2,7 +2,9 @@
 package httpexec
 
 import (
+	"bytes"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 
 	"context"
 	"crypto/tls"
@@ -29,6 +31,10 @@ import (
 var inFlight sync.Map   // map[string]context.CancelFunc
 var cookieJars sync.Map // map[string]http.CookieJar
 
+// maxCookieJars bounds the jars keyed by frontend-supplied ids: beyond this count the
+// oldest-stored jars are dropped (sync.Map has no age, so eviction is arbitrary but bounded).
+const maxCookieJars = 256
+
 func ClearCookieJar(id string) {
 	if id != "" {
 		cookieJars.Delete(id)
@@ -43,7 +49,22 @@ func getCookieJar(id string) http.CookieJar {
 		return existing.(http.CookieJar)
 	}
 	jar, _ := cookiejar.New(nil)
-	actual, _ := cookieJars.LoadOrStore(id, jar)
+	actual, loaded := cookieJars.LoadOrStore(id, jar)
+	if !loaded {
+		count := 0
+		cookieJars.Range(func(_, _ any) bool { count++; return true })
+		if count > maxCookieJars {
+			evict := count - maxCookieJars
+			cookieJars.Range(func(key, _ any) bool {
+				if evict <= 0 {
+					return false
+				}
+				cookieJars.Delete(key)
+				evict--
+				return true
+			})
+		}
+	}
 	return actual.(http.CookieJar)
 }
 
@@ -61,15 +82,19 @@ func Cancel(id string) {
 
 // HTTPExecRequest is the payload sent by the frontend to ExecuteHTTP.
 type HTTPExecRequest struct {
-	ID                   string              `json:"id,omitempty"`
-	Method               string              `json:"method"`
-	URL                  string              `json:"url"`
-	Headers              map[string]string   `json:"headers"`
-	Body                 string              `json:"body"`
-	TimeoutMs            int                 `json:"timeoutMs"`
-	FollowRedirects      bool                `json:"followRedirects"`
-	MaxRedirects         int                 `json:"maxRedirects,omitzero"`
-	StripAuthOnRedirect  bool                `json:"stripAuthOnRedirect,omitzero"`
+	ID      string            `json:"id,omitempty"`
+	Method  string            `json:"method"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+	// BodyBase64 is a binary body (file uploads); it wins over Body.
+	BodyBase64      string `json:"bodyBase64,omitempty"`
+	TimeoutMs       int    `json:"timeoutMs"`
+	FollowRedirects bool   `json:"followRedirects"`
+	MaxRedirects    int    `json:"maxRedirects,omitzero"`
+	// StripAuthOnRedirect drops Authorization/Cookie on cross-host redirects. Nil (option
+	// not sent) means true: stripping is the default, the caller must opt out explicitly.
+	StripAuthOnRedirect  *bool               `json:"stripAuthOnRedirect,omitzero"`
 	SkipTLSVerify        bool                `json:"skipTlsVerify"`
 	ClientCertPEM        string              `json:"clientCertPem,omitempty"`
 	ClientCertPassphrase string              `json:"clientCertPassphrase,omitempty"`
@@ -89,6 +114,8 @@ type HTTPExecResponse struct {
 	Ms          int64             `json:"ms"`
 	Size        int               `json:"size"`
 	Error       *HTTPExecError    `json:"error,omitempty"`
+	// BodyTruncated is set when the batch aggregate budget dropped this body.
+	BodyTruncated bool `json:"bodyTruncated,omitempty"`
 }
 
 // HTTPExecError carries a stable code and a human-readable message.
@@ -215,6 +242,13 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 	if req.Body != "" {
 		bodyReader = strings.NewReader(req.Body)
 	}
+	if req.BodyBase64 != "" {
+		data, err := base64.StdEncoding.DecodeString(req.BodyBase64)
+		if err != nil {
+			return HTTPExecResponse{Error: &HTTPExecError{Code: "PARSE_ERR", Message: "the binary body is not valid base64"}}, 0
+		}
+		bodyReader = bytes.NewReader(data)
+	}
 
 	method := strings.ToUpper(req.Method)
 	httpReq, err := http.NewRequestWithContext(ctx, method, req.URL, bodyReader)
@@ -311,6 +345,9 @@ func buildTransport(req *HTTPExecRequest) (*http.Transport, *HTTPExecError) {
 	if err := netpolicy.Apply(transport); err != nil {
 		return nil, &HTTPExecError{Code: "NETWORK_SETTINGS", Message: err.Error()}
 	}
+	if netroute.ID() != "" {
+		transport.Proxy = nil // the proxy belongs to the network of this computer, the request starts from the server
+	}
 	return transport, nil
 }
 
@@ -327,15 +364,22 @@ func newClient(transport *http.Transport, req *HTTPExecRequest) *http.Client {
 	if maxRedirects <= 0 {
 		maxRedirects = 10
 	}
-	stripAuth := req.StripAuthOnRedirect
+	// StripAuthOnRedirect defaults to true unless the caller explicitly opted out.
+	stripAuth := req.StripAuthOnRedirect == nil || *req.StripAuthOnRedirect
 	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
 		if len(via) >= maxRedirects {
 			return http.ErrUseLastResponse
 		}
-		// Drop credentials when redirected to a different host.
-		if stripAuth && len(via) > 0 && r.URL.Host != via[0].URL.Host {
-			r.Header.Del("Authorization")
-			r.Header.Del("Cookie")
+		if len(via) > 0 {
+			original := via[0].URL
+			// F-a657cee3be: credentials never survive a change of scheme (https->http
+			// downgrade) or port, even on the same host and even when stripping was
+			// opted out; the option additionally covers host changes.
+			if r.URL.Scheme != original.Scheme || r.URL.Port() != original.Port() ||
+				(stripAuth && !strings.EqualFold(r.URL.Hostname(), original.Hostname())) {
+				r.Header.Del("Authorization")
+				r.Header.Del("Cookie")
+			}
 		}
 		return nil
 	}

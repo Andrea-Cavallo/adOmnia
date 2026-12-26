@@ -30,7 +30,10 @@ var skippedDirs = map[string]bool{
 // secretFile riconosce file che non devono mai lasciare il computer: la copia è il pezzo che Strix e il modello vedono.
 func secretFile(name string) bool {
 	lower := strings.ToLower(name)
-	if lower == ".env" || strings.HasPrefix(lower, ".env.") && !strings.HasSuffix(lower, ".example") && !strings.HasSuffix(lower, ".sample") {
+	if lower == ".env" || strings.HasSuffix(lower, ".env") {
+		return true
+	}
+	if strings.HasPrefix(lower, ".env.") && !strings.HasSuffix(lower, ".example") && !strings.HasSuffix(lower, ".sample") {
 		return true
 	}
 	for _, suffix := range []string{".pem", ".key", ".p12", ".pfx", ".jks", ".keystore"} {
@@ -38,7 +41,12 @@ func secretFile(name string) bool {
 			return true
 		}
 	}
-	return lower == "id_rsa" || lower == "id_ed25519" || lower == "credentials.json"
+	switch lower {
+	case ".netrc", ".npmrc", ".pypirc", "credentials.json":
+		return true
+	}
+	// Chiavi private SSH (id_rsa, id_ed25519, id_ecdsa…): senza estensione; la metà .pub è pubblica.
+	return strings.HasPrefix(lower, "id_") && !strings.Contains(lower, ".")
 }
 
 // Snapshot è l'esito della copia del progetto.
@@ -96,7 +104,12 @@ func copyable(relative string) bool {
 			return false
 		}
 	}
-	return !secretFile(parts[len(parts)-1])
+	base := parts[len(parts)-1]
+	// Le credenziali AWS CLI stanno in una cartella .aws: riconosciute dal percorso.
+	if base == "credentials" && len(parts) > 1 && parts[len(parts)-2] == ".aws" {
+		return false
+	}
+	return !secretFile(base)
 }
 
 func gitFiles(ctx context.Context, root string) ([]string, error) {

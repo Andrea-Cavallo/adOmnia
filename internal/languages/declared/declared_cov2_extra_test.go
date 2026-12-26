@@ -587,21 +587,21 @@ func TestCov2ClangdFallbackReuseAndErrors(t *testing.T) {
 	root, tools := t.TempDir(), t.TempDir()
 	writeProjectFile(t, root, "legacy.c", "main() { return 0; }\n")
 	writeProjectFile(t, root, "typed.cpp", "int main() { return 0; }\n")
-	first, err := writeClangdFallback(root, tools)
+	directory, err := clangdCacheDirectory(root, tools)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Second call hits the existing identical file path.
-	second, err := writeClangdFallback(root, tools)
-	if err != nil || first != second {
-		t.Fatalf("second fallback = %q %v (first %q)", second, err, first)
+	for range 2 { // the second call finds the identical file
+		if err := writeClangdFallback(directory); err != nil {
+			t.Fatal(err)
+		}
 	}
 	// Directory path obstructed by a file -> error.
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := writeClangdFallback(root, file); err == nil {
+	if _, err := clangdCacheDirectory(root, file); err == nil {
 		t.Fatal("fallback under a file must fail")
 	}
 	// readHead works and fails on missing.
@@ -617,7 +617,7 @@ func TestCov2ClangdFallbackReuseAndErrors(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dirConfig, "compile_flags.txt"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if hasClangProjectConfig(dirConfig) {
+	if hasClangProjectConfig(dirConfig, dirConfig) {
 		t.Fatal("directory named compile_flags.txt is not a compilation database")
 	}
 	// Implicit int inside a skipped directory is ignored.

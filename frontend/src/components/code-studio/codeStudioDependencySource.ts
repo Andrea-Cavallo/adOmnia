@@ -1,6 +1,7 @@
 import { monaco } from '@/lib/monacoRef'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { resolveGoIDEDependencySource, startGoIDEDependencyAction, type GoIDEDependencySource } from '@/lib/code-studio-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { confirm } from '@/lib/confirmDialog'
 import { parseGoMod } from './codeStudioGoMod'
 import { goModDirectoryOf } from './codeStudioQuickActions'
@@ -141,6 +142,8 @@ export function goModDependencyAt(buffer: string, line: number): string | null {
 
 /** Definizione di una riga del go.mod per Ctrl+click e F12: il sorgente del modulo. */
 export async function goModDefinitionLocation(document: GoIDEEditorDocument, line: number): Promise<StudioLocation | null> {
+  // Remote SSH: module sources are not resolved on the server yet; a hover must not raise an error.
+  if (isRemoteSessionId(document.document.sessionId)) return null
   const modulePath = goModDependencyAt(document.buffer, line)
   if (!modulePath) return null
   const source = await ensureGoModDependencySource(document.document.sessionId, goModDirectoryOf(document), modulePath)

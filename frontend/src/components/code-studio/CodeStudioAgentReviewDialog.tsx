@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { useMemo, useState } from 'react'
 import { Check, Columns2, FileDiff, FileText, Loader2, Rows2, Undo2 } from 'lucide-react'
 import { CodeStudioModal } from './CodeStudioModal'
@@ -127,7 +128,7 @@ function FileReview({ root, file, busy, task, split, selection, setSelection }: 
   const Lines = split && file.status === 'modified' ? SplitLines : DiffLines
   // Scrivere su disco sotto un buffer non salvato farebbe perdere o confondere il lavoro nell'editor.
   const unsaved = useCodeStudioStore((state) => {
-    const session = state.sessions.find((item) => samePath(item.project.realPath, root) || samePath(item.project.rootPath, root))
+    const session = localSessions(state.sessions).find((item) => samePath(item.project.realPath, root) || samePath(item.project.rootPath, root))
     return !!session && state.documents.some((item) => item.dirty && item.document.sessionId === session.id && item.document.relativePath === file.path)
   })
   const writeBlocked = busy || unsaved
@@ -142,7 +143,7 @@ function FileReview({ root, file, busy, task, split, selection, setSelection }: 
     setFunctionError('')
     setLoadingFunctions(true)
     try {
-      const session = useCodeStudioStore.getState().sessions.find(item => samePath(item.project.realPath, root) || samePath(item.project.rootPath, root))
+      const session = localSessions(useCodeStudioStore.getState().sessions).find(item => samePath(item.project.realPath, root) || samePath(item.project.rootPath, root))
       if (!session) throw new Error('Open this project in Code Studio to load its functions')
       const opened = await openGoIDEDocument(session.id, file.path)
       if (opened.content !== current) throw new Error('The file changed. Refresh the review before selecting functions')

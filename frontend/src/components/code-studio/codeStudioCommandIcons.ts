@@ -253,6 +253,9 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'tools.reviewAgentChanges': icon(GitCompare),
   'tools.copilotCompletions': icon(Sparkles),
 
+  'vcs.pull': icon(ArrowDownToLine),
+  'vcs.push': icon(ArrowUpToLine),
+  'vcs.fetch': icon(RefreshCw),
   'vcs.commit': icon(GitCommitHorizontal),
   'vcs.history': icon(History),
   'vcs.lineHistory': icon(History),

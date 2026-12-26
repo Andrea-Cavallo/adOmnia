@@ -3,6 +3,8 @@ package eclipsepde
 import (
 	"archive/zip"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -76,5 +78,87 @@ func TestExportWritesBundleJarsAndPinsFeatureVersions(t *testing.T) {
 	}
 	if !hasProblem(result.Problems, "nowhere") {
 		t.Fatalf("a feature plug-in nobody has must be reported: %+v", result.Problems)
+	}
+}
+
+// linkDir creates a directory link at link pointing at target: a symlink where the platform
+// allows it, a junction on Windows (which needs no elevation).
+func linkDir(link, target string) error {
+	if err := os.Symlink(target, link); err == nil {
+		return nil
+	} else if junctionErr := exec.Command("cmd", "/c", "mklink", "/J", link, target).Run(); junctionErr == nil {
+		return nil
+	} else {
+		return err
+	}
+}
+
+func TestExportSkipsLinksInBinIncludes(t *testing.T) {
+	root, _ := keplerWorkspace(t)
+	writeText(t, filepath.Join(root, "core", "bin", "core", "Core.class"), "class")
+	outside := t.TempDir()
+	writeText(t, filepath.Join(outside, "secret.txt"), "secret")
+
+	assertLinkNotExported := func(t *testing.T) {
+		t.Helper()
+		result, err := ExportBundles(root, filepath.Join(t.TempDir(), "out"), time.Date(2026, 11, 6, 9, 5, 0, 0, time.UTC))
+		if err != nil {
+			t.Fatalf("a link in bin.includes must not fail the export: %v", err)
+		}
+		for _, name := range result.Bundles {
+			if !strings.HasPrefix(name, "core_") {
+				continue
+			}
+			names, _ := zipEntries(t, filepath.Join(result.Folder, "plugins", name))
+			for _, entry := range names {
+				if strings.Contains(entry, "linked") {
+					t.Fatalf("the link and its target must not be exported: %v", names)
+				}
+			}
+		}
+	}
+
+	t.Run("file symlink", func(t *testing.T) {
+		link := filepath.Join(root, "core", "bin", "linked.txt")
+		if err := os.Symlink(filepath.Join(outside, "secret.txt"), link); err != nil {
+			t.Skipf("file symlinks not available: %v", err)
+		}
+		assertLinkNotExported(t)
+	})
+
+	t.Run("directory junction", func(t *testing.T) {
+		link := filepath.Join(root, "core", "bin", "linked")
+		if err := linkDir(link, outside); err != nil {
+			t.Skipf("directory links not available: %v", err)
+		}
+		assertLinkNotExported(t)
+	})
+}
+
+func TestExportFeatureDoesNotInjectTargetVersionsIntoFeatureXML(t *testing.T) {
+	root, target := keplerWorkspace(t)
+	// A target bundle whose version qualifier is arbitrary manifest text.
+	writeJar(t, filepath.Join(target, "plugins", "evil_1.0.0.jar"), "Manifest-Version: 1.0\nBundle-ManifestVersion: 2\nBundle-SymbolicName: evil\nBundle-Version: 1.0.0.x\"><injected\n")
+	writeText(t, filepath.Join(root, "acme.feature", ".project"), `<projectDescription><name>acme.feature</name></projectDescription>`)
+	writeText(t, filepath.Join(root, "acme.feature", "feature.xml"), `<feature id="acme.feature" version="2.0.0"><plugin id="evil" version="0.0.0"/></feature>`)
+	writeText(t, filepath.Join(root, "acme.feature", "build.properties"), "bin.includes = feature.xml\n")
+
+	result, err := ExportBundles(root, filepath.Join(t.TempDir(), "out"), time.Date(2026, 11, 6, 9, 5, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var featureXML string
+	for _, name := range result.Features {
+		_, read := zipEntries(t, filepath.Join(result.Folder, "features", name))
+		featureXML = read("feature.xml")
+	}
+	if strings.Contains(featureXML, "injected") {
+		t.Fatalf("a target version must never be written into feature.xml verbatim:\n%s", featureXML)
+	}
+	if !strings.Contains(featureXML, `id="evil" version="0.0.0"`) {
+		t.Fatalf("an unsafe version must be left at 0.0.0:\n%s", featureXML)
+	}
+	if !hasProblem(result.Problems, "evil") {
+		t.Fatalf("the refused version must be reported: %+v", result.Problems)
 	}
 }

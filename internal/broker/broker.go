@@ -4,11 +4,13 @@ package broker
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/httputil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -39,6 +41,10 @@ type MessagePreset struct {
 
 var brokerPresetsBucket = []byte("broker_presets")
 var db *bolt.DB
+
+// mqttOperationTimeout bounds publish/subscribe token waits so a broker that
+// accepts the connection but never answers cannot hang a handler forever.
+const mqttOperationTimeout = 30 * time.Second
 
 // SetDB supplies local persistence for broker presets.
 func SetDB(database *bolt.DB) {
@@ -155,7 +161,7 @@ func rabbitPublishHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := amqp.DialConfig(req.Config.URL, amqp.Config{
-		Dial: amqp.DefaultDial(10 * time.Second),
+		Dial: amqpDial,
 	})
 	if err != nil {
 		httputil.JSONError(w, "connect failed: "+err.Error(), 502)
@@ -232,7 +238,7 @@ func rabbitConsumeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := amqp.DialConfig(req.Config.URL, amqp.Config{
-		Dial: amqp.DefaultDial(10 * time.Second),
+		Dial: amqpDial,
 	})
 	if err != nil {
 		httputil.JSONError(w, "connect failed: "+err.Error(), 502)
@@ -343,9 +349,13 @@ func mqttClient(cfg MQTTConfig) (mqtt.Client, error) {
 	}
 	opts.SetConnectTimeout(10 * time.Second)
 	opts.SetAutoReconnect(false)
+	routeMQTT(opts)
 	client := mqtt.NewClient(opts)
 	token := client.Connect()
-	if token.WaitTimeout(10*time.Second) && token.Error() != nil {
+	if !token.WaitTimeout(10 * time.Second) {
+		return nil, errors.New("mqtt connect timed out")
+	}
+	if token.Error() != nil {
 		return nil, token.Error()
 	}
 	return client, nil
@@ -374,7 +384,10 @@ func mqttPublishHandler(w http.ResponseWriter, r *http.Request) {
 	defer client.Disconnect(250)
 
 	token := client.Publish(req.Topic, req.QoS, req.Retained, req.Payload)
-	token.Wait()
+	if !token.WaitTimeout(mqttOperationTimeout) {
+		httputil.JSONError(w, "publish timed out", 504)
+		return
+	}
 	if token.Error() != nil {
 		httputil.JSONError(w, "publish failed: "+token.Error().Error(), 502)
 		return
@@ -427,7 +440,10 @@ func mqttSubscribeHandler(w http.ResponseWriter, r *http.Request) {
 		default:
 		}
 	})
-	token.Wait()
+	if !token.WaitTimeout(mqttOperationTimeout) {
+		httputil.JSONError(w, "subscribe timed out", 504)
+		return
+	}
 	if token.Error() != nil {
 		httputil.JSONError(w, "subscribe failed: "+token.Error().Error(), 502)
 		return
@@ -496,6 +512,7 @@ func redisClient(cfg RedisConfig) *redis.Client {
 		Password:    cfg.Password,
 		DB:          cfg.DB,
 		DialTimeout: 10 * time.Second,
+		Dialer:      netroute.Dialer(10 * time.Second),
 	})
 }
 
@@ -635,6 +652,9 @@ func natsConnect(cfg NATSConfig) (*nats.Conn, error) {
 	}
 	if cfg.Token != "" {
 		opts = append(opts, nats.Token(cfg.Token))
+	}
+	if netroute.ID() != "" { // the names are the ones of the server
+		opts = append(opts, nats.SetCustomDialer(netroute.NetDialer{Timeout: 10 * time.Second}), nats.SkipHostLookup())
 	}
 	return nats.Connect(url, opts...)
 }

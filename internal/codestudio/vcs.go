@@ -2,7 +2,6 @@ package codestudio
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/git"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
@@ -68,7 +68,7 @@ type VCSBlameLine struct {
 func repositoryRoot(projectRoot string) (string, error) {
 	binary, err := exec.LookPath("git")
 	if err != nil {
-		return "", errors.New("git is not installed or not in PATH")
+		return "", sdk.MissingTool("git is not installed or not in PATH")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), vcsQueryTimeout)
 	defer cancel()

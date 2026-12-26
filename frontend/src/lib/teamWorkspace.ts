@@ -1,7 +1,9 @@
-import type { Collection, Environment } from '@/lib/types'
+import type { Collection, Environment, RequestBody, RequestItem, TreeNode } from '@/lib/types'
 import type { DbConnection } from '@/components/database/dbShared'
 import type { BrokerConnectionProfile } from '@/lib/brokerConnections'
 import { redactSensitiveData } from '@/lib/secretRedaction'
+import { maskSecretValues } from '@/lib/secretScanner'
+import { createAIRedactor } from '@/lib/aiRedaction'
 
 /**
  * Workspace da passare a un collega in un file: API Workspace (collection), environment condivisibili,
@@ -55,12 +57,40 @@ function shareableEnvironment(environment: Environment): Environment {
   }
 }
 
+/** Testo libero (raw body, variabili GraphQL) non ha nomi chiave da filtrare: viene svuotato
+ *  quando contiene un pattern di segreto, riconosciuto dallo scanner o dal redactor AI. */
+function freeTextHasSecret(text: string): boolean {
+  if (!text.trim()) return false
+  return maskSecretValues(text) !== text || createAIRedactor().redact(text) !== text
+}
+
+function shareableBody(body: RequestBody): RequestBody {
+  return {
+    ...body,
+    raw: freeTextHasSecret(body.raw) ? '' : body.raw,
+    graphqlVariables: body.graphqlVariables && freeTextHasSecret(body.graphqlVariables) ? '' : body.graphqlVariables,
+  }
+}
+
+function shareableNode(node: TreeNode): TreeNode {
+  if (node.type === 'folder') return { ...node, children: node.children.map(shareableNode) }
+  if (node.type === 'request') {
+    const request = node as RequestItem
+    return { ...request, bodies: (request.bodies ?? []).map(shareableBody) }
+  }
+  return node
+}
+
+function shareableCollection(collection: Collection): Collection {
+  return { ...collection, children: collection.children.map(shareableNode) }
+}
+
 export function buildTeamWorkspace(sources: TeamWorkspaceSources, now = new Date()): TeamWorkspace {
   return redactSensitiveData({
     format: TEAM_WORKSPACE_FORMAT,
     version: TEAM_WORKSPACE_VERSION,
     exportedAt: now.toISOString(),
-    collections: sources.collections,
+    collections: sources.collections.map(shareableCollection),
     environments: sources.environments.filter((environment) => !environment.private).map((environment) => shareableEnvironment(environment)),
     databaseConnections: sources.databaseConnections.filter((connection) => connection.name && (connection.host || connection.sqlitePath || connection.database || connection.dsn)).map((connection) => shareableDatabase(connection)),
     brokerConnections: sources.brokerConnections.map((profile) => ({ ...profile, config: blankSecrets(profile.config) })),

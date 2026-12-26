@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/fileio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 
 	"github.com/fsnotify/fsnotify"
@@ -213,6 +214,16 @@ func TestWatcherHidesTemporaryFilesOfAtomicSaves(t *testing.T) {
 		if path != "main.go" {
 			t.Fatalf("file temporaneo segnalato: %s", path)
 		}
+	}
+}
+
+// The batch window may close between the creation and the rename of the temporary file (slow disk).
+func TestWatcherIgnoresAnAtomicSaveSplitAcrossBatches(t *testing.T) {
+	root := t.TempDir()
+	state := &sessionWatch{root: root, pending: map[string]DiskChangeKind{}}
+	state.record(fsnotify.Event{Name: filepath.Join(root, fileio.TemporaryPrefix+"1"), Op: fsnotify.Create})
+	if len(state.pending) != 0 {
+		t.Fatalf("temporary file reported: %v", state.pending)
 	}
 }
 

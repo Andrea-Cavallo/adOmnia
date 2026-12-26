@@ -36,16 +36,16 @@ export async function listMarkdownFiles(root: string): Promise<MarkdownFileEntry
   return await app.ListMarkdownFiles(root)
 }
 
-export async function readMarkdownFile(path: string): Promise<string> {
+export async function readMarkdownFile(root: string, path: string): Promise<string> {
   const app = getAppBinding()
   if (!app?.ReadMarkdownFile) throw new Error('Markdown reader is not available')
-  return await app.ReadMarkdownFile(path)
+  return await app.ReadMarkdownFile(root, path)
 }
 
-export async function writeMarkdownFile(path: string, content: string): Promise<void> {
+export async function writeMarkdownFile(root: string, path: string, content: string): Promise<void> {
   const app = getAppBinding()
   if (!app?.WriteMarkdownFile) throw new Error('Markdown writer is not available')
-  await app.WriteMarkdownFile(path, content)
+  await app.WriteMarkdownFile(root, path, content)
 }
 
 export async function saveMarkdownFileAs(defaultName: string, content: string): Promise<MarkdownFileEntry> {

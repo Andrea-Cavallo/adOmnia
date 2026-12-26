@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,7 +44,7 @@ func TestDebugAdapterNeedsTheInstalledServer(t *testing.T) {
 	}
 }
 
-func TestDebugAdapterScriptRunsOnLoopbackWithTheKnownAddress(t *testing.T) {
+func TestDebugAdapterScriptRunsOnUserOwnedPipeWithTheKnownEndpoint(t *testing.T) {
 	root, node, adapter := debugFixture(t)
 	spec, err := ScriptLanguage().(dap.DebugAdapterProvider).DebugAdapter(dap.LaunchRequest{
 		Root: root, WorkingDirectory: root, Environment: []string{"A=1"},
@@ -52,14 +53,14 @@ func TestDebugAdapterScriptRunsOnLoopbackWithTheKnownAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spec.Executable != node || len(spec.Arguments) != 3 || spec.Arguments[0] != adapter || spec.Arguments[2] != "127.0.0.1" {
+	if spec.Executable != node || len(spec.Arguments) != 2 || spec.Arguments[0] != adapter || spec.Arguments[1] != spec.Address {
 		t.Fatalf("spec = %+v", spec)
 	}
-	if !strings.HasPrefix(spec.Address, "127.0.0.1:") || spec.ReadyPattern != "" || spec.Detach {
-		t.Fatalf("the adapter must listen on loopback with a known address: %+v", spec)
+	if spec.Dial == nil || spec.ReadyPattern != "" || spec.Detach {
+		t.Fatalf("the adapter must be dialed through its own user-owned endpoint: %+v", spec)
 	}
-	if !strings.HasSuffix(spec.Address, ":"+spec.Arguments[1]) {
-		t.Fatalf("the reserved port must be the one given to the server: %q %v", spec.Address, spec.Arguments)
+	if _, _, err := net.SplitHostPort(spec.Address); err == nil {
+		t.Fatalf("no loopback TCP endpoint may be published: %q", spec.Address)
 	}
 	command, configuration := spec.Launch("")
 	if command != "launch" || configuration["type"] != "pwa-node" || configuration["request"] != "launch" {

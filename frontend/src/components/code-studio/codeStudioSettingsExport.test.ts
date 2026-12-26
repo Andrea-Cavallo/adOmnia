@@ -19,14 +19,39 @@ describe('settings report', () => {
     const text = codeStudioSettingsReport(input)
     for (const secret of ['s3cret', 'ghp_x', 'sk-live', 'k:v@', '/repo/']) expect(text).not.toContain(secret)
     const report = JSON.parse(text)
-    expect(report.toolchain.global.environment).toEqual({ GITHUB_TOKEN: '[redacted]', GOPROXY: 'https://***@proxy.corp/go' })
+    expect(report.toolchain.global.environment).toEqual({ GITHUB_TOKEN: '[redacted]', GOPROXY: 'https://proxy.corp' })
     expect(report.toolchain.project.networkMode).toBe('airgapped')
     expect(report.toolchain.effective).toBe('project')
-    expect(report.ai).toMatchObject({ apiKeyStored: true, baseURL: 'https://***@llm.corp', credentialMode: 'environment' })
+    expect(report.ai).toMatchObject({ apiKeyStored: true, baseURL: 'https://llm.corp', credentialMode: 'environment' })
     expect(report.linter).toEqual({ kind: 'golangci-lint', available: true, projectConfig: true })
   })
-  it('redacts by name and URL credentials', () => {
+  it('redacts by name, token value and URL origin', () => {
     expect(redactSetting('NPM_AUTH', 'abc')).toBe('[redacted]')
+    expect(redactSetting('GITHUB_PAT', 'pat-value')).toBe('[redacted]')
+    expect(redactSetting('GLPAT', 'pat-value')).toBe('[redacted]')
+    expect(redactSetting('UNUSUAL_NAME', 'glpat-abcdefgh123456')).toBe('[redacted]')
+    expect(redactSetting('baseURL', 'https://user:pass@example.com/private/path?token=abc#fragment')).toBe('https://example.com')
     expect(redactSetting('GOPRIVATE', 'git.corp/*')).toBe('git.corp/*')
+  })
+
+  it('omits environment values outside the explicit reportable allowlist', () => {
+    const text = codeStudioSettingsReport({
+      ...input,
+      toolchain: {
+        ...input.toolchain,
+        global: {
+          goBinary: '',
+          environment: {
+            CUSTOM_VALUE: 'arbitrary-secret',
+            GOPROXY: 'https://user:pass@example.com/private/path?token=abc',
+          },
+        },
+      } as GoIDEToolchainSettings,
+    })
+    const report = JSON.parse(text)
+    expect(report.toolchain.global.environment).toEqual({ CUSTOM_VALUE: '[redacted]', GOPROXY: 'https://example.com' })
+    expect(text).not.toContain('arbitrary-secret')
+    expect(text).not.toContain('private/path')
+    expect(text).not.toContain('token=abc')
   })
 })

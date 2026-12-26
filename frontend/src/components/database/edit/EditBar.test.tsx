@@ -11,11 +11,12 @@ const base: TableEditing = {
   setCell: noop, revertCell: noop, toggleDelete: noop, addRow: noop, setInsertCell: noop, removeInsert: noop, discard: noop,
   preview: async () => [], apply: async () => {}, browse: EMPTY_BROWSE, browsing: false, more: false, statement: '',
   runBrowse: async () => {}, openTable: async () => {},
+  loadObjects: async () => [], pendingItems: [], enabledCount: 0, toggleExcluded: noop,
 }
 
 it('shows the key and the pending change set with Save', () => {
-  const html = renderToStaticMarkup(<EditBar editing={{ ...base, count: 2 }} pageSize={200} onStructure={noop} />)
-  for (const text of ['people', 'id', '2 pending', 'Preview SQL', 'Discard', 'Save', 'Structure']) expect(html).toContain(text)
+  const html = renderToStaticMarkup(<EditBar editing={{ ...base, count: 2, enabledCount: 2 }} pageSize={200} onStructure={noop} />)
+  for (const text of ['people', 'id', '2/2', 'Preview SQL', 'Discard', 'Save', 'Structure']) expect(html).toContain(text)
 })
 
 it('explains why a result is read-only and offers no Row button', () => {

@@ -3,10 +3,11 @@ package run
 import (
 	"bytes"
 	"testing"
+	"time"
 )
 
 func TestEnqueueKeepsTheNewestOutputOfAFlood(t *testing.T) {
-	w := &outputWriter{}
+	w := &outputWriter{timer: time.NewTimer(time.Hour)} // no process here: nothing may flush
 	for i := range 100 {
 		w.enqueue(bytes.Repeat([]byte{byte('a' + i%26)}, 32*1024))
 	}

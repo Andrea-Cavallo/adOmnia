@@ -46,12 +46,15 @@ func (p *geminiProvider) Complete(ctx context.Context, req CompletionRequest) (C
 		}
 	}
 	raw, _ := jsonutil.Marshal(body)
+	// The API key travels in the x-goog-api-key header, never in the URL query:
+	// a query key is reflected into error messages and logs.
 	url := fmt.Sprintf(
-		"https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s",
-		p.model, p.apiKey,
+		"https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent",
+		p.model,
 	)
 	httpReq, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
 	httpReq.Header.Set("content-type", "application/json")
+	httpReq.Header.Set("x-goog-api-key", p.apiKey)
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {

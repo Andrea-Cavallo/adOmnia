@@ -28,6 +28,7 @@ import { FlowInspectorDrawer } from './FlowInspectorDrawer'
 import { FlowRunTimeline } from './FlowRunTimeline'
 import { MermaidModal } from './MermaidModal'
 import { AiFlowDrawer } from './AiFlowDrawer'
+import { readTextFileCapped } from '../../lib/fileUtils'
 
 export function FlowsPanel() {
   const fileRef = useRef<HTMLInputElement>(null)
@@ -359,7 +360,7 @@ export function FlowsPanel() {
   }, [envVars, graph, running, stressRunning])
 
   const handleImportFile = async (file: File) => {
-    const text = await file.text()
+    const text = await readTextFileCapped(file)
     if (/\.json$/i.test(file.name)) {
       try {
         const parsed = JSON.parse(text) as { definition?: { name?: string; graph?: unknown; mermaidSource?: string }; name?: string; graph?: unknown; mermaidSource?: string }

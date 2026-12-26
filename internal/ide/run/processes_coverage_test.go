@@ -835,7 +835,7 @@ func TestWriteStdinReportsAClosedPipe(t *testing.T) {
 }
 
 func TestEnqueueTrimsToARuneBoundaryWhenDroppingOutput(t *testing.T) {
-	writer := &outputWriter{}
+	writer := &outputWriter{timer: time.NewTimer(time.Hour)} // no process here: nothing may flush
 	writer.pending = append(
 		bytes.Repeat([]byte{0x80}, 100),
 		bytes.Repeat([]byte("a"), maxOutputBytesPerFlush-100)...,

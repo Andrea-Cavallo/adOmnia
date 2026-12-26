@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 	"github.com/gorilla/websocket"
 )
 
@@ -31,7 +32,9 @@ func wsDialer(subprotocols []string) (*websocket.Dialer, error) {
 	if err := netpolicy.Apply(transport); err != nil {
 		return nil, fmt.Errorf("network settings: %w", err)
 	}
+	netroute.Apply(transport)
 	return &websocket.Dialer{
+		NetDialContext:    transport.DialContext, // nil: the default dialer
 		HandshakeTimeout:  wsHandshakeTimeout,
 		Subprotocols:      subprotocols,
 		Proxy:             transport.Proxy,

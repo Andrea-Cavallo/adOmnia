@@ -4,6 +4,9 @@ import { cn } from '@/lib/utils'
 import { handleKeyboardActivation } from '@/lib/accessibility'
 import { useUiTranslation, type UiMessage } from '@/lib/uiI18n'
 
+// Cap on the JSON text parsed for graph rendering.
+const MAX_GRAPH_JSON_CHARS = 8 * 1024 * 1024
+
 // ─── layout constants ────────────────────────────────────────────────────────
 const NODE_W = 240
 const ROW_H = 22
@@ -679,6 +682,10 @@ export function JsonGraphModal({
   const [mode, setMode] = useState<'graph' | 'tree'>('graph')
 
   const parsed = useMemo(() => {
+    // A remote response body controls this text: cap what is parsed and rendered.
+    if (json.length > MAX_GRAPH_JSON_CHARS) {
+      return { value: null, error: `JSON too large to render as a graph (max ${Math.round(MAX_GRAPH_JSON_CHARS / 1024 / 1024)} MiB)` }
+    }
     try { return { value: JSON.parse(json), error: '' } }
     catch (e) { return { value: null, error: e instanceof Error ? e.message : 'Invalid JSON' } }
   }, [json])
@@ -760,6 +767,10 @@ export function JsonGraph({
   onExpandedPathsChange?: (paths: Set<string>) => void
 }) {
   const parsed = useMemo(() => {
+    // A remote response body controls this text: cap what is parsed and rendered.
+    if (json.length > MAX_GRAPH_JSON_CHARS) {
+      return { value: null, error: `JSON too large to render as a graph (max ${Math.round(MAX_GRAPH_JSON_CHARS / 1024 / 1024)} MiB)` }
+    }
     try { return { value: JSON.parse(json), error: '' } }
     catch (e) { return { value: null, error: e instanceof Error ? e.message : 'Invalid JSON' } }
   }, [json])
@@ -788,6 +799,10 @@ export function JsonGraphDiagram({
 }) {
   const tr = useUiTranslation()
   const parsed = useMemo(() => {
+    // A remote response body controls this text: cap what is parsed and rendered.
+    if (json.length > MAX_GRAPH_JSON_CHARS) {
+      return { value: null, error: `JSON too large to render as a graph (max ${Math.round(MAX_GRAPH_JSON_CHARS / 1024 / 1024)} MiB)` }
+    }
     try { return { value: JSON.parse(json), error: '' } }
     catch (e) { return { value: null, error: e instanceof Error ? e.message : 'Invalid JSON' } }
   }, [json])

@@ -71,6 +71,27 @@ describe('reproduction', () => {
     expect(result.secretsStripped).toBe(2)
   })
 
+  it('strips secrets from kafka fixture keys and headers (F-782fb667a6)', () => {
+    const result = buildReproduction({
+      run, service: 'orders', createdAt: '2026-10-09T10:05:00.123Z',
+      request: { method: 'POST', url: '{{baseUrl}}/orders', headers: [] },
+      logs: [], queries: [],
+      messages: [{
+        id: 'm', sessionId: 's1', at: '10:00:00', broker: 'kafka', topic: 'orders.created', partition: 0, offset: 7,
+        key: 'token=secret-key-value',
+        headers: { authorization: 'Bearer xyz', 'x-api-key': 'key-123', 'x-trace': '1' },
+        preview: '{"id":1}',
+      }],
+    })
+    const fixture = result.files.find((file) => file.relativePath.endsWith('.kafka.json'))!.content
+    expect(fixture).not.toContain('secret-key-value')
+    expect(fixture).not.toContain('Bearer xyz')
+    expect(fixture).not.toContain('key-123')
+    expect(fixture).toContain('"x-trace": "1"')
+    // key + authorization header + x-api-key header
+    expect(result.secretsStripped).toBe(3)
+  })
+
   it('extracts tables, flags and Compose dependencies', () => {
     expect(tablesIn([
       "SELECT * FROM orders o JOIN payments p ON p.id = o.id WHERE o.name = 'from fake'",

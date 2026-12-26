@@ -262,6 +262,11 @@ func TestDebugTitlesAndErrorExplanations(t *testing.T) {
 	if err := explainLaunchError(errors.New("Go version 1.18 is too old for this version of Delve")); !strings.Contains(err.Error(), "older than this Delve supports") {
 		t.Fatalf("old SDK = %v", err)
 	}
+	for _, message := range []string{"could not launch process: fork/exec /tmp/x: operation not permitted", "could not attach to pid 7: ... /proc/sys/kernel/yama/ptrace_scope"} {
+		if err := explainLaunchError(errors.New(message)); !strings.Contains(err.Error(), "ptrace is not permitted") {
+			t.Fatalf("ptrace error = %v", err)
+		}
+	}
 	if err := explainLaunchError(errors.New("boom")); !strings.Contains(err.Error(), "starting the program under debug failed") {
 		t.Fatalf("generic = %v", err)
 	}

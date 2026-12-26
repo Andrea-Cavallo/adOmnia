@@ -7,6 +7,23 @@
   if (window.__adomniaLive) return
   window.__adomniaLive = true
 
+  // SECURITY(F-66a977eec6): il bridge si attiva SOLO se l'URL contiene il token
+  // per-sessione che il frontend dell'IDE mette nel fragment quando costruisce
+  // l'iframe. Prima l'origine fidata veniva imparata da chi incornicia la pagina
+  // (ancestorOrigins/referrer/primo messaggio): ANY sito web poteva iframare la
+  // preview loopback e diventare l'host fidato, leggendo DOM, console, URL di
+  // rete con token in query string e prendendo il controllo del design bridge.
+  var bridgeToken = ''
+  try {
+    var match = /[#&]__adomnia_token=([^&]+)/.exec(location.hash || '')
+    if (match) bridgeToken = decodeURIComponent(match[1])
+  } catch (e) { /* no token */ }
+  if (!bridgeToken) {
+    // Nessun token: non attacchiamo i hook di console/rete/errori e non accettiamo
+    // comandi. La pagina funziona normalmente, solo senza il bridge IDE.
+    return
+  }
+
   var parentWindow = window.parent !== window ? window.parent : null
   var autoReload = true
 
@@ -74,6 +91,9 @@
   window.addEventListener('message', function (message) {
     var data = message.data
     if (!data || data.source !== 'adomnia-host' || message.source !== parentWindow) return
+    // SECURITY(F-66a977eec6): ogni comando deve portare il token di sessione,
+    // oltre all'origine verificata. Defense in depth oltre al gate all'attivazione.
+    if (data.token !== bridgeToken) return
     // S2819: l'origine deve essere quella dell'host che incornicia la pagina. Il primo messaggio
     // la insegna se ancestorOrigins/referrer non l'hanno già data.
     if (message.origin) {

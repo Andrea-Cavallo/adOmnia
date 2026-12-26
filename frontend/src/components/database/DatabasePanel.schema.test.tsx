@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useConfirmStore } from '@/lib/confirmDialog'
 
 const h = vi.hoisted(() => ({
-  queries: [] as { connectionId: string; query: string }[],
+  queries: [] as { connectionId: string; query: string; confirm?: boolean }[],
   store: {} as Record<string, string>,
   editor: {} as { onRunScript: (scope: string, text: string) => void; onSelectConnection: (id: string) => void; running: boolean },
 }))
@@ -23,7 +23,11 @@ vi.mock('@/lib/useServerPort', () => ({
   sidecarFetch: async (path: string, init?: { body: string }) => {
     if (path === '/database/engines') return Response.json([])
     if (path !== '/database/query') return Response.json({ state: 'connected', latencyMs: 1 })
-    h.queries.push(JSON.parse(init!.body))
+    const body = JSON.parse(init!.body) as { connectionId: string; query: string; confirm?: boolean }
+    h.queries.push(body)
+    if (/^UPDATE/i.test(body.query) && !body.confirm) {
+      return new Response('Safe Mode: changing data on this connection requires confirmation', { status: 400 })
+    }
     return Response.json({ columns: ['name'], rows: [{ name: 'users' }], rowsAffected: 0, durationMs: 1, driver: 'sqlite', statementType: 'X' })
   },
 }))
@@ -31,6 +35,12 @@ vi.mock('@/lib/useServerPort', () => ({
 const connection = (id: string, extra = {}) => ({ id, name: id, driver: 'sqlite', sqlitePath: `C:/${id}.db`, ...extra })
 const catalogReads = (id: string) => h.queries.filter((q) => q.connectionId === id && /FROM sqlite_(master|schema)/i.test(q.query) && !/pragma_table/i.test(q.query)).length
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)) })
+const acceptConfirmation = async () => {
+  const dialog = useConfirmStore.getState()
+  expect(dialog.open).toBe(true)
+  await act(async () => dialog.settle(true))
+  await settle()
+}
 
 let root: ReturnType<typeof createRoot>
 let host: HTMLElement
@@ -85,4 +95,24 @@ it('shows the protections in the top bar and the target in the confirmation', as
   await settle()
   expect(bar()).not.toContain('Read-only')
   expect(bar()).not.toContain('Safe Mode')
+})
+
+it('scopes backend Safe Mode confirmation to the current script statement', async () => {
+  await act(async () => h.editor.onRunScript('all', "UPDATE users SET name = 'a' WHERE id = 1; UPDATE users SET name = 'b' WHERE id = 2"))
+  await settle()
+  await acceptConfirmation()
+  await acceptConfirmation()
+
+  const writes = h.queries.filter((q) => /^UPDATE/i.test(q.query))
+  expect(writes.map((q) => q.confirm)).toEqual([false, true, false, true])
+})
+
+it('asks before each destructive statement in a script', async () => {
+  await act(async () => h.editor.onRunScript('all', 'DROP TABLE first_table; DROP TABLE second_table'))
+  await settle()
+  await acceptConfirmation()
+  await acceptConfirmation()
+
+  const writes = h.queries.filter((q) => /^DROP/i.test(q.query))
+  expect(writes.map((q) => q.confirm)).toEqual([true, true])
 })

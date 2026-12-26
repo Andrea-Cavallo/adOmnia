@@ -245,17 +245,48 @@ type csvSink struct {
 	rec        []string
 }
 
+// csvCellText neutralizes spreadsheet formula injection (F-6357138ba7): a text
+// cell whose first non-blank character is =, +, - or @, or that starts with a
+// tab or carriage return, is prefixed with a single quote so Excel and
+// LibreOffice treat it as literal text instead of evaluating it as a formula.
+// Numeric values are formatted by cellText and can never be formulas, so they
+// are passed through unchanged.
+func csvCellText(s string) string {
+	if s == "" {
+		return s
+	}
+	if s[0] == '\t' || s[0] == '\r' {
+		return "'" + s
+	}
+	trimmed := strings.TrimLeft(s, " \t\r\n\v\f")
+	if trimmed == "" {
+		return s
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + s
+	}
+	return s
+}
+
 func (s *csvSink) header(cols []string) error {
 	s.rec = make([]string, len(cols))
 	if !s.withHeader {
 		return nil
 	}
-	return s.w.Write(cols)
+	for i, c := range cols {
+		s.rec[i] = csvCellText(c)
+	}
+	return s.w.Write(s.rec)
 }
 
 func (s *csvSink) row(vals []any) error {
 	for i, v := range vals {
-		s.rec[i] = cellText(v, s.null)
+		text := cellText(v, s.null)
+		if _, ok := v.(string); ok {
+			text = csvCellText(text)
+		}
+		s.rec[i] = text
 	}
 	return s.w.Write(s.rec)
 }

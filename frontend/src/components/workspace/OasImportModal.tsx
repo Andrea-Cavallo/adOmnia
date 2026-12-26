@@ -1,3 +1,4 @@
+import { httpText } from '@/lib/httpText'
 import { useRef, useState } from 'react'
 import { X, Upload, Link as LinkIcon, FileText, AlertCircle } from 'lucide-react'
 import { openApiToCollection } from '@/lib/openapiImport'
@@ -57,10 +58,7 @@ export function OasImportModal({ onClose, onImported }: Props) {
     setLoading(true)
     setError('')
     try {
-      const resp = await fetch(url.trim())
-      if (!resp.ok) throw new Error(`HTTP ${resp.status} ${resp.statusText}`)
-      const text = await resp.text()
-      doImport(text)
+      doImport(await httpText(url.trim()))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setLoading(false)

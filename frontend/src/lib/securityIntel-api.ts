@@ -199,6 +199,7 @@ export interface SecurityScanOptions {
   includePluginDependencies?: boolean
   includeOptional?: boolean
   sourceEndpoints?: Record<string, string>
+  trustWorkspaceSuppressions?: boolean
 }
 
 export interface SecurityWorkspaceSettings {

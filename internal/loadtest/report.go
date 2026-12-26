@@ -141,9 +141,28 @@ func sortedCodes(r Result) []int {
 
 func mdCell(s string) string { return strings.ReplaceAll(s, "|", "\\|") }
 
+// mdText neutralizes markdown metacharacters in free text (titles, verdicts, gate
+// failures) that comes from the scenario or the target: a crafted label must not
+// inject headings, links or images into the exported report.
+func mdText(s string) string {
+	replacer := strings.NewReplacer(
+		"\\", "\\\\",
+		"`", "\\`",
+		"*", "\\*",
+		"_", "\\_",
+		"[", "\\[",
+		"]", "\\]",
+		"<", "\\<",
+		">", "\\>",
+		"#", "\\#",
+		"|", "\\|",
+	)
+	return replacer.Replace(strings.ReplaceAll(s, "\n", " "))
+}
+
 func markdownReport(r Result) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n**%s** · started %s\n\n", reportTitle(r), verdict(r), r.StartedAt)
+	fmt.Fprintf(&b, "# %s\n\n**%s** · started %s\n\n", mdText(reportTitle(r)), mdText(verdict(r)), r.StartedAt)
 	b.WriteString("| Metric | Value |\n|---|---|\n")
 	for _, row := range summaryRows(r) {
 		fmt.Fprintf(&b, "| %s | %s |\n", row.label, row.value)
@@ -151,7 +170,7 @@ func markdownReport(r Result) string {
 	if len(r.GateFailures) > 0 {
 		b.WriteString("\n## Gate failures\n\n")
 		for _, f := range r.GateFailures {
-			fmt.Fprintf(&b, "- %s\n", f)
+			fmt.Fprintf(&b, "- %s\n", mdText(f))
 		}
 	}
 	if len(r.Steps) > 0 {
@@ -322,10 +341,43 @@ func junitReport(r Result) ([]byte, error) {
 	return append([]byte(xml.Header), append(data, '\n')...), err
 }
 
+// csvReportCell neutralizes spreadsheet formula injection (F-569ef69cfa): a
+// cell whose first non-blank character is =, +, - or @, or that starts with a
+// tab or carriage return, is prefixed with a single quote so Excel and
+// LibreOffice treat scenario-controlled labels and error texts as literal
+// text instead of evaluating them as formulas.
+func csvReportCell(s string) string {
+	if s == "" {
+		return s
+	}
+	if s[0] == '\t' || s[0] == '\r' {
+		return "'" + s
+	}
+	trimmed := strings.TrimLeft(s, " \t\r\n\v\f")
+	if trimmed == "" {
+		return s
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + s
+	}
+	return s
+}
+
 func writeCSV(rows [][]string) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
-	if err := w.WriteAll(rows); err != nil {
+	for _, row := range rows {
+		cell := make([]string, len(row))
+		for i, c := range row {
+			cell[i] = csvReportCell(c)
+		}
+		if err := w.Write(cell); err != nil {
+			return nil, fmt.Errorf("write csv: %w", err)
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
 		return nil, fmt.Errorf("write csv: %w", err)
 	}
 	return buf.Bytes(), nil

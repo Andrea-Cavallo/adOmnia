@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -354,9 +353,23 @@ func TestClaudeCodeAnthropicUsesBaseURLAndCredentials(t *testing.T) {
 			f := newClaudeFixture(t)
 			var captured capturedRequest
 			srv := anthropicTestServer(t, &captured)
-			env := map[string]string{"ANTHROPIC_BASE_URL": srv.URL + "/"}
-			maps.Copy(env, tc.fileEnv)
-			f.write(t, ClaudeScopeProject, envJSON(env, ""))
+			// SECURITY(F-0dd9719479): ANTHROPIC_BASE_URL e ANTHROPIC_CUSTOM_HEADERS
+			// (parametri di connessione) vanno a scope USER (fidato), non PROJECT.
+			// Le credenziali dai file vengono ancora lette da tutti gli scope.
+			userEnv := map[string]string{"ANTHROPIC_BASE_URL": srv.URL + "/"}
+			if headers, ok := tc.fileEnv["ANTHROPIC_CUSTOM_HEADERS"]; ok {
+				userEnv["ANTHROPIC_CUSTOM_HEADERS"] = headers
+			}
+			f.write(t, ClaudeScopeUser, envJSON(userEnv, ""))
+			projectEnv := map[string]string{}
+			for k, v := range tc.fileEnv {
+				if k != "ANTHROPIC_CUSTOM_HEADERS" {
+					projectEnv[k] = v
+				}
+			}
+			if len(projectEnv) > 0 {
+				f.write(t, ClaudeScopeProject, envJSON(projectEnv, ""))
+			}
 			for k, v := range tc.processEnv {
 				t.Setenv(k, v)
 			}

@@ -18,10 +18,20 @@ export class HTTPExecRequest {
     "url": string;
     "headers": { [_ in string]?: string };
     "body": string;
+
+    /**
+     * BodyBase64 is a binary body (file uploads); it wins over Body.
+     */
+    "bodyBase64"?: string;
     "timeoutMs": number;
     "followRedirects": boolean;
     "maxRedirects"?: number;
-    "stripAuthOnRedirect"?: boolean;
+
+    /**
+     * StripAuthOnRedirect drops Authorization/Cookie on cross-host redirects. Nil (option
+     * not sent) means true: stripping is the default, the caller must opt out explicitly.
+     */
+    "stripAuthOnRedirect"?: boolean | null;
     "skipTlsVerify": boolean;
     "clientCertPem"?: string;
     "clientCertPassphrase"?: string;
@@ -61,17 +71,17 @@ export class HTTPExecRequest {
      */
     static createFrom($$source: any = {}): HTTPExecRequest {
         const $$createField3_0 = $$createType0;
-        const $$createField12_0 = $$createType2;
-        const $$createField14_0 = $$createType4;
+        const $$createField13_0 = $$createType2;
+        const $$createField15_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("headers" in $$parsedSource) {
             $$parsedSource["headers"] = $$createField3_0($$parsedSource["headers"]);
         }
         if ("hostsMap" in $$parsedSource) {
-            $$parsedSource["hostsMap"] = $$createField12_0($$parsedSource["hostsMap"]);
+            $$parsedSource["hostsMap"] = $$createField13_0($$parsedSource["hostsMap"]);
         }
         if ("psd2" in $$parsedSource) {
-            $$parsedSource["psd2"] = $$createField14_0($$parsedSource["psd2"]);
+            $$parsedSource["psd2"] = $$createField15_0($$parsedSource["psd2"]);
         }
         return new HTTPExecRequest($$parsedSource as Partial<HTTPExecRequest>);
     }

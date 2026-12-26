@@ -151,7 +151,7 @@ func proxyRepeatHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range original.ReqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		req.Header.Set(k, v)

@@ -235,6 +235,12 @@ func springSources(projectRoot string) (javaFiles, configFiles []string, skipped
 			}
 			return nil
 		}
+		// A committed symlink reports its own size via Info() and would bypass the
+		// caps (and read outside the root): refuse non-regular entries outright.
+		if !entry.Type().IsRegular() {
+			skipped++
+			return nil
+		}
 		if scanned++; scanned > maxSpringFiles {
 			skipped++
 			return filepath.SkipAll
@@ -250,6 +256,11 @@ func springSources(projectRoot string) (javaFiles, configFiles []string, skipped
 			javaFiles = append(javaFiles, path)
 		case isSpringConfigFile(name) && inSpringResources(path):
 			if len(configFiles) >= maxSpringConfigs {
+				skipped++
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil || info.Size() > maxSpringFileKB<<10 {
 				skipped++
 				return nil
 			}

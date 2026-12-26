@@ -255,3 +255,47 @@ describe('inline code escaping', () => {
     expect(html).toContain('BLK0 and BLK1')
   })
 })
+
+import { sanitizeUrl } from './markdownDoc'
+
+// Security regression: the scheme check must not be bypassable with embedded tab/CR/LF,
+// which the browser URL parser ignores when it navigates.
+describe('sanitizeUrl (security)', () => {
+  it('keeps web, mail, file, app and relative URLs', () => {
+    expect(sanitizeUrl('https://example.com/a?b=c')).toBe('https://example.com/a?b=c')
+    expect(sanitizeUrl('http://example.com')).toBe('http://example.com')
+    expect(sanitizeUrl('mailto:a@b.c')).toBe('mailto:a@b.c')
+    expect(sanitizeUrl('tel:+391234')).toBe('tel:+391234')
+    expect(sanitizeUrl('file:///C:/notes/a.md')).toBe('file:///C:/notes/a.md')
+    expect(sanitizeUrl('adomnia-md:note')).toBe('adomnia-md:note')
+    expect(sanitizeUrl('other/note.md')).toBe('other/note.md')
+    expect(sanitizeUrl('#section')).toBe('#section')
+  })
+
+  it('keeps base64 image data URLs and rejects other data URLs', () => {
+    expect(sanitizeUrl('data:image/png;base64,iVBOR=')).toBe('data:image/png;base64,iVBOR=')
+    expect(sanitizeUrl('data:text/html;base64,PHNjcmlwdD4=')).toBe('#')
+  })
+
+  it('neutralizes javascript: and vbscript: even with embedded tab/CR/LF', () => {
+    expect(sanitizeUrl('javascript:alert(1)')).toBe('#')
+    expect(sanitizeUrl('java\tscript:alert(1)')).toBe('#')
+    expect(sanitizeUrl('java\nscript:alert(1)')).toBe('#')
+    expect(sanitizeUrl('java\rscript:alert(1)')).toBe('#')
+    expect(sanitizeUrl('  javascript:alert(1)')).toBe('#')
+    expect(sanitizeUrl('vbscript:msgbox(1)')).toBe('#')
+    expect(sanitizeUrl('JaVaScRiPt:alert(1)')).toBe('#')
+  })
+
+  it('rejects schemes outside the allowlist', () => {
+    expect(sanitizeUrl('ftp://example.com/x')).toBe('#')
+  })
+})
+
+describe('renderMarkdown link hrefs (security)', () => {
+  it('never emits a script href, even with tab/CR/LF tricks', () => {
+    const html = renderMarkdown('[click](java\tscript:alert(1))')
+    expect(html).toContain('href="#"')
+    expect(html).not.toContain('alert(1)')
+  })
+})

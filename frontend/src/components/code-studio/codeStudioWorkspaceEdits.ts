@@ -67,6 +67,11 @@ export async function applyCodeStudioWorkspaceChange(change: GoIDEWorkspaceChang
     useCodeStudioLspStore.setState({ message: `${change.label || 'Action'}: no changes needed.` })
     return
   }
+  // The same relative paths can exist in another project (or on another server): never apply it there.
+  if (change.sessionId && change.sessionId !== useCodeStudioStore.getState().activeSessionId) {
+    useCodeStudioStore.setState({ error: `${change.label || 'The change'} was not applied: the active project changed while it was computed.` })
+    return
+  }
   if (change.files.length > 1 && !confirmed) {
     useCodeStudioLspStore.setState({ pendingChange: change })
     return

@@ -75,7 +75,7 @@ func cargoSuggestion(unit project.Unit, id, title, action, kind string, options 
 }
 
 func hasFile(path string) bool {
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) // #nosec G703 -- existence probe of project files and candidate tool paths; nothing is read
 	return err == nil && info.Mode().IsRegular()
 }
 

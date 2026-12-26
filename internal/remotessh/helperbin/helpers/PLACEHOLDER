@@ -1,0 +1,6 @@
+Build-time placeholder, committed so the //go:embed pattern in helperbin.go always matches.
+
+`wails3 task remote-ssh:build` copies the Linux helpers (linux-amd64/adomnia-remote,
+linux-arm64/adomnia-remote) and their digest manifest.json into this directory before the
+desktop build, so release executables carry both helpers. The copies are gitignored; without
+them the client falls back to the helpers next to the executable (wails3 dev).

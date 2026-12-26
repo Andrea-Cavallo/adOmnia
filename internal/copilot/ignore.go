@@ -70,13 +70,16 @@ func loadIgnorePatterns(root string) ContextFilter {
 }
 
 // Excluded vale per il percorso relativo al progetto (con /) o per il solo nome del file.
+// Il confronto è case-insensitive: su filesystem case-insensitive .ENV deve essere
+// escluso come .env.
 func (f ContextFilter) Excluded(relativePath string) bool {
 	if f.blockAll {
 		return true
 	}
-	relative := strings.TrimPrefix(filepath.ToSlash(relativePath), "./")
+	relative := strings.ToLower(strings.TrimPrefix(filepath.ToSlash(relativePath), "./"))
 	name := path.Base(relative)
 	for _, pattern := range f.patterns {
+		pattern = strings.ToLower(pattern)
 		if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
 			if relative == prefix || strings.HasPrefix(relative, prefix+"/") || strings.Contains("/"+relative, "/"+prefix+"/") {
 				return true

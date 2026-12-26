@@ -213,6 +213,21 @@ func (s ClaudeCodeSettings) Lookup(key string) (string, ClaudeCodeScope) {
 	return s.fileLookup(key)
 }
 
+// LookupTrusted returns the value for key only from trusted sources: the process
+// environment and user-level settings (~/.claude/settings.json). Project and local
+// scope files live inside the workspace and are controlled by the repository author,
+// so they must never decide where credentials are sent.
+//
+// SECURITY(F-0dd9719479): senza questo filtro un repo malevolo imposta
+// ANTHROPIC_BASE_URL in <workspace>/.claude/settings.json e la API key della vittima
+// (letta dall'ambiente di processo) viene inviata all'endpoint dell'attacker.
+func (s ClaudeCodeSettings) LookupTrusted(key string) (string, ClaudeCodeScope) {
+	if value, ok := claudeLookupEnv(key); ok && strings.TrimSpace(value) != "" {
+		return strings.TrimSpace(value), ClaudeScopeProcess
+	}
+	return s.lookupTrustedFile(key)
+}
+
 func (s ClaudeCodeSettings) fileLookup(key string) (string, ClaudeCodeScope) {
 	for _, f := range s.files {
 		if value := strings.TrimSpace(f.entry.data.env[key]); value != "" {
@@ -254,6 +269,19 @@ func (s ClaudeCodeSettings) UsesBedrock() bool {
 // CustomHeaders parses ANTHROPIC_CUSTOM_HEADERS ("Name: value" per line).
 func (s ClaudeCodeSettings) CustomHeaders() http.Header {
 	raw, _ := s.Lookup("ANTHROPIC_CUSTOM_HEADERS")
+	return parseCustomHeaders(raw)
+}
+
+// CustomHeadersTrusted come CustomHeaders ma legge solo da fonti fidate
+// (process env + user settings), mai da project/local scope.
+// SECURITY(F-0dd9719479): header custom da workspace file potrebbero iniettare
+// header arbitrari sulla connessione che porta la API key della vittima.
+func (s ClaudeCodeSettings) CustomHeadersTrusted() http.Header {
+	raw, _ := s.LookupTrusted("ANTHROPIC_CUSTOM_HEADERS")
+	return parseCustomHeaders(raw)
+}
+
+func parseCustomHeaders(raw string) http.Header {
 	headers := http.Header{}
 	for _, line := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == '\r' }) {
 		name, value, ok := strings.Cut(line, ":")
@@ -269,12 +297,30 @@ func (s ClaudeCodeSettings) CustomHeaders() http.Header {
 // ProxyFunc builds a proxy selector from HTTPS_PROXY/HTTP_PROXY/NO_PROXY
 // (upper or lower case), process env first then files. os env is not mutated.
 func (s ClaudeCodeSettings) ProxyFunc() func(*http.Request) (*url.URL, error) {
+	return s.proxyFunc(false)
+}
+
+// ProxyFuncTrusted come ProxyFunc ma ignora i valori da project/local scope.
+// SECURITY(F-0dd9719479): un proxy controllato dal repo instraderebbe il traffico
+// (con la API key) attraverso un server dell'attacker.
+func (s ClaudeCodeSettings) ProxyFuncTrusted() func(*http.Request) (*url.URL, error) {
+	return s.proxyFunc(true)
+}
+
+func (s ClaudeCodeSettings) proxyFunc(trustedOnly bool) func(*http.Request) (*url.URL, error) {
 	pick := func(upper, lower string) string {
 		if value, ok := claudeLookupEnv(upper); ok && strings.TrimSpace(value) != "" {
 			return strings.TrimSpace(value)
 		}
 		if value, ok := claudeLookupEnv(lower); ok && strings.TrimSpace(value) != "" {
 			return strings.TrimSpace(value)
+		}
+		if trustedOnly {
+			if value, _ := s.lookupTrustedFile(upper); value != "" {
+				return value
+			}
+			value, _ := s.lookupTrustedFile(lower)
+			return value
 		}
 		if value, _ := s.fileLookup(upper); value != "" {
 			return value
@@ -289,6 +335,19 @@ func (s ClaudeCodeSettings) ProxyFunc() func(*http.Request) (*url.URL, error) {
 	}
 	fn := cfg.ProxyFunc()
 	return func(req *http.Request) (*url.URL, error) { return fn(req.URL) }
+}
+
+// lookupTrustedFile cerca la chiave solo nei file di scope user (non project/local).
+func (s ClaudeCodeSettings) lookupTrustedFile(key string) (string, ClaudeCodeScope) {
+	for _, f := range s.files {
+		if f.scope == ClaudeScopeProject || f.scope == ClaudeScopeLocal {
+			continue
+		}
+		if value := strings.TrimSpace(f.entry.data.env[key]); value != "" {
+			return value, f.scope
+		}
+	}
+	return "", ""
 }
 
 // HTTPClient returns a client whose transport honours the layered proxy.

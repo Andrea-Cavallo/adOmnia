@@ -49,10 +49,13 @@ export const CodeStudioPreviewFrame = forwardRef<PreviewFrameHandle, PreviewFram
   const frameKey = `${src}#${generation}`
   const loading = loadedKey !== frameKey
   const origin = originOf(src)
+  // SECURITY(F-66a977eec6): estraiamo il token di sessione dal fragment dell'URL
+  // e lo includiamo in ogni comando postMessage. live.js lo verifica.
+  const bridgeToken = tokenOf(src)
 
   const send = useCallback((message: Record<string, unknown>) => {
-    frame.current?.contentWindow?.postMessage({ source: 'adomnia-host', ...message }, origin || '*')
-  }, [origin])
+    frame.current?.contentWindow?.postMessage({ source: 'adomnia-host', token: bridgeToken, ...message }, origin || '*')
+  }, [origin, bridgeToken])
 
   useImperativeHandle(ref, () => ({
     reload: () => {
@@ -129,6 +132,16 @@ export const CodeStudioPreviewFrame = forwardRef<PreviewFrameHandle, PreviewFram
 function originOf(url: string): string {
   try {
     return new URL(url).origin
+  } catch {
+    return ''
+  }
+}
+
+/** Estrae il token di sessione dal fragment (#__adomnia_token=...) dell'URL della preview. */
+function tokenOf(url: string): string {
+  try {
+    const match = /[#&]__adomnia_token=([^&]+)/.exec(new URL(url).hash || '')
+    return match ? decodeURIComponent(match[1]) : ''
   } catch {
     return ''
   }

@@ -546,7 +546,10 @@ func (p *process) exitCode() *int {
 }
 
 var (
-	secretAssignment = regexp.MustCompile(`(?i)\b(AWS_[A-Z0-9_]*|CLAUDE_CODE_USE_[A-Z0-9_]*|ANTHROPIC_[A-Z0-9_]*)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,}]+)`)
+	// Any credential-shaped assignment is redacted, not only the AWS/Anthropic
+	// families: the provider keys this package configures (OPENAI_API_KEY,
+	// DEEPSEEK_API_KEY, GEMINI_API_KEY…) must not leak into diagnostic logs.
+	secretAssignment = regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:API[-_]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|AWS_[A-Z0-9_]*|ANTHROPIC_[A-Z0-9_]*|CLAUDE_CODE_USE_[A-Z0-9_]*))\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,}]+)`)
 	urlInMessage     = regexp.MustCompile(`https?://[^\s"']+`)
 )
 
@@ -564,7 +567,9 @@ func redactAgentText(text string) string {
 		if err != nil || parsed.Hostname() == "" {
 			return "<redacted-url>"
 		}
-		return parsed.Scheme + "://" + parsed.Host + parsed.EscapedPath()
+		// Keep only scheme and host: URL paths can carry tokens
+		// (https://host/<token>) and must not survive redaction.
+		return parsed.Scheme + "://" + parsed.Host
 	})
 }
 

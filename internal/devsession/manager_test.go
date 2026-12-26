@@ -185,11 +185,15 @@ func TestPortDetection(t *testing.T) {
 		calls++
 		ports := []Port{{Port: 5432, PID: 10, Process: "postgres.exe"}}
 		if calls > 1 {
-			ports = append(ports, Port{Port: 51000, PID: 20, Process: "dlv.exe"}, Port{Port: 8081, PID: 21, Process: "__debug_bin123.exe"})
+			ports = append(ports,
+				Port{Port: 51000, PID: 20, Process: "dlv.exe"},
+				Port{Port: 8082, PID: 99, Process: "stranger.exe"},
+				Port{Port: 8081, PID: 21, Process: "myapp.exe"},
+			)
 		}
 		return ports, nil
 	}})
-	manager.DebugState("go-1", "d", "running", "", "", 0, "")
+	manager.RunStarted("go-1", "r", "run", "go run .", 21)
 	waitFor(t, "port", func() bool { return manager.Snapshot().Sessions[0].Port == 8081 })
 	if source := manager.Snapshot().Sessions[0].PortSource; source != "listening" {
 		t.Fatalf("unexpected source %q", source)
@@ -376,5 +380,55 @@ func TestPackageName(t *testing.T) {
 		if got := packageName(command); got != want {
 			t.Errorf("packageName(%q) = %q, want %q", command, got, want)
 		}
+	}
+}
+
+func TestNewListeningPortIgnoresStrangerSockets(t *testing.T) {
+	manager, _ := testManager(Hooks{ListPorts: func() ([]Port, error) {
+		return []Port{
+			{Port: 5432, PID: 10, Process: "postgres.exe"},       // another process entirely
+			{Port: 8082, PID: 99, Process: "stranger.exe"},       // not ours
+			{Port: 8083, PID: 88, Process: "__debug_bin999.exe"}, // a debugger child of another session
+			{Port: 8081, PID: 21, Process: "myapp.exe"},          // our own process
+		}, nil
+	}})
+	if got := manager.newListeningPort(21); got != 8081 {
+		t.Fatalf("newListeningPort = %d, want 8081 (only the session's own socket)", got)
+	}
+	// Without a known pid nothing can be attributed: no any-process fallback.
+	if got := manager.newListeningPort(0); got != 0 {
+		t.Fatalf("newListeningPort with pid 0 = %d, want 0", got)
+	}
+	// A session whose process owns nothing must not steal a stranger's port.
+	manager2, _ := testManager(Hooks{ListPorts: func() ([]Port, error) {
+		return []Port{{Port: 8082, PID: 99, Process: "stranger.exe"}}, nil
+	}})
+	if got := manager2.newListeningPort(21); got != 0 {
+		t.Fatalf("newListeningPort = %d, want 0: a stranger's socket must not be attributed", got)
+	}
+}
+
+// A service on a Remote SSH server is reached at the local end of its tunnel, never at its own port number.
+func TestServerPortIsReachedThroughItsTunnel(t *testing.T) {
+	local := 0
+	manager, _ := testManager(Hooks{Tunnel: func(session string, port int) (int, bool) { return local, session == "ssh~c~1" }})
+	manager.RunStartedIn("ssh~c~1", "r1", "main", "java", "", 0)
+	manager.Output("run", "r1", "stdout", "Tomcat started on port 8080 (http)\n")
+	session := manager.Snapshot().Sessions[0]
+	if session.Port != 0 || session.ServerPort != 8080 || manager.MatchURL("http://localhost:8080/x") != "" {
+		t.Fatalf("before the tunnel = %+v", session)
+	}
+	if err := manager.SetPort(session.ID, 9090); err == nil {
+		t.Fatal("a port that is not forwarded was accepted")
+	}
+	local = 18080
+	manager.TunnelsChanged()
+	if manager.MatchURL("http://localhost:18080/x") != session.ID {
+		t.Fatal("the tunnel does not lead to the service")
+	}
+	local = 0
+	manager.TunnelsChanged()
+	if manager.MatchURL("http://localhost:18080/x") != "" {
+		t.Fatal("still matched after the tunnel closed")
 	}
 }

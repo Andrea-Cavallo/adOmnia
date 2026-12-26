@@ -2,7 +2,6 @@ package git
 
 import (
 	"bytes"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -39,7 +38,7 @@ func runFullWithEnv(dir string, extraEnv []string, args ...string) (stdout, stde
 	defer cancel()
 	cmd := procutil.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), extraEnv...)
+	cmd.Env = append(gitEnviron(), extraEnv...)
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf

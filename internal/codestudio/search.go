@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -69,10 +70,12 @@ func (s *Service) SearchProject(ctx context.Context, query SearchQuery) (SearchR
 	if binary, ok := RipgrepBinary(s.toolsRoot); ok {
 		return s.searchWithRipgrep(ctx, binary, session.Project.RealPath, query)
 	}
-	return s.searchProjectWalk(ctx, session, query, matcher)
+	return s.searchProjectWalk(ctx, session, query, matcher, nil)
 }
 
-func (s *Service) searchProjectWalk(ctx context.Context, session Session, query SearchQuery, matcher *regexp.Regexp) (SearchResult, error) {
+// searchProjectWalk is the Go engine. emit, when set, receives the matches while files are still being
+// read, in the same order as the final result and never beyond maxSearchResults.
+func (s *Service) searchProjectWalk(ctx context.Context, session Session, query SearchQuery, matcher *regexp.Regexp, emit func(matches []SearchMatch, filesScanned int)) (SearchResult, error) {
 	result := SearchResult{Matches: []SearchMatch{}}
 	candidates := []searchCandidate{}
 	root := session.Project.RealPath
@@ -123,12 +126,14 @@ func (s *Service) searchProjectWalk(ctx context.Context, session Session, query 
 		prefix, inPrefix int
 	)
 	var capped atomic.Bool
+	stream := matchStream{emit: emit}
 	finish := func(index int) {
 		progress.Lock()
 		defer progress.Unlock()
 		done[index] = true
 		for prefix < len(done) && done[prefix] {
 			inPrefix += len(perFile[prefix])
+			stream.add(perFile[prefix], prefix+1)
 			prefix++
 		}
 		if inPrefix > maxSearchResults {
@@ -157,6 +162,7 @@ func (s *Service) searchProjectWalk(ctx context.Context, session Session, query 
 	if ctx.Err() != nil {
 		return SearchResult{}, ctx.Err()
 	}
+	stream.flush(prefix)
 	for _, matches := range perFile {
 		for _, match := range matches {
 			if len(result.Matches) >= maxSearchResults {
@@ -170,6 +176,38 @@ func (s *Service) searchProjectWalk(ctx context.Context, session Session, query 
 }
 
 type searchCandidate struct{ path, relative string }
+
+// streamInterval bounds how long a found match waits for its batch to fill.
+const streamInterval = 100 * time.Millisecond
+
+// matchStream groups matches into batches: the first match leaves at once, the others when the
+// batch is full or streamInterval has passed. The caller serializes access.
+type matchStream struct {
+	emit  func(matches []SearchMatch, filesScanned int)
+	batch []SearchMatch
+	sent  int
+	last  time.Time
+}
+
+func (m *matchStream) add(matches []SearchMatch, filesScanned int) {
+	if m.emit == nil {
+		return
+	}
+	room := maxSearchResults - m.sent - len(m.batch)
+	m.batch = append(m.batch, matches[:min(len(matches), room)]...)
+	if m.sent == 0 || len(m.batch) >= streamBatchSize || time.Since(m.last) >= streamInterval {
+		m.flush(filesScanned)
+	}
+}
+
+func (m *matchStream) flush(filesScanned int) {
+	if m.emit == nil || len(m.batch) == 0 {
+		return
+	}
+	m.emit(m.batch, filesScanned)
+	m.sent += len(m.batch)
+	m.batch, m.last = nil, time.Now()
+}
 
 func compileSearch(query SearchQuery) (*regexp.Regexp, error) {
 	pattern := query.Pattern

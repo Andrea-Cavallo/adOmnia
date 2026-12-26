@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, Boxes, Database, FlaskConical, GitFork, Globe, MessageSquare, Package, Radio, Shuffle } from 'lucide-react'
 import type { GoIDEArchitectureResult, GoIDESession } from '@/lib/code-studio-api'
@@ -57,7 +58,7 @@ export function CodeStudioLineContext({ session, document }: { session: GoIDESes
   const [arch, setArch] = useState<GoIDEArchitectureResult | null>(() => cachedArchitecture(session.id))
   const [archError, setArchError] = useState('')
   useEffect(() => {
-    if (arch || session.project.authorization !== 'tooling-permitted') return
+    if (arch || isRemoteSessionId(session.id) || session.project.authorization !== 'tooling-permitted') return
     architectureFor(session.id).then(setArch).catch((error: unknown) => setArchError(error instanceof Error ? error.message : String(error)))
   }, [arch, session.id, session.project.authorization])
   const lines = useMemo(() => (document?.buffer ?? '').split('\n'), [document?.buffer])

@@ -77,7 +77,7 @@ func TestDebugAdapterBuildsAndLaunches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spec.AdapterID != ID || spec.Executable != codelldb || spec.Transport != dap.TCPListen {
+	if spec.AdapterID != ID || spec.Executable != codelldb || spec.Transport != dap.Stdio {
 		t.Fatalf("spec = %+v", spec)
 	}
 	if spec.PanicFunction != "rust_panic" {
@@ -115,11 +115,13 @@ func TestDebugAdapterIsLoopbackOnlyAndNeverAttaches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(spec.Address, "127.0.0.1:") {
-		t.Fatalf("the DAP endpoint must be loopback-only, got %q", spec.Address)
+	if spec.Transport != dap.Stdio || spec.Address != "" {
+		t.Fatalf("the adapter must speak DAP over stdio with no TCP endpoint: %+v", spec)
 	}
-	if len(spec.Arguments) != 2 || spec.Arguments[0] != "--port" || !strings.HasSuffix(spec.Address, spec.Arguments[1]) {
-		t.Fatalf("the adapter must listen on the reserved loopback port: address %q args %v", spec.Address, spec.Arguments)
+	for _, argument := range spec.Arguments {
+		if argument == "--port" {
+			t.Fatalf("CodeLLDB must not open a TCP port: %v", spec.Arguments)
+		}
 	}
 	method, args := spec.Launch("")
 	if method != "launch" || args["request"] != "launch" {
@@ -207,7 +209,7 @@ func TestDebugAdapterAttachesToProcessWithoutBuilding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !spec.Detach || spec.Executable != filepath.ToSlash(codelldb) || !strings.HasPrefix(spec.Address, "127.0.0.1:") {
+	if !spec.Detach || spec.Executable != filepath.ToSlash(codelldb) || spec.Transport != dap.Stdio || spec.Address != "" {
 		t.Fatalf("spec = %+v", spec)
 	}
 	method, args := spec.Launch("")

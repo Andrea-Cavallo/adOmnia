@@ -11,6 +11,10 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
 )
 
+// maxSuggestSourceBytes caps a source/manifest read on the suggestion path: only the head is
+// needed to spot a main definition or a dependency line.
+const maxSuggestSourceBytes = 1 << 20
+
 // Suggest implements run.SuggestionProvider for every table row with a manifest: the ▶ beside a
 // C/C++, C#, PHP, Swift, Zig… unit starts what that ecosystem calls "run" (`dotnet run`, `swift run`,
 // `zig build run`, `mix run`…) or the conventional entry file (main.cpp, index.php, main.rb).
@@ -151,8 +155,7 @@ func mainSource(root string) string {
 				continue
 			}
 			candidate := filepath.Join(folder, entry.Name())
-			// ponytail: whole-file read, sources with main are small; bound it if huge files show up.
-			if data, err := os.ReadFile(filepath.Join(root, candidate)); err == nil && mainDefinition.Match(data) {
+			if data, err := readHead(filepath.Join(root, candidate), maxSuggestSourceBytes); err == nil && mainDefinition.Match(data) {
 				return filepath.ToSlash(candidate)
 			}
 		}
@@ -175,6 +178,6 @@ func exists(path string) bool {
 }
 
 func fileContains(path, text string) bool {
-	data, err := os.ReadFile(path)
+	data, err := readHead(path, maxSuggestSourceBytes)
 	return err == nil && strings.Contains(string(data), text)
 }

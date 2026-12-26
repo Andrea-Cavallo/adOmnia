@@ -58,7 +58,7 @@ export function CodeStudioMoveSymbolDialog() {
     try {
       const change = await withGoIDETask(request.sessionId, 'move-symbol', `Moving ${request.symbol}`, () => GoIDEBindings.MoveSymbol(request.sessionId, { relativePath: request.relativePath, line: request.line, column: request.column, targetDirectory: target.trim().replace(/^\.?\/+/, '') }))
       setRequest(null)
-      useCodeStudioLspStore.setState({ pendingChange: change })
+      useCodeStudioLspStore.setState({ pendingChange: { ...change, sessionId: request.sessionId } })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     } finally {

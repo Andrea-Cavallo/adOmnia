@@ -103,13 +103,17 @@ func TestSubbRedactionEdgeCases(t *testing.T) {
 			t.Errorf("hasEmbeddedCredentials(%q) = %v want %v", value, got, want)
 		}
 	}
-	// Invalid JSON falls back to string redaction.
-	if got := RedactValueForExport([]byte("not json")); got != "not json" {
+	// Invalid JSON fails closed: unverifiable content is never exported as is.
+	if got := RedactValueForExport([]byte("not json")); got != `"***REDACTED***"` {
 		t.Fatalf("invalid json fallback = %q", got)
 	}
-	// A scalar JSON string with sensitive key context is preserved as plain string.
-	if got := RedactValueForExport([]byte(`"plain"`)); !strings.Contains(got, "plain") {
+	// A bare scalar cannot be assessed field by field: it fails closed too,
+	// unless it is a protected vault reference.
+	if got := RedactValueForExport([]byte(`"plain"`)); got != `"***REDACTED***"` {
 		t.Fatalf("scalar string = %q", got)
+	}
+	if got := RedactValueForExport([]byte(`"vault:encrypted"`)); !strings.Contains(got, "vault:encrypted") {
+		t.Fatalf("vault reference must survive: %q", got)
 	}
 	// URL field with embedded credentials is redacted.
 	out := RedactValueForExport([]byte(`{"url":"postgres://u:secret@host/db","n":42,"ok":true}`))

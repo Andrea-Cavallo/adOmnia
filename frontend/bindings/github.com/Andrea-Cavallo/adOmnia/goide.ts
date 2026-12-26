@@ -268,8 +268,8 @@ export function CancelJavaOsgiP2(sessionID: string): $CancellablePromise<void> {
 /**
  * CancelProjectSearch ferma la ricerca progressiva precedente.
  */
-export function CancelProjectSearch(id: string): $CancellablePromise<void> {
-    return $Call.ByID(1260456777, id);
+export function CancelProjectSearch(sessionID: string, id: string): $CancellablePromise<void> {
+    return $Call.ByID(1260456777, sessionID, id);
 }
 
 /**
@@ -1974,8 +1974,8 @@ export function ListStudioWorkspaces(): $CancellablePromise<codestudio$0.StudioW
 /**
  * ListTerminalProfiles rileva le shell disponibili (PowerShell, cmd, Git Bash, distro WSL, zsh…).
  */
-export function ListTerminalProfiles(): $CancellablePromise<codestudio$0.TerminalProfile[]> {
-    return $Call.ByID(456418912).then(($result: any) => {
+export function ListTerminalProfiles(sessionID: string): $CancellablePromise<codestudio$0.TerminalProfile[]> {
+    return $Call.ByID(456418912, sessionID).then(($result: any) => {
         return $$createType192($result);
     });
 }

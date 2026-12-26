@@ -12,7 +12,7 @@ describe('Live Preview commands', () => {
   })
 
   it('need a project, and trust to run anything', () => {
-    expect(commandAvailability('preview.goLive', context({ hasSession: false }))).toMatch(/Open a Go project/)
+    expect(commandAvailability('preview.goLive', context({ hasSession: false }))).toMatch(/Open a project/)
     expect(commandAvailability('preview.goLive', context({ authorized: false }))).toMatch(/Trust this project/)
     expect(commandAvailability('preview.goLive', context())).toBe(true)
     expect(commandAvailability('web.installTools', context({ authorized: false }))).toMatch(/Trust this project/)

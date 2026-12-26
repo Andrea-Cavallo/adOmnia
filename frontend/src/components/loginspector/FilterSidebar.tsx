@@ -34,6 +34,32 @@ const FACET_LABELS: Record<FacetField, string> = {
 
 const BUILDER_FIELDS = ['level', 'service', 'namespace', 'pod', 'container', 'logger', 'thread', 'correlationId', 'traceId', 'requestId', 'message'] as const
 
+/** Strip characters that would let untrusted log data break out of a clause token (F-4db09f5ee2). */
+function safeClausePart(text: string): string {
+  return text.replace(/["'\\\s]/g, '')
+}
+
+/**
+ * Embed an untrusted facet value in a `field:value` clause. A crafted log value
+ * must not add clauses, negate this one, compile a regex literal or reroute the
+ * query into the expression parser (F-4db09f5ee2): the query tokenizer has no
+ * escape syntax, so quotes, backslashes and the expression-trigger characters
+ * are dropped, a leading `-` or `/` (also after a `|` alternative) is
+ * neutralized and the value is always double-quoted — the tokenizer keeps
+ * quoted whitespace in one token and never opens a regex inside quotes.
+ */
+export function formatClauseValue(value: string): string {
+  const cleaned = value.replace(/["'\\()<>!=]/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!cleaned) return '"*"'
+  const safe = cleaned.replace(/(^|\|)\s*[-/]+/g, '$1').trim()
+  return safe ? `"${safe}"` : '"*"'
+}
+
+/** Build a `field:value` clause from untrusted log data (F-4db09f5ee2). */
+export function formatClause(path: string, value: string): string {
+  return `${safeClausePart(path)}:${formatClauseValue(value)}`
+}
+
 function toLocalInput(ms: number | null): string {
   if (ms === null) return ''
   const date = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)
@@ -193,7 +219,7 @@ export function FilterSidebar({
                   <div key={field.path}>
                     <div className="group flex items-center gap-1">
                       <button
-                        onClick={() => (hasValues ? setOpenField(open ? null : field.path) : appendClause(`${field.path}:*`))}
+                        onClick={() => (hasValues ? setOpenField(open ? null : field.path) : appendClause(formatClause(field.path, '*')))}
                         title={hasValues ? `${field.path} — show top values` : `${field.path} — filter events that have it`}
                         className="flex min-w-0 flex-1 items-center gap-1 rounded px-1.5 py-[2px] text-left hover:bg-surface-2"
                       >
@@ -206,7 +232,7 @@ export function FilterSidebar({
                         </span>
                       </button>
                       <button
-                        onClick={() => appendClause(`-${field.path}:*`)}
+                        onClick={() => appendClause(`-${formatClause(field.path, '*')}`)}
                         title={`Exclude events that have ${field.path}`}
                         className="shrink-0 text-text-4 opacity-0 transition-opacity hover:text-error group-hover:opacity-100"
                       >
@@ -219,7 +245,7 @@ export function FilterSidebar({
                         {field.values.map(({ value, count }) => (
                           <button
                             key={value}
-                            onClick={() => appendClause(`${field.path}:${value.includes(' ') ? `"${value}"` : value}`)}
+                            onClick={() => appendClause(formatClause(field.path, value))}
                             title={`Filter ${field.path} = ${value}`}
                             className="flex items-center gap-1 rounded px-1 py-[2px] text-left hover:bg-surface-2"
                           >
@@ -247,7 +273,7 @@ export function FilterSidebar({
                   {matchingRemembered.slice(0, 12).map((path) => (
                     <button
                       key={path}
-                      onClick={() => appendClause(`${path}:*`)}
+                      onClick={() => appendClause(formatClause(path, '*'))}
                       title={`${path} — seen in an earlier import of this log`}
                       className="truncate rounded px-1.5 py-[2px] text-left font-mono text-[10px] text-text-4 hover:bg-surface-2 hover:text-text-2"
                     >

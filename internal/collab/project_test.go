@@ -68,3 +68,17 @@ func TestStructuredProjectSecretsUseExistingRedaction(t *testing.T) {
 		}
 	}
 }
+
+func TestMalformedStructuredFilesAreRefused(t *testing.T) {
+	// Un file JSON/YAML che non si riesce a parsare non puo' essere ispezionato alla
+	// ricerca di segreti: in dubbio va refusato (fail-closed), non condiviso.
+	for _, test := range []struct{ path, content string }{
+		{"config.json", `{"token": "abc`},
+		{"config.yaml", "a: [1, 2\n"},
+		{"config.yml", "key: value: extra\n"},
+	} {
+		if !hasProjectCredentials(test.path, []byte(test.content)) {
+			t.Fatalf("%s malformato deve essere refusato (fail-closed)", test.path)
+		}
+	}
+}

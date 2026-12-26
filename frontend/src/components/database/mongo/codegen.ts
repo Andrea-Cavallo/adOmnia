@@ -18,6 +18,17 @@ export type CodeRequest =
 const q = (s: string) => JSON.stringify(s)
 const pad = (depth: number) => '  '.repeat(depth)
 
+// SECURITY(F-497e37e084): valida i payload dei wrapper numerici BSON prima di
+// interpolarli nel codice generato. Prima String(v.$numberLong) finiva raw in
+// python/go/java: un valore come "0); evilCode();//" iniettava codice arbitrario
+// nello snippet che lo sviluppatore copia e esegue.
+const safeNumericRe = /^-?\d+(\.\d+)?$/
+
+function safeNumeric(raw: unknown): string {
+  const s = String(raw)
+  return safeNumericRe.test(s) ? s : '0'
+}
+
 function special(value: unknown, lang: CodeLanguage): string | null {
   const kind = bsonKind(value)
   const v = value as BsonDoc
@@ -31,16 +42,23 @@ function special(value: unknown, lang: CodeLanguage): string | null {
       return { node: `new Date(${iso})`, shell: `ISODate(${iso})`, python: `datetime.fromisoformat(${iso.replace('Z"', '+00:00"')})`, go: `mustTime(${iso})`, java: `Date.from(Instant.parse(${iso}))` }[lang]
     }
     case 'Int64': {
-      const n = String(v.$numberLong)
-      return { node: `Long.fromString(${q(n)})`, shell: `NumberLong(${q(n)})`, python: `Int64(${n})`, go: `int64(${n})`, java: `${n}L` }[lang]
+      const n = safeNumeric(v.$numberLong)
+      return { node: `Long.fromString(${q(n)})`, shell: `NumberLong(${q(n)})`, python: `Int64(${q(n)})`, go: `int64(${n})`, java: `${n}L` }[lang]
     }
     case 'Decimal128': {
-      const d = q(String(v.$numberDecimal))
+      const d = q(safeNumeric(v.$numberDecimal))
       return { node: `Decimal128.fromString(${d})`, shell: `NumberDecimal(${d})`, python: `Decimal128(${d})`, go: `mustDecimal(${d})`, java: `new Decimal128(new BigDecimal(${d}))` }[lang]
     }
-    case 'Int32':
-    case 'Double':
-      return bsonDisplay(value)
+    case 'Int32': {
+      // SECURITY(F-497e37e084): prima bsonDisplay emetteva String(obj.$numberInt)
+      // raw per tutti i linguaggi. Ora validiamo il payload numerico.
+      const n = safeNumeric((value as BsonDoc).$numberInt ?? value)
+      return { node: n, shell: n, python: n, go: n, java: n }[lang]
+    }
+    case 'Double': {
+      const n = safeNumeric((value as BsonDoc).$numberDouble ?? value)
+      return { node: n, shell: n, python: n, go: n, java: n }[lang]
+    }
     default:
       return null
   }

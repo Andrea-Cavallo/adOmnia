@@ -31,6 +31,8 @@ const (
 	// diagnosticsThrottle raggruppa le raffiche di publishDiagnostics di gopls in un solo aggiornamento per file.
 	diagnosticsThrottle   = 150 * time.Millisecond
 	maxDiagnosticsPerFile = 1000
+	// maxRetainedDiagnostics bounds the diagnostics retained across all URIs.
+	maxRetainedDiagnostics = 50_000
 	// maxUnitServers è il numero massimo di language server avviati insieme da un linguaggio con
 	// server per unità (o per gruppo di unità): oltre, l'unità resta elencata e non parte.
 	maxUnitServers = 8

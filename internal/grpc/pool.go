@@ -1,12 +1,15 @@
 package grpc
 
 import (
+	"context"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -29,7 +32,7 @@ type Target struct {
 // key identifies a connection: the certificate files' modification times are part of it, so replacing a
 // certificate on disk opens a new connection instead of reusing the old handshake.
 func (t Target) key() string {
-	parts := []string{t.Address, fmt.Sprint(t.TLS)}
+	parts := []string{netroute.ID(), t.Address, fmt.Sprint(t.TLS)}
 	for _, path := range []string{t.CACertPath, t.ClientCertPath, t.ClientKeyPath} {
 		stamp := ""
 		if info, err := os.Stat(path); path != "" && err == nil {
@@ -112,6 +115,11 @@ func dial(target Target) (*grpc.ClientConn, error) {
 	address := target.Address
 	if !strings.Contains(address, "://") {
 		address = "passthrough:///" + address
+	}
+	if netroute.ID() != "" {
+		address = "passthrough:///" + strings.TrimPrefix(strings.TrimPrefix(address, "passthrough:///"), "dns:///") // the server resolves the name
+		dial := netroute.Dialer(20 * time.Second)
+		options = append(options, grpc.WithContextDialer(func(ctx context.Context, target string) (net.Conn, error) { return dial(ctx, "tcp", target) }))
 	}
 	conn, err := grpc.NewClient(address, options...)
 	if err != nil {

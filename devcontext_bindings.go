@@ -5,6 +5,8 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devcontext"
+	"github.com/Andrea-Cavallo/adOmnia/internal/plugins"
+	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -14,6 +16,7 @@ type DevContext struct {
 	manager *devcontext.Manager
 	recent  func() ([]codestudio.RecentProject, error)
 	desktop *application.App
+	remote  *client.Manager // the projects on servers; set by RemoteSSH.follow
 }
 
 func NewDevContext(goIDE *GoIDE) *DevContext {
@@ -46,8 +49,31 @@ func (d *DevContext) handleGoIDEEvent(event codestudio.EventEnvelope) {
 	}
 }
 
+// handleRemoteEvent refreshes the context of a project on a server after a save.
+func (d *DevContext) handleRemoteEvent(event codestudio.EventEnvelope) {
+	if event.Type == "document.saved" {
+		go func() { _, _ = d.CheckStale(string(event.SessionID)) }() // best effort: the next focus checks again
+	}
+}
+
+// remoteSnapshot reads the context of a project on a server, scanned there with the plugins of this desktop.
+func (d *DevContext) remoteSnapshot(sessionID string, rescan bool) (devcontext.Snapshot, error) {
+	contributions := []plugins.Contribution{}
+	if globalPluginManager != nil {
+		contributions = append(contributions, globalPluginManager.GetContributions()...)
+	}
+	snapshot, err := client.Call[devcontext.Snapshot](d.remote, "DevContextSnapshot", sessionID, contributions, rescan)
+	if err != nil {
+		return devcontext.Snapshot{}, err
+	}
+	return devcontext.WithPluginAdapters(snapshot, contributions), nil
+}
+
 // GetContext returns the context of a gO session, scanning it on first use.
 func (d *DevContext) GetContext(sessionID string) (devcontext.Snapshot, error) {
+	if onServer(sessionID) {
+		return d.remoteSnapshot(sessionID, false)
+	}
 	if globalPluginManager != nil {
 		d.manager.SetAdapters(globalPluginManager.GetContributions())
 	}
@@ -60,6 +86,9 @@ func (d *DevContext) GetContext(sessionID string) (devcontext.Snapshot, error) {
 
 // RescanContext forces a full rescan of the session folder.
 func (d *DevContext) RescanContext(sessionID string) (devcontext.Snapshot, error) {
+	if onServer(sessionID) {
+		return d.remoteSnapshot(sessionID, true)
+	}
 	if globalPluginManager != nil {
 		d.manager.SetAdapters(globalPluginManager.GetContributions())
 	}
@@ -72,6 +101,13 @@ func (d *DevContext) RescanContext(sessionID string) (devcontext.Snapshot, error
 
 // CheckStale rescans files changed outside gO; true when something changed.
 func (d *DevContext) CheckStale(sessionID string) (bool, error) {
+	if onServer(sessionID) {
+		changed, err := client.Call[bool](d.remote, "DevContextStale", sessionID)
+		if changed && d.desktop != nil {
+			d.desktop.Event.Emit("devcontext:changed", map[string]any{"sessionId": sessionID})
+		}
+		return changed, err
+	}
 	if globalPluginManager != nil {
 		d.manager.SetAdapters(globalPluginManager.GetContributions())
 	}
@@ -98,5 +134,8 @@ func (d *DevContext) ScanRecentProject(root string) (devcontext.Snapshot, error)
 
 // ReadContextFile returns an OpenAPI, proto or WSDL document of the session.
 func (d *DevContext) ReadContextFile(sessionID, relPath string) (string, error) {
+	if onServer(sessionID) {
+		return client.Call[string](d.remote, "DevContextFile", sessionID, relPath)
+	}
 	return d.manager.ReadFile(sessionID, relPath)
 }

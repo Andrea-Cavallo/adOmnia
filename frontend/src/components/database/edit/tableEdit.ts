@@ -104,9 +104,18 @@ export interface PendingEdits {
   deletes: Set<Record<string, unknown>>
   /** New rows, in the order they were added. */
   inserts: Record<string, CellValue>[]
+  /** Changes the user unchecked in the pending panel: excluded from the next Save. */
+  excluded: Set<string>
 }
 
-export const emptyEdits = (): PendingEdits => ({ updates: new Map(), deletes: new Set(), inserts: [] })
+export const emptyEdits = (): PendingEdits => ({ updates: new Map(), deletes: new Set(), inserts: [], excluded: new Set() })
+
+/** Stable id of one pending change, for the excluded set. */
+export function changeId(op: string, row: Record<string, unknown>, column: string, info: TableInfo, insertIndex?: number): string {
+  if (op === 'insert') return `insert:${insertIndex ?? 0}`
+  const key = info.primaryKey.map((k) => String(row[k] ?? '')).join('/')
+  return column ? `update:${key}:${column}` : `${op}:${key}`
+}
 
 export function pendingCount(edits: PendingEdits): number {
   let n = edits.deletes.size + edits.inserts.length
@@ -114,17 +123,46 @@ export function pendingCount(edits: PendingEdits): number {
   return n
 }
 
+/** Counts only the changes that are not excluded. */
+export function pendingEnabledCount(edits: PendingEdits, info: TableInfo): number {
+  let n = 0
+  for (const row of edits.deletes) {
+    if (!edits.excluded.has(changeId('delete', row, '', info))) n += 1
+  }
+  edits.inserts.forEach((_, i) => {
+    if (!edits.excluded.has(changeId('insert', {}, '', info, i))) n += 1
+  })
+  for (const [row, values] of edits.updates) {
+    if (edits.deletes.has(row)) continue
+    for (const col of Object.keys(values)) {
+      if (!edits.excluded.has(changeId('update', row, col, info))) n += 1
+    }
+  }
+  return n
+}
+
 /** Turns the pending edits into the change set the backend applies in one transaction. */
-export function buildChanges(info: TableInfo, edits: PendingEdits): RowChange[] {
+export function buildChanges(info: TableInfo, edits: PendingEdits, onlyEnabled = false): RowChange[] {
   const keyOf = (row: Record<string, unknown>) => Object.fromEntries(info.primaryKey.map((k) => [k, row[k]]))
+  const excluded = onlyEnabled ? edits.excluded : new Set<string>()
   const changes: RowChange[] = []
-  for (const row of edits.deletes) changes.push({ op: 'delete', key: keyOf(row) })
+  for (const row of edits.deletes) {
+    if (excluded.has(changeId('delete', row, '', info))) continue
+    changes.push({ op: 'delete', key: keyOf(row) })
+  }
   for (const [row, values] of edits.updates) {
     if (edits.deletes.has(row) || !Object.keys(values).length) continue
-    const original = Object.fromEntries(Object.keys(values).map((c) => [c, row[c] ?? null]))
-    changes.push({ op: 'update', key: keyOf(row), original, values })
+    const enabled = Object.fromEntries(
+      Object.entries(values).filter(([col]) => !excluded.has(changeId('update', row, col, info))),
+    )
+    if (!Object.keys(enabled).length) continue
+    const original = Object.fromEntries(Object.keys(enabled).map((c) => [c, row[c] ?? null]))
+    changes.push({ op: 'update', key: keyOf(row), original, values: enabled })
   }
-  for (const values of edits.inserts) changes.push({ op: 'insert', values })
+  edits.inserts.forEach((values, i) => {
+    if (excluded.has(changeId('insert', {}, '', info, i))) return
+    changes.push({ op: 'insert', values })
+  })
   return changes
 }
 

@@ -439,7 +439,7 @@ func suppressionMatches(suppression Suppression, finding Finding) bool {
 		return false
 	}
 	if len(suppression.AdvisoryIDs) == 0 {
-		return suppression.Component != ""
+		return false
 	}
 	for _, id := range suppression.AdvisoryIDs {
 		if id == finding.Advisory.ID || id == CanonicalAdvisoryID(finding.Advisory) {

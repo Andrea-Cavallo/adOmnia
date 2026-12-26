@@ -24,7 +24,7 @@ func fakeJava(t *testing.T, version string) {
 func installFakeJdtls(t *testing.T, tools string) {
 	t.Helper()
 	write(t, filepath.Join(tools, jdtlsDir, "plugins", "org.eclipse.equinox.launcher_1.7.0.jar"), "x")
-	write(t, filepath.Join(tools, jdtlsDir, "bundles", debugPluginName), "x")
+	write(t, filepath.Join(tools, jdtlsDir, "bundles", debugPluginName), string(fakeDebugPlugin(t)))
 	write(t, filepath.Join(tools, jdtlsDir, "bundles", lombokName), "x")
 }
 
@@ -109,7 +109,7 @@ func TestServerSpecLoadsTheDebugBundleIntoJdtls(t *testing.T) {
 	}
 	options, _ := spec.InitializationOptions.(map[string]any)
 	bundles, _ := options["bundles"].([]string)
-	if len(bundles) != 1 || !strings.HasSuffix(bundles[0], debugPluginName) {
+	if len(bundles) != 1 || filepath.Base(bundles[0]) != loopbackBundleName {
 		t.Fatalf("bundles = %v", options)
 	}
 	if !strings.Contains(strings.Join(spec.Arguments, " "), "-javaagent:"+filepath.Join(tools, jdtlsDir, "bundles", lombokName)) {

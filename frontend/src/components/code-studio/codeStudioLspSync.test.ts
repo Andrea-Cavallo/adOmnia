@@ -9,7 +9,7 @@ vi.mock('@/lib/code-studio-lsp-api', () => ({
 vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn(() => () => undefined) }))
 
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
-import { currentCodeStudioDocumentVersion, flushCodeStudioDocument, startCodeStudioLspSync } from './codeStudioLspSync'
+import { currentCodeStudioDocumentVersion, flushCodeStudioDocument, resyncCodeStudioSession, startCodeStudioLspSync } from './codeStudioLspSync'
 
 function editorDocument(id: string, name: string, content: string, readOnly = false): GoIDEEditorDocument {
   return {
@@ -52,6 +52,17 @@ describe('Code Studio LSP buffer sync', () => {
     setBuffer('main', 'package main\n// ab')
     expect(await flushCodeStudioDocument('main')).toBe(3)
     expect(mocks.updateDocumentBuffer.mock.calls.map((call) => call[2])).toEqual([2, 3])
+    expect(currentCodeStudioDocumentVersion('main')).toBe(3)
+  })
+
+  it('sends every buffer of a session again to a new helper, saved or not, with a newer version', async () => {
+    setBuffer('main', 'package main\n// lost')
+    await flushCodeStudioDocument('main')
+    mocks.updateDocumentBuffer.mockClear()
+    await resyncCodeStudioSession('session-two')
+    expect(mocks.updateDocumentBuffer).not.toHaveBeenCalled()
+    await resyncCodeStudioSession('session-one')
+    expect(mocks.updateDocumentBuffer).toHaveBeenCalledExactlyOnceWith('session-one', 'main', 3, 'package main\n// lost')
     expect(currentCodeStudioDocumentVersion('main')).toBe(3)
   })
 

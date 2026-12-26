@@ -9,6 +9,18 @@ import type { Edge, Node, Viewport } from '@xyflow/react'
 export const DIAGRAM_FORMAT_VERSION = 2
 export const DIAGRAM_FORMAT = 'adomnia-diagram'
 
+/** Where the icon library is served from; the paths are the ones of its manifest. */
+export const DIAGRAM_ICON_BASE = `${import.meta.env.BASE_URL}diagram-icons/`
+
+/**
+ * The only image sources a diagram node may carry: a data URL (a dropped file) or an icon of the
+ * app's own library. Anything else is dropped when a file is read and never fetched on export, so
+ * an imported diagram cannot make the app request an attacker-chosen URL.
+ */
+export function isAllowedImageSource(src: string): boolean {
+  return /^data:image\//i.test(src) || src.startsWith(DIAGRAM_ICON_BASE)
+}
+
 export type ShapeCategory = 'basic' | 'flowchart' | 'architecture' | 'integration' | 'uml' | 'sequence' | 'containers' | 'annotations'
 
 /** How strong a relation or a source ref is: written, resolved, guessed or seen at runtime. */

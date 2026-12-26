@@ -16,10 +16,10 @@ import (
 // only in the target is reported, never applied, so a sync cannot drop data.
 
 // ddlDrivers can have tables created from the catalog: their column type is the
-// full declared type. SQL Server and Oracle report the bare type (nvarchar without
-// its length), so their structure differences are reported for manual DDL.
-// ponytail: add full-type catalog queries for sqlserver/oracle when structure sync is needed there.
-var ddlDrivers = map[string]bool{"postgres": true, "mysql": true, "sqlite": true}
+// full declared type. SQL Server and Oracle need full-type catalog queries
+// (nvarchar with its length, NUMBER with precision/scale) so the generated DDL
+// matches the source.
+var ddlDrivers = map[string]bool{"postgres": true, "mysql": true, "sqlite": true, "sqlserver": true, "oracle": true}
 
 func listTablesQuery(driver string) string {
 	switch driver {
@@ -70,10 +70,23 @@ func tableExists(ctx context.Context, db *sql.DB, driver, schema, table string) 
 var (
 	sequenceDefaultRe = regexp.MustCompile(`(?i)nextval\(|identity|autoincrement`)
 	numericLiteralRe  = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+	// SECURITY(F-34a9b1b53f): type SQL ammissibile — solo karakteri safe, niente ; ' " \ -- /* */
+	safeSQLTypeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\s*\(\s*\d+\s*(,\s*\d+\s*)?\))?(\s+(UNSIGNED|ZEROFILL))?(\s+ARRAY)?(\[[0-9]*\])?$`)
+	// Default SQL ammissibili: NULL, numerici, stringhe quoted singole, CURRENT_*, booleani, espressioni di funzione note
+	safeSQLDefaultRe = regexp.MustCompile(`^(?i)(NULL|TRUE|FALSE|CURRENT_[A-Z_]+|-?\d+(\.\d+)?|'[^';\\]*'|"[^";\\]*"|[A-Za-z_][A-Za-z0-9_]*\([^;)*]*\))$`)
 )
 
 // columnDDL renders one column definition; the second result explains a default left out.
+// SECURITY(F-34a9b1b53f): c.Type e c.Default arrivano dal catalogo del database
+// sorgente (controllato da chi possède il source, potenzialmente avversario) e
+// venivano concatenate raw nel DDL eseguito sul target. Ora validiamo che il type
+// sia un identificatore di tipo valido e che il default sia un letterale sicuro.
 func columnDDL(driver string, c tableColumn, forceNullable bool) (string, string) {
+	// Valida il type: solo caratteri آمن per un type SQL (lettere, cifre, spazi,
+	// parentesi per i parametri, virgole, underscore). Rifiuta ; ' " \ e commenti.
+	if !safeSQLTypeRe.MatchString(c.Type) {
+		return quoteSQLIdent(driver, c.Name) + " TEXT", "unsafe column type skipped: " + c.Name
+	}
 	def := quoteSQLIdent(driver, c.Name) + " " + c.Type
 	note := ""
 	if c.Default != nil {
@@ -82,8 +95,10 @@ func columnDDL(driver string, c tableColumn, forceNullable bool) (string, string
 			note = "the default of " + c.Name + " uses a sequence and is not copied"
 		case driver == "mysql" && d != "NULL" && !numericLiteralRe.MatchString(d) && !strings.HasPrefix(strings.ToUpper(d), "CURRENT_"):
 			def += " DEFAULT " + sqlLiteral(d) // MySQL reports string defaults unquoted
-		default:
+		case safeSQLDefaultRe.MatchString(d):
 			def += " DEFAULT " + d
+		default:
+			note = "the default of " + c.Name + " was not copied (unsafe expression)"
 		}
 	}
 	if !c.Nullable && !forceNullable {
@@ -149,6 +164,8 @@ func compareStructure(driver string, plan *syncTablePlan, src, dst tableInfo, ta
 }
 
 func columnKeyword(driver string) string {
+	// SQL Server and Oracle use "ADD <col>" without the COLUMN keyword.
+	// PostgreSQL, MySQL and SQLite accept "ADD COLUMN <col>".
 	if driver == "sqlserver" || driver == "oracle" {
 		return ""
 	}
@@ -166,13 +183,14 @@ func keyList(keys []string) string {
 	return strings.Join(keys, ", ")
 }
 
-// runDDL applies the structure statements of one table. PostgreSQL and SQLite
-// run DDL in a transaction, so a failing statement leaves nothing half done.
+// runDDL applies the structure statements of one table. PostgreSQL, SQLite and
+// SQL Server run DDL in a transaction, so a failing statement leaves nothing
+// half done. Oracle commits DDL implicitly, so statements run one by one.
 func runDDL(ctx context.Context, db *sql.DB, driver string, stmts []string) error {
 	if len(stmts) == 0 {
 		return nil
 	}
-	if driver == "postgres" || driver == "sqlite" {
+	if driver == "postgres" || driver == "sqlite" || driver == "sqlserver" {
 		return inTx(ctx, db, func(tx *sql.Tx) error {
 			for i, s := range stmts {
 				if _, err := tx.ExecContext(ctx, s); err != nil { // NOSONAR -- DDL built from the source catalog with quoted identifiers

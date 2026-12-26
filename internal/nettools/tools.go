@@ -2,15 +2,18 @@ package nettools
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/httputil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 	"github.com/miekg/dns"
@@ -563,6 +566,8 @@ func portScanHandler(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 
 	start := time.Now()
+	dialer := netroute.NetDialer{Timeout: timeout}
+	var unavailable atomic.Bool
 
 	for i, port := range ports {
 		wg.Add(1)
@@ -572,7 +577,10 @@ func portScanHandler(w http.ResponseWriter, r *http.Request) {
 			defer func() { <-sem }()
 
 			address := net.JoinHostPort(req.Host, strconv.Itoa(p))
-			conn, err := net.DialTimeout("tcp", address, timeout)
+			conn, err := dialer.Dial("tcp", address)
+			if errors.Is(err, netroute.ErrUnavailable) {
+				unavailable.Store(true)
+			}
 
 			open := false
 			if err == nil {
@@ -591,6 +599,10 @@ func portScanHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	wg.Wait()
+	if unavailable.Load() { // never report ports as closed when nothing was asked
+		httputil.JSONError(w, netroute.ErrUnavailable.Error(), http.StatusBadGateway)
+		return
+	}
 	elapsed := time.Since(start).Milliseconds()
 
 	resp := portScanResponse{
@@ -647,8 +659,12 @@ func corsTestHandler(w http.ResponseWriter, r *http.Request) {
 		req.Method = "GET"
 	}
 
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	netroute.Apply(transport)
+	defer transport.CloseIdleConnections()
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		Transport: transport,
+		Timeout:   10 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

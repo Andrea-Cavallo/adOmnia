@@ -53,11 +53,11 @@ func TestGeminiProviderComplete(t *testing.T) {
 		if err := json.UnmarshalRead(r.Body, &body); err != nil {
 			t.Error(err)
 		}
-		if strings.Contains(r.URL.RawQuery, "fail") {
+		if strings.Contains(r.Header.Get("x-goog-api-key"), "fail") {
 			_, _ = io.WriteString(w, `{"error":{"message":"quota exceeded"}}`)
 			return
 		}
-		if strings.Contains(r.URL.RawQuery, "garbage") {
+		if strings.Contains(r.Header.Get("x-goog-api-key"), "garbage") {
 			_, _ = io.WriteString(w, `<html>`)
 			return
 		}
@@ -81,6 +81,12 @@ func TestGeminiProviderComplete(t *testing.T) {
 	}
 	if !strings.HasSuffix(transport.seen.URL.Path, "/models/gemini-3.5-flash:generateContent") {
 		t.Fatalf("path %s", transport.seen.URL.Path)
+	}
+	if strings.Contains(transport.seen.URL.RawQuery, "k1") {
+		t.Fatalf("the API key must not travel in the URL query: %s", transport.seen.URL.RawQuery)
+	}
+	if transport.seen.Header.Get("x-goog-api-key") != "k1" {
+		t.Fatalf("the API key must travel in the x-goog-api-key header")
 	}
 	if _, ok := body["systemInstruction"]; !ok {
 		t.Fatalf("system prompt not sent: %v", body)

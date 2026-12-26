@@ -34,6 +34,7 @@ const editing: TableEditing = {
   setCell: noop, revertCell: noop, toggleDelete: noop, addRow: noop, setInsertCell: noop, removeInsert: noop, discard: noop,
   preview: async () => [], apply: async () => {}, browse: EMPTY_BROWSE, browsing: false, more: false, statement: '',
   runBrowse: async () => {}, openTable: async () => {},
+  loadObjects: async () => [], pendingItems: [], enabledCount: 0, toggleExcluded: noop,
 }
 
 it('starts a cell edit from F2 on a focused grid cell', async () => {

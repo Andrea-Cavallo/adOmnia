@@ -4,9 +4,9 @@
 // missing, so a failed fetch never breaks a build (pass --required to make it fatal).
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const RIPGREP_VERSION = '14.1.1'
@@ -62,6 +62,12 @@ function copyLicenses(source, destination) {
   }
 }
 
+// A private, unpredictably named staging directory: a fixed name would let another
+// local user pre-create it (or symlink it) and tamper with the downloaded binary.
+export function makeWorkDir() {
+  return mkdtempSync(join(tmpdir(), 'adomnia-ripgrep-'))
+}
+
 async function main() {
   const key = `${process.platform}-${process.arch}`
   const asset = assets[key]
@@ -72,8 +78,7 @@ async function main() {
     console.log(`ripgrep ${RIPGREP_VERSION} already staged in ${output}`)
     return
   }
-  const work = join(tmpdir(), `adomnia-ripgrep-${process.pid}`)
-  mkdirSync(work, { recursive: true })
+  const work = makeWorkDir()
   try {
     const archive = await downloadVerified(asset, work)
     const extracted = extract(archive, work, output)
@@ -99,8 +104,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`fetch-ripgrep: ${error.message}`)
-  if (required) process.exit(1)
-  console.error('fetch-ripgrep: continuing without a bundled ripgrep (Go engine fallback)')
-})
+// Run only when invoked directly (`node scripts/fetch-ripgrep.mjs`), not when a test imports it.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`fetch-ripgrep: ${error.message}`)
+    if (required) process.exit(1)
+    console.error('fetch-ripgrep: continuing without a bundled ripgrep (Go engine fallback)')
+  })
+}

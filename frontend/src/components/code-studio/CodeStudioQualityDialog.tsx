@@ -1,3 +1,4 @@
+import { projectStorageKey } from '@/lib/code-studio/remoteSession'
 import { useMemo } from 'react'
 import { Gauge, ScanSearch } from 'lucide-react'
 import type { GoIDESession } from '@/lib/code-studio-api'
@@ -46,9 +47,9 @@ export function CodeStudioQualityDialog({ session, open, onClose }: CodeStudioQu
   const reports = useMemo(() => Object.values(mergedReports(diagnostics, lint?.reports)), [diagnostics, lint?.reports])
   const breakdown = useMemo(() => qualityBreakdown(reports), [reports])
   // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps -- lint.result is the invalidation signal: the samples live in localStorage and a finished lint run appends one
-  const samples = useMemo(() => (open ? loadLintSamples(session.project.rootPath) : []), [open, session.project.rootPath, lint?.result])
+  const samples = useMemo(() => (open ? loadLintSamples(projectStorageKey(session.id, session.project.rootPath)) : []), [open, session.id, session.project.rootPath, lint?.result])
   // oxlint-disable-next-line react/memo-dependencies, react-hooks/exhaustive-deps -- runs is the invalidation signal: the flaky history lives in localStorage and a finished test run updates it
-  const flaky = useMemo(() => (open ? flakyRecords(loadFlakyHistory(session.project.rootPath)).size : 0), [open, session.project.rootPath, runs])
+  const flaky = useMemo(() => (open ? flakyRecords(loadFlakyHistory(projectStorageKey(session.id, session.project.rootPath))).size : 0), [open, session.id, session.project.rootPath, runs])
   if (!open) return null
   const trend = debtTrend(samples)
   const errors = reports.reduce((sum, report) => sum + report.diagnostics.filter((item) => item.severity === 1).length, 0)

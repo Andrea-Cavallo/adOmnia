@@ -100,6 +100,8 @@ html.light .code-studio-root .code-studio-run-group,
 }
 .code-studio-icon-button {
   display: inline-grid;
+  grid-auto-flow: column;
+  column-gap: 4px;
   place-items: center;
   flex-shrink: 0;
   border-radius: 6px;

@@ -114,6 +114,8 @@ type debugger struct {
 	exited chan struct{}
 	info   DebugSessionInfo
 	root   string
+	// functionBreakpoints: the adapter declares setFunctionBreakpoints. js-debug does not, and never answers it.
+	functionBreakpoints bool
 	// buildDir ospita il binario compilato da debug adapter, fuori dal progetto; si elimina all'uscita di adapter.
 	buildDir string
 	// detach: allo Stop debug adapter si stacca senza terminare il programma (attach e remote).
@@ -176,6 +178,12 @@ func (m *DebugManager) get(id DebugSessionID) (*debugger, error) {
 // caso dei debugger che aprono una porta scelta da chi avvia (es. debugpy), senza un indirizzo da
 // leggere nell'output.
 func (m *DebugManager) Start(launch Launch) (DebugSessionInfo, error) {
+	keepEndpoint := false
+	defer func() {
+		if !keepEndpoint && launch.Spec.Cleanup != nil {
+			launch.Spec.Cleanup()
+		}
+	}()
 	if launch.Spec.AdapterID == "" || launch.Spec.Launch == nil {
 		return DebugSessionInfo{}, errors.New("incomplete debug adapter specification")
 	}
@@ -183,6 +191,7 @@ func (m *DebugManager) Start(launch Launch) (DebugSessionInfo, error) {
 		if launch.Spec.Address == "" {
 			return DebugSessionInfo{}, errors.New("debug adapter executable missing")
 		}
+		keepEndpoint = true
 		return m.startRemote(launch), nil
 	}
 	if launch.Spec.Address == "" {
@@ -257,6 +266,7 @@ func (m *DebugManager) Start(launch Launch) (DebugSessionInfo, error) {
 	} else {
 		go m.run(session, launch, stdout)
 	}
+	keepEndpoint = true
 	return info, nil
 }
 

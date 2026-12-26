@@ -5,7 +5,10 @@
 package perf
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/http/pprof"
@@ -20,6 +23,18 @@ import (
 const pprofEnv = "ADOMNIA_PPROF"
 
 const defaultPprofAddr = "127.0.0.1:6069"
+
+// pprofToken returns the per-process bearer token for the pprof endpoint;
+// it is a variable so tests can stub it.
+var pprofToken = realPprofToken
+
+func realPprofToken() string {
+	token := make([]byte, 16)
+	if _, err := rand.Read(token); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(token)
+}
 
 // StartPprof exposes net/http/pprof when ADOMNIA_PPROF enables it. Returns the
 // bound address ("" when disabled). The listener is loopback-only in every
@@ -70,7 +85,25 @@ func startPprof(addr string) (string, func(), error) {
 	for _, profile := range rtpprof.Profiles() {
 		mux.Handle("/debug/pprof/"+profile.Name(), pprof.Handler(profile.Name()))
 	}
-	server := &http.Server{Handler: mux}
+	// Loopback is not authentication: another local user must not read heap
+	// dumps. Every request needs the per-process bearer token, printed once to
+	// the log for the developer who opted in.
+	token := pprofToken()
+	if token == "" {
+		_ = listener.Close()
+		return "", nil, fmt.Errorf("listen for pprof on %s: could not generate the bearer token", addr)
+	}
+	bearer := "Bearer " + token
+	log.Printf("[perf] pprof endpoint on %s requires header %q", listener.Addr(), "Authorization: "+bearer)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != bearer {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	server := &http.Server{Handler: handler}
 	go func() {
 		// Serve returns on listener close; a dev-only endpoint must never
 		// take the application down with it.

@@ -107,6 +107,13 @@ type Diagnostic struct {
 	Code     jsonv1.RawMessage `json:"code,omitempty"`
 	Source   string            `json:"source,omitempty"`
 	Message  string            `json:"message"`
+	// RelatedInformation points at the other places involved, often in other files (e.g. the first declaration).
+	RelatedInformation []DiagnosticRelatedInformation `json:"relatedInformation,omitempty"`
+}
+
+type DiagnosticRelatedInformation struct {
+	Location Location `json:"location"`
+	Message  string   `json:"message"`
 }
 
 type PublishDiagnosticsParams struct {

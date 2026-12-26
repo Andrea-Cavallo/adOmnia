@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -63,8 +64,24 @@ var wsMock struct {
 }
 
 var wsMockUpgrader = websocket.Upgrader{
-	CheckOrigin: func(_ *http.Request) bool { return true },
+	// Only the app webview (wails origin) and loopback pages may open the mock WS:
+	// a random website must not drive the local mock server from the browser.
+	CheckOrigin: func(r *http.Request) bool {
+		origin := r.Header.Get("Origin")
+		if origin == "" || origin == "wails://wails" {
+			return true
+		}
+		u, err := url.Parse(origin)
+		if err != nil {
+			return false
+		}
+		host := u.Hostname()
+		return host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".localhost")
+	},
 }
+
+// maxWsMockMessageBytes caps one WS message read and retained in the hit log.
+const maxWsMockMessageBytes = 1 << 20
 
 // ── Condition matching ────────────────────────────────────────────────────────
 
@@ -128,6 +145,7 @@ func wsMockWSHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(maxWsMockMessageBytes)
 	wsMock.clients.Store(conn, struct{}{})
 	defer func() {
 		wsMock.clients.Delete(conn)

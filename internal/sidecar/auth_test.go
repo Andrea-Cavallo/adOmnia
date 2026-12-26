@@ -154,3 +154,33 @@ func TestSecurityAllowsOnlyValidOAuthCallbackWithoutSidecarToken(t *testing.T) {
 		t.Fatalf("protected OAuth status = %d, want %d", protected.Code, http.StatusUnauthorized)
 	}
 }
+
+func TestSecurityQueryTokenRestrictedToStreams(t *testing.T) {
+	if err := InitToken(); err != nil {
+		t.Fatalf("InitToken() error = %v", err)
+	}
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+
+	// GET may carry the token in the query string (EventSource streams).
+	getRec := httptest.NewRecorder()
+	WithSecurity(ok).ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, "/sse/stream?token="+Token(), nil))
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET with query token = %d, want %d", getRec.Code, http.StatusOK)
+	}
+
+	// A state-changing POST must use the header, never the query string.
+	postRec := httptest.NewRecorder()
+	WithSecurity(ok).ServeHTTP(postRec, httptest.NewRequest(http.MethodPost, "/storage/put?token="+Token(), nil))
+	if postRec.Code != http.StatusUnauthorized {
+		t.Fatalf("POST with query token = %d, want %d", postRec.Code, http.StatusUnauthorized)
+	}
+
+	// The header still works for POST.
+	headerRec := httptest.NewRecorder()
+	headerReq := httptest.NewRequest(http.MethodPost, "/storage/put", nil)
+	headerReq.Header.Set("X-Sidecar-Token", Token())
+	WithSecurity(ok).ServeHTTP(headerRec, headerReq)
+	if headerRec.Code != http.StatusOK {
+		t.Fatalf("POST with header token = %d, want %d", headerRec.Code, http.StatusOK)
+	}
+}

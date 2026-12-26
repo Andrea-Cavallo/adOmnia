@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -37,7 +38,7 @@ func TestGenerateLabRendersComposeEnvAndReadme(t *testing.T) {
 	for _, want := range []string{
 		"# Presets: postgres, redis, does-not-exist, kafka+ui",
 		"  postgres:\n    image: postgres:16-alpine\n",
-		"      - \"${POSTGRES_PORT:-5432}:5432\"",
+		"      - \"127.0.0.1:${POSTGRES_PORT:-5432}:5432\"",
 		"      POSTGRES_DB: \"${POSTGRES_DB:-adomnia}\"",
 		"    command: redis-server",
 		"    restart: unless-stopped",
@@ -136,11 +137,12 @@ func TestConnectionLabel(t *testing.T) {
 		{"literal env value", []string{"${PG_PORT}:5432"}, "`localhost:15432`"},
 		{"env referencing env", []string{"${REF}:80"}, "`localhost:80`"},
 		{"unknown env", []string{"${NOPE}:9000"}, "`localhost:9000`"},
-		// Known gap: the ${VAR:-default}:port form used by every preset has three
-		// colon-separated parts, so the README connection column stays empty.
-		{"env with default", []string{"${PG_PORT:-5432}:5432"}, ""},
-		{"plain mapping", []string{"8080:80"}, "`localhost:80`"},
-		{"malformed", []string{"1:2:3"}, ""},
+		{"env with default", []string{"${PG_PORT:-5432}:5432"}, "`localhost:15432`"},
+		{"env with default not in preset env", []string{"${NOPE:-9000}:9000"}, "`localhost:9000`"},
+		{"host IP with env default", []string{"127.0.0.1:${PG_PORT:-5432}:5432"}, "`localhost:15432`"},
+		{"host IP with udp protocol", []string{"127.0.0.1:${PG_PORT:-5432}:5432/udp"}, "`localhost:15432`"},
+		{"plain mapping", []string{"8080:80"}, "`localhost:8080`"},
+		{"no colon", []string{"8080"}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,6 +150,84 @@ func TestConnectionLabel(t *testing.T) {
 				t.Fatalf("connectionLabel = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// F-e1453ba4cc: le password di default dei preset (postgres, root, admin, guest…) sono
+// pubbliche; ogni lab generato deve avere password casuali nel .env, mentre porte e
+// nomi utente restano quelli del preset.
+func TestGenerateLabRandomizesPasswords(t *testing.T) {
+	lab := NewDockerLab()
+	ids := []string{"postgres", "mysql", "mongodb", "redis", "rabbitmq", "grafana"}
+	first := lab.GenerateLab(ids)
+	second := lab.GenerateLab(ids)
+
+	knownDefaults := map[string]bool{
+		"postgres": true, "root": true, "adomnia": true,
+		"admin": true, "redis": true, "guest": true,
+	}
+	for _, key := range []string{
+		"POSTGRES_PASSWORD", "MYSQL_ROOT_PASSWORD", "MYSQL_PASSWORD",
+		"MONGO_PASSWORD", "REDIS_PASSWORD", "RABBITMQ_PASSWORD", "GRAFANA_PASSWORD",
+	} {
+		v1, v2 := envValue(first.EnvContent, key), envValue(second.EnvContent, key)
+		if v1 == "" {
+			t.Errorf("%s missing from generated .env", key)
+			continue
+		}
+		if knownDefaults[v1] {
+			t.Errorf("%s keeps the public default %q", key, v1)
+		}
+		if len(v1) < 20 {
+			t.Errorf("%s too short to be a generated password: %q", key, v1)
+		}
+		if v1 == v2 {
+			t.Errorf("%s is not random across generations: %q", key, v1)
+		}
+	}
+	for key, want := range map[string]string{
+		"POSTGRES_PORT": "5432", "POSTGRES_USER": "postgres", "POSTGRES_DB": "adomnia",
+		"MYSQL_PORT": "3306", "REDIS_PORT": "6379", "GRAFANA_USER": "admin",
+	} {
+		if got := envValue(first.EnvContent, key); got != want {
+			t.Errorf("non-password var %s = %q, want %q", key, got, want)
+		}
+	}
+}
+
+func envValue(env, key string) string {
+	for line := range strings.SplitSeq(env, "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+// Il .env scritto da LabUp contiene le password casuali (non i default pubblici) ed è
+// leggibile solo dal proprietario (0600; su Windows i bit di permesso non sono applicati).
+func TestLabUpWritesRandomizedEnvFile(t *testing.T) {
+	home, _ := useFakeDocker(t)
+	if _, err := NewDockerLab().LabUp([]string{"redis"}); err != nil {
+		t.Fatalf("LabUp: %v", err)
+	}
+	envPath := filepath.Join(home, ".adomnia", "labs", "adomnia-redis", ".env")
+	data, err := os.ReadFile(envPath)
+	if err != nil {
+		t.Fatalf("read .env: %v", err)
+	}
+	password := envValue(string(data), "REDIS_PASSWORD")
+	if password == "" || password == "redis" || len(password) < 20 {
+		t.Errorf("REDIS_PASSWORD nel .env non è una password generata: %q", password)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(envPath)
+		if err != nil {
+			t.Fatalf("stat .env: %v", err)
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Errorf(".env permessi = %o, want 600", info.Mode().Perm())
+		}
 	}
 }
 
@@ -429,5 +509,17 @@ func TestLabRestartAndExecOnlyTouchLabContainers(t *testing.T) {
 	t.Setenv(fakeDockerFailEnv, "ps")
 	if _, err := lab.LabRestart("adomnia-redis", "short"); err == nil {
 		t.Fatal("LabRestart ignored docker ps failure")
+	}
+}
+
+func TestPresetPortsBindLoopbackOnly(t *testing.T) {
+	for id, preset := range getPresets() {
+		for name, service := range preset.Services {
+			for _, port := range service.Ports {
+				if !strings.HasPrefix(port, "127.0.0.1:") {
+					t.Errorf("preset %q service %q publishes %q on all interfaces", id, name, port)
+				}
+			}
+		}
 	}
 }

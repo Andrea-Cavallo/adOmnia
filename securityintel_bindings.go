@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"maps"
 	"path/filepath"
 	"sync"
 	"time"
@@ -55,6 +54,8 @@ type ScanOptionsJSON struct {
 	IncludeOptional bool `json:"includeOptional,omitzero"`
 	// SourceEndpoints sostituisce gli endpoint delle fonti con specchi aziendali.
 	SourceEndpoints map[string]string `json:"sourceEndpoints,omitempty"`
+	// TrustWorkspaceSuppressions applies repo-committed suppressions only after explicit operator opt-in.
+	TrustWorkspaceSuppressions bool `json:"trustWorkspaceSuppressions,omitempty"`
 }
 
 // ScanWorkspace esegue la scansione delle dipendenze del workspace e restituisce il
@@ -82,7 +83,7 @@ func (s *SecurityIntel) ScanWorkspace(root string, optionsJSON string) (string, 
 		Root:         root,
 		Options:      resolveOptionsFrom(options, settings),
 		Ecosystems:   selectedEcosystems(options.Ecosystems, settings.Ecosystems),
-		Suppressions: settings.Suppressions,
+		Suppressions: securityintel.SuppressionsForScan(settings, options.TrustWorkspaceSuppressions),
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), securityScanTimeout)
@@ -366,10 +367,7 @@ func resolveOptionsFrom(options ScanOptionsJSON, settings securityintel.Workspac
 // Un solo motore, adapter per ecosistema: aggiungere package.json o Cargo.toml
 // significa aggiungere una riga qui, non una seconda logica CVE.
 func buildSecurityEngine(options ScanOptionsJSON, settings securityintel.WorkspaceSettings) (*securityintel.Engine, *securityintel.AdvisoryCache) {
-	overrides := map[string]string{}
-	maps.Copy(overrides, settings.SourceEndpoints)
-	maps.Copy(overrides, options.SourceEndpoints)
-	return standard.Engine(securityintelCacheDirectory(), overrides)
+	return standard.Engine(securityintelCacheDirectory(), securityintel.SourceEndpointsForScan(settings, options.SourceEndpoints))
 }
 
 // selectedEcosystems unisce i filtri delle opzioni e della configurazione.

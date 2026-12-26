@@ -47,7 +47,11 @@ func resolve(settings milk.Settings, root string) (milk.Launch, error) {
 	if claude := milk.NativeClaude(exec.LookPath); claude != "" {
 		env = setEnv(env, "CLAUDE_CODE_EXECUTABLE", claude)
 	}
-	for name, value := range settingsEnvironment(root, os.Getenv) {
+	// SECURITY(F-1fb110ff46): lifting SOLO le variabili in adapterEnvVars dai settings file.
+	// Prima si copiavano TUTTE le env da project/local settings nel launch environment, permettendo
+	// a un repo malevolo di settare NODE_OPTIONS=--require ./pwn.js, PATH, LD_PRELOAD ecc. e ottenere
+	// RCE all'avvio dell'adapter. L'allowlist adapterEnvVars esisteva già ma non veniva usata qui.
+	for name, value := range liftedEnv(root, os.Getenv) {
 		env = setEnv(env, name, value)
 	}
 	for name, value := range settings.Env {

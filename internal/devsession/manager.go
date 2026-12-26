@@ -35,6 +35,9 @@ type Hooks struct {
 	RunPort func(runID string) int
 	// ListPorts returns the listening sockets of the machine.
 	ListPorts func() ([]Port, error)
+	// Tunnel maps a port of a service on a Remote SSH server to its local end, 0 while it is not forwarded;
+	// remote is false for a project of this computer.
+	Tunnel func(goSessionID string, port int) (local int, remote bool)
 	// Project returns the service name and folder of a gO session.
 	Project func(goSessionID string) (service, root string)
 }
@@ -258,15 +261,18 @@ var serviceRunKinds = map[string]bool{
 	"main": true, "tomcat": true, "wildfly": true,
 }
 
+// serviceTasks are the Gradle tasks and the package.json scripts that start the application.
+var serviceTasks = map[string]bool{"bootRun": true, "quarkusDev": true, "start": true, "dev": true, "serve": true}
+
 func isServiceRun(kind, command string) bool {
 	if serviceRunKinds[kind] {
 		return true
 	}
-	if kind != "maven" {
+	if kind != "maven" && kind != "command" {
 		return false
 	}
 	for field := range strings.FieldsSeq(command) {
-		if strings.HasSuffix(field, ":run") || strings.HasSuffix(field, ":dev") || strings.HasSuffix(field, ":start") {
+		if strings.HasSuffix(field, ":run") || strings.HasSuffix(field, ":dev") || strings.HasSuffix(field, ":start") || serviceTasks[field] {
 			return true
 		}
 	}
@@ -496,7 +502,15 @@ func (m *Manager) SetPort(id string, port int) error {
 		m.mu.Unlock()
 		return err
 	}
-	session.Port, session.PortSource = port, "manual"
+	if local, remote := m.tunnel(session, port); remote {
+		if local == 0 {
+			m.mu.Unlock()
+			return fmt.Errorf("port %d of the server is not forwarded: forward it in the Ports panel first", port)
+		}
+		session.Port, session.ServerPort, session.PortSource = local, port, "manual"
+	} else {
+		session.Port, session.PortSource = port, "manual"
+	}
 	event := Event{Type: "service.updated", SessionID: id, Payload: cloneSession(session)}
 	m.mu.Unlock()
 	m.publish([]Event{event})

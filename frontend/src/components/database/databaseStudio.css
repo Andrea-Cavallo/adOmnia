@@ -161,3 +161,19 @@
 .db-log-entry strong { color: var(--color-text-1); font-weight: 600; }
 .db-log-entry[data-outcome='refused'] strong, .db-log-entry[data-outcome='error'] strong { color: var(--color-error); }
 .db-log-entry code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--font-mono); }
+
+/* Size the query controls against their pane, including when both explorers are open. */
+.db-query-bar { container: query-bar / inline-size; min-height: 44px; }
+.db-query-tabs { flex: 1 1 204px; scrollbar-width: thin; }
+.db-query-actions { margin-left: auto; max-width: 100%; }
+.db-query-actions select { padding-right: 24px; }
+@container query-bar (max-width: 880px) {
+  .db-query-actions > button:has(.db-action-label) { width: 28px; justify-content: center; padding: 0; }
+  .db-query-actions .db-action-label, .db-tab-connection { display: none; }
+}
+@container query-bar (max-width: 520px) {
+  .db-query-tabs { flex-basis: 100%; }
+  .db-query-actions { width: 100%; }
+  .db-query-actions select { flex: 1 1 86px; }
+  .db-query-actions > div:last-child { margin-left: auto; }
+}

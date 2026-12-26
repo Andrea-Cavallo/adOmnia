@@ -38,7 +38,9 @@ export async function previewReplaceInFiles(files: string[], query: string, repl
   const [{ useCodeStudioStore }, { useCodeStudioLspStore }, { lineEditsFor }] = await Promise.all([import('@/stores/codeStudio'), import('@/stores/codeStudioLsp'), import('./codeStudioAIFix')])
   const changes: GoIDEFileChange[] = []
   let occurrences = 0
+  const sessionId = useCodeStudioStore.getState().activeSessionId
   for (const relativePath of files) {
+    if (useCodeStudioStore.getState().activeSessionId !== sessionId) throw new Error('Nothing was replaced: the active project changed.')
     // oxlint-disable-next-line eslint/no-await-in-loop -- sequential on purpose: documents load one at a time and the change list keeps the file order
     const document = await useCodeStudioStore.getState().ensureDocumentLoaded(relativePath)
     if (!document || document.document.readOnly) continue
@@ -50,7 +52,7 @@ export async function previewReplaceInFiles(files: string[], query: string, repl
     changes.push({ uri: document.document.uri, path: document.document.path, relativePath, documentId: document.document.id, edits, newContent, originalContent: original } as GoIDEFileChange)
   }
   if (changes.length > 0) {
-    useCodeStudioLspStore.setState({ pendingChange: { label: `Replace “${query}” with “${replacement}” · ${occurrences} occurrence${occurrences === 1 ? '' : 's'}`, files: changes } as GoIDEWorkspaceChange })
+    useCodeStudioLspStore.setState({ pendingChange: { label: `Replace “${query}” with “${replacement}” · ${occurrences} occurrence${occurrences === 1 ? '' : 's'}`, files: changes, sessionId } as GoIDEWorkspaceChange })
   }
   return { files: changes.length, occurrences }
 }

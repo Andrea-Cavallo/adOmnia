@@ -52,6 +52,9 @@ func quarkusJarProperties(path string) []SpringProperty {
 		return nil
 	}
 	defer jar.Close()
+	// totalRead bounds the aggregate metadata bytes read from one jar: duplicate-named
+	// entries must not multiply the per-entry cap into an unbounded total.
+	totalRead := 0
 	var model struct {
 		Roots []configDocItem `json:"configRoots"`
 	}
@@ -61,13 +64,20 @@ func quarkusJarProperties(path string) []SpringProperty {
 		} `json:"elements"`
 	}
 	for _, entry := range jar.File {
+		if totalRead > maxQuarkusMetadataBytes {
+			break
+		}
 		switch entry.Name {
 		case "META-INF/quarkus-config-doc/quarkus-config-model.json":
-			if json.Unmarshal(readZipEntry(entry), &model) != nil {
+			data := readZipEntry(entry)
+			totalRead += len(data)
+			if json.Unmarshal(data, &model) != nil {
 				return nil
 			}
 		case "META-INF/quarkus-config-doc/quarkus-config-javadoc.json":
-			_ = json.Unmarshal(readZipEntry(entry), &docs)
+			data := readZipEntry(entry)
+			totalRead += len(data)
+			_ = json.Unmarshal(data, &docs)
 		}
 	}
 	var props []SpringProperty

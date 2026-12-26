@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { clearEntityNotice, showEntityNotice } from '@/lib/entities/notice'
 import { showModule } from '@/lib/moduleRouting'
 import { useAppStore } from '@/stores/app'
@@ -92,7 +93,7 @@ async function revealCandidate(candidate: EndpointCandidate, origin: ApiCodeLink
 async function recentProjectCandidates(input: OpenRequestInCodeStudioInput): Promise<EndpointCandidate[]> {
   const { useCodeStudioStore } = await import('@/stores/codeStudio')
   const { recentProjects, sessions } = useCodeStudioStore.getState()
-  const closed = recentProjects.filter((recent) => recent.available && !sessions.some(({ project }) => samePath(project.rootPath, recent.rootPath)))
+  const closed = recentProjects.filter((recent) => recent.available && !localSessions(sessions).some(({ project }) => samePath(project.rootPath, recent.rootPath)))
   if (closed.length === 0) return []
   showEntityNotice('Searching the recent projects for this endpoint…')
   const snapshots: Record<string, DevSnapshot> = {}
@@ -110,7 +111,7 @@ async function openRecentCandidate(candidate: EndpointCandidate, requestTabId: s
   const { useCodeStudioStore } = await import('@/stores/codeStudio')
   await useCodeStudioStore.getState().openProject(rootPath)
   const { sessions, error } = useCodeStudioStore.getState()
-  const opened = sessions.find(({ project }) => samePath(project.rootPath, rootPath))
+  const opened = localSessions(sessions).find(({ project }) => samePath(project.rootPath, rootPath))
   if (!opened) return showEntityNotice(`Could not open ${candidate.projectName}${error ? `: ${error}` : '.'}`)
   await ensureSnapshots([opened.id])
   await revealCandidate({ ...candidate, sessionId: opened.id }, 'request', requestTabId)

@@ -90,6 +90,16 @@ describe('multi-file refactoring is all or nothing', () => {
     expect(lastError()).toContain('b.go')
   })
 
+  it('drops an answer computed for another project, even with the same paths and text', async () => {
+    loadBuffers({ 'a.go': 'var old = 1\n', 'b.go': 'use old\n' })
+    await applyCodeStudioWorkspaceChange({ ...renameChange(), sessionId: 'ssh~c2~s1' })
+    await applyCodeStudioWorkspaceChange({ ...renameChange(), sessionId: 'ssh~c2~s1' }, true)
+    expect(lsp.setState).not.toHaveBeenCalled()
+    expect(codeStudio.state.ensureDocumentLoaded).not.toHaveBeenCalled()
+    expect(api.createGoIDEFiles).not.toHaveBeenCalled()
+    expect(lastError()).toContain('active project changed')
+  })
+
   it('touches no buffer when a file cannot be opened', async () => {
     loadBuffers({ 'a.go': 'var old = 1\n', 'b.go': null })
     await applyCodeStudioWorkspaceChange(renameChange(), true)

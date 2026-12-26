@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ExternalLink, GitBranch, GitFork, Loader2, RefreshCw, Scissors } from 'lucide-react'
+import { ArrowDown, ArrowUp, CloudDownload, ExternalLink, GitBranch, GitFork, Loader2, RefreshCw, Scissors } from 'lucide-react'
 import * as GitSync from '@/wailsjs/go/main/GitSync'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { pullGoIDERepository, pushGoIDERepository } from '@/lib/code-studio-vcs-api'
+import { isRemoteSessionId, splitRepoPath } from '@/lib/code-studio/remoteSession'
 import { presentGitFailure } from '@/lib/git/gitFailure'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
@@ -57,19 +58,31 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
   }, [repoRoot, sessionId])
 
   useEffect(() => { setOverview(null); void refresh(); return () => { refreshVersion.current++ } }, [refresh])
+  // The branch moved elsewhere (terminal, commit dialog, a push that ended after a reconnect): reload the panel.
+  const position = vcsStatus?.available ? `${vcsStatus.head}:${vcsStatus.ahead}:${vcsStatus.behind}` : ''
+  const seenPosition = useRef(position)
+  useEffect(() => {
+    if (loading || seenPosition.current === position) return // an operation in progress reloads by itself when it ends
+    seenPosition.current = position
+    void refresh()
+  }, [position, refresh, loading])
   const selectedCommit = useMemo(() => overview?.commits.find((commit) => commit.fullHash === selectedHash) ?? null, [overview, selectedHash])
   const toProjectPath = (path: string): string | null => gitPathInProject(session.project.realPath, repoRoot, path)
 
-  const sync = async (kind: 'pull' | 'push') => {
+  const syncAction = (kind: 'fetch' | 'pull' | 'push') => {
+    if (kind === 'fetch') return GitSync.Fetch(repoRoot)
+    return kind === 'pull' ? pullGoIDERepository(sessionId) : pushGoIDERepository(sessionId)
+  }
+  const sync = async (kind: 'fetch' | 'pull' | 'push') => {
     setLoading(true); setError('')
     try {
-      if (kind === 'pull') await pullGoIDERepository(sessionId); else await pushGoIDERepository(sessionId)
+      await syncAction(kind)
       await refresh()
     } catch (reason) {
       setLoading(false)
       await presentGitFailure({
         error: reason, operation: kind, repoPath: repoRoot,
-        retry: () => kind === 'pull' ? pullGoIDERepository(sessionId) : pushGoIDERepository(sessionId),
+        retry: () => syncAction(kind),
         onResolveConflicts: () => onCommand?.('vcs.resolveConflicts'),
         onSettled: refresh,
       })
@@ -106,18 +119,19 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
     } catch (reason) { setError(errorText(reason)) }
   }
 
-  if (!vcsStatus?.available) return <div className="grid h-full place-items-center p-6 text-center text-[12px] text-text-4"><div><GitBranch size={24} className="mx-auto mb-2 opacity-60" /><p>This project is not inside a Git repository.</p></div></div>
+  if (!vcsStatus?.available) return <div className="grid h-full place-items-center p-6 text-center text-[12px] text-text-4"><div><GitBranch size={24} className="mx-auto mb-2 opacity-60" /><p>{isRemoteSessionId(sessionId) && vcsStatus?.reason ? vcsStatus.reason : 'This project is not inside a Git repository.'}</p></div></div>
 
   return (
     <div className="gs-git-panel flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-1 px-2">
         {(['git', 'log', 'worktrees', 'prs'] as const).map((id) => <button key={id} type="button" aria-selected={tab === id} onClick={() => setTab(id)} className={`h-8 border-b-2 px-3 text-[12px] font-medium capitalize ${tab === id ? 'border-accent text-text-1' : 'border-transparent text-text-3 hover:text-text-1'}`}>{TAB_LABEL[id]}</button>)}
-        <select aria-label="Git repository" title={repoRoot} value={repoRoot} disabled={loading} onChange={(event) => { setLoading(true); void useCodeStudioVCSStore.getState().selectRepository(sessionId, event.target.value).catch((reason) => { setError(errorText(reason)); setLoading(false) }) }} className="ml-2 min-w-0 flex-1 rounded border border-border-2 bg-surface-1 px-2 py-1 font-mono text-[10.5px] text-text-2">
-          {repositories.map((root) => <option key={root} value={root}>{root}</option>)}
+        <select aria-label="Git repository" title={splitRepoPath(repoRoot).root} value={repoRoot} disabled={loading} onChange={(event) => { setLoading(true); void useCodeStudioVCSStore.getState().selectRepository(sessionId, event.target.value).catch((reason) => { setError(errorText(reason)); setLoading(false) }) }} className="ml-2 min-w-0 flex-1 rounded border border-border-2 bg-surface-1 px-2 py-1 font-mono text-[10.5px] text-text-2">
+          {repositories.map((root) => <option key={root} value={root}>{splitRepoPath(root).root}</option>)}
         </select>
         <span className="text-[11px] text-text-3">{overview?.status.branch || vcsStatus.branch}</span>
         {(overview?.status.aheadCount ?? vcsStatus.ahead) > 0 && <span className="flex items-center gap-0.5 text-[10.5px] text-success"><ArrowUp size={11} />{overview?.status.aheadCount ?? vcsStatus.ahead}</span>}
         {(overview?.status.behindCount ?? vcsStatus.behind) > 0 && <span className="flex items-center gap-0.5 text-[10.5px] text-warning"><ArrowDown size={11} />{overview?.status.behindCount ?? vcsStatus.behind}</span>}
+        <button type="button" onClick={() => void sync('fetch')} disabled={loading || !overview?.remotes.length} className="code-studio-icon-button h-7 px-2 text-[11px]" title="Fetch from origin without changing files" aria-label="Fetch from origin"><CloudDownload size={12} /> Fetch</button>
         <button type="button" onClick={() => void sync('pull')} disabled={loading} className="code-studio-icon-button h-7 px-2 text-[11px]" title="Pull with rebase and autostash" aria-label="Pull with rebase and autostash"><ArrowDown size={12} /> Pull</button>
         <button type="button" onClick={() => void sync('push')} disabled={loading} className="code-studio-icon-button h-7 px-2 text-[11px]" title="Push current branch" aria-label="Push current branch"><ArrowUp size={12} /> Push</button>
         <button type="button" onClick={() => void openRemote()} disabled={loading || !overview?.remotes.length} className="code-studio-icon-button h-7 w-7" title="Open the repository on its remote host" aria-label="Open on remote"><ExternalLink size={13} /></button>
@@ -155,14 +169,16 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
       </div>}
 
       {tab === 'prs' && overview && <div className="min-h-0 flex-1 overflow-auto">
-        <GitCollaborationSection repoPath={repoRoot} currentBranch={overview.status.branch} branches={overview.branches} remotes={overview.remotes} loading={loading} />
+        {isRemoteSessionId(sessionId)
+          ? <p className="p-4 text-[12px] text-text-4">Pull requests use a token stored on this computer, which is never sent to the server. Open the repository on its remote host instead.</p>
+          : <GitCollaborationSection repoPath={repoRoot} currentBranch={overview.status.branch} branches={overview.branches} remotes={overview.remotes} loading={loading} />}
       </div>}
 
       {tab === 'worktrees' && <div className="min-h-0 flex-1 overflow-auto p-3">
         <p className="mb-3 text-[11.5px] text-text-4">Worktrees belonging to this repository. Each path can be opened as a separate project and keeps its own IDE session.</p>
         <div className="gs-list">{worktrees.map((worktree) => <div key={worktree.path} className="gs-list-row">
           <GitFork size={14} className="text-accent" /><div className="min-w-0 flex-1"><div className="truncate font-mono text-[11.5px] text-text-1">{worktree.path}</div><div className="text-[10.5px] text-text-4">{worktree.detached ? 'detached HEAD' : worktree.branch || 'no branch'} · {worktree.head.slice(0, 10)}</div></div>
-          {worktree.path === repoRoot && <span className="gs-badge text-accent">current repository</span>}
+          {worktree.path === splitRepoPath(repoRoot).root && <span className="gs-badge text-accent">current repository</span>}
         </div>)}</div>
       </div>}
     </div>

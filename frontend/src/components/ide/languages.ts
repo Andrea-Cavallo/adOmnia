@@ -21,6 +21,8 @@ export interface IdeLanguageContribution {
   fileIcon?: (lowerName: string) => IdeFileIcon | undefined
   runTemplates?: readonly RunTemplate[]
   canDebugRun?: (config: GoIDERunConfiguration) => boolean
+  /** Il debugger di questo linguaggio parte anche su un server Remote SSH. */
+  remoteDebug?: boolean
   /** Uguale all'ID del language adapter backend (es. "go"). */
   id: string
   name: string

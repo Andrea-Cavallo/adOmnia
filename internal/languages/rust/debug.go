@@ -162,23 +162,16 @@ func locateAdapter(adapter string) (string, error) {
 	return adapter, nil
 }
 
-// codeLLDBSpec è la parte comune a launch e attach. CodeLLDB non annuncia la porta in alcun modo
-// (provato con v1.12.3: nessun output): si riserva una porta libera di loopback, gli si passa con
-// `--port` e il manager si collega a indirizzo noto (come per debugpy). Era il `ReadyPattern` mai
-// verificato di RS-6.1.
+// codeLLDBSpec is the common part of launch and attach. CodeLLDB speaks DAP over stdio
+// when no --port is passed (its default mode): no unauthenticated loopback TCP endpoint
+// is left open for other local users of the machine to attach to (F-0c9c36d148).
 func codeLLDBSpec(codeLLDB string, request dap.LaunchRequest) (dap.AdapterSpec, error) {
-	port, err := freeLoopbackPort()
-	if err != nil {
-		return dap.AdapterSpec{}, err
-	}
 	return dap.AdapterSpec{
 		AdapterID:        ID,
 		Executable:       codeLLDB,
-		Arguments:        []string{"--port", strconv.Itoa(port)},
 		WorkingDirectory: request.WorkingDirectory,
 		Environment:      append([]string(nil), request.Environment...),
-		Transport:        dap.TCPListen,
-		Address:          "127.0.0.1:" + strconv.Itoa(port),
+		Transport:        dap.Stdio,
 		PanicFunction:    "rust_panic",
 	}, nil
 }

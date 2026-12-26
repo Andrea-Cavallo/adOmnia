@@ -68,7 +68,7 @@ export async function runCodeStudioGenerator(editor: monaco.editor.ICodeEditor, 
   try {
     const result = await GoIDEBindings.GenerateGoCode({ kind, text: document.buffer.replace(/\r\n/g, '\n'), line, testText: testDocument?.buffer.replace(/\r\n/g, '\n') ?? '' })
     if (kind !== 'benchmark' && kind !== 'fuzz') {
-      await applyCodeStudioWorkspaceChange({ label, files: [fileChange(document, result.text ?? '')] } as GoIDEWorkspaceChange)
+      await applyCodeStudioWorkspaceChange({ label, files: [fileChange(document, result.text ?? '')], sessionId: document.document.sessionId } as GoIDEWorkspaceChange)
       report(`${label}: ${result.symbol} generated. Ctrl+Z undoes it.`)
       return
     }
@@ -76,7 +76,7 @@ export async function runCodeStudioGenerator(editor: monaco.editor.ICodeEditor, 
     const change = testDocument
       ? fileChange(testDocument, result.testText ?? '')
       : ({ relativePath: testPath, newContent: result.testText ?? '', edits: [], created: true, uri: '', path: '' } as unknown as GoIDEFileChange)
-    await applyCodeStudioWorkspaceChange({ label, files: [change] } as GoIDEWorkspaceChange)
+    await applyCodeStudioWorkspaceChange({ label, files: [change], sessionId: document.document.sessionId } as GoIDEWorkspaceChange)
     await revealFunction(testPath, result.symbol)
     report(`${label}: ${result.symbol} added to ${testPath}. Missing imports are added on save.`)
   } catch (error) {

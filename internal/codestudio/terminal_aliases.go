@@ -11,5 +11,4 @@ type (
 	TerminalProfile = terminal.TerminalProfile
 )
 
-func NewTerminalManager() *TerminalManager    { return terminal.NewTerminalManager() }
-func ListTerminalProfiles() []TerminalProfile { return terminal.ListTerminalProfiles() }
+func NewTerminalManager() *TerminalManager { return terminal.NewTerminalManager() }

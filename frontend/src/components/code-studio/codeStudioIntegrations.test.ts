@@ -27,8 +27,11 @@ describe('configured Spring datasources', () => {
     }), 'orders-service')
     expect(handoff).toMatchObject({
       name: 'PostgreSQL · orders', driver: 'postgres', host: 'db.internal', port: 5433,
-      database: 'orders', user: 'app', sslMode: 'disable',
+      database: 'orders', user: 'app',
     })
+    // An undeclared sslMode is never invented: the field stays absent instead of
+    // silently downgrading the connection to 'disable'.
+    expect(handoff).not.toHaveProperty('sslMode')
     expect(handoff).not.toHaveProperty('password')
     expect(handoff?.credentialWarning).toContain('application-prod.properties')
     expect(handoff?.credentialWarning).toContain('not imported')

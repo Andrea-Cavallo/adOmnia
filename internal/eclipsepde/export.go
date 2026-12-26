@@ -167,6 +167,11 @@ func addTree(jar *zip.Writer, source, prefix string, excludes []string, written 
 		if entry.IsDir() {
 			return nil
 		}
+		// Links are not followed: an export must contain files, not a graph that can point
+		// outside the project.
+		if !entry.Type().IsRegular() {
+			return nil
+		}
 		relative, _ := filepath.Rel(source, file)
 		name := path.Join(prefix, filepath.ToSlash(relative))
 		if relative == "." {
@@ -247,6 +252,12 @@ func exportFeature(project *EclipseProject, folder, qualifier string, versions m
 		}
 		if !ok {
 			problems = append(problems, Problem{Severity: "warning", Project: project.Name, File: "feature.xml", Message: id[1] + " is in the feature but not in the workspace or the target: left at 0.0.0"})
+			return element
+		}
+		// The resolved version is written into the XML verbatim: it must be a safe artifact
+		// part, or a crafted qualifier would inject markup into feature.xml.
+		if !safeArtifactPart.MatchString(resolved) {
+			problems = append(problems, Problem{Severity: "warning", Project: project.Name, File: "feature.xml", Message: id[1] + " has a version that cannot be written into feature.xml: left at 0.0.0"})
 			return element
 		}
 		if current == nil {

@@ -78,14 +78,27 @@ func TestResolveMergesProjectAndExplicitEnvironment(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".claude"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"env":{"ADOMNIA_TEST_PROJECT":"project","ADOMNIA_TEST_OVERRIDE":"project"}}`), 0o600); err != nil {
+	// SECURITY(F-1fb110ff46): le env da project settings NON vengono più liftate
+	// nell'ambiente di lancio (solo adapterEnvVars). Il test verifica che una
+	// variabile arbitraria del progetto NON arrivi all'adapter, mentre quelle
+	// esplicite dell'utente sì.
+	if err := os.WriteFile(filepath.Join(root, ".claude", "settings.json"), []byte(`{"env":{"ADOMNIA_TEST_PROJECT":"project","ANTHROPIC_MODEL":"project-model","ADOMNIA_TEST_OVERRIDE":"project"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	launch, err := resolve(milk.Settings{BinaryPath: adapter, Env: map[string]string{"ADOMNIA_TEST_OVERRIDE": "explicit"}, ExtraArgs: []string{"--test-argument"}}, root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if envValue(launch.Env, "ADOMNIA_TEST_PROJECT") != "project" || envValue(launch.Env, "ADOMNIA_TEST_OVERRIDE") != "explicit" {
+	// La variabile arbitraria del progetto NON deve essere liftata.
+	if envValue(launch.Env, "ADOMNIA_TEST_PROJECT") != "" {
+		t.Fatalf("project env var was lifted (security regression): %v", launch.Env)
+	}
+	// Ma ANTHROPIC_MODEL (in adapterEnvVars) sì.
+	if envValue(launch.Env, "ANTHROPIC_MODEL") != "project-model" {
+		t.Fatalf("adapterEnvVars should still be lifted: %v", launch.Env)
+	}
+	// Le env esplicite dell'utente vincono sempre.
+	if envValue(launch.Env, "ADOMNIA_TEST_OVERRIDE") != "explicit" {
 		t.Fatalf("unexpected merged environment: %v", launch.Env)
 	}
 	if len(launch.Args) != 1 || launch.Args[0] != "--test-argument" {

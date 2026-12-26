@@ -43,6 +43,10 @@ The reproducible steps for every row live in
 
 ## New This Cycle
 
+### Code Studio Remote SSH workspace — implemented (issue #420, 2026-12-24)
+
+A folder that lives only on a Linux server (amd64 or arm64) opens in Code Studio from Windows over the system OpenSSH client: host key confirmed against `known_hosts`, a helper copied over SSH and checked against its digest, then editing, search, terminals, run/test, Git, gopls and Delve all running on the server, with no mount, sync or local fallback. Remote loopback ports can be forwarded and opened in the API Workspace. Covered by fixture tests against real sshd containers (amd64, arm64 under emulation) and a WSL2 VM, plus an in-app acceptance from a PC without Go, gopls, Delve or Git. Guides: [REMOTE-SSH.md](REMOTE-SSH.md), [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md). Open: languages other than Go in a remote session (in progress, separate work), a real Raspberry Pi board, a real LAN/WAN and packet loss.
+
 ### Agent-controlled IDE and selective AI diff review (2026-11-15)
 
 Implemented in the working tree: local authenticated MCP-to-desktop bridge for editor locations,

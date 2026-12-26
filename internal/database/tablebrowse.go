@@ -117,8 +117,84 @@ func filterSQL(driver string, col tableColumn, f columnFilter, mark func(tableCo
 			marks[i] = p
 		}
 		return q + " IN (" + strings.Join(marks, ", ") + ")", nil
+	case "regex", "fulltext", "jsonpath":
+		return engineFilterSQL(driver, col, f, mark)
 	}
 	return "", fmt.Errorf("unknown filter operator %q", f.Op)
+}
+
+// engineFilterSQL builds the predicates whose syntax belongs to each engine. The value is bound, never interpolated.
+func engineFilterSQL(driver string, col tableColumn, f columnFilter, mark func(tableColumn, any) (string, error)) (string, error) {
+	needs := map[string]string{"regex": "a pattern", "fulltext": "a term", "jsonpath": "a path"}[f.Op]
+	if f.Value == nil || fmt.Sprint(f.Value) == "" {
+		return "", fmt.Errorf("%s filter on %s needs %s", f.Op, col.Name, needs)
+	}
+	p, err := mark(tableColumn{Name: col.Name, Type: "text", Nullable: true}, fmt.Sprint(f.Value))
+	if err != nil {
+		return "", err
+	}
+	q := quoteSQLIdent(driver, col.Name)
+	predicate := ""
+	switch f.Op {
+	case "regex":
+		predicate = regexSQL(driver, q, p)
+	case "fulltext":
+		predicate = fullTextSQL(driver, q, p)
+	case "jsonpath":
+		predicate = jsonPathSQL(driver, q, p)
+	}
+	if predicate == "" {
+		return "", fmt.Errorf("%s filter is not supported for %s", f.Op, driver)
+	}
+	return predicate, nil
+}
+
+func regexSQL(driver, q, p string) string {
+	switch driver {
+	case "postgres":
+		return textExpr(driver, q) + " ~ " + p
+	case "mysql":
+		return textExpr(driver, q) + " REGEXP " + p
+	case "sqlite":
+		return q + " REGEXP " + p
+	case "oracle":
+		return "REGEXP_LIKE(" + textExpr(driver, q) + ", " + p + ")"
+	case "sqlserver":
+		return textExpr(driver, q) + " LIKE " + p // SQL Server has no regex: LIKE pattern fallback
+	}
+	return ""
+}
+
+func fullTextSQL(driver, q, p string) string {
+	switch driver {
+	case "postgres":
+		return "to_tsvector('simple', " + textExpr(driver, q) + ") @@ plainto_tsquery('simple', " + p + ")"
+	case "mysql":
+		return "MATCH(" + q + ") AGAINST (" + p + " IN NATURAL LANGUAGE MODE)"
+	case "sqlserver":
+		return "CONTAINS(" + q + ", " + p + ")"
+	case "oracle":
+		return "CONTAINS(" + q + ", " + p + ") > 0"
+	case "sqlite":
+		return q + " IN (SELECT rowid FROM " + q + "_fts WHERE " + q + "_fts MATCH " + p + ")"
+	}
+	return ""
+}
+
+func jsonPathSQL(driver, q, p string) string {
+	switch driver {
+	case "postgres":
+		return q + " @> " + p + "::jsonb"
+	case "mysql":
+		return "JSON_CONTAINS_PATH(" + q + ", 'one', " + p + ")"
+	case "sqlite":
+		return "json_extract(" + q + ", " + p + ") IS NOT NULL"
+	case "sqlserver":
+		return "JSON_VALUE(" + q + ", " + p + ") IS NOT NULL"
+	case "oracle":
+		return "JSON_EXISTS(" + q + ", " + p + ")"
+	}
+	return ""
 }
 
 // textExpr turns a column into text for LIKE, whatever its type.

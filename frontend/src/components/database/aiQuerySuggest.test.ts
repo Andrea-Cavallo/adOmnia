@@ -106,7 +106,7 @@ describe('suggestQueryWithAI secret literals', () => {
     }).catch(() => undefined)
     expect(sent).not.toContain('hunter2hunter2')
     expect(sent).not.toContain('abcd1234')
-    expect(sent).toContain('"password":"<redacted>"')
+    expect(sent).toMatch(/"password":"(?:<redacted>|ADOMNIA_REDACTED_\d+)"/)
     expect(sent).toContain('"note":"keep"')
     await suggestQueryWithAI({ driver: 'postgres', intent: 'x', currentQuery: "UPDATE u SET password='pw', db_password = \"p\"", schema })
     expect(sent).not.toContain("'pw'")

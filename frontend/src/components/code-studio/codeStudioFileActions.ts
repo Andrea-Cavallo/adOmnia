@@ -1,6 +1,7 @@
 import { createGoIDEDirectory, createGoIDEFiles, deleteGoIDEPath, duplicateGoIDEPath, moveGoIDEPath, revealGoIDEPath } from '@/lib/code-studio-api'
 import { confirm } from '@/lib/confirmDialog'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { javaNameError, javaPackageOfDirectory, javaSourceTemplate, type JavaEntryKind } from '@/lib/code-studio/javaCommands'
 
 export type CodeStudioJavaEntryAction = 'newJavaClass' | 'newJavaInterface' | 'newJavaEnum' | 'newJavaRecord' | 'newJavaPackage'
@@ -174,11 +175,22 @@ export async function createGitignore(sessionId: string, target: string, templat
   return ok
 }
 
+/** Host and remote root for a Remote SSH session, so a destructive confirmation names the server it acts on. */
+export function remoteTargetDetails(sessionId: string): { label: string; value: string; mono: true }[] {
+  const connectionId = connectionOfSession(sessionId)
+  if (!connectionId) return []
+  const host = useRemoteSSHStore.getState().statuses[connectionId]?.label ?? connectionId
+  const project = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)?.project
+  return [{ label: 'Host', value: host, mono: true }, { label: 'Remote root', value: project?.realPath || project?.rootPath || '', mono: true }]
+}
+
 export async function deletePathWithConfirm(sessionId: string, relativePath: string, directory: boolean): Promise<void> {
+  const remote = remoteTargetDetails(sessionId)
+  const where = remote.length ? 'the server' : 'disk'
   const ok = await confirm({
     title: `Delete ${directory ? 'folder' : 'file'}?`,
-    message: directory ? 'The folder and everything inside it will be deleted from disk.' : 'The file will be deleted from disk.',
-    details: [{ label: 'Path', value: relativePath, mono: true }, { label: 'Recovery', value: 'Text files are kept in Local History' }],
+    message: directory ? `The folder and everything inside it will be deleted from ${where}.` : `The file will be deleted from ${where}.`,
+    details: [...remote, { label: 'Path', value: relativePath, mono: true }, { label: 'Recovery', value: remote.length ? 'Text files stay in the server session Local History until disconnect' : 'Text files are kept in Local History' }],
     confirmLabel: 'Delete',
     variant: 'danger',
   })

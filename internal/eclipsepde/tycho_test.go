@@ -100,9 +100,31 @@ func TestTychoTargetReadsTheRepositoriesOfAParentPom(t *testing.T) {
 	}
 }
 
-// TestTychoTargetFollowsTheDefaultParentPath covers the standard Maven layout: pom.xml in a
-// module, the parent one folder up with no <relativePath> element.
-func TestTychoTargetFollowsTheDefaultParentPath(t *testing.T) {
+// TestTychoTargetFollowsTheDefaultParentPathInsideTheProject covers the standard Maven layout
+// when the whole reactor is opened: a pom inside the project inherits from the pom one folder
+// up, which is still inside the project.
+func TestTychoTargetFollowsTheDefaultParentPathInsideTheProject(t *testing.T) {
+	root := t.TempDir()
+	writePom(t, root, `<project>
+  <parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version><relativePath>module/pom.xml</relativePath></parent>
+</project>`)
+	writeText(t, filepath.Join(root, "module", "pom.xml"), `<project>
+  <parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent>
+  <repositories><repository><id>kepler</id><layout>p2</layout><url>https://download.eclipse.org/releases/kepler</url></repository></repositories>
+</project>`)
+
+	target, err := ReadTychoTarget(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(target.Repositories) != 1 || target.Repositories[0].URL != "https://download.eclipse.org/releases/kepler" {
+		t.Fatalf("repositories = %+v", target.Repositories)
+	}
+}
+
+// TestTychoTargetDoesNotReadAParentAboveTheProject: opening a module directly must not follow
+// the default parent one folder up, because it is outside the opened project.
+func TestTychoTargetDoesNotReadAParentAboveTheProject(t *testing.T) {
 	base := t.TempDir()
 	writeText(t, filepath.Join(base, "pom.xml"), `<project>
   <repositories><repository><id>kepler</id><layout>p2</layout><url>https://download.eclipse.org/releases/kepler</url></repository></repositories>
@@ -115,12 +137,45 @@ func TestTychoTargetFollowsTheDefaultParentPath(t *testing.T) {
   <parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent>
 </project>`)
 
-	target, err := ReadTychoTarget(child)
-	if err != nil {
+	if _, err := ReadTychoTarget(child); err == nil {
+		t.Fatal("a parent above the opened project must not be read")
+	}
+}
+
+// TestTychoTargetConfinesTheParentPomToTheProject: a pom of the opened project cannot make
+// adOmnia read parent poms outside it, neither with ".." nor with an absolute relativePath.
+func TestTychoTargetConfinesTheParentPomToTheProject(t *testing.T) {
+	base := t.TempDir()
+	outsidePom := `<project>
+  <repositories><repository><id>outside</id><layout>p2</layout><url>https://example.test/outside</url></repository></repositories>
+</project>`
+	// Two poms outside the opened project: one folder up and two folders up.
+	writeText(t, filepath.Join(base, "a", "pom.xml"), outsidePom)
+	writeText(t, filepath.Join(base, "pom.xml"), outsidePom)
+	root := filepath.Join(base, "a", "b")
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if len(target.Repositories) != 1 || target.Repositories[0].URL != "https://download.eclipse.org/releases/kepler" {
-		t.Fatalf("repositories = %+v", target.Repositories)
+	ownRepositories := `<repositories><repository><id>kepler</id><layout>p2</layout><url>https://download.eclipse.org/releases/kepler</url></repository></repositories>`
+	cases := map[string]string{
+		"parent one level up": `<relativePath>../pom.xml</relativePath>`,
+		"relative escape":     `<relativePath>../../pom.xml</relativePath>`,
+		"absolute path":       `<relativePath>` + filepath.Join(base, "pom.xml") + `</relativePath>`,
+	}
+	for name, relativePath := range cases {
+		t.Run(name, func(t *testing.T) {
+			writeText(t, filepath.Join(root, "pom.xml"), `<project>
+  <parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version>`+relativePath+`</parent>
+  `+ownRepositories+`
+</project>`)
+			target, err := ReadTychoTarget(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(target.Repositories) != 1 || target.Repositories[0].ID != "kepler" {
+				t.Fatalf("the parent outside the project must not be read: %+v", target.Repositories)
+			}
+		})
 	}
 }
 

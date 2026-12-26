@@ -3,6 +3,7 @@ package docker
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json/v2"
 	"fmt"
 	"os"
@@ -121,10 +122,23 @@ func (d *DockerLab) GenerateLab(ids []string) *LabOutput {
 		}
 	}
 	merged := mergePresets(selected)
+	randomizeLabPasswords(merged.env)
 	return &LabOutput{
 		ComposeContent: renderCompose(ids, merged),
 		EnvContent:     renderEnvFile(ids, merged.env),
 		ReadmeContent:  renderLabReadme(selected),
+	}
+}
+
+// randomizeLabPasswords sostituisce i valori delle chiavi password del lab con password
+// casuali generate per questa generazione: i default dei preset (postgres, root, admin,
+// guest…) sono pubblici, quindi le credenziali reali vivono solo nel .env del lab,
+// scritto con permessi 0600. Porte e nomi utente restano quelli del preset.
+func randomizeLabPasswords(env map[string]string) {
+	for key := range env {
+		if strings.HasSuffix(strings.ToUpper(key), "PASSWORD") {
+			env[key] = rand.Text()
+		}
 	}
 }
 
@@ -143,7 +157,8 @@ func (d *DockerLab) LabUp(ids []string) (*LabRunResult, error) {
 	if err := os.WriteFile(composePath, []byte(lab.ComposeContent), 0644); err != nil {
 		return nil, fmt.Errorf("failed to write compose file: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(lab.EnvContent), 0644); err != nil {
+	// Il .env contiene le password del lab: solo il proprietario può leggerlo.
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(lab.EnvContent), 0600); err != nil {
 		return nil, fmt.Errorf("failed to write .env file: %w", err)
 	}
 	if err := writeLabSupportFiles(dir, ids); err != nil {

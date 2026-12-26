@@ -448,8 +448,8 @@ export function ReadLogFile(filename: string): $CancellablePromise<string> {
     return $Call.ByID(1213777519, filename);
 }
 
-export function ReadMarkdownFile(path: string): $CancellablePromise<string> {
-    return $Call.ByID(2283889154, path);
+export function ReadMarkdownFile(root: string, path: string): $CancellablePromise<string> {
+    return $Call.ByID(2283889154, root, path);
 }
 
 export function RecordFrontendLog(level: string, message: string): $CancellablePromise<void> {
@@ -617,8 +617,8 @@ export function WriteMarkdownAgentGraph(root: string, content: string): $Cancell
     return $Call.ByID(3325475990, root, content);
 }
 
-export function WriteMarkdownFile(path: string, content: string): $CancellablePromise<void> {
-    return $Call.ByID(1075399659, path, content);
+export function WriteMarkdownFile(root: string, path: string, content: string): $CancellablePromise<void> {
+    return $Call.ByID(1075399659, root, path, content);
 }
 
 // Private type creation functions

@@ -59,6 +59,11 @@ func scanMCPProjectRoutes(project string) (devcontext.Snapshot, []devcontext.Ent
 }
 
 func (s *mcpServer) collectionCreateFromCode(project, requested, name, baseURL string) (string, error) {
+	// SECURITY(F-4f8f9b4434): this tool writes collection.json on disk, so it needs
+	// the explicit --write opt-in like the sibling write tools.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	snapshot, routes, err := scanMCPProjectRoutes(project)
 	if err != nil {
 		return "", err
@@ -106,6 +111,10 @@ func (s *mcpServer) collectionCreateFromCode(project, requested, name, baseURL s
 }
 
 func (s *mcpServer) collectionUpsertRequest(requested, folderPath string, raw jsonv1.RawMessage) (string, error) {
+	// SECURITY(F-4f8f9b4434): persists the request into collection.json on disk.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", fmt.Errorf("request is required")
 	}
@@ -167,6 +176,10 @@ func (p scriptPatch) apply(scripts requestcontract.Scripts) requestcontract.Scri
 // collectionSetRequestScripts edits the request as stored (not as resolved), so values
 // inherited from folders are never baked into it.
 func (s *mcpServer) collectionSetRequestScripts(requested, id string, patch scriptPatch) (string, error) {
+	// SECURITY(F-4f8f9b4434): persists the scripts into collection.json on disk.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return "", fmt.Errorf("id is required")
@@ -214,6 +227,10 @@ func findMCPNode(nodes []collectionfs.Node, id string) (collectionfs.Node, bool)
 }
 
 func (s *mcpServer) collectionDeleteRequest(requested, id string) (string, error) {
+	// SECURITY(F-4f8f9b4434): rewrites collection.json on disk.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return "", fmt.Errorf("id is required")

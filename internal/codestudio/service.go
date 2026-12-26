@@ -2,7 +2,6 @@
 package codestudio
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -19,6 +18,8 @@ import (
 )
 
 type Service struct {
+	// refuseRunTargets is set in the Remote SSH helper (RefuseRunTargets).
+	refuseRunTargets atomic.Bool
 	// serviceTaps raccoglie l'output dei servizi avviati dalle verifiche dei task (SessionID → *serviceTap).
 	serviceTaps sync.Map
 	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).
@@ -78,7 +79,7 @@ type Service struct {
 	watcher       *WatchManager
 	// searches are the streaming Find in Files jobs (search_stream.go).
 	searchesMu sync.Mutex
-	searches   map[string]context.CancelFunc
+	searches   map[string]searchJob
 	// previews è il Live Server: server statici e dev server dei progetti web, uno per anteprima e sessione.
 	previews       *preview.Manager
 	previewConfigs previewConfigStore
@@ -226,6 +227,7 @@ func (s *Service) languageInfos() []language.Info {
 
 // Shutdown arresta le risorse possedute dal dominio in ordine sicuro.
 func (s *Service) Shutdown() {
+	s.cancelSearches(func(string, searchJob) bool { return true })
 	s.workspace.CancelDetections()
 	s.warmer.stopAll()
 	s.previews.Shutdown()

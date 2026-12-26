@@ -28,7 +28,9 @@ export function traceTreeRows<T extends TraceTreeSpan>(spans: T[]): Array<{ span
   })
 
   const result: Array<{ span: T; depth: number }> = []
+  const MAX_DEPTH = 256
   const visit = (index: number, depth: number) => {
+    if (depth > MAX_DEPTH) return // attacker-shaped trees must not overflow the call stack
     result.push({ span: spans[index], depth })
     for (const child of children[index]) visit(child, depth + 1)
   }

@@ -137,7 +137,9 @@ func (m *ToolchainManager[K]) refreshEnvironment(sessionID K, projectRoot string
 	config := m.Configuration(sessionID)
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), envQueryTimeout)
-	output, err := sdk.Query(ctx, "Go", info.GoBinary, neutralDirectory(), config.Environment, append([]string{"env"}, toolchainEnvKeys...)...)
+	// GOTOOLCHAIN=local: a background `go env` in the shared temp directory must
+	// never trigger a toolchain download chosen by another local user.
+	output, err := sdk.Query(ctx, "Go", info.GoBinary, neutralDirectory(), queryEnvLocalToolchain(config.Environment), append([]string{"env"}, toolchainEnvKeys...)...)
 	cancel()
 	elapsed := time.Since(started)
 	updated := info

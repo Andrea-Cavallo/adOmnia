@@ -89,6 +89,7 @@ export function SecurityCenterPanel() {
   const [workspace, setWorkspace] = useState('')
   const [offline, setOffline] = useState(false)
   const [allowProcesses, setAllowProcesses] = useState(false)
+  const [trustSuppressions, setTrustSuppressions] = useState(false)
   const [query, setQuery] = useState('')
   const [band, setBand] = useState<SecurityBand | 'all'>('all')
   const [ecosystem, setEcosystem] = useState<SecurityEcosystem | 'all'>('all')
@@ -128,6 +129,7 @@ export function SecurityCenterPanel() {
         offline,
         allowProcesses: allowProcesses || forceDeep,
         includePluginDependencies: true,
+        trustWorkspaceSuppressions: trustSuppressions,
       })
       setReport(result)
       setSelected(null)
@@ -136,7 +138,7 @@ export function SecurityCenterPanel() {
     } finally {
       setScanning(false)
     }
-  }, [workspace, offline, allowProcesses])
+  }, [workspace, offline, allowProcesses, trustSuppressions])
 
   const scan = useCallback(() => runScan(false), [runScan])
 
@@ -235,6 +237,7 @@ Command: ${plan.command}`, confirmLabel: 'Rebuild' })
         <div className="sec-bar">
           <SecurityProjectPicker value={workspace} onChange={setWorkspace} className="min-w-[340px] flex-1" />
           <button type="button" className="sec-switch" aria-pressed={offline} onClick={() => setOffline((value) => !value)} title="Offline: only the local advisory database is consulted">Offline</button>
+          <button type="button" className="sec-switch" aria-pressed={trustSuppressions} onClick={() => setTrustSuppressions((value) => !value)} title="Explicitly trust suppressions committed in this repository's .adomnia/dependency-security.json for this scan">Trust repo suppressions</button>
           <button type="button" className="sec-switch" aria-pressed={allowProcesses} onClick={() => setAllowProcesses((value) => !value)} title="Deep analysis lets adOmnia run govulncheck (and mvn) on this machine to find out which vulnerable code your project really calls">Deep analysis</button>
           <label className="sec-field">
             <Search size={13} aria-hidden="true" />
@@ -382,7 +385,7 @@ Command: ${plan.command}`, confirmLabel: 'Rebuild' })
           finding={selected}
           report={report}
           workspace={report.workspace || workspace}
-          scanOptions={{ offline, allowProcesses }}
+          scanOptions={{ offline, allowProcesses, trustWorkspaceSuppressions: trustSuppressions }}
           onClose={() => setSelected(null)}
         />
       )}

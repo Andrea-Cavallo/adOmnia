@@ -9,6 +9,7 @@ import { resolveSecret, resolveVaultReferences } from '@/lib/vaultRefs'
 import { toHTTPExecPayload, type HTTPExecPayload, type ResolvedRequest } from '@/lib/requestExecutionContract'
 import { validatePSD2Request } from '@/lib/psd2Validation'
 import { ExecuteHTTP, CancelHTTP } from '../wailsjs/go/main/App'
+import { RequestRoute } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh'
 
 export interface SendOptions {
   signal?: AbortSignal
@@ -169,14 +170,16 @@ export async function sendRequest(
   if (opts?.signal?.aborted) return errResp('CANCELED', 'Request cancelled')
   const prepared = await prepareExecution(request, vars)
   if (prepared.kind === 'error') return prepared.response
-  if (prepared.kind === 'browser') {
+  if (prepared.kind === 'browser' && !await RequestRoute()) {
     return sendViaBrowserFetch(prepared.method, prepared.fullUrl, prepared.headers, prepared.body, prepared.settings, prepared.timeout, prepared.followRedirects, opts?.signal)
   }
 
-  const onAbort = () => { void CancelHTTP(prepared.reqId) }
+  // The webview can only connect from this computer: over an SSH route the upload goes through Go.
+  const exec = prepared.kind === 'browser' ? await uploadPayload(prepared) : prepared.exec
+  const onAbort = () => { void CancelHTTP(exec.id) }
   opts?.signal?.addEventListener('abort', onAbort)
   try {
-    const respJSON = await ExecuteHTTP(JSON.stringify(prepared.exec))
+    const respJSON = await ExecuteHTTP(JSON.stringify(exec))
     return responseFromGo(JSON.parse(respJSON) as GoHTTPResponse, prepared.fullUrl)
   } catch (e) {
     if (opts?.signal?.aborted) return errResp('CANCELED', 'Request cancelled')
@@ -184,6 +187,23 @@ export async function sendRequest(
     return errResp('ERR', msg)
   } finally {
     opts?.signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+async function uploadPayload(prepared: Extract<PreparedExecution, { kind: 'browser' }>): Promise<HTTPExecPayload & { bodyBase64: string }> {
+  const { settings } = prepared
+  const encoded = new Response(prepared.body) // writes the multipart body and its boundary
+  const { bytesToBase64 } = await import('@/lib/pdf/pdfProjects')
+  const headers = Object.fromEntries(Object.entries(prepared.headers).filter(([name]) => name.toLowerCase() !== 'content-type'))
+  return {
+    id: uid(), method: prepared.method as HTTPExecPayload['method'], url: prepared.fullUrl,
+    headers: { ...headers, 'Content-Type': encoded.headers.get('content-type') ?? 'multipart/form-data' },
+    body: '', bodyBase64: bytesToBase64(new Uint8Array(await encoded.arrayBuffer())),
+    timeoutMs: prepared.timeout || settings.defaultTimeoutMs || 30000,
+    followRedirects: prepared.followRedirects ?? settings.followRedirects, maxRedirects: settings.maxRedirects ?? 10,
+    stripAuthOnRedirect: settings.stripAuthOnRedirect ?? true, skipTlsVerify: settings.skipCertVerify ?? false,
+    clientCertPem: settings.clientCertPem ?? '', clientCertPassphrase: settings.clientCertPassphrase ?? '',
+    hostsMap: useHostsStore.getState().getActiveEntries().map(({ host, ip, enabled }) => ({ host, ip, enabled })),
   }
 }
 

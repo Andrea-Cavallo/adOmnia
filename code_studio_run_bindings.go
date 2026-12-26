@@ -123,8 +123,8 @@ func (g *GoIDE) StartConfiguredRun(sessionID, configID string, secrets map[strin
 }
 
 // ListTerminalProfiles rileva le shell disponibili (PowerShell, cmd, Git Bash, distro WSL, zsh…).
-func (g *GoIDE) ListTerminalProfiles() []codestudio.TerminalProfile {
-	return codestudio.ListTerminalProfiles()
+func (g *GoIDE) ListTerminalProfiles(sessionID string) ([]codestudio.TerminalProfile, error) {
+	return g.service.ListTerminalProfiles(sessionID)
 }
 
 // ListRemoteTargets elenca gli ambienti in cui eseguire run e test: distro WSL, host SSH, container.

@@ -11,7 +11,9 @@ import (
 )
 
 // DelveModule è il modulo che `go install` usa per installare Delve nella cartella strumenti.
-const DelveModule = "github.com/go-delve/delve/cmd/dlv@latest"
+// Versione pinnata (non @latest): l'integrità è comunque verificata dalla checksum database di Go,
+// ma il pin evita che un aggiornamento mutevole cambi il binario tra una sessione e l'altra.
+const DelveModule = "github.com/go-delve/delve/cmd/dlv@v1.28.0"
 
 // DelveInfo descrive il binario dlv trovato per la sessione.
 type DelveInfo struct {

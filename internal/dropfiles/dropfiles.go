@@ -4,6 +4,7 @@ package dropfiles
 import (
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,12 +48,23 @@ func Read(paths []string) ([]File, error) {
 		}
 		cleaned := filepath.Clean(path)
 		name := filepath.Base(cleaned)
-		info, err := os.Stat(cleaned)
+		// Open first and run every check on the opened handle: the path is not
+		// re-resolved between the checks and the read (no TOCTOU), and non-regular
+		// files (devices, FIFOs, sockets) are refused outright.
+		f, err := os.Open(cleaned)
+		if err != nil {
+			return nil, fmt.Errorf("could not read dropped file %q: %w", name, err)
+		}
+		defer f.Close()
+		info, err := f.Stat()
 		if err != nil {
 			return nil, fmt.Errorf("could not read dropped file %q: %w", name, err)
 		}
 		if info.IsDir() {
 			return nil, fmt.Errorf("%s is a folder; drop a supported file instead", name)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a regular file", name)
 		}
 		if info.Size() > maxBytes {
 			return nil, fmt.Errorf("%s is too large to import from drag and drop", name)
@@ -60,9 +72,12 @@ func Read(paths []string) ([]File, error) {
 		if !Supported(info.Name()) {
 			return nil, fmt.Errorf("%s is not a supported drag-and-drop file type", name)
 		}
-		data, err := os.ReadFile(cleaned)
+		data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 		if err != nil {
 			return nil, fmt.Errorf("could not read dropped file %q: %w", name, err)
+		}
+		if len(data) > maxBytes {
+			return nil, fmt.Errorf("%s is too large to import from drag and drop", name)
 		}
 		entry := File{Name: name, Path: cleaned}
 		if isBinary(name) {

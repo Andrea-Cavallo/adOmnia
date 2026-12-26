@@ -7,8 +7,10 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,6 +104,13 @@ func (b *BrowserDebug) ListTargets(port int) ([]DebugTarget, error) {
 // ConnectToTarget connects to a specific target by its WebSocket URL.
 // This allows connecting to any open tab, not just the first one.
 func (b *BrowserDebug) ConnectToTarget(wsURL string) error {
+	return b.connectToTarget(wsURL, 0)
+}
+
+// connectToTarget dials an explicit loopback URL. A positive expectedPort is
+// required for URLs obtained from a CDP /json responder, so that responder
+// cannot redirect the connection to a different debug endpoint.
+func (b *BrowserDebug) connectToTarget(wsURL string, expectedPort int) error {
 	b.mu.Lock()
 	if b.connected {
 		b.mu.Unlock()
@@ -111,6 +120,9 @@ func (b *BrowserDebug) ConnectToTarget(wsURL string) error {
 
 	if wsURL == "" {
 		return fmt.Errorf("webSocket URL is required")
+	}
+	if err := b.trustedTargetURL(wsURL, expectedPort); err != nil {
+		return err
 	}
 
 	log.Printf("[debug] connecting to target: %s", wsURL)
@@ -142,6 +154,34 @@ func (b *BrowserDebug) ConnectToTarget(wsURL string) error {
 	return nil
 }
 
+// trustedTargetURL accepts only ws:// URLs on an explicit loopback port.
+// When expectedPort is positive, discovered URLs must also remain on the port
+// that was queried; direct user-supplied attachment passes zero (F-f1cbd48e4c).
+func (b *BrowserDebug) trustedTargetURL(wsURL string, expectedPort int) error {
+	parsed, err := url.Parse(wsURL)
+	if err != nil {
+		return fmt.Errorf("refusing debug target URL %q: %w", wsURL, err)
+	}
+	if parsed.Scheme != "ws" {
+		return fmt.Errorf("refusing debug target URL %q: only ws:// loopback endpoints are allowed", wsURL)
+	}
+	if host := parsed.Hostname(); !isLoopbackHost(host) {
+		return fmt.Errorf("refusing debug target URL %q: host %q is not loopback", wsURL, host)
+	}
+	port, err := strconv.Atoi(parsed.Port())
+	if err != nil || port < 1 || port > 65535 {
+		return fmt.Errorf("refusing debug target URL %q: a valid explicit port is required", wsURL)
+	}
+	if expectedPort > 0 && port != expectedPort {
+		return fmt.Errorf("refusing debug target URL %q: discovered endpoint must stay on port %d", wsURL, expectedPort)
+	}
+	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	return host == "127.0.0.1" || host == "::1" || strings.EqualFold(host, "localhost")
+}
+
 // ConnectToTargetByID connects to a target by its target ID on a given port.
 func (b *BrowserDebug) ConnectToTargetByID(port int, targetID string) error {
 	if port <= 0 {
@@ -161,7 +201,7 @@ func (b *BrowserDebug) ConnectToTargetByID(port int, targetID string) error {
 			if t.WebSocketDebuggerURL == "" {
 				return fmt.Errorf("target %s has no webSocket URL (may already be attached)", targetID)
 			}
-			return b.ConnectToTarget(t.WebSocketDebuggerURL)
+			return b.connectToTarget(t.WebSocketDebuggerURL, port)
 		}
 	}
 
@@ -175,9 +215,10 @@ func (b *BrowserDebug) EnableDebuggingOnBrowser(port int) error {
 		port = b.debugPort
 		if port == 0 {
 			port = findFreePort(cdpDebugPort)
-			b.debugPort = port
 		}
 	}
+	// Whatever port the app itself initiated becomes the session's trusted debug endpoint.
+	b.debugPort = port
 
 	if isPortOpen(port) {
 		return fmt.Errorf("port %d already in use (browser may already have debugging enabled)", port)

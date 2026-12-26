@@ -57,7 +57,8 @@ function statusOf(run: GoIDETestRun | null): SuiteStatus {
   if (!run) return 'notrun'
   if (run.status === 'running') return 'running'
   // Un build che non compila non produce risultati ma è comunque un fallimento.
-  if (run.summary.failed > 0 || run.diagnostics || (run.exitCode != null && run.exitCode !== 0 && run.status !== 'stopped')) return 'failed'
+  // Con exit code 0 le diagnostiche sono solo testo (cargo scrive lì la compilazione).
+  if (run.summary.failed > 0 || (run.diagnostics && run.exitCode !== 0) || (run.exitCode != null && run.exitCode !== 0 && run.status !== 'stopped')) return 'failed'
   if (run.status === 'stopped') return 'stopped'
   return 'passed'
 }

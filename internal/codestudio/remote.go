@@ -24,6 +24,10 @@ func (s *Service) ListRemoteTargets() []RemoteTarget {
 	return remote.Discover(context.Background())
 }
 
+// RefuseRunTargets makes every run stay on this machine: the Remote SSH helper is already on the server, and a
+// WSL, SSH or container target of a shared configuration would start a second hop from there.
+func (s *Service) RefuseRunTargets() { s.refuseRunTargets.Store(true) }
+
 // applyRemote trasforma un comando locale nel comando che lo esegue nell'ambiente remoto della richiesta.
 // L'ambiente locale resta al client (wsl.exe, ssh, docker: PATH, chiavi, socket); al processo remoto
 // arrivano solo le variabili della configurazione.
@@ -31,7 +35,7 @@ func applyRemote(session Session, request RunRequest, spec CommandSpec) (Command
 	if request.Remote == nil {
 		return spec, nil
 	}
-	command, err := request.Remote.Wrap(session.Project.RealPath, spec.Executable, spec.Arguments, spec.WorkingDirectory, request.Environment)
+	command, err := request.Remote.Wrap(session.Project.RealPath, spec.Executable, spec.Arguments, spec.WorkingDirectory, request.Environment, request.Secrets)
 	if err != nil {
 		return CommandSpec{}, fmt.Errorf("esecuzione su %s: %w", request.Remote.Label(), err)
 	}

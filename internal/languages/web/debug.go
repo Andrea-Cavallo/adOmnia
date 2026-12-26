@@ -4,9 +4,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"maps"
-	"net"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/dap"
@@ -67,19 +65,22 @@ func (scriptDebugger) DebugAdapter(request dap.LaunchRequest) (dap.AdapterSpec, 
 	if err != nil {
 		return dap.AdapterSpec{}, err
 	}
-	address, port, err := debugLoopbackAddress()
+	endpoint, dial, cleanup, err := debugAdapterEndpoint()
 	if err != nil {
-		return dap.AdapterSpec{}, fmt.Errorf("could not reserve a port for the JavaScript debugger: %w", err)
+		return dap.AdapterSpec{}, fmt.Errorf("could not create the endpoint for the JavaScript debugger: %w", err)
 	}
 	return dap.AdapterSpec{
 		AdapterID:  "pwa-node",
 		Executable: node,
-		// Il server DAP riceve indirizzo e porta e li stampa: usiamo l'indirizzo noto, come per
-		// debugpy e CodeLLDB, invece di leggere un pattern dall'output.
-		Arguments:        []string{options.Adapter, strconv.Itoa(port), "127.0.0.1"},
+		// js-debug treats a non-numeric first argument as the pipe/socket path to listen on
+		// instead of a TCP port (F-bf08f5b2c1): the DAP channel is owned by this user, so no
+		// unauthenticated loopback TCP endpoint exists.
+		Arguments:        []string{options.Adapter, endpoint},
 		WorkingDirectory: request.WorkingDirectory,
 		Environment:      append([]string(nil), request.Environment...),
-		Address:          address,
+		Address:          endpoint,
+		Dial:             dial,
+		Cleanup:          cleanup,
 		Title:            title,
 		ZeroFrameIDs:     true,
 		Launch: func(string) (string, map[string]any) {
@@ -94,7 +95,7 @@ func (scriptDebugger) DebugAdapter(request dap.LaunchRequest) (dap.AdapterSpec, 
 				configuration["type"] = "pwa-node"
 			}
 			return dap.AdapterSpec{
-				AdapterID: "pwa-node", Address: address, Title: title,
+				AdapterID: "pwa-node", Address: endpoint, Dial: dial, Title: title,
 				Launch: func(string) (string, map[string]any) { return request, configuration },
 			}, nil
 		},
@@ -173,16 +174,4 @@ func debugConfiguration(request dap.LaunchRequest, options DebugOptions) (map[st
 	default:
 		return nil, "", fmt.Errorf("unsupported JavaScript debug kind: %s", options.Kind)
 	}
-}
-
-// debugLoopbackAddress prenota una porta libera su 127.0.0.1: il server DAP è raggiungibile dal solo
-// processo locale, mai su tutte le interfacce.
-func debugLoopbackAddress() (string, int, error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return "", 0, err
-	}
-	defer listener.Close()
-	port := listener.Addr().(*net.TCPAddr).Port
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), port, nil
 }

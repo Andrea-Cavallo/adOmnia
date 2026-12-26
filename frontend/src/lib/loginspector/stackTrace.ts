@@ -88,12 +88,25 @@ const GO_FUNCTION = /^([\w./\-()*]+\.[\w.()*]+)\(.*\)$/
 const JS_FRAME = /^\s*at\s+(?=\S)(?:((?:\S|\s(?!\())+)\s+\()?((?:(?!:\d+:\d+)[\s\S])+):(\d+):(\d+)\)?\s*$/
 const PY_FRAME = /^\s*File\s+"([^"]+)",\s+line\s+(\d+)(?:,\s+in\s+([^\r\n\u2028\u2029]+)(?:[\r\n\u2028\u2029]\s*)?|\s*)$/
 
+/**
+ * No real frame line is this long. The frame and detection regexes backtrack
+ * polynomially on crafted over-long lines, so longer lines are capped before
+ * any regex runs (F-4a33d73127, F-9457a40160).
+ */
+const MAX_FRAME_LINE = 1000
+
+/** Truncate every line to MAX_FRAME_LINE, preserving the line structure. */
+function capLines(stack: string): string {
+  return stack.split('\n').map((line) => (line.length > MAX_FRAME_LINE ? line.slice(0, MAX_FRAME_LINE) : line)).join('\n')
+}
+
 export function detectStackLanguage(stack: string): StackLanguage {
-  if (/^[^\S\r\n\u2028\u2029]*at\s+(?:[\w$.][\w$.-]*(?:@[\w$.-]*)?\/)?[\w$.]+\([\w$.]+\.java:\d+\)/m.test(stack)) return 'java'
-  if (/^[^\S\r\n\u2028\u2029]*File\s+"[^"]+",\s+line\s+\d+/m.test(stack)) return 'python'
-  if (/\.go:\d+/.test(stack) || /^goroutine\s+\d+/m.test(stack)) return 'go'
-  if (/(?<!\s)\s+at\s(?:(?!:\d+:\d+)[\s\S])+:\d+:\d+/.test(stack)) return 'javascript'
-  if (/^[^\S\r\n\u2028\u2029]*at\s+[\w$.]+\(/m.test(stack)) return 'java'
+  const input = capLines(stack)
+  if (/^[^\S\r\n\u2028\u2029]*at\s+(?:[\w$.][\w$.-]*(?:@[\w$.-]*)?\/)?[\w$.]+\([\w$.]+\.java:\d+\)/m.test(input)) return 'java'
+  if (/^[^\S\r\n\u2028\u2029]*File\s+"[^"]+",\s+line\s+\d+/m.test(input)) return 'python'
+  if (/\.go:\d+/.test(input) || /^goroutine\s+\d+/m.test(input)) return 'go'
+  if (/(?<!\s)\s+at\s(?:(?!:\d+:\d+)[\s\S])+:\d+:\d+/.test(input)) return 'javascript'
+  if (/^[^\S\r\n\u2028\u2029]*at\s+[\w$.]+\(/m.test(input)) return 'java'
   return 'unknown'
 }
 
@@ -114,6 +127,9 @@ export function parseStackTrace(stack: string): ParsedStack {
   for (let cursor = language === 'go' ? 0 : 1; cursor < lines.length; cursor++) {
     const raw = lines[cursor]
     if (!raw.trim()) continue
+    // Over-long lines are never frame-shaped: skip them before any regex
+    // (F-4a33d73127, F-9457a40160).
+    if (raw.length > MAX_FRAME_LINE) continue
 
     const section = JAVA_SECTION.exec(raw.trim())
     if (section) {
@@ -129,8 +145,9 @@ export function parseStackTrace(stack: string): ParsedStack {
     if (language === 'go') {
       const location = GO_LOCATION.exec(raw)
       if (location) {
-        const previous = GO_FUNCTION.exec(lines[cursor - 1]?.trim() ?? '')
-        push(previous?.[1] ?? '', location[1], '', Number(location[2]), raw.trim())
+        const previous = lines[cursor - 1] ?? ''
+        const fn = previous.length <= MAX_FRAME_LINE ? GO_FUNCTION.exec(previous.trim()) : null
+        push(fn?.[1] ?? '', location[1], '', Number(location[2]), raw.trim())
       }
       continue
     }

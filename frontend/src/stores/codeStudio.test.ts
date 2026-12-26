@@ -48,6 +48,7 @@ vi.mock('@/lib/code-studio-api', () => ({
 vi.mock('@/lib/confirmDialog', () => ({ confirm: mocks.confirm }))
 
 import type { GoIDEFileEntry, GoIDESession } from '@/lib/code-studio-api'
+import { SAVE_NOT_DELIVERED, SAVE_UNCONFIRMED } from '@/lib/code-studio/codeStudioSaveReconcile'
 import { replaceSession, resetDirectoryScanState, useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
 
 describe('session replacement', () => {
@@ -164,6 +165,52 @@ describe('Code Studio editor state', () => {
     expect(current.buffer).toContain('func main')
     expect(current.dirty).toBe(true)
     expect(current.saveError).toContain('disk full')
+  })
+
+  describe('a save whose answer was lost', () => {
+    const overflow = { changes: [], overflow: true, limited: false }
+    const disk = (changed: boolean, content?: string) => ({ documentId: 'document-one', changed, content, diskToken: changed ? 'token-two' : 'token-one', modifiedAt: '' })
+    const loseSave = async () => {
+      const { updateDocument, saveDocument } = useCodeStudioStore.getState()
+      updateDocument('document-one', 'sent\n')
+      mocks.saveDocument.mockRejectedValueOnce(new Error('The remote connection was lost.'))
+      mocks.checkDocument.mockRejectedValueOnce(new Error('not active'))
+      expect(await saveDocument('document-one')).toBe(false)
+      expect(useCodeStudioStore.getState().documents[0]).toMatchObject({ buffer: 'sent\n', dirty: true, saveError: SAVE_UNCONFIRMED })
+      mocks.saveDocument.mockClear()
+    }
+
+    it('is acknowledged without a resend when the disk already holds it, keeping later typing', async () => {
+      await loseSave()
+      useCodeStudioStore.getState().updateDocument('document-one', 'sent\nmore\n')
+      mocks.checkDocument.mockResolvedValueOnce(disk(true, 'sent\n'))
+      await useCodeStudioStore.getState().handleFilesChanged('session-one', overflow)
+      expect(useCodeStudioStore.getState().documents[0]).toMatchObject({ buffer: 'sent\nmore\n', savedContent: 'sent\n', dirty: true, diskToken: 'token-two', externalState: null })
+      expect(mocks.saveDocument).not.toHaveBeenCalled()
+    })
+
+    it('is offered again, never resent by itself, when the disk is unchanged', async () => {
+      await loseSave()
+      mocks.checkDocument.mockResolvedValueOnce(disk(false))
+      await useCodeStudioStore.getState().handleFilesChanged('session-one', overflow)
+      expect(useCodeStudioStore.getState().documents[0]).toMatchObject({ buffer: 'sent\n', dirty: true, saveError: SAVE_NOT_DELIVERED })
+      expect(mocks.saveDocument).not.toHaveBeenCalled()
+    })
+
+    it('is a normal conflict when the disk holds something else', async () => {
+      await loseSave()
+      mocks.checkDocument.mockResolvedValueOnce(disk(true, 'someone else\n'))
+      expect(await useCodeStudioStore.getState().saveDocument('document-one')).toBe(false)
+      expect(useCodeStudioStore.getState().documents[0]).toMatchObject({ buffer: 'sent\n', dirty: true, externalState: { content: 'someone else\n' } })
+      expect(mocks.saveDocument).not.toHaveBeenCalled()
+    })
+
+    it('sends nothing while the disk still cannot be compared', async () => {
+      await loseSave()
+      mocks.checkDocument.mockRejectedValueOnce(new Error('not active'))
+      expect(await useCodeStudioStore.getState().saveDocument('document-one')).toBe(false)
+      expect(mocks.saveDocument).not.toHaveBeenCalled()
+    })
   })
 
   it('forces a disk reload and asks before discarding unsaved text', async () => {

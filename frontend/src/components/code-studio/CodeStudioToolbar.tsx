@@ -1,9 +1,12 @@
+import { REMOTE_NO_DEBUGGER, REMOTE_UNAVAILABLE } from './codeStudioCommands'
+import { isRemoteSessionId, sessionMenuLabel } from '@/lib/code-studio/remoteSession'
+import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { FEATURE_REGISTRY, RAIL_CATEGORIES, getFeatureLabel } from '@/lib/featureRegistry'
 import { canDetachPanel } from '@/lib/panel-windows-api'
 import { codeStudioWindowContext } from '@/lib/code-studio-window-api'
 import { CodeStudioModal } from './CodeStudioModal'
 import { templateFor } from '@/lib/code-studio/runFormSchema'
-import { configurationTestTarget } from '@/lib/code-studio/runToolbarActions'
+import { configurationTestTarget, needsGoToolchain } from '@/lib/code-studio/runToolbarActions'
 import { useEffect, useMemo, useState } from 'react'
 import { useCodeStudioWindowsStore } from '@/stores/codeStudioWindows'
 import { FolderGit2, GitBranch, FolderOpen, FolderPlus, FolderX, History, PackageCheck, PackageSearch, RefreshCw, Settings2, Terminal } from 'lucide-react'
@@ -108,7 +111,11 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const detachedStudios = usePanelWindowsStore((state) => state.detached)
   const startPanelWindows = usePanelWindowsStore((state) => state.start)
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
+  // The desktop toolchain settings and the debuggers other than Delve do not reach a Remote SSH server, trusted or not.
+  const remote = isRemoteSessionId(activeSession.id)
   const authorized = activeSession.project.authorization === 'tooling-permitted'
+  const untrustedReason = 'Trust the project first'
+  const localToolsReason = remote ? 'Click the SSH indicator in the status bar to manage the tools of the server' : untrustedReason
   const running = activeExecution?.status === 'running'
   const executions = useCodeStudioStore(state => state.executions)
   const liveSessions = useDevSessionStore(state => state.sessions)
@@ -124,13 +131,14 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const activeConfig = runConfigurations.find((config) => config.id === activeConfigId) ?? null
   const activeLanguage = props.activeLanguage
   const showGoTools = profile.hasGo && (!activeLanguage || activeLanguage === 'go' || !(activeLanguage in IDE_LANGUAGE_NAMES))
-  const requiresGoTools = activeConfig ? templateFor(activeConfig).language === 'go' : profile.hasGo
+  const requiresGoTools = needsGoToolchain(activeConfig, profile.hasGo)
   const toolsReady = !!(authorized && (!requiresGoTools || toolchain?.available))
   const capabilities = useCodeStudioStore(state => state.capabilities)
+  const remoteStatuses = useRemoteSSHStore(state => state.statuses)
   const language = activeConfig?.language || (activeConfig ? unitOfConfiguration(activeConfig, activeSession.project)?.language : null) || activeSession.project.units?.[0]?.language
   const provider = capabilities?.languages?.find(item => item.id === language)
-  const debugReason = !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
-  const testReason = !authorized ? 'Trust the project first' : !configurationTestTarget(activeSession.project, activeConfig) ? 'No structured test target for this configuration' : ''
+  const debugReason = remote && !ideLanguage(language ?? '')?.remoteDebug ? REMOTE_NO_DEBUGGER : !toolsReady ? 'Trust the project and configure its toolchain first' : !provider?.capabilities.debug ? 'This provider does not offer debugging' : activeConfig && !ideLanguage(language ?? '')?.canDebugRun?.(activeConfig) ? 'Debug is not available for this configuration type' : ''
+  const testReason = !authorized ? untrustedReason : !configurationTestTarget(activeSession.project, activeConfig) ? 'No structured test target for this configuration' : ''
 
   const openMenu = (kind: ToolbarMenu, target: HTMLElement) => {
     if (menu?.kind === kind) return setMenu(null)
@@ -154,7 +162,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
 
   const menuItems = (kind: ToolbarMenu): ContextMenuItem[] => {
     if (kind === 'project') return [
-      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: session.project.name, icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
+      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: sessionMenuLabel(session, sessions, remoteStatuses[connectionOfSession(session.id) ?? '']?.label), icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
       ...recentItems(),
       ...(canSwitchWorkspaces ? [{ id: 'workspaces', label: 'Code Studio workspaces…', icon: Layers, separatorBefore: true }] : []),
       { id: 'open', label: 'Open Project…', shortcut: 'Ctrl+O', icon: FolderOpen, separatorBefore: true },
@@ -206,13 +214,13 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
     return [
       { id: 'active-configuration', label: `Configuration: ${activeConfig?.name ?? (profile.hasGo ? 'go run .' : 'Choose…')}`, icon: Terminal, submenu: menuItems('config') },
       { id: 'debug', label: 'Debug', icon: Bug, disabled: !!debugReason || loading, disabledReason: debugReason || 'An operation is in progress', separatorBefore: true },
-      { id: 'build', label: 'Build', icon: Hammer, disabled: !toolsReady || loading, disabledReason: !authorized ? 'Trust the project first' : loading ? 'An operation is in progress' : 'Configure the toolchain first' },
+      { id: 'build', label: 'Build', icon: Hammer, disabled: !toolsReady || loading, disabledReason: !authorized ? untrustedReason : loading ? 'An operation is in progress' : 'Configure the toolchain first' },
       { id: 'test', label: 'Test project unit', icon: Check, disabled: !!testReason || loading, disabledReason: testReason || 'An operation is in progress' },
       { id: 'studios', label: 'Open studio in a window', icon: LayoutGrid, submenu: menuItems('studios'), separatorBefore: true },
       ...(showGoTools ? [{ id: 'go-tools', label: 'Go tools', icon: Settings2, submenu: [
-        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: !authorized, disabledReason: 'Trust the project first' },
-        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: !authorized, disabledReason: 'Trust the project first' },
-        { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch },
+        { id: 'detect', label: `Detect Go Toolchain · ${goVersion(toolchain)}`, icon: RefreshCw, disabled: remote || !authorized, disabledReason: localToolsReason },
+        { id: 'toolchain', label: 'Go Binary and Environment…', icon: Settings2, disabled: remote || !authorized, disabledReason: localToolsReason },
+        { id: 'dependencies', label: 'Module Dependencies…', icon: PackageSearch, disabled: remote, disabledReason: REMOTE_UNAVAILABLE },
         { id: 'tidy', label: 'go mod tidy…', icon: PackageCheck, disabled: !toolsReady || running, disabledReason: running ? 'A process is running' : 'Go tools are not ready' },
       ] }] : []),
       { id: 'close', label: 'Close Project', icon: FolderX, separatorBefore: true, disabled: loading, disabledReason: 'An operation is in progress' },
@@ -285,6 +293,11 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
         // Tasto destro sul Run (anche disabilitato: il bottone non riceve eventi, il gruppo sì) = scegli, aggiungi o modifica la configurazione.
         onContextMenu={(event) => { event.preventDefault(); setMenu({ kind: 'config', x: event.clientX, y: event.clientY }) }}>
         <span className="mx-0.5 h-4 w-px bg-border-1" aria-hidden="true" />
+        <button type="button" className="code-studio-widget flex min-w-0 max-w-[clamp(90px,14vw,220px)] items-center gap-1 px-2 text-xs"
+          aria-haspopup="menu" aria-expanded={menu?.kind === 'config'} aria-label={`Run configuration: ${activeConfig?.name ?? 'Automatic'}`}
+          title={activeConfig?.name ?? 'Select a run configuration'} onClick={event => openMenu('config', event.currentTarget)}>
+          <span className="truncate">{activeConfig?.name ?? (profile.hasGo ? 'go run .' : 'Select configuration')}</span><ChevronDown size={13} className="shrink-0" />
+        </button>
         <button type="button" onClick={props.onRun} disabled={!toolsReady || loading || running || (!!activeConfig && templateFor(activeConfig).run === false)} aria-label="Run" title={(!!activeConfig && templateFor(activeConfig).run === false) ? 'Attach configurations use Debug' : `Run ${activeConfig?.name ?? 'project'} · Ctrl/Cmd+F5`} className="code-studio-icon-button code-studio-run-action h-[28px] px-2">
           {loading ? <Loader2 size={15} className="animate-spin" /> : running ? <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" /> : failed ? <AlertCircle size={15} /> : <Play size={15} fill="currentColor" />}
           <span className="code-studio-run-label">{loading ? 'Starting' : running ? 'Running' : failed ? 'Retry' : 'Run'}</span>

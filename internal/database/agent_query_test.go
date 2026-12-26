@@ -48,3 +48,25 @@ func TestAgentQueryIsBoundedAndReadOnly(t *testing.T) {
 		t.Fatalf("data changed: %d %v", count, err)
 	}
 }
+
+// F-be88b38511: the agent gate must refuse the pg_cancel/pg_terminate_backend
+// session actions exactly like the console policy does.
+func TestValidateAgentReadQueryRefusesPgSessionActions(t *testing.T) {
+	for _, query := range []string{
+		"SELECT pg_cancel_backend(123)",
+		"SELECT pg_terminate_backend(123)",
+		"SELECT pg_terminate_backend(pid) FROM pg_stat_activity",
+	} {
+		if err := validateAgentReadQuery("postgres", query); err == nil {
+			t.Fatalf("agent session action allowed: %s", query)
+		}
+	}
+	for _, query := range []string{
+		"SELECT pid FROM pg_stat_activity",
+		"SELECT * FROM demo WHERE note = 'pg_terminate_backend(1)'",
+	} {
+		if err := validateAgentReadQuery("postgres", query); err != nil {
+			t.Fatalf("legitimate read refused: %s: %v", query, err)
+		}
+	}
+}

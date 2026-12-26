@@ -78,6 +78,10 @@ type importSummary struct {
 
 const maxReportedFailures = 200
 
+// maxImportFileBytes caps an import source file: records are read into memory one
+// at a time, so the file itself must be bounded against crafted huge imports.
+const maxImportFileBytes = 512 << 20
+
 func (s *importSummary) fail(line int64, err error) {
 	s.Failed++
 	if len(s.Errors) < maxReportedFailures {
@@ -110,6 +114,9 @@ func openRecords(src importSource) (*recordReader, int64, error) {
 	path, size, err := sourceFile(src.File)
 	if err != nil {
 		return nil, 0, err
+	}
+	if size > maxImportFileBytes {
+		return nil, 0, fmt.Errorf("import file exceeds the %d byte limit", maxImportFileBytes)
 	}
 	f, err := os.Open(path) // #nosec G304 -- path chosen by the user in the open dialog
 	if err != nil {

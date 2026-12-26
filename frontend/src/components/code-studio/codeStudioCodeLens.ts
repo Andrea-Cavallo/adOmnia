@@ -11,6 +11,7 @@ import { useDevContextStore } from '@/stores/devcontext'
 import { entityRefFrom, type DevEntity } from '@/lib/devcontext-api'
 import { actionsFor, openEntity } from '@/lib/entities/router'
 import { runHandlerAction, type HandlerAction } from '@/lib/devsession/codeToApi'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { ROUTE_INLINE_ACTIONS, runRouteEntityAction, runRouteInlineAction, type RouteInlineAction } from './codeStudioRouteActions'
 
 const LANGUAGE = 'go'
@@ -46,6 +47,9 @@ function lensRange(line: number): Monaco.IRange {
 
 function lensesFor(document: GoIDEEditorDocument, text: string): Monaco.languages.CodeLens[] {
   const { relativePath, id } = document.document
+  const remote = isRemoteSessionId(document.document.sessionId)
+  // Remote SSH: le azioni su go.mod usano il Go e i sorgenti delle dipendenze di questo computer.
+  if (remote && fileName(relativePath) === 'go.mod') return []
   if (fileName(relativePath) === 'go.mod') {
     return goModLenses(parseGoMod(text)).map((lens) => ({
       range: lensRange(lens.line),

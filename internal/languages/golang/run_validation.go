@@ -40,6 +40,14 @@ func ValidateGoArguments(root, workingDirectory string, arguments []string) erro
 			if err := project.EnsureWithin(root, resolved); err != nil {
 				return fmt.Errorf("path of %s not allowed: %w", flag, err)
 			}
+		} else {
+			// The target does not exist yet: resolve the parent directory so a
+			// symlinked directory on the path cannot redirect the write outside root.
+			if resolvedParent, err := filepath.EvalSymlinks(filepath.Dir(candidate)); err == nil {
+				if err := project.EnsureWithin(root, resolvedParent); err != nil {
+					return fmt.Errorf("path of %s not allowed: %w", flag, err)
+				}
+			}
 		}
 	}
 	return nil

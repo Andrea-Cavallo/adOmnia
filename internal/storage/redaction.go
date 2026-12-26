@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
@@ -40,7 +41,9 @@ func redactString(key, value string) string {
 	if sensitiveStorageKey.MatchString(key) {
 		return redactedSecret
 	}
-	if (strings.EqualFold(key, "dsn") || strings.EqualFold(key, "url")) && hasEmbeddedCredentials(value) {
+	// Embedded credentials are redacted whatever the key is: a connection
+	// string under an innocent name (connectionString, jdbc, …) still leaks.
+	if hasEmbeddedCredentials(value) {
 		return redactedSecret
 	}
 	return value
@@ -88,7 +91,18 @@ func redactJSONValue(value any, key string) any {
 func RedactValueForExport(raw []byte) string {
 	var value any
 	if err := json.Unmarshal(raw, &value); err != nil {
-		return redactString("", string(raw))
+		// Unverifiable content fails closed: it is never exported as is.
+		return strconv.Quote(redactedSecret)
+	}
+	switch value.(type) {
+	case map[string]any, []any:
+		// Structured values are redacted field by field below.
+	default:
+		// A bare scalar cannot be assessed field by field: fail closed unless
+		// it is a protected vault reference.
+		if text, ok := value.(string); !ok || !isProtectedSecret(text) {
+			return strconv.Quote(redactedSecret)
+		}
 	}
 	redacted := redactJSONValue(value, "")
 	encoded, err := jsonutil.Marshal(redacted)

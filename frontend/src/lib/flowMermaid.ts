@@ -234,5 +234,7 @@ export function expectedStatusMatches(pattern: string, status: number): boolean 
     const [min, max] = value.split('-').map(Number)
     return status >= min && status <= max
   }
-  return value.split(',').map((item) => item.trim()).some((item) => expectedStatusMatches(item, status))
+  // Comma lists recurse per item; a single unknown token must not recurse forever.
+  if (!value.includes(',')) return false
+  return value.split(',').map((item) => item.trim()).some((item) => item !== value && expectedStatusMatches(item, status))
 }

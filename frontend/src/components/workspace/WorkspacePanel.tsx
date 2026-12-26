@@ -7,13 +7,51 @@ import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
 import { cn } from '@/lib/utils'
 import { parseInteropFile, redactSecrets, summarizeBundle, type InteropBundle } from '@/lib/interopHub'
-import { maskSecretValues, scanWorkspace } from '@/lib/secretScanner'
+import { maskSecretValues, scanWorkspace, type ScanReport } from '@/lib/secretScanner'
+import type { Collection, Environment } from '@/lib/types'
 import { loadFlowDefinitions, type SavedFlowDefinition } from '@/lib/flowStorage'
 import { applyWorkspaceState, type WorkspaceState } from '@/lib/workspaceState'
 import { rememberRecentWorkspace, removeRecentWorkspace, type WorkspaceMeta } from '@/lib/workspaceRecents'
 import { redactSensitiveData } from '@/lib/secretRedaction'
 import { readStartupBackup, type StartupBackupSnapshot } from '@/lib/startupBackup'
 import { OasImportModal } from './OasImportModal'
+
+/** Leaf string entries of arbitrary state, as `path.to.key` → value. */
+function flattenStateStrings(value: unknown, prefix = ''): Array<{ key: string; value: string }> {
+  if (typeof value === 'string') return prefix ? [{ key: prefix, value }] : []
+  if (Array.isArray(value)) return value.flatMap((item, index) => flattenStateStrings(item, `${prefix}[${index}]`))
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, child]) =>
+      flattenStateStrings(child, prefix ? `${prefix}.${key}` : key))
+  }
+  return []
+}
+
+/**
+ * Pre-export secret scan over the WHOLE exported state (F-6e1e357ec2): open
+ * tabs, settings, websocket, flows and dockerLab used to skip the scan, which
+ * only covered collections and environments. The extra sections are flattened
+ * into key/value pairs and scanned as a synthetic environment.
+ */
+export function scanWorkspaceState(state: string, collections: Collection[], environments: Environment[]): ScanReport {
+  let parsed: Record<string, unknown> = {}
+  try {
+    const decoded: unknown = JSON.parse(state)
+    if (decoded && typeof decoded === 'object' && !Array.isArray(decoded)) parsed = decoded as Record<string, unknown>
+  } catch {
+    // Unparseable state: nothing extra to scan.
+  }
+  const variables = flattenStateStrings({
+    openTabs: parsed.openTabs,
+    activeTabId: parsed.activeTabId,
+    settings: parsed.settings,
+    websocket: parsed.websocket,
+    flows: parsed.flows,
+    dockerLab: parsed.dockerLab,
+  }).map((entry, index) => ({ id: `state-${index}`, key: entry.key, value: entry.value, enabled: true, type: 'text' as const }))
+  const synthetic: Environment = { id: '__workspace_state__', name: 'Workspace state', variables }
+  return scanWorkspace({ collections, environments: [...environments, synthetic] })
+}
 
 export function WorkspacePanel() {
   const port = useServerPort()
@@ -242,10 +280,10 @@ export function WorkspacePanel() {
 
   const exportWorkspaceFile = () => {
     const state = makeState(false)
-    // Pre-export secret scan
+    // Pre-export secret scan over the whole state (F-6e1e357ec2)
     const collections = useCollectionsStore.getState().collections
     const environments = useEnvironmentsStore.getState().environments.filter((environment) => !environment.private)
-    const scan = scanWorkspace({ collections, environments })
+    const scan = scanWorkspaceState(state, collections, environments)
     if (scan.totalFindings > 0) {
       setExportConfirm({ state, secrets: scan.totalFindings })
       return

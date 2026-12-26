@@ -100,17 +100,22 @@ func CompareTarget(repo, base string) (TargetComparison, error) {
 		return result, err
 	}
 	result.ChangedSinceBase = nonEmptyLines(changed)
-	status, err := runGit(repo, "status", "--porcelain", "-uall")
+	status, err := runGit(repo, "status", "--porcelain", "-z", "-uall")
 	if err != nil {
 		return result, err
 	}
-	for _, line := range nonEmptyLines(status) {
-		if len(line) > 3 {
-			path := line[3:]
-			if _, renamed, ok := strings.Cut(path, " -> "); ok {
-				path = renamed
-			}
-			result.LocalChanges = append(result.LocalChanges, strings.Trim(path, `"`))
+	// NUL-separated format: filenames are verbatim, so a name containing " -> "
+	// or quotes cannot hide or forge an entry. For renames the status record
+	// carries the new path and the following NUL record the old one (skipped).
+	entries := strings.Split(status, "\x00")
+	for index := 0; index < len(entries); index++ {
+		entry := entries[index]
+		if len(entry) <= 3 {
+			continue
+		}
+		result.LocalChanges = append(result.LocalChanges, entry[3:])
+		if entry[0] == 'R' || entry[1] == 'R' || entry[0] == 'C' || entry[1] == 'C' {
+			index++ // skip the old-path record of a rename/copy
 		}
 	}
 	return result, nil
@@ -212,21 +217,21 @@ func MainRepository(worktree string) (string, error) {
 // PendingFiles lists the uncommitted changes of a working tree (new files included),
 // without the mirrored AI policy.
 func PendingFiles(worktree string) ([]string, error) {
-	status, err := runRaw(worktree, nil, "status", "--porcelain", "-uall", "--", ".", ":(exclude)"+mirroredPolicyPath)
+	status, err := runRaw(worktree, nil, "status", "--porcelain", "-z", "-uall", "--", ".", ":(exclude)"+mirroredPolicyPath)
 	if err != nil {
 		return nil, err
 	}
 	files := []string{}
-	for line := range strings.SplitSeq(status, "\n") {
-		line = strings.TrimRight(line, "\r")
-		if len(line) <= 3 {
+	entries := strings.Split(status, "\x00")
+	for index := 0; index < len(entries); index++ {
+		entry := entries[index]
+		if len(entry) <= 3 {
 			continue
 		}
-		path := line[3:]
-		if _, renamed, ok := strings.Cut(path, " -> "); ok {
-			path = renamed
+		files = append(files, entry[3:])
+		if entry[0] == 'R' || entry[1] == 'R' || entry[0] == 'C' || entry[1] == 'C' {
+			index++ // skip the old-path record of a rename/copy
 		}
-		files = append(files, strings.Trim(path, `"`))
 	}
 	return files, nil
 }

@@ -1,3 +1,4 @@
+import { runTreeGitAction } from './codeStudioTreeActions'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
@@ -9,6 +10,11 @@ export type CodeStudioVcsDialog = 'commit' | 'history' | 'lineHistory' | 'confli
 /** Comandi del menu Git; false se il comando non appartiene a quest'area. */
 export function runVcsCommand(id: CodeStudioCommandId, sessionId: string | null, document: GoIDEEditorDocument | null, openDialog: (dialog: CodeStudioVcsDialog) => void): boolean {
   switch (id) {
+    case 'vcs.pull':
+    case 'vcs.push':
+    case 'vcs.fetch':
+      if (sessionId) void runTreeGitAction(sessionId, id === 'vcs.pull' ? 'pull' : id === 'vcs.push' ? 'push' : 'fetch', '', true)
+      return true
     case 'vcs.commit': openDialog('commit'); return true
     case 'vcs.history': openDialog('history'); return true
     case 'vcs.lineHistory': openDialog('lineHistory'); return true

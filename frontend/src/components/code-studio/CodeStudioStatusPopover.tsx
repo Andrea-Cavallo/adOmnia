@@ -12,6 +12,16 @@ function searchableText(element: Element): string {
 export function CodeStudioStatusPopover({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
+  useEffect(() => {
+    const details = ref.current?.closest('details')
+    if (!details) return
+    const toggle = () => {
+      if (details.open) ref.current?.querySelector('input')?.focus()
+      else setQuery('')
+    }
+    details.addEventListener('toggle', toggle)
+    return () => details.removeEventListener('toggle', toggle)
+  }, [])
   const needle = query.trim().toLowerCase()
   // ponytail: filtro sul DOM, perché le voci sono componenti eterogenei (LSP, toolchain, Copilot…) senza un modello comune.
   useEffect(() => {
@@ -27,13 +37,26 @@ export function CodeStudioStatusPopover({ children }: { children: ReactNode }) {
       section.toggleAttribute('hidden', visible === 0)
     })
   })
+  const runFirstMatch = () => {
+    if (!needle) return
+    const matches = ref.current?.querySelectorAll('[data-status-item]:not([hidden])')
+    if (matches?.length !== 1) return
+    const action = matches[0].querySelector<HTMLButtonElement>('button:not(:disabled):only-child')
+    action?.click()
+  }
   return (
     <div ref={ref} className="code-studio-status-popover">
       <label className="code-studio-status-search">
         <Search size={13} aria-hidden="true" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search status and tools" aria-label="Search status and tools" />
+        <input type="search" value={query} onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            runFirstMatch()
+          }
+        }} onChange={(event) => setQuery(event.target.value)} placeholder="Search status and tools" aria-label="Search status and tools" />
       </label>
       {children}
+      <p className="gs-status-empty" role="status">No matching tools</p>
     </div>
   )
 }

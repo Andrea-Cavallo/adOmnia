@@ -51,6 +51,60 @@ import * as AppBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmni
 const ThemePanel = lazy(() => import('@/components/themes/ThemePanel').then((module) => ({ default: module.ThemePanel })))
 const TemplatesWorkspace = lazy(() => import('@/components/templates/TemplatesWorkspace').then((module) => ({ default: module.TemplatesWorkspace })))
 
+/**
+ * Validate an imported settings file against the current AppSettings shape
+ * (F-a9d7f79ff9): only known sections and keys with matching types are kept,
+ * and each section is merged over the current values so the shallow `update`
+ * merge cannot wipe sibling keys. Unknown keys, wrong types and the settings
+ * `version` are dropped.
+ */
+export function sanitizeImportedSettings(incoming: unknown, current: AppSettings): Partial<AppSettings> {
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return {}
+  const out: Record<string, unknown> = {}
+  for (const [section, value] of Object.entries(incoming as Record<string, unknown>)) {
+    if (section === 'codeStudio' || section === 'version') continue
+    const currentSection = (current as unknown as Record<string, unknown>)[section]
+    if (currentSection === undefined) continue // unknown section
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      if (typeof value === typeof currentSection) out[section] = value
+      continue
+    }
+    if (typeof currentSection !== 'object' || currentSection === null || Array.isArray(currentSection)) continue
+    const merged: Record<string, unknown> = { ...currentSection }
+    for (const [key, keyValue] of Object.entries(value as Record<string, unknown>)) {
+      if (!(key in currentSection)) continue // unknown key
+      if (typeof keyValue === typeof (currentSection as Record<string, unknown>)[key]) merged[key] = keyValue
+    }
+    out[section] = merged
+  }
+  return out as Partial<AppSettings>
+}
+
+const SECURITY_RELEVANT_SETTING_PATHS = [
+  ['proxy', 'upstreamProxy'],
+  ['proxy', 'enableHttps'],
+  ['proxy', 'noProxyHosts'],
+  ['requests', 'skipCertVerify'],
+  ['requests', 'clientCertPem'],
+  ['requests', 'clientCertPassphrase'],
+  ['ai', 'provider'],
+  ['ai', 'apiKey'],
+  ['ai', 'baseURL'],
+  ['ai', 'enabled'],
+  ['ai', 'credentialMode'],
+  ['ai', 'gatewayEnabled'],
+] as const
+
+/** Security-relevant settings whose imported value differs from the current one (F-a9d7f79ff9). */
+export function securityRelevantSettingChanges(patch: Partial<AppSettings>, current: AppSettings): string[] {
+  const changes: string[] = []
+  for (const [section, key] of SECURITY_RELEVANT_SETTING_PATHS) {
+    const next = (patch[section] as Record<string, unknown> | undefined)?.[key]
+    if (next !== undefined && next !== (current[section] as Record<string, unknown>)[key]) changes.push(`${section}.${key}`)
+  }
+  return changes
+}
+
 function SettingsExtensionFallback() {
   return <div className="flex min-h-48 items-center justify-center text-xs text-text-3">Loading settings section…</div>
 }
@@ -176,6 +230,7 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
   const [confirmResetDefaults, setConfirmResetDefaults] = useState(false)
   const [confirmClearAll, setConfirmClearAll] = useState(false)
   const [confirmDisableTabRestore, setConfirmDisableTabRestore] = useState(false)
+  const [importConfirm, setImportConfirm] = useState<{ patch: Partial<AppSettings>; changes: string[] } | null>(null)
 
   // Search filter in sidebar
   const [search, setSearch] = useState('')
@@ -312,7 +367,13 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
         const text = await file.text()
         const { codeStudio, ...parsed } = JSON.parse(text)
         importCodeStudioSettings(codeStudio, useCodeStudioStore.getState().activeSessionId)
-        useSettingsStore.getState().update(parsed)
+        const current = useSettingsStore.getState().settings
+        const patch = sanitizeImportedSettings(parsed, current)
+        if (Object.keys(patch).length === 0) throw new Error('No known settings found in the file')
+        const changes = securityRelevantSettingChanges(patch, current)
+        // SECURITY(F-a9d7f79ff9): security-relevant changes are never applied silently.
+        if (changes.length > 0) setImportConfirm({ patch, changes })
+        else useSettingsStore.getState().update(patch)
       } catch {
         console.error('Failed to import settings')
       }
@@ -1227,6 +1288,20 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
           setConfirmDisableTabRestore(false)
         }}
         onCancel={() => setConfirmDisableTabRestore(false)}
+      />
+      <ConfirmDialog
+        open={importConfirm !== null}
+        title="Import settings with security-relevant changes?"
+        message={importConfirm
+          ? `The file changes security-relevant settings: ${importConfirm.changes.join(', ')}. Apply anyway?`
+          : ''}
+        confirmLabel={s.actions.import}
+        variant="danger"
+        onConfirm={() => {
+          if (importConfirm) useSettingsStore.getState().update(importConfirm.patch)
+          setImportConfirm(null)
+        }}
+        onCancel={() => setImportConfirm(null)}
       />
     </div>
   )

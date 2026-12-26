@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,7 +92,7 @@ func TestSubbServeLiveAndEvents(t *testing.T) {
 	// Open hub streams broadcast events until the request context ends.
 	open := newHub(8080)
 	ctx, cancel := context.WithCancel(context.Background())
-	streamRec := httptest.NewRecorder()
+	streamRec := &lockedRecorder{ResponseRecorder: httptest.NewRecorder()}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -102,7 +103,7 @@ func TestSubbServeLiveAndEvents(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	open.Broadcast(LiveEvent{Type: "reload", Paths: []string{"index.html"}})
-	for !strings.Contains(streamRec.Body.String(), "index.html") && time.Now().Before(deadline) {
+	for !strings.Contains(streamRec.text(), "index.html") && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
@@ -111,8 +112,8 @@ func TestSubbServeLiveAndEvents(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("serveEvents did not stop on context cancel")
 	}
-	if !strings.Contains(streamRec.Body.String(), "retry: 800") || !strings.Contains(streamRec.Body.String(), "index.html") {
-		t.Fatalf("stream body = %q", streamRec.Body.String())
+	if !strings.Contains(streamRec.text(), "retry: 800") || !strings.Contains(streamRec.text(), "index.html") {
+		t.Fatalf("stream body = %q", streamRec.text())
 	}
 	open.closeStreams()
 }
@@ -531,4 +532,24 @@ func TestSubbManagerReleaseAndAwaitReady(t *testing.T) {
 		t.Fatalf("stopping preview should not become ready: %+v", stopping.preview)
 	}
 	_ = run.Execution{}
+}
+
+// lockedRecorder can be read while the stream is still writing.
+type lockedRecorder struct {
+	*httptest.ResponseRecorder
+	mu sync.Mutex
+}
+
+func (r *lockedRecorder) Write(content []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ResponseRecorder.Write(content)
+}
+
+func (r *lockedRecorder) WriteString(content string) (int, error) { return r.Write([]byte(content)) }
+
+func (r *lockedRecorder) text() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Body.String()
 }

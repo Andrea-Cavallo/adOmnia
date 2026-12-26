@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // shadowJavaLevel is the lowest level JDT LS compiles: a Java 6 bundle is checked at 1.8, which
@@ -45,6 +46,10 @@ func WriteShadowWorkspace(root, dest string) (*ShadowWorkspace, error) {
 		elements, problems := resolver.BuildClasspath(project)
 		shadow.Problems = append(shadow.Problems, problems...)
 		name := project.Bundle.SymbolicName
+		if !safeShadowSegment(name) {
+			shadow.Problems = append(shadow.Problems, Problem{Severity: "warning", Project: name, Message: "bundle symbolic name is not a safe directory name; the project is skipped in the shadow workspace"})
+			continue
+		}
 		if err := writeShadowProject(filepath.Join(dest, name), name, project, sources, elements, byName); err != nil {
 			return nil, err
 		}
@@ -54,6 +59,19 @@ func WriteShadowWorkspace(root, dest string) (*ShadowWorkspace, error) {
 		return nil, err
 	}
 	return shadow, nil
+}
+
+// safeShadowSegment says whether a bundle symbolic name can be used as a single
+// directory name under the shadow workspace: no separators, no dot segments, no
+// drive letters or absolute forms (the name comes from the bundle manifest).
+func safeShadowSegment(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return false
+	}
+	return !strings.ContainsAny(name, `/\\`)
 }
 
 func writeShadowProject(dir, name string, project *EclipseProject, sources []string, elements []ClasspathElement, byName map[string]*EclipseProject) error {

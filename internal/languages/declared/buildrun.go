@@ -1,8 +1,6 @@
 package declared
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
 	"fmt"
@@ -55,6 +53,9 @@ func (n nativeAdapter) buildRunCommandSpec(request run.Request) (run.CommandSpec
 	if err != nil {
 		return run.CommandSpec{}, err
 	}
+	if spec, ok, err := cmakeRunCommandSpec(request, source); ok || err != nil {
+		return spec, err
+	}
 	ext := strings.ToLower(filepath.Ext(source))
 	compiler, err := firstOnPath(compilerCandidates(ext))
 	if err != nil {
@@ -82,6 +83,36 @@ func (n nativeAdapter) buildRunCommandSpec(request run.Request) (run.CommandSpec
 		WorkingDirectory: workingDirectory, Environment: append([]string(nil), request.Environment...),
 		DisplayCommand: display,
 	}, nil
+}
+
+// cmakeRunCommandSpec builds the CMake target that owns source: only CMake knows its include folders,
+// language standard and libraries. ok is false when source belongs to no known target or CMake is missing.
+func cmakeRunCommandSpec(request run.Request, source string) (run.CommandSpec, bool, error) {
+	projectRoot, target := cmakeTarget(request.Root, source)
+	if target == "" {
+		return run.CommandSpec{}, false, nil
+	}
+	cmake, err := lookPath("cmake")
+	if err != nil {
+		return run.CommandSpec{}, false, nil
+	}
+	makeBinary, err := lookPath("make")
+	if err != nil {
+		return run.CommandSpec{}, false, nil
+	}
+	output, makefile, err := writeCMakeRunMakefile(cmake, projectRoot, target)
+	if err != nil {
+		return run.CommandSpec{}, false, err
+	}
+	workingDirectory := request.WorkingDirectory
+	if workingDirectory == "" {
+		workingDirectory = filepath.Dir(source)
+	}
+	return run.CommandSpec{
+		Executable: makeBinary, Arguments: []string{"-f", makefile, "run"},
+		WorkingDirectory: workingDirectory, Environment: append([]string(nil), request.Environment...),
+		DisplayCommand: "cmake --build " + filepath.Dir(filepath.Dir(output)) + " --target " + target + " && " + output,
+	}, true, nil
 }
 
 // compilerCandidates are the compilers tried in order for a source extension.
@@ -146,13 +177,10 @@ func buildRunSources(source string) ([]string, error) {
 // writeBuildRunMakefile writes the generated Makefile and returns the output path and the Makefile
 // path. Every source gets its own folder, so two files with the same name never collide.
 func writeBuildRunMakefile(root, source, compiler string, sources []string) (output, makefile string, err error) {
-	relative, relErr := filepath.Rel(root, source)
-	if relErr != nil {
-		relative = source
-	}
-	sum := sha256.Sum256([]byte(filepath.ToSlash(relative)))
-	directory := filepath.Join(os.TempDir(), "adomnia-build", hex.EncodeToString(sum[:6]))
-	if err = os.MkdirAll(directory, 0o755); err != nil {
+	// A private, unpredictably-named directory: a shared predictable path would let
+	// another local user swap the Makefile or the output binary between write and run.
+	directory, err := os.MkdirTemp("", "adomnia-build-")
+	if err != nil {
 		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
 	}
 	name := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
@@ -168,12 +196,21 @@ func writeBuildRunMakefile(root, source, compiler string, sources []string) (out
 		parts = append(parts, makePath(item))
 	}
 	compilerCommand := strings.Join(append(parts, "-o", makePath(output)), " ")
-	lines := []string{".PHONY: run", "run:", "\t@" + compilerCommand, "\t@" + makePath(output), ""}
-	makefile = filepath.Join(directory, "Makefile")
-	if err = os.WriteFile(makefile, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
-		return "", "", fmt.Errorf("could not write the build file: %w", err)
+	makefile, err = writeMakefile(directory, []string{compilerCommand, makePath(output)})
+	return output, makefile, err
+}
+
+// writeMakefile writes a Makefile whose run target executes the commands in order, without echo.
+func writeMakefile(directory string, commands []string) (string, error) {
+	lines := []string{".PHONY: run", "run:"}
+	for _, command := range commands {
+		lines = append(lines, "\t@"+command)
 	}
-	return output, makefile, nil
+	makefile := filepath.Join(directory, "Makefile")
+	if err := os.WriteFile(makefile, []byte(strings.Join(append(lines, ""), "\n")), 0o644); err != nil {
+		return "", fmt.Errorf("could not write the build file: %w", err)
+	}
+	return makefile, nil
 }
 
 // makePath quotes a path for the shell make runs recipes in (MSYS sh on Windows) and escapes the

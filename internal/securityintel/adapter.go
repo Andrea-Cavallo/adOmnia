@@ -35,6 +35,9 @@ type ResolveOptions struct {
 	GOARCH    string
 	// MaxComponents limita la risoluzione per manifest, contro pom o grafi patologici.
 	MaxComponents int
+	// Root è la cartella del progetto scansionato: quando impostata, i relativePath
+	// dei parent POM (Maven) sono confinati a Root e alla repository locale.
+	Root string
 }
 
 // DefaultResolveOptions è il comportamento di default di una scansione.

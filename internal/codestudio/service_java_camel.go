@@ -73,10 +73,15 @@ type CamelDebugStatus struct {
 }
 
 // CamelDebugStatus legge lo stato senza avviare nulla oltre a `jcmd -l` (elenco delle JVM dell'utente).
+// SECURITY(F-52849123e5): richiede AuthorizationPermitted perché ListJVMs esegue <javaHome>/bin/jcmd
+// con javaHome letto da .adomnia/java.local.json nel progetto (controllato dall'autore del repo).
 func (s *Service) CamelDebugStatus(sessionID string) (CamelDebugStatus, error) {
 	session, err := s.session(sessionID)
 	if err != nil {
 		return CamelDebugStatus{}, err
+	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return CamelDebugStatus{}, errors.New("explicitly authorize the tools for this project")
 	}
 	index, err := s.CamelIndex(sessionID)
 	if err != nil {

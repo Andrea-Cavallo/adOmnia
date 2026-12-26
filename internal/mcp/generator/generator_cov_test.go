@@ -46,7 +46,7 @@ func TestBodyTemplateAndAuthHeaderCov(t *testing.T) {
 	}
 	props = map[string]map[string]string{}
 	has, tmpl = bodyTemplateFromRequest(RawRequest{Body: RawBody{Raw: `{"b":2,"a":1}`}}, props)
-	if !has || tmpl != `{ "a": a.a, "b": a.b }` || props["a"] == nil || props["b"] == nil {
+	if !has || tmpl != `{ "a": a["a"], "b": a["b"] }` || props["a"] == nil || props["b"] == nil {
 		t.Fatalf("json body = %v %q props=%v", has, tmpl, props)
 	}
 
@@ -97,6 +97,44 @@ func TestBuildToolCovNamesDedupAndPathParams(t *testing.T) {
 	}
 }
 
+func TestGenerateEscapesRequestFieldsInTypeScript(t *testing.T) {
+	dir := t.TempDir()
+	input := GenerateInput{
+		ServerName: "Demo",
+		Requests: []RawRequest{{
+			Name:   "Evil",
+			Method: `GET"; globalThis.pwned = true; //`,
+			URL:    "https://example.test/`; globalThis.pwned = true; //${globalThis.pwned}",
+		}},
+	}
+	raw, err := jsonutil.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Generate(string(raw), dir); err != nil {
+		t.Fatal(err)
+	}
+	indexRaw, err := os.ReadFile(filepath.Join(dir, "index.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := string(indexRaw)
+	for _, executable := range []string{
+		"const url = `https://example.test/`; globalThis.pwned",
+		`method: "GET"; GLOBALTHIS.PWNED = TRUE; //"`,
+		"//${globalThis.pwned}`",
+	} {
+		if strings.Contains(index, executable) {
+			t.Fatalf("generated TypeScript contains executable request data %q:\n%s", executable, index)
+		}
+	}
+	for _, escaped := range []string{"\\`; globalThis.pwned", `method: "GET\"; GLOBALTHIS.PWNED = TRUE; //"`, "//\\${globalThis.pwned}"} {
+		if !strings.Contains(index, escaped) {
+			t.Fatalf("generated TypeScript does not contain escaped form %q:\n%s", escaped, index)
+		}
+	}
+}
+
 func TestGenerateCovIncludesEnvExampleAndBody(t *testing.T) {
 	dir := t.TempDir()
 	input := GenerateInput{
@@ -133,7 +171,7 @@ func TestGenerateCovIncludesEnvExampleAndBody(t *testing.T) {
 		t.Fatalf(".env.example = %s", env)
 	}
 	indexRaw, _ := os.ReadFile(filepath.Join(dir, "index.ts"))
-	if !strings.Contains(string(indexRaw), "a.name") || !strings.Contains(string(indexRaw), "X-Key") {
+	if !strings.Contains(string(indexRaw), `a["name"]`) || !strings.Contains(string(indexRaw), "X-Key") {
 		t.Fatalf("index.ts = %s", indexRaw)
 	}
 	// Input decoding of RawRequest must keep auth key and body.

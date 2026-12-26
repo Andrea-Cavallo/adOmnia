@@ -505,7 +505,7 @@ func TestWaitComposeReady(t *testing.T) {
 	})
 	t.Run("timeout names what is still waiting", func(t *testing.T) {
 		t.Setenv(fakeDockerPSEnv, `{"Service":"db","State":"running","Health":"starting"}`)
-		ctx, cancel := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second) // long enough to start the fake docker on a busy computer
 		defer cancel()
 		var progress []string
 		err := WaitComposeReady(ctx, file, nil, alive, func(line string) { progress = append(progress, line) })

@@ -560,15 +560,23 @@ function headerValue(headers: Record<string, string> | undefined, name: string):
 }
 
 export function exportSoapCurl(soapReq: SoapRequest): string {
+  // SECURITY(F-1bed80affc): url e soapAction arrivano dal WSDL (controllato da
+  // chi lo serve) e venivano interpolati raw in un comando shell double-quoted:
+  // $(...), backtick o quote breakout eseguivano comandi arbitrari.
+  // Ora escapiamo per il contesto shell (double quotes).
+  const shellEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`')
+  const safeUrl = shellEscape(soapReq.url)
+  const safeAction = shellEscape(soapReq.soapAction ?? '')
+
   const ct = soapReq.soapVersion === '1.2'
-    ? `application/soap+xml${soapReq.soapAction ? `; action="${soapReq.soapAction}"` : ''}`
+    ? `application/soap+xml${safeAction ? `; action="${safeAction}"` : ''}`
     : 'text/xml'
-  let cmd = `curl -X POST "${soapReq.url}"`
+  let cmd = `curl -X POST "${safeUrl}"`
   cmd += ` \\\n  -H "Content-Type: ${ct}"`
-  if (soapReq.soapAction && soapReq.soapVersion === '1.1') {
-    cmd += ` \\\n  -H "SOAPAction: ${soapReq.soapAction}"`
+  if (safeAction && soapReq.soapVersion === '1.1') {
+    cmd += ` \\\n  -H "SOAPAction: ${safeAction}"`
   }
-  const body = soapReq.envelope.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  const body = soapReq.envelope.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`')
   cmd += ` \\\n  -d "${body}"`
   return cmd
 }
@@ -579,14 +587,19 @@ export function generateSoapClientCode(
   soapAction: string,
   soapVersion: '1.1' | '1.2',
 ): { python: string; curl: string; node: string } {
-  const ct = soapVersion === '1.2' ? `application/soap+xml${soapAction ? `; action="${soapAction}"` : ''}` : 'text/xml'
-  const soapActionHeader = soapVersion === '1.1' && soapAction ? `\n    "SOAPAction": "${soapAction}",` : ''
+  // SECURITY(F-1bed80affc): url e soapAction interpolati nei sorgenti Python/Node
+  // senza escaping. Ora usiamo JSON.stringify per i literal di stringa.
+  const safeUrl = JSON.stringify(url)
+  const safeAction = JSON.stringify(soapAction)
+  const ct = soapVersion === '1.2' ? `application/soap+xml${soapAction ? `; action="${soapAction.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : ''}` : 'text/xml'
+  const safeCt = JSON.stringify(ct)
+  const soapActionHeader = soapVersion === '1.1' && soapAction ? `\n    "SOAPAction": ${safeAction},` : ''
 
   const python = `import requests
 
-url = "${url}"
+url = ${safeUrl}
 headers = {
-    "Content-Type": "${ct}",${soapActionHeader}
+    "Content-Type": ${safeCt},${soapActionHeader}
 }
 envelope = """<soap:Envelope ...>...</soap:Envelope>"""
 
@@ -602,12 +615,12 @@ const envelope = \`<soap:Envelope ...>...</soap:Envelope>\`;
 const options = {
   method: 'POST',
   headers: {
-    'Content-Type': '${ct}',${soapVersion === '1.1' && soapAction ? `\n    'SOAPAction': '${soapAction}',` : ''}
+    'Content-Type': ${safeCt},${soapVersion === '1.1' && soapAction ? `\n    'SOAPAction': ${safeAction},` : ''}
     'Content-Length': Buffer.byteLength(envelope),
   },
 };
 
-const req = https.request("${url}", options, (res) => {
+const req = https.request(${safeUrl}, options, (res) => {
   let data = '';
   res.on('data', (chunk) => { data += chunk; });
   res.on('end', () => { console.log(data); }); // handle response data

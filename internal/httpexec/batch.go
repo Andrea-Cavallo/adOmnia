@@ -18,6 +18,9 @@ const (
 	// maxBatchRequests bounds one call: every item keeps its whole response in
 	// memory until the batch returns.
 	maxBatchRequests = 500
+	// maxBatchRetainedBytes bounds the aggregate response bodies kept in memory for
+	// one batch: past this budget further bodies are dropped and flagged.
+	maxBatchRetainedBytes = 64 << 20
 )
 
 // BatchRequest is the payload of ExecuteBatch: either independent requests,
@@ -96,6 +99,20 @@ func executeBatch(batch BatchRequest, transform hookTransform) BatchResponse {
 		}(index, requests[index])
 	}
 	wg.Wait()
+
+	// Aggregate budget: items past the retained-byte budget lose their bodies
+	// (flagged) instead of pinning hundreds of megabytes until the batch returns.
+	retained := 0
+	for i := range results {
+		resp := &results[i].Response
+		size := len(resp.Body) + len(resp.BodyBase64)
+		if size > 0 && retained+size > maxBatchRetainedBytes {
+			resp.Body, resp.BodyBase64 = "", ""
+			resp.BodyTruncated = true
+			continue
+		}
+		retained += size
+	}
 
 	return BatchResponse{Results: results, Concurrency: workers, Ms: time.Since(start).Milliseconds()}
 }

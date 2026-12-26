@@ -15,6 +15,9 @@ import (
 // protocol, against a real HTTP server: variables come from the collection's environment and
 // never end up in the scenario files.
 func TestMCPAgentPreparesAndRunsCollectionLoadTests(t *testing.T) {
+	// SECURITY(F-0c2e948577 + F-fa24fa5b88): stress_run con report su file richiede
+	// il gate --write; il dataset path ha containment nella directory del plan.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	var hits, unauthorized atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -127,6 +130,8 @@ func TestKafkaPayloadKeepsTextAndCompactsJSON(t *testing.T) {
 // An agent picks a built-in preset and adds a header through the Header Manager: the file keeps
 // the preset's workload and gates, and every request of the run carries the header.
 func TestMCPAgentPreparesLoadTestFromPresetWithHeaders(t *testing.T) {
+	// SECURITY(F-4f8f9b4434): collection_upsert_request now requires the --write gate.
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
 	var hits, marked atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)

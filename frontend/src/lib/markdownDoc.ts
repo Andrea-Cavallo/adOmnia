@@ -175,11 +175,17 @@ export function esc(s: string): string {
 }
 
 export function sanitizeUrl(url: string): string {
-  const t = url.trim()
-  const lower = t.toLowerCase()
+  // The browser URL parser ignores ASCII tab and newlines inside a URL, so a scheme check on the
+  // raw string can be bypassed ("java<TAB>script:"); strip C0 controls before checking anything.
+  const t = url.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/[\t\n\r]/g, '').trim()
   if (!t) return '#'
-  if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) return '#'
-  if (lower.startsWith('data:') && !/^data:image\/(png|jpe?g|gif|webp|bmp|x-icon|vnd\.microsoft\.icon|avif|svg\+xml);base64,/i.test(t)) return '#'
+  const lower = t.toLowerCase()
+  // Allowlist, not blocklist: relative references and a closed set of schemes; anything else is '#'.
+  if (/^[a-z][a-z0-9+.-]*:/.test(lower)) {
+    if (/^(https?|mailto|tel|file|adomnia-md):/.test(lower)) return t
+    if (/^data:image\/(png|jpe?g|gif|webp|bmp|x-icon|vnd\.microsoft\.icon|avif|svg\+xml);base64,/i.test(t)) return t
+    return '#'
+  }
   return t
 }
 

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 import type { DbResult } from '../dbShared'
 import {
-  buildChanges, editBlocker, editableSource, emptyEdits, pendingCount, validateEdits,
+  buildChanges, cellText, changeId, editBlocker, editableSource, emptyEdits, pendingCount, pendingEnabledCount, validateEdits,
   type CellValue, type PendingEdits, type TableInfo, type TableSource,
 } from './tableEdit'
 
-export type FilterOp = '=' | '!=' | '<' | '<=' | '>' | '>=' | 'contains' | 'starts' | 'ends' | 'between' | 'in' | 'null' | 'notnull'
+export type FilterOp = '=' | '!=' | '<' | '<=' | '>' | '>=' | 'contains' | 'starts' | 'ends' | 'between' | 'in' | 'null' | 'notnull' | 'regex' | 'fulltext' | 'jsonpath'
 
 export interface ColumnFilter {
   filters?: ColumnFilter[]
@@ -80,6 +80,14 @@ export interface TableEditing {
   statement: string
   runBrowse: (state: BrowseState) => Promise<void>
   openTable: (source: TableSource, state?: Partial<BrowseState>) => Promise<void>
+  /** Lists the existing indices and constraints of the table, for the Structure dialog. */
+  loadObjects: () => Promise<{ name: string; kind: string; columns: string[]; definition?: string; refTable?: string; refColumns?: string[] }[]>
+  /** Pending changes with old and new values, for the review panel. */
+  pendingItems: PendingChangeItem[]
+  /** Number of changes that will be saved (excluding the unchecked ones). */
+  enabledCount: number
+  /** Includes or excludes one change from the next Save. */
+  toggleExcluded: (id: string) => void
 }
 
 export const EMPTY_BROWSE: BrowseState = { filters: [], match: 'and', sort: [], offset: 0 }
@@ -96,7 +104,20 @@ export function filterPayload(f: ColumnFilter): Record<string, unknown> {
 }
 
 function copyEdits(e: PendingEdits): PendingEdits {
-  return { updates: new Map(e.updates), deletes: new Set(e.deletes), inserts: [...e.inserts] }
+  return { updates: new Map(e.updates), deletes: new Set(e.deletes), inserts: [...e.inserts], excluded: new Set(e.excluded) }
+}
+
+/** One row of the pending-changes panel: what changed, old and new value. */
+export interface PendingChangeItem {
+  id: string
+  op: 'update' | 'insert' | 'delete'
+  label: string
+  column?: string
+  oldValue?: string
+  newValue?: string
+  excluded: boolean
+  row: Record<string, unknown>
+  insertIndex?: number
 }
 
 export function useTableEditing(args: UseTableEditingArgs): TableEditing {
@@ -175,7 +196,7 @@ export function useTableEditing(args: UseTableEditingArgs): TableEditing {
     if (!table) throw new Error('No table to change')
     return await api('/database/apply', {
       ...await connection(), schema: table.schema ?? '', table: table.table,
-      changes: buildChanges(table, edits), preview, confirm: confirmed, timeoutMs,
+      changes: buildChanges(table, edits, true), preview, confirm: confirmed, timeoutMs,
     }) as { statements: string[]; rowsAffected: number }
   }
 
@@ -226,6 +247,47 @@ export function useTableEditing(args: UseTableEditingArgs): TableEditing {
 
   const currentSource: TableSource | null = browsing ? browsed.source : table ? { schema: table.schema, table: table.table } : null
 
+  const toggleExcluded = useCallback((id: string) => update((e) => {
+    if (e.excluded.has(id)) e.excluded.delete(id)
+    else e.excluded.add(id)
+  }), [update])
+
+  const pendingItems = useMemo<PendingChangeItem[]>(() => {
+    if (!table) return []
+    const items: PendingChangeItem[] = []
+    const keyLabel = (row: Record<string, unknown>) => table.primaryKey.map((k) => String(row[k] ?? '')).join('/')
+    for (const row of edits.deletes) {
+      const id = changeId('delete', row, '', table)
+      items.push({ id, op: 'delete', label: `Row ${keyLabel(row)}`, oldValue: undefined, newValue: undefined, excluded: edits.excluded.has(id), row })
+    }
+    for (const [row, values] of edits.updates) {
+      if (edits.deletes.has(row)) continue
+      for (const [col, value] of Object.entries(values)) {
+        const id = changeId('update', row, col, table)
+        items.push({
+          id, op: 'update', label: `Row ${keyLabel(row)}`, column: col,
+          oldValue: cellText(row[col]), newValue: cellText(value),
+          excluded: edits.excluded.has(id), row,
+        })
+      }
+    }
+    edits.inserts.forEach((values, i) => {
+      const id = changeId('insert', {}, '', table, i)
+      const summary = Object.entries(values).map(([k, v]) => `${k}=${cellText(v)}`).join(', ')
+      items.push({ id, op: 'insert', label: `New row ${i + 1}`, newValue: summary, excluded: edits.excluded.has(id), row: values, insertIndex: i })
+    })
+    return items
+  }, [table, edits])
+
+  const enabledCount = useMemo(() => (table ? pendingEnabledCount(edits, table) : 0), [table, edits])
+
+  const loadObjects = useCallback(async () => {
+    if (!table) return []
+    return await api('/database/table-objects', {
+      ...await connection(), schema: table.schema ?? '', table: table.table, timeoutMs,
+    }) as { name: string; kind: string; columns: string[]; definition?: string; refTable?: string; refColumns?: string[] }[]
+  }, [table, connection, api, timeoutMs])
+
   return {
     table, blocker, active, edits, count: pendingCount(edits), issues, busy, error,
     setCell, revertCell, toggleDelete, addRow, setInsertCell, removeInsert, discard, preview, apply,
@@ -235,5 +297,9 @@ export function useTableEditing(args: UseTableEditingArgs): TableEditing {
     statement: browsing ? browsed.result.statement : '',
     runBrowse: async (state) => { if (currentSource) await runBrowseFor(currentSource, state) },
     openTable: (src, state) => runBrowseFor(src, { ...EMPTY_BROWSE, ...state }),
+    loadObjects,
+    pendingItems,
+    enabledCount,
+    toggleExcluded,
   }
 }

@@ -256,7 +256,9 @@ func (s *Service) ripgrepStream(ctx context.Context, binary, root string, query 
 		return fmt.Errorf("ripgrep: %w", err)
 	}
 	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	// A JSON-escaped line can be several times the source file size: the token cap
+	// must cover the worst-case escaping of maxSearchFileBytes, not a fixed 4 MB.
+	scanner.Buffer(make([]byte, 64*1024), 6*maxSearchFileBytes+64*1024)
 	batch := make([]SearchMatch, 0, batchSize)
 	total, scanned, truncated := 0, 0, false
 	stop := func() {
@@ -322,6 +324,11 @@ streamLoop:
 		emit(batch, scanned, truncated)
 	}
 	scanErr := scanner.Err()
+	if scanErr != nil && command.Process != nil {
+		// Kill before Wait: a scanner error leaves the stdout pipe unread and
+		// Wait would block until ripgrep fills it and exits on its own.
+		_ = command.Process.Kill()
+	}
 	waitErr := command.Wait()
 	if ctx.Err() != nil {
 		return ctx.Err()

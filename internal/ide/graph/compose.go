@@ -19,6 +19,9 @@ const (
 
 var composeFile = regexp.MustCompile(`^(docker-)?compose(\.[\w-]+)?\.ya?ml$`)
 
+// maxComposeFileBytes caps a compose file read: service declarations are small YAML documents.
+const maxComposeFileBytes = 4 << 20
+
 // IsComposeFile riconosce docker-compose.yml, compose.yaml, docker-compose.dev.yml…
 func IsComposeFile(rel string) bool { return composeFile.MatchString(path.Base(rel)) }
 
@@ -49,7 +52,11 @@ func AddComposeServices(b *Builder, root string, files []string) {
 	}
 	sort.Slice(mains, func(i, j int) bool { return mains[i].ID < mains[j].ID })
 	for _, rel := range files {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if stat, err := os.Stat(full); err != nil || stat.Size() > maxComposeFileBytes {
+			continue
+		}
+		data, err := os.ReadFile(full)
 		if err != nil {
 			continue
 		}

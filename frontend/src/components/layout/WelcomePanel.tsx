@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { panelIntent } from './panelIntent'
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
@@ -56,7 +57,7 @@ async function openRecentFile(file: RecentFile) {
   useAppStore.getState().setActiveRail('codestudio')
   const { useCodeStudioStore } = await import('@/stores/codeStudio')
   const studio = useCodeStudioStore.getState()
-  const session = studio.sessions.find((item) => item.project.rootPath === file.projectRoot)
+  const session = localSessions(studio.sessions).find((item) => item.project.rootPath === file.projectRoot)
   if (session) await studio.selectSession(session.id)
   else await studio.openProject(file.projectRoot)
   await useCodeStudioStore.getState().openDocument(file.relativePath)

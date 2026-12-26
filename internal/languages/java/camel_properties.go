@@ -2,7 +2,6 @@ package java
 
 import (
 	"maps"
-	"os"
 	"strings"
 )
 
@@ -16,7 +15,7 @@ func camelPropertiesOf(projectRoot string, configFiles []string, modules []Camel
 		if profileOf(fileNameOf(path)) != "" {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := readLimited(path)
 		if err != nil {
 			continue
 		}

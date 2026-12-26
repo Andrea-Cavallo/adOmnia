@@ -100,10 +100,11 @@ build_and_package() {
     local readme_note="$2"
 
     # The frontend is identical across variants, so build it once up front and
-    # only re-link the Go binary per target.
+    # only re-link the Go binary per target. The root build task also builds the
+    # Remote SSH helpers (linux/amd64 + linux/arm64) and stages them for embedding.
     VERSION="${VERSION}" BUILD_DATE="${BUILD_DATE}" GIT_COMMIT="${GIT_COMMIT}" \
         LINUX_BUILD_TAGS="production gtk3" \
-        wails3 task linux:build
+        wails3 task build
 
     if [[ "$COMPRESS_WITH_UPX" = "1" ]]; then
         upx --best --lzma bin/adomnia

@@ -1,4 +1,5 @@
 import { forgetGoIDEBuffer, rememberGoIDEBuffer } from '@/lib/code-studio-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 
 const REMEMBER_DELAY_MS = 750
 
@@ -26,6 +27,9 @@ function key(sessionId: string, relativePath: string): string {
  * di trasformare la battitura in traffico IPC.
  */
 export function scheduleBufferRecovery(sessionId: string, relativePath: string, content: string, diskToken: string): void {
+  // Remote SSH (P5.4): the text of a file on a server is never copied into the recovery store of this
+  // computer. Unsaved remote changes live in the editor only, so a crash loses them; saving is the only copy.
+  if (isRemoteSessionId(sessionId)) return
   const id = key(sessionId, relativePath)
   const previous = pending.get(id)
   if (previous) clearTimeout(previous.timer)
@@ -45,6 +49,7 @@ export function scheduleBufferRecovery(sessionId: string, relativePath: string, 
  * recupero: si usa dopo un salvataggio riuscito o alla chiusura del documento.
  */
 export function cancelBufferRecovery(sessionId: string, relativePath: string): void {
+  if (isRemoteSessionId(sessionId)) return // nothing was ever remembered for a remote session
   const id = key(sessionId, relativePath)
   const previous = pending.get(id)
   if (previous) {

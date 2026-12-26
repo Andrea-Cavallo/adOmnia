@@ -18,6 +18,7 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/httputil"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 )
 
 type SSEEvent struct {
@@ -239,7 +240,9 @@ func sseConnectHandler(w http.ResponseWriter, r *http.Request) {
 		httpReq.Header.Set("Authorization", sseBasicAuth(req.Auth.Username, req.Auth.Password))
 	}
 
-	client := &http.Client{Timeout: 0}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	netroute.Apply(transport)
+	client := &http.Client{Transport: transport} // no timeout: the stream stays open
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		cancel()

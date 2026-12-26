@@ -19,6 +19,9 @@ import (
 
 const defaultCallTimeout = 30 * time.Second
 
+// maxStreamMessages bounds the messages buffered from a server-streaming call.
+const maxStreamMessages = 10_000
+
 // CallRequest is one gRPC call: unary and server-streaming calls send Payload, client and bidi streams send
 // Messages in order. Descriptors describe the service when the server has no reflection.
 type CallRequest struct {
@@ -197,6 +200,9 @@ type receiveResult struct {
 func receiveAll(stream grpc.ClientStream, output *desc.MessageDescriptor) receiveResult {
 	messages := make([]any, 0)
 	for {
+		if len(messages) >= maxStreamMessages {
+			return receiveResult{messages: messages, err: fmt.Errorf("stream exceeded the %d message limit", maxStreamMessages)}
+		}
 		message := dynamic.NewMessage(output)
 		err := stream.RecvMsg(message)
 		if errors.Is(err, io.EOF) {

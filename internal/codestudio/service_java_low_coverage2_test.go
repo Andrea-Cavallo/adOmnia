@@ -263,6 +263,12 @@ func TestCsc2JavaJVMServiceGuards(t *testing.T) {
 	if err := service.JavaStopJFR("missing", 1, "adomnia-1"); err == nil {
 		t.Fatal("JavaStopJFR missing session")
 	}
+	if _, err := service.JavaJVMs(id); err == nil || !strings.Contains(err.Error(), "authorize") {
+		t.Fatalf("untrusted JVM list = %v", err)
+	}
+	if _, err := service.JavaJVMSample(id, 1); err == nil || !strings.Contains(err.Error(), "authorize") {
+		t.Fatalf("untrusted JVM sample = %v", err)
+	}
 	if _, err := service.JavaStartJFR(id, 1); err == nil || !strings.Contains(err.Error(), "authorize") {
 		t.Fatalf("untrusted start = %v", err)
 	}

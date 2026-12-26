@@ -4,6 +4,8 @@ import { showModule } from '@/lib/moduleRouting'
 import { sqlStatementAt } from '@/lib/code-studio/sqlStatement'
 import { requestLocations, requestOrganizeImports, type GoIDELocationKind } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
 import { documentForModel, navigateToLocation, prepareDocument } from './codeStudioLanguageFeatures'
 import { applyCodeStudioWorkspaceChange } from './codeStudioWorkspaceEdits'
 import { caretAnchor, showHierarchy, showQuickDefinition, showTypeInfo, showUsagesPopup } from './codeStudioSemanticFeatures'
@@ -48,6 +50,15 @@ export const CODE_STUDIO_ACTIONS = {
 
 function report(message: string): void {
   useCodeStudioLspStore.setState({ message })
+}
+
+/** Actions that analyze the project on this computer do not run on a Remote SSH server yet: say so. */
+function localOnly<E extends Monaco.editor.ICodeEditor>(run: (editor: E) => unknown): (editor: E) => void {
+  return (editor) => {
+    const model = editor.getModel()
+    if (model && isRemoteSessionId(documentForModel(model)?.document.sessionId)) return report(REMOTE_UNAVAILABLE)
+    void run(editor)
+  }
 }
 
 function wordAt(editor: Monaco.editor.ICodeEditor): string {
@@ -119,7 +130,7 @@ export function installCodeStudioEditorActions(editor: Monaco.editor.IStandalone
   const semantic = (id: string, label: string, keybindings: number[], run: (target: Monaco.editor.ICodeEditor) => void | Promise<void>) => {
     editor.addAction({ id, label, keybindings, contextMenuGroupId: 'navigation', run: (target) => { void run(target) } })
   }
-  editor.addAction({ id: CODE_STUDIO_ACTIONS.showInDiagram, label: 'Show in Diagram Studio', contextMenuGroupId: 'navigation', contextMenuOrder: -5, run: (target) => { void showInDiagramStudio(target) } })
+  editor.addAction({ id: CODE_STUDIO_ACTIONS.showInDiagram, label: 'Show in Diagram Studio', contextMenuGroupId: 'navigation', contextMenuOrder: -5, run: localOnly(showInDiagramStudio) })
   semantic(CODE_STUDIO_ACTIONS.gotoDeclaration, 'Go to Declaration', [KeyMod.CtrlCmd | KeyCode.KeyB], (target) => target.trigger('code-studio', 'editor.action.revealDefinition', null))
   semantic(CODE_STUDIO_ACTIONS.gotoImplementation, 'Go to Implementation', [KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyB], (target) => showLocations(target, 'implementation', `Implementations of ${wordAt(target)}`))
   semantic(CODE_STUDIO_ACTIONS.findUsages, 'Find Usages', [KeyMod.Alt | KeyCode.F7, KeyMod.Shift | KeyCode.F12], (target) => showLocations(target, 'references', `Usages of ${wordAt(target)}`))

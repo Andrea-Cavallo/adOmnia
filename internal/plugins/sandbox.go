@@ -13,6 +13,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -342,6 +343,24 @@ var allowedEnvVars = map[string]bool{
 	"TMP":         true,
 }
 
+// newHTTPFetchClient builds the client for adomnia.http.fetch: 10s timeout and a redirect
+// policy that re-runs the private-IP check on every hop (F-8fd4cb8429), so a public
+// redirector cannot bounce the request to loopback, private or link-local services.
+func newHTTPFetchClient() *http.Client {
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return http.ErrUseLastResponse
+			}
+			if err := checkPrivateIP(req.URL.String()); err != nil {
+				return err
+			}
+			return nil
+		},
+	}
+}
+
 // hostHTTPFetch makes an HTTP request with restrictions:
 // max 10s timeout, max 1MB response, blocked private IPs.
 func hostHTTPFetch(ctx context.Context, args jsonv1.RawMessage) (jsonv1.RawMessage, error) {
@@ -367,9 +386,7 @@ func hostHTTPFetch(ctx context.Context, args jsonv1.RawMessage) (jsonv1.RawMessa
 		return nil, err
 	}
 
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-	}
+	client := newHTTPFetchClient()
 
 	var bodyReader io.Reader
 	if params.Body != "" {
@@ -412,25 +429,24 @@ func hostHTTPFetch(ctx context.Context, args jsonv1.RawMessage) (jsonv1.RawMessa
 }
 
 // checkPrivateIP blocks requests to private/loopback addresses.
+// SECURITY(F-2dd335aecf): usa net/url.Parse per estrarre l'host (prima il parsing
+// manuale troncava al primo ':' producing host come "user@127.0.0.1" che falliva
+// la LookupHost e il ramo di errore ritornava nil = allow). Ora fallisce chiuso:
+// se non riesce a resolve l'host, blocca la richiesta.
 func checkPrivateIP(rawURL string) error {
-	// Extract host from URL
-	// Simple approach: find host portion
-	host := rawURL
-	if idx := strings.Index(host, "://"); idx != -1 {
-		host = host[idx+3:]
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("blocked: invalid URL: %w", err)
 	}
-	if idx := strings.Index(host, "/"); idx != -1 {
-		host = host[:idx]
-	}
-	if idx := strings.Index(host, ":"); idx != -1 {
-		host = host[:idx]
+	host := parsed.Hostname()
+	if host == "" {
+		return fmt.Errorf("blocked: URL has no host")
 	}
 
-	// Resolve to IP
-	ips, err := net.LookupHost(host)
+	// Resolve to IP — fail closed: se non risolvable, blocca.
+	ips, err := net.LookupHost(host) // #nosec G704 -- this lookup is the SSRF check: it resolves the host to refuse private addresses, failing closed
 	if err != nil {
-		// Allow if we can't resolve — the HTTP client will fail anyway
-		return nil
+		return fmt.Errorf("blocked: cannot resolve host %q: %w", host, err)
 	}
 
 	for _, ipStr := range ips {

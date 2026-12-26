@@ -1,5 +1,6 @@
 import type { Environment, Snapshot, Usage } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/resources/models'
 import type { ResourceUiContext } from './resourceObservation'
+import { csvFormulaSafe } from './fileUtils'
 
 /**
  * Export format. `schemaVersion` 2 is not compatible with 1: identity fields are
@@ -388,7 +389,7 @@ export function resourceReport(sample: Snapshot, history: Snapshot[], scenario =
 export type ResourceReport = ReturnType<typeof resourceReport>
 
 const csvCell = (value: unknown) => {
-  const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value ?? '')
+  const safe = csvFormulaSafe(String(value ?? ''))
   return `"${safe.replace(/"/g, '""')}"`
 }
 

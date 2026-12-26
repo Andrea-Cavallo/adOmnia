@@ -8,6 +8,9 @@ import { Create as $Create } from "@wailsio/runtime";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as adomniacli$0 from "./internal/adomniacli/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as client$0 from "./internal/remotessh/client/models.js";
 
 /**
  * AgentConnectInfo is what Settings → Agents shows: this executable and the MCP config of each client.
@@ -38,6 +41,42 @@ export class AgentConnectInfo {
             $$parsedSource["configs"] = $$createField1_0($$parsedSource["configs"]);
         }
         return new AgentConnectInfo($$parsedSource as Partial<AgentConnectInfo>);
+    }
+}
+
+/**
+ * RemoteSSHHosts is what the connect dialog offers: ~/.ssh/config aliases and saved profiles.
+ */
+export class RemoteSSHHosts {
+    "aliases": string[];
+    "profiles": client$0.Profile[];
+
+    /** Creates a new RemoteSSHHosts instance. */
+    constructor($$source: Partial<RemoteSSHHosts> = {}) {
+        if (!("aliases" in $$source)) {
+            this["aliases"] = [];
+        }
+        if (!("profiles" in $$source)) {
+            this["profiles"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RemoteSSHHosts instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RemoteSSHHosts {
+        const $$createField0_0 = $$createType2;
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("aliases" in $$parsedSource) {
+            $$parsedSource["aliases"] = $$createField0_0($$parsedSource["aliases"]);
+        }
+        if ("profiles" in $$parsedSource) {
+            $$parsedSource["profiles"] = $$createField1_0($$parsedSource["profiles"]);
+        }
+        return new RemoteSSHHosts($$parsedSource as Partial<RemoteSSHHosts>);
     }
 }
 
@@ -73,3 +112,6 @@ export class StorageEntry {
 // Private type creation functions
 const $$createType0 = adomniacli$0.AgentConfig.createFrom;
 const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = client$0.Profile.createFrom;
+const $$createType4 = $Create.Array($$createType3);

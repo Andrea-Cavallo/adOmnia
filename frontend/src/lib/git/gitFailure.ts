@@ -1,4 +1,5 @@
 import * as GitSync from '@/wailsjs/go/main/GitSync'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { confirm, type ConfirmDetail } from '@/lib/confirmDialog'
 
 export type GitRecovery = 'stash-retry' | 'resolve-conflicts' | 'abort'
@@ -12,8 +13,28 @@ export interface GitFailureExplanation {
 
 type Rule = { test: RegExp; title: string; message: string; recovery: GitRecovery | null }
 
+const SIGN_IN_FAILED = 'Git could not sign in to the remote'
+
 // Ordered: the first match wins, so the specific cases come before the network/auth ones.
 const RULES: Rule[] = [
+  {
+    test: /connection was lost while Git was working/i,
+    title: 'Connection lost while Git was working',
+    message: 'Git may have finished on the server. Reconnect and check the branch and its commits before you try again: nothing is sent again by itself.',
+    recovery: null,
+  },
+  {
+    test: /Please tell me who you are|unable to auto-detect email|empty ident name/i,
+    title: 'Git does not know the author',
+    message: 'Set user.name and user.email with git config, then commit again.',
+    recovery: null,
+  },
+  {
+    test: /Host key verification failed/i,
+    title: 'Git does not trust the remote host yet',
+    message: 'SSH has no accepted key for this remote. Run git fetch once in a terminal, check the fingerprint and accept it.',
+    recovery: null,
+  },
   {
     test: /CONFLICT|could not apply|Resolve all conflicts|fix conflicts|rebase in progress|merge conflict/i,
     title: 'Pull stopped on conflicts',
@@ -33,8 +54,8 @@ const RULES: Rule[] = [
     recovery: null,
   },
   {
-    test: /Authentication failed|could not read Username|Permission denied|publickey|403|Invalid username or password/i,
-    title: 'Git could not sign in to the remote',
+    test: /Authentication failed|could not read Username|could not read Password|terminal prompts disabled|Permission denied|publickey|403|Invalid username or password/i,
+    title: SIGN_IN_FAILED,
     message: 'The remote refused your credentials. Check the token or SSH key for this remote, then try again.',
     recovery: null,
   },
@@ -66,7 +87,9 @@ function splitRaw(raw: string): { command: string; output: string } {
   return { command: match[1], output: rest.join('\n').trim() }
 }
 
-export function explainGitFailure(raw: string, operation: string): GitFailureExplanation {
+const REMOTE_CREDENTIALS = 'Git runs on the server with the credentials of the server: keys and tokens of this computer are never sent. Set up an SSH key or a credential helper there, for example from a remote terminal, then try again.'
+
+export function explainGitFailure(raw: string, operation: string, onServer = false): GitFailureExplanation {
   const { command, output } = splitRaw(raw)
   const rule = RULES.find((item) => item.test.test(raw))
   const details: ConfirmDetail[] = []
@@ -74,7 +97,7 @@ export function explainGitFailure(raw: string, operation: string): GitFailureExp
   if (output) details.push({ label: 'Git said', value: output, mono: true })
   return {
     title: rule?.title ?? `Git could not complete the ${operation}`,
-    message: rule?.message ?? 'Git reported an error. The details below are the exact output, ready to copy.',
+    message: onServer && rule?.title === SIGN_IN_FAILED ? REMOTE_CREDENTIALS : rule?.message ?? 'Git reported an error. The details below are the exact output, ready to copy.',
     details,
     recovery: rule?.recovery ?? null,
   }
@@ -89,7 +112,7 @@ const ACTION_LABEL: Record<GitRecovery, string> = {
 export interface GitFailureContext {
   /** Raw error text from the backend. */
   error: unknown
-  operation: 'pull' | 'push' | 'git operation'
+  operation: 'fetch' | 'pull' | 'push' | 'git operation'
   repoPath: string
   /** Re-runs the failed operation (used after stashing). */
   retry: () => Promise<void>
@@ -102,7 +125,7 @@ export interface GitFailureContext {
 /** Shows the failure in the app dialog and, when the user accepts, runs the matching recovery. */
 export async function presentGitFailure(ctx: GitFailureContext): Promise<void> {
   const raw = ctx.error instanceof Error ? ctx.error.message : String(ctx.error)
-  const explained = explainGitFailure(raw, ctx.operation)
+  const explained = explainGitFailure(raw, ctx.operation, isRemoteSessionId(ctx.repoPath))
   let recovery = explained.recovery
   if (recovery === 'resolve-conflicts' && !ctx.onResolveConflicts) recovery = 'abort'
   const accepted = await confirm({

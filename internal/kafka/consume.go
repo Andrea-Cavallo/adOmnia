@@ -109,11 +109,13 @@ func (h *consumerGroupHandler) ConsumeClaim(session sarama.ConsumerGroupSession,
 	for msg := range claim.Messages() {
 		h.mu.Lock()
 		if len(h.messages) >= h.maxMsgs {
-			h.mu.Unlock()
+			// Check-and-set inside the critical section: two claim goroutines must
+			// not both close the done channel.
 			if !h.closed {
 				h.closed = true
 				close(h.done)
 			}
+			h.mu.Unlock()
 			return nil
 		}
 

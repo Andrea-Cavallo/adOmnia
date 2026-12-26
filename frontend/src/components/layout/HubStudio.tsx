@@ -9,6 +9,7 @@ import { useEnvironmentsStore } from '@/stores/environments'
 import { APP_VERSION } from '@/lib/buildInfo'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { openEnvironmentManager } from '@/components/environment/EnvironmentManagerHost'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { hubServices } from '@/lib/code-studio/hubServices'
 import { workspaceServices } from '@/lib/devsession/workspaceFlow'
 import { useDevSessionStore } from '@/stores/devSession'
@@ -135,7 +136,10 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
   const [inited, setInited] = useState(false)
   useEffect(() => { if (sessionId) void refresh(sessionId) }, [sessionId, refresh])
   const name = session?.project.name ?? fallback?.name ?? ''
-  const root = status?.repoRoot || session?.project.rootPath || fallback?.root || ''
+  // A folder on a server is not a path of this computer: only its session-scoped repository root reaches Git.
+  const onServer = isRemoteSessionId(sessionId)
+  const root = status?.repoRoot || (onServer ? '' : session?.project.rootPath || fallback?.root || '')
+  const shownRoot = onServer ? session?.project.rootPath ?? '' : root
   const { commit, remote } = useRepoFacts(root, status?.head, repoNonce)
   const sync = syncLabel(status, italian)
   const branches = status?.branches?.length ? status.branches : status?.branch ? [status.branch] : []
@@ -144,7 +148,7 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
     if (!session && fallback) await useCodeStudioStore.getState().openProject(fallback.root)
   }
   const initRepo = async () => {
-    if (!root) return
+    if (!root || onServer) return
     try {
       await GitSync.InitRepo(JSON.stringify({ repoPath: root, branch: 'main' }))
       setInited(true)
@@ -160,13 +164,13 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
       <header className="hub-project">
         <h2 className="hub-project-title">{italian ? 'Progetto corrente' : 'Current Project'}</h2>
         <div className="hub-project-name">
-          <button type="button" onClick={() => void openProject()} title={root}>
+          <button type="button" onClick={() => void openProject()} title={shownRoot}>
             <strong>{name || (italian ? 'Nessun progetto' : 'No project')}</strong>
             <i className="hub-signal-dot" aria-hidden="true" />
           </button>
           {remote
             ? <button type="button" onClick={() => { if (/^https?:\/\//i.test(remote)) void Browser.OpenURL(remote) }}><GitBranch size={15} />{remoteLabel(remote)}</button>
-            : <span><GitBranch size={15} />{root || (italian ? 'Apri un progetto in Code Studio' : 'Open a project in Code Studio')}</span>}
+            : <span><GitBranch size={15} />{shownRoot || (italian ? 'Apri un progetto in Code Studio' : 'Open a project in Code Studio')}</span>}
         </div>
         {sessionId && branches.length > 0 && (
           <label className="hub-branch">
@@ -185,7 +189,7 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
           <strong>{commit?.age ?? '—'}</strong>
           <small title={commit ? `${commit.hash} ${commit.subject}` : undefined}>
             {commit?.subject ?? (italian ? 'Nessun commit' : 'No commits')}
-            {!commit && root && !inited && <> · <button type="button" className="hub-text-link" onClick={() => void initRepo()}>{italian ? 'Inizializza' : 'Init'} ↗</button></>}
+            {!commit && root && !onServer && !inited && <> · <button type="button" className="hub-text-link" onClick={() => void initRepo()}>{italian ? 'Inizializza' : 'Init'} ↗</button></>}
           </small></div>
           {commit && <i className="hub-signal-dot hub-commit-dot" aria-hidden="true" />}</div>
       </div>

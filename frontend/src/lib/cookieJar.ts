@@ -68,7 +68,22 @@ function parseSetCookie(raw: string, requestUrl: string): JarEntry | null {
   }
 
   const requestDomain = getHostname(requestUrl)
-  const domain = attrs['domain'] ? attrs['domain'].replace(/^\./, '').toLowerCase() : requestDomain
+  let domain = attrs['domain'] ? attrs['domain'].replace(/^\./, '').toLowerCase() : requestDomain
+
+  // SECURITY(F-adeee372d2): RFC 6265 §5.3 domain validation. Prima il Domain
+  // attribute veniva accettato verbatim: una risposta da evil.com con
+  // "Domain=victim.com" (o "Domain=com") piantava cookie che poi venivano
+  // inviati a victim.com (cookie tossing / session fixation).
+  // Ora il domain deve essere uguale all'host della request o un suo parent.
+  if (attrs['domain']) {
+    if (!domain || !requestDomain) return null
+    const matches = domain === requestDomain || requestDomain.endsWith('.' + domain)
+    if (!matches) return null
+    // Rifiuta public suffix comuni (lista minima: TLD generici a singoloラベル).
+    // Un domain senza alcun punto (es. "com") è un public suffix.
+    if (!domain.includes('.')) return null
+  }
+
   const path = attrs['path'] || getPathname(requestUrl)
 
   let expires: number | undefined
@@ -110,29 +125,38 @@ export const useCookieJarStore = create<CookieJarState>((set, get) => ({
   capture: (responseUrl, rawSetCookies) => {
     if (!useSettingsStore.getState().settings.requests.sendCookiesAutomatically) return
     const ownerTabId = useTabsStore.getState().activeTabId ?? undefined
+    // SECURITY(F-553777e4f2): a Secure cookie must never be planted, replaced or
+    // deleted by a plain-HTTP response — a network attacker could otherwise
+    // strip the Secure flag or fixate a session cookie.
+    const https = isHttps(responseUrl)
     const incoming = rawSetCookies
       .flatMap((h) => {
         // Some backends join multiple Set-Cookie values with \n
         return h.includes('\n') ? h.split('\n') : [h]
       })
       .map((h) => parseSetCookie(h.trim(), responseUrl))
-      .filter((e): e is JarEntry => e !== null)
+      .filter((e): e is JarEntry => e !== null && (!e.secure || https))
       .map((e) => ({ ...e, ownerTabId }))
     if (!incoming.length) return
+    // Bound the jar: a chatty backend must not grow the session store without limit.
+    const MAX_JAR_ENTRIES = 5000
 
     set((s) => {
       const next = [...s.entries]
       for (const entry of incoming) {
+        const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
+        // A non-HTTPS response must not touch an existing Secure cookie.
+        if (idx >= 0 && next[idx].secure && !https) continue
         // Expired max-age=0 means delete
         if (entry.expires !== undefined && entry.expires <= Date.now()) {
-          const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
           if (idx >= 0) next.splice(idx, 1)
           continue
         }
-        const idx = next.findIndex((e) => e.domain === entry.domain && e.path === entry.path && e.name === entry.name)
         if (idx >= 0) next[idx] = entry
         else next.push(entry)
       }
+      // Evict the oldest entries beyond the cap (array order is insertion order).
+      if (next.length > MAX_JAR_ENTRIES) next.splice(0, next.length - MAX_JAR_ENTRIES)
       return { entries: next }
     })
   },

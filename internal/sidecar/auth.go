@@ -96,10 +96,13 @@ func WithSecurity(next http.Handler) http.Handler {
 		// Require valid session token on all non-OPTIONS requests except the
 		// provider redirect callback.
 		// EventSource cannot set custom headers, so stream endpoints may pass it
-		// as a query parameter on the localhost-only sidecar URL.
+		// as a query parameter on the localhost-only sidecar URL. The query
+		// parameter is accepted only on GET/HEAD (streams): state-changing
+		// requests must carry the header so the token never lands in a URL,
+		// referrer or proxy log.
 		if !publicOAuthCallback {
 			token := r.Header.Get("X-Sidecar-Token")
-			if token == "" {
+			if token == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 				token = r.URL.Query().Get("token")
 			}
 			if sidecarToken == "" || token != sidecarToken {

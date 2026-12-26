@@ -20,6 +20,21 @@ describe('csvEscape', () => {
     expect(csvEscape(7)).toBe('7')
     expect(csvEscape(null)).toBe('')
   })
+
+  it('neutralizes spreadsheet formulas without changing numeric cells', () => {
+    expect(csvEscape('=1+1')).toBe("'=1+1")
+    expect(csvEscape('+cmd')).toBe("'+cmd")
+    expect(csvEscape('-2+3')).toBe("'-2+3")
+    expect(csvEscape('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)")
+    expect(csvEscape(' \t=1+1')).toBe("' \t=1+1")
+    expect(csvEscape('\r=1+1')).toBe("\"'\r=1+1\"")
+    expect(csvEscape(-7)).toBe('-7')
+    expect(csvEscape(7)).toBe('7')
+  })
+
+  it('quotes carriage returns as well as commas and line feeds', () => {
+    expect(csvEscape('left\rright')).toBe('"left\rright"')
+  })
 })
 
 describe('Database Studio model helpers', () => {
@@ -117,7 +132,7 @@ describe('Oracle and Cassandra helpers', () => {
 
   it('names Cassandra tables through the selected keyspace and marks key columns', () => {
     expect(introspectionQuery('cassandra')).toBe('')
-    expect(introspectionQuery('cassandra', "shop'x")).toBe("SELECT table_name AS name FROM system_schema.tables WHERE keyspace_name = 'shop''x'")
+    expect(introspectionQuery('cassandra', "shop'x")).toBe("SELECT table_name AS name, 'TABLE' AS object_type, null AS parent_name FROM system_schema.tables WHERE keyspace_name = 'shop''x'")
     expect(browseQuery('cassandra', 'orders', 'shop')).toBe('SELECT * FROM "shop"."orders" LIMIT 100')
     expect(namespacesQuery('cassandra')).toContain('system_schema.keyspaces')
     const columns = extractColumns({ columns: [], rows: [{ table_name: 'orders', column_name: 'customer', data_type: 'text', kind: 'partition_key' }, { table_name: 'orders', column_name: 'note', data_type: 'text', kind: 'regular' }] } as unknown as DbResult)

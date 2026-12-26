@@ -51,13 +51,13 @@ func TestExtraFileOperationsErrorPaths(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ReadFile(bad); err == nil {
+	if _, err := ReadFile(root, bad); err == nil {
 		t.Fatal("expected ReadFile extension error")
 	}
-	if _, err := ReadFile(filepath.Join(root, "missing.md")); err == nil {
+	if _, err := ReadFile(root, filepath.Join(root, "missing.md")); err == nil {
 		t.Fatal("expected ReadFile missing error")
 	}
-	if err := WriteFile(bad, "x"); err == nil {
+	if err := WriteFile(root, bad, "x"); err == nil {
 		t.Fatal("expected WriteFile extension error")
 	}
 	// SaveToPath happy and error

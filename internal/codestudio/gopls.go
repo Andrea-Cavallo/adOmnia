@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
 
@@ -96,7 +97,7 @@ func (s *Service) installTool(sessionID, module string, confirmed bool) (Executi
 	}
 	binary, err := s.toolchain.GoBinary(session.ID)
 	if err != nil {
-		return Execution{}, fmt.Errorf("a Go SDK is needed to install the tool: detect or install it first")
+		return Execution{}, sdk.MissingTool("a Go SDK is needed to install the tool: detect or install it first")
 	}
 	binDirectory := filepath.Join(s.toolsRoot, "bin")
 	if err := os.MkdirAll(binDirectory, 0o755); err != nil {

@@ -16,6 +16,11 @@ import (
 var mcpEnvironmentName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 func (s *mcpServer) collectionUpsertEnvironment(requested string, raw jsonv1.RawMessage, merge bool) (string, error) {
+	// SECURITY(F-1381cb4acc): questo tool scrive file di environment (che possono contenere
+	// segreti) nella collection. Richiede il gate --write esplicito, come gli altri tool di scrittura.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	if len(raw) == 0 || string(raw) == "null" {
 		return "", fmt.Errorf("environment is required")
 	}
@@ -66,6 +71,10 @@ func (s *mcpServer) collectionUpsertEnvironment(requested string, raw jsonv1.Raw
 }
 
 func (s *mcpServer) collectionDeleteEnvironment(requested, name string) (string, error) {
+	// SECURITY(F-1381cb4acc): come upsert, richiede il gate --write.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", fmt.Errorf("name is required")

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 	"github.com/IBM/sarama"
 )
 
@@ -110,6 +111,10 @@ func newSaramaConfig(cfg KafkaBrokerConfig) *sarama.Config {
 		sc.ClientID = cfg.ClientID
 	} else {
 		sc.ClientID = "adomnia"
+	}
+
+	if netroute.ID() != "" {
+		sc.Net.Proxy.Enable, sc.Net.Proxy.Dialer = true, netroute.NetDialer{Timeout: sc.Net.DialTimeout}
 	}
 
 	if cfg.TLS {

@@ -6,8 +6,10 @@
  */
 import { createEdge, createNode } from './graphOps'
 import { autoLayout, DEFAULT_LAYOUT, type LayoutOptions } from './layout'
-import type { DiagramCodeRef, DiagramEdgeData, DiagramGraph, DiagramNode, EdgeRouting, LinkConfidence } from './model'
+import { DIAGRAM_ICON_BASE, type DiagramCodeRef, type DiagramEdgeData, type DiagramGraph, type DiagramNode, type EdgeRouting, type LinkConfidence } from './model'
 import { DEFAULT_NODE_STYLE, STYLE_PALETTE, shapeOf } from './shapes'
+
+export { DIAGRAM_ICON_BASE }
 
 export interface BlueprintNode {
   /** Stable key used by the links; not the node id. */
@@ -59,8 +61,6 @@ const tint = (id: string | undefined) => STYLE_PALETTE.find((entry) => entry.id 
 /** Space between the nodes inside a container and between them and its border. */
 const CONTAINER_GAP = 40
 
-/** Where the icon library is served from; the paths are the ones of its manifest. */
-export const DIAGRAM_ICON_BASE = `${import.meta.env.BASE_URL}diagram-icons/`
 const ICON_NODE_SIZE = 64
 
 const TEXT_FIT = { labelChar: 8.2, subtitleChar: 6.8, padding: 56, max: 340 }

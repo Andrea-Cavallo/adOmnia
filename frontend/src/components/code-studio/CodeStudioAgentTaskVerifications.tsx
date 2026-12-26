@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CircleAlert, CircleSlash, Loader2, Play, Plus, Send, Trash2, Wrench, XCircle } from 'lucide-react'
 import { VerificationKind, type AgentEvidence, type AgentTask, type AgentVerification, type AgentVerificationDraft } from '@/lib/agent-task-api'
@@ -147,7 +148,7 @@ export function CodeStudioAgentTaskVerifications({ task, ready }: Props) {
 
 /** Run configurations of the task's project, from its open Code Studio session (empty when the project is not open). */
 function useProjectRunConfigurations(root: string, enabled: boolean): GoIDERunConfiguration[] {
-  const sessionId = useCodeStudioStore((state) => state.sessions.find((session) => samePath(session.project.realPath, root) || samePath(session.project.rootPath, root))?.id)
+  const sessionId = useCodeStudioStore((state) => localSessions(state.sessions).find((session) => samePath(session.project.realPath, root) || samePath(session.project.rootPath, root))?.id)
   const [configs, setConfigs] = useState<GoIDERunConfiguration[]>([])
   useEffect(() => {
     if (!enabled || !sessionId) return

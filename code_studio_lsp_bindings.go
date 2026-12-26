@@ -229,8 +229,8 @@ func (g *GoIDE) StartProjectSearch(query codestudio.SearchQuery) (codestudio.Sea
 }
 
 // CancelProjectSearch ferma la ricerca progressiva precedente.
-func (g *GoIDE) CancelProjectSearch(id string) {
-	g.service.CancelProjectSearch(id)
+func (g *GoIDE) CancelProjectSearch(sessionID, id string) {
+	g.service.CancelProjectSearch(sessionID, id)
 }
 
 // RipgrepStatus dice se Find in Files usa ripgrep o il motore Go di fallback.

@@ -57,3 +57,15 @@ type Item struct {
     expect(() => jsonToGo('{nope')).toThrow()
   })
 })
+
+// Security regression: a JSON key is data, not Go source; it must not break out of the
+// backtick-quoted struct tag in the generated code.
+describe('jsonToGo struct tags (security)', () => {
+  it('cannot break out of the backtick-quoted struct tag with a crafted key', () => {
+    const out = jsonToGo('{"a`b": 1, "q\\"uo": 2, "back\\\\slash": 3, "line\\nbreak": 4}')
+    const tags = [...out.matchAll(/`([^`]*)`/g)].map((m) => m[1])
+    expect(tags.length).toBeGreaterThan(0)
+    for (const tag of tags) expect(tag).toMatch(/^json:"[^"\\\n\r]*"/)
+    expect(out).not.toContain('a`b')
+  })
+})

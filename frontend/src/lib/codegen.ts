@@ -41,8 +41,29 @@ function escapeQuoted(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
+// SECURITY(F-e96444c1f9): escapeQuoted escapa solo \ e " ma veniva usato per
+// literal single-quoted in JS/Python/PHP/Ruby. Un ' nel valore terminava il
+// literal e iniettava codice. Questa versione gestisce anche il single quote.
+function escapeSingleQuotedJS(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+}
+
 function escapeSingleQuoted(s: string): string {
   return s.replace(/'/g, "'\\''")
+}
+
+// SECURITY(F-05d8216fd4): allow-list dei metodi HTTP. req.method arriva da
+// collection condivise/importate senza validazione e veniva interpolato raw
+// in tutti i 13 generatori (es. "GET; rm -rf /" in cURL/wget, quote breakout
+// negli altri). Qui validiamo prima di dispatchare.
+const SAFE_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'TRACE', 'CONNECT'])
+
+function safeMethod(method: string): string {
+  const m = (method || 'GET').toUpperCase().trim()
+  if (SAFE_METHODS.has(m)) return m
+  // Metodi custom: consenti solo token HTTP validi (RFC 7230 token chars).
+  if (/^[A-Z][A-Z0-9!#$%&'*+.^_`|~-]{0,15}$/.test(m)) return m
+  return 'GET'
 }
 
 function headersObj(req: RequestItem): Record<string, string> {
@@ -98,17 +119,19 @@ function genJsFetch(req: RequestItem): string {
   const hasHeaders = Object.keys(headers).length > 0
   const body = bodyString(req)
 
-  lines.push(`fetch('${escapeQuoted(fullUrl(req))}', {`)
-  lines.push(`  method: '${req.method}',`)
+  // SECURITY(F-e96444c1f9): literal single-quoted JS → serve escapeSingleQuotedJS
+  // (escapeQuoted non gestiva il ' e permetteva breakout del literal).
+  lines.push(`fetch('${escapeSingleQuotedJS(fullUrl(req))}', {`)
+  lines.push(`  method: '${escapeSingleQuotedJS(req.method)}',`)
   if (hasHeaders) {
     lines.push('  headers: {')
     for (const [k, v] of Object.entries(headers)) {
-      lines.push(`    '${escapeQuoted(k)}': '${escapeQuoted(v)}',`)
+      lines.push(`    '${escapeSingleQuotedJS(k)}': '${escapeSingleQuotedJS(v)}',`)
     }
     lines.push('  },')
   }
   if (body) {
-    lines.push(`  body: '${escapeQuoted(body)}',`)
+    lines.push(`  body: '${escapeSingleQuotedJS(body)}',`)
   }
   lines.push('})')
   lines.push('  .then(res => res.json())')
@@ -126,15 +149,15 @@ function genNodeHttp(req: RequestItem): string {
   lines.push("const http = require('http');")
   lines.push('')
   lines.push(`const options = {`)
-  lines.push(`  hostname: '${url.hostname}',`)
+  lines.push(`  hostname: '${escapeSingleQuotedJS(url.hostname)}',`)
   lines.push(`  port: ${url.port || (url.protocol === 'https:' ? '443' : '80')},`)
-  lines.push(`  path: '${escapeQuoted(url.pathname + url.search)}',`)
-  lines.push(`  method: '${req.method}',`)
+  lines.push(`  path: '${escapeSingleQuotedJS(url.pathname + url.search)}',`)
+  lines.push(`  method: '${escapeSingleQuotedJS(req.method)}',`)
   const headers = headersObj(req)
   if (Object.keys(headers).length > 0) {
     lines.push('  headers: {')
     for (const [k, v] of Object.entries(headers)) {
-      lines.push(`    '${escapeQuoted(k)}': '${escapeQuoted(v)}',`)
+      lines.push(`    '${escapeSingleQuotedJS(k)}': '${escapeSingleQuotedJS(v)}',`)
     }
     lines.push('  },')
   }
@@ -148,7 +171,7 @@ function genNodeHttp(req: RequestItem): string {
   lines.push('});')
   lines.push('req.on("error", (err) => console.error(err));')
   if (body) {
-    lines.push(`req.write('${escapeQuoted(body)}');`)
+    lines.push(`req.write('${escapeSingleQuotedJS(body)}');`)
   }
   lines.push('req.end();')
   return lines.join('\n')
@@ -169,7 +192,7 @@ function genPythonRequests(req: RequestItem): string {
     lines.push('')
   }
   if (body) {
-    lines.push(`data = '${escapeQuoted(body)}'`)
+    lines.push(`data = '${escapeSingleQuotedJS(body)}'`)
     lines.push('')
   }
 
@@ -201,10 +224,13 @@ function genGo(req: RequestItem): string {
   lines.push('')
   lines.push('func main() {')
   if (body) {
-    lines.push(`\tpayload := strings.NewReader(\`${body}\`)`)
-    lines.push(`\treq, _ := http.NewRequest("${req.method}", "${escapeQuoted(fullUrl(req))}", payload)`)
+    // SECURITY(F-6495f99da4): prima il body finiva in un raw string literal
+    // delimitato da backtick senza escaping: un ` nel body chiudeva il literal
+    // e iniettava codice Go. Ora usiamo una interpreted string con escaping.
+    lines.push(`\tpayload := strings.NewReader("${escapeQuoted(body)}")`)
+    lines.push(`\treq, _ := http.NewRequest("${escapeQuoted(req.method)}", "${escapeQuoted(fullUrl(req))}", payload)`)
   } else {
-    lines.push(`\treq, _ := http.NewRequest("${req.method}", "${escapeQuoted(fullUrl(req))}", nil)`)
+    lines.push(`\treq, _ := http.NewRequest("${escapeQuoted(req.method)}", "${escapeQuoted(fullUrl(req))}", nil)`)
   }
   for (const [k, v] of Object.entries(headersObj(req))) {
     lines.push(`\treq.Header.Add("${escapeQuoted(k)}", "${escapeQuoted(v)}")`)
@@ -233,7 +259,7 @@ function genPhp(req: RequestItem): string {
     lines.push(`curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "${req.method}");`)
   }
   if (body) {
-    lines.push(`curl_setopt($ch, CURLOPT_POSTFIELDS, '${escapeQuoted(body)}');`)
+    lines.push(`curl_setopt($ch, CURLOPT_POSTFIELDS, '${escapeSingleQuotedJS(body)}');`)
   }
   const headers = headersObj(req)
   if (Object.keys(headers).length > 0) {
@@ -355,7 +381,7 @@ function genRubyNetHttp(req: RequestItem): string {
     lines.push(`request["${escapeQuoted(k)}"] = "${escapeQuoted(v)}"`)
   }
   if (body) {
-    lines.push(`request.body = '${escapeQuoted(body)}'`)
+    lines.push(`request.body = '${escapeSingleQuotedJS(body)}'`)
   }
   lines.push('')
   lines.push('response = http.request(request)')
@@ -491,7 +517,10 @@ const GENERATORS: Record<CodeLang, (req: RequestItem) => string> = {
 export function generateCode(req: RequestItem, lang: CodeLang): string {
   const gen = GENERATORS[lang]
   if (!gen) return ''
-  return gen(req)
+  // SECURITY(F-05d8216fd4): normalizza il metodo contro una allow-list prima
+  // di passarlo ai generatori, che lo interpolano nei sorgenti generati.
+  const safeReq = { ...req, method: safeMethod(req.method) as RequestItem['method'] }
+  return gen(safeReq)
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {

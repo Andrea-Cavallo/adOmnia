@@ -10,7 +10,11 @@ import { cn } from '@/lib/utils'
 import { useDevSessionStore } from '@/stores/devSession'
 import type { ServiceTarget } from '@/stores/devSessionModel'
 import { openFrameInCodeStudio } from '@/lib/devsession/navigation'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { PortEditor } from './PortEditor'
 import { basename } from './liveUi'
+
+const NO_REMOTE_CAPTURE = 'Not available for a service on a server: the capture runs on this computer'
 
 const SQL_TYPES = new Set(['postgres', 'mysql', 'mariadb'])
 const KAFKA_TYPES = new Set(['kafka', 'redpanda'])
@@ -71,6 +75,7 @@ export function ServiceView({ session }: { session: LiveSession }) {
   useEffect(() => { void liveTools(session.id).then(setTools).catch(() => undefined) }, [session.id])
   useEffect(() => setName(session.service), [session.service])
 
+  const remote = isRemoteSessionId(session.goSessionId)
   const entities = snapshot?.entities ?? []
   const routes = entities.filter((e) => e.kind === 'route')
   const datasources = entities.filter((e) => e.kind === 'datasource')
@@ -108,7 +113,8 @@ export function ServiceView({ session }: { session: LiveSession }) {
             {routes.length > 12 && <li className="pl-4 text-[11px] text-text-4">…{routes.length - 12} more in the command palette</li>}
           </ul>
         </Node>
-        <Node icon={<Radio size={13} />} title="Runtime" detail={`${session.kind === 'debug' ? 'Delve' : 'go run'} · ${session.port ? `localhost:${session.port}` : 'port not detected'}${session.pid ? ` · PID ${session.pid}` : ''}`}>
+        <Node icon={<Radio size={13} />} title="Runtime" detail={`${session.kind === 'debug' ? 'Delve' : 'go run'} · ${session.port ? `localhost:${session.port}` : session.serverPort ? `port ${session.serverPort} of the server, not forwarded` : 'port not detected'}${session.pid ? ` · PID ${session.pid}` : ''}`}
+          action={remote ? <span className="text-[11px]"><PortEditor session={session} /></span> : undefined}>
           <div className="flex flex-wrap items-center gap-1.5 py-1 pl-4 text-[11px] text-text-3">
             <span>Requests to <code>{`{{service:${session.service}}}`}</code> go to</span>
             <select aria-label="Service target" value={target.kind === 'local' ? 'local' : target.url ?? ''}
@@ -135,11 +141,11 @@ export function ServiceView({ session }: { session: LiveSession }) {
           action={tools.sql
             ? <SmallButton active onClick={() => void run(() => stopSqlCapture(session.id))}>Stop SQL capture</SmallButton>
             : null}>
-          <SqlCapture tools={tools} sources={sqlSources} onStart={(kind, address, port) => void run(() => startSqlCapture(session.id, kind, address, port))} />
+          {remote ? <p className="py-1 pl-4 text-[11px] text-text-3">{NO_REMOTE_CAPTURE}.</p> : <SqlCapture tools={tools} sources={sqlSources} onStart={(kind, address, port) => void run(() => startSqlCapture(session.id, kind, address, port))} />}
         </Node>
         <Node icon={<MessageSquare size={13} />} title="Kafka" detail={`${topics.length} topic${topics.length === 1 ? '' : 's'} in the code`}
           action={tools.kafka ? <SmallButton active onClick={() => void run(() => unwatchLiveKafka(session.id))}>Stop watching</SmallButton> : null}>
-          <KafkaWatch tools={tools} sources={kafkaSources} topics={topics} onStart={(brokers, list) => void run(() => watchLiveKafka(session.id, brokers, list))} />
+          {remote ? <p className="py-1 pl-4 text-[11px] text-text-3">{NO_REMOTE_CAPTURE}.</p> : <KafkaWatch tools={tools} sources={kafkaSources} topics={topics} onStart={(brokers, list) => void run(() => watchLiveKafka(session.id, brokers, list))} />}
         </Node>
         <Node icon={<ScrollText size={13} />} title="Logs" detail="stdout and stderr, tied to requests by id or time" />
         <Node icon={<Bug size={13} />} title="Debugger" detail={session.kind === 'debug' ? (session.pause ? `paused at ${basename(session.pause.relativePath || '')}:${session.pause.line}` : 'Delve attached') : 'not attached — use Debug Request or Debug in Code Studio'} />

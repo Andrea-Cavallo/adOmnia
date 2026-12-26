@@ -611,6 +611,11 @@ func (b *BrowserDebug) discoverDebugTarget() (string, error) {
 
 		for _, t := range targets {
 			if t.Type == "page" && t.WebSocketDebuggerURL != "" {
+				// The /json responder is unauthenticated: never dial the URL it hands out
+				// without proving it is this session's own endpoint (F-f1cbd48e4c).
+				if err := b.trustedTargetURL(t.WebSocketDebuggerURL, port); err != nil {
+					return "", err
+				}
 				return t.WebSocketDebuggerURL, nil
 			}
 		}

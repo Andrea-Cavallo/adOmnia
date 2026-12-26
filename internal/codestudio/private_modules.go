@@ -215,9 +215,12 @@ func checkModuleRegistry(registry, module string) ModuleRegistryCheck {
 	client := netpolicy.Client("go-registry", 20*time.Second)
 	response, err := registryGet(client, endpoint, "", "")
 	if err == nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-		if username, password, ok := gitCredentialFor(registry); ok {
-			_ = response.Body.Close()
-			response, err = registryGet(client, endpoint, username, password)
+		// Le credenziali Git vanno inviate solo su HTTPS (o loopback): mai in chiaro su HTTP.
+		if registryCredentialsAllowed(registry) {
+			if username, password, ok := gitCredentialFor(registry); ok {
+				_ = response.Body.Close()
+				response, err = registryGet(client, endpoint, username, password)
+			}
 		}
 	}
 	if err != nil {
@@ -280,4 +283,21 @@ func gitCredentialFor(registry string) (string, string, bool) {
 	}
 	values := parseCredentialOutput(output)
 	return values["username"], values["password"], values["password"] != ""
+}
+
+// registryCredentialsAllowed: le credenziali Git si inviano solo su HTTPS, mai in chiaro su HTTP.
+// Loopback resta consentito per i registry di test locali.
+func registryCredentialsAllowed(registry string) bool {
+	parsed, err := url.Parse(registry)
+	if err != nil || parsed.Hostname() == "" {
+		return false
+	}
+	if parsed.Scheme == "https" {
+		return true
+	}
+	switch parsed.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	}
+	return false
 }

@@ -75,6 +75,11 @@ func gradleScope(configuration string) securityintel.Scope {
 
 // resolveGradle legge le dipendenze dichiarate nel build script.
 func (r *Resolver) resolveGradle(_ context.Context, path string) (securityintel.Resolution, error) {
+	if stat, err := os.Stat(path); err != nil {
+		return securityintel.Resolution{}, fmt.Errorf("read %s: %w", filepath.ToSlash(path), err)
+	} else if stat.Size() > maxBuildScriptBytes {
+		return securityintel.Resolution{}, fmt.Errorf("read %s: file exceeds the %d byte build script limit", filepath.ToSlash(path), maxBuildScriptBytes)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return securityintel.Resolution{}, fmt.Errorf("read %s: %w", filepath.ToSlash(path), err)
@@ -122,6 +127,9 @@ func (r *Resolver) resolveGradle(_ context.Context, path string) (securityintel.
 
 // springBootPlugin è il plugin che, con la sua versione, fissa le versioni di spring-boot-dependencies.
 const springBootPlugin = "org.springframework.boot"
+
+// maxBuildScriptBytes caps a build.gradle(.kts) read during dependency resolution.
+const maxBuildScriptBytes = 4 << 20
 
 // gradleManagedVersions legge i BOM che il build script rende visibili senza eseguire Gradle:
 // `platform("g:a:v")` e il plugin Spring Boot (che gestisce le versioni di spring-boot-dependencies:<versione>).

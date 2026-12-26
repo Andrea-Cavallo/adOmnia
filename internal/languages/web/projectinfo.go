@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -105,6 +106,9 @@ func Inspect(root, dir string) (Info, error) {
 		info.EntryHTML = "index.html"
 	}
 	manifestPath := filepath.Join(dir, "package.json")
+	if stat, err := os.Stat(manifestPath); err == nil && stat.Size() > maxPackageJSONBytes {
+		return info, &ManifestError{Path: manifestPath, Err: errPackageJSONTooLarge}
+	}
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -130,6 +134,12 @@ func Inspect(root, dir string) (Info, error) {
 	info.TestFramework = detectTestFramework(manifest)
 	return info, nil
 }
+
+// maxPackageJSONBytes è il tetto di lettura di un package.json di progetto: oltre si segnala
+// ManifestError invece di caricare il file intero in memoria.
+const maxPackageJSONBytes = 2 << 20
+
+var errPackageJSONTooLarge = errors.New("package.json exceeds the size limit")
 
 // ManifestError segnala un package.json illeggibile: l'IDE lo mostra senza bloccare il progetto.
 type ManifestError struct {

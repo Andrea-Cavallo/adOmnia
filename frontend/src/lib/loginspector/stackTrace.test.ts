@@ -60,6 +60,26 @@ describe('parseStackTrace', () => {
   })
 })
 
+describe('parseStackTrace performance (F-4a33d73127, F-9457a40160)', () => {
+  it('handles a crafted over-long JS line without quadratic backtracking', () => {
+    // 64KB single line: the language-detection and frame regexes backtrack
+    // quadratically on it when no line-length cap is applied.
+    const stack = `Error: boom\n${' at '.repeat(16000)}x`
+    const start = performance.now()
+    parseStackTrace(stack)
+    expect(performance.now() - start).toBeLessThan(100)
+  })
+
+  it('handles a crafted over-long Go function line without polynomial backtracking', () => {
+    // 40KB function line: GO_FUNCTION backtracks polynomially when the line
+    // is not skipped before the exec.
+    const stack = `panic: x\ngoroutine 1 [running]:\n${'a.'.repeat(20000)}x\n\t/srv/app/main.go:10 +0x1`
+    const start = performance.now()
+    parseStackTrace(stack)
+    expect(performance.now() - start).toBeLessThan(100)
+  })
+})
+
 describe('frameCandidates', () => {
   it('offers path suffixes, longest first, for a build-machine path', () => {
     const frame = parseStackTrace(GO).sections[0].frames[0]

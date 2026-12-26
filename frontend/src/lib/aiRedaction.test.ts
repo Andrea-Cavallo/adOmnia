@@ -32,4 +32,20 @@ describe('createAIRedactor', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----'
     expect(redactor.redact(`key := \`${pem}\``)).not.toContain('MIIabc')
   })
+
+  it('redacts quoted JSON keys and unquoted .env/YAML values', () => {
+    const redactor = createAIRedactor()
+    const source = [
+      '{"password": "json-secret", "host": "localhost"}',
+      'PASSWORD=env-secret',
+      'api_key: yaml-secret',
+      'DATABASE_URL=postgres://user:dbpass@localhost/db',
+      '{"name": "keep-me"}',
+    ].join('\n')
+    const sent = redactor.redact(source)
+    expect(sent).not.toMatch(/json-secret|env-secret|yaml-secret|dbpass/)
+    expect(sent).toContain('"host": "localhost"')
+    expect(sent).toContain('{"name": "keep-me"}')
+    expect(redactor.restore(sent)).toBe(source)
+  })
 })

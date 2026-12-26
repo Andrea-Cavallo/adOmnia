@@ -26,4 +26,12 @@ describe('AI workspace credential discovery', () => {
     }]
     expect(findAIWorkspaceCredential('openai', disabled, 'active')).toBeNull()
   })
+
+  it('never falls back to credentials saved in non-active environments', () => {
+    const onlySecondary: Environment[] = [{
+      id: 'secondary', name: 'Shared', variables: [{ id: '1', key: 'DEEPSEEK_API_KEY', value: 'shared-key', enabled: true, type: 'secret' }],
+    }]
+    expect(findAIWorkspaceCredential('deepseek', onlySecondary, 'active')).toBeNull()
+    expect(findAIWorkspaceCredential('deepseek', onlySecondary, null)).toBeNull()
+  })
 })

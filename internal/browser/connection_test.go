@@ -5,6 +5,7 @@ import (
 	"net"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -49,6 +50,9 @@ func TestConnectToTargetErrors(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	_ = ln.Close()
+	// The port is this session's own (nothing listens there): the dial itself must fail.
+	_, port, _ := net.SplitHostPort(addr)
+	b.debugPort, _ = strconv.Atoi(port)
 	if err := b.ConnectToTarget("ws://" + addr + "/devtools/page/x"); err == nil || !strings.Contains(err.Error(), "failed to connect to target") {
 		t.Fatalf("dial err = %v", err)
 	}
@@ -83,6 +87,7 @@ func TestConnectFailsWhenNetworkCannotBeEnabled(t *testing.T) {
 
 	// ConnectToTarget only warns: the session stays usable.
 	b2 := NewBrowserDebug()
+	b2.debugPort = fake.port()
 	if err := b2.ConnectToTarget(fake.wsURL()); err != nil {
 		t.Fatal(err)
 	}

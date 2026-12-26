@@ -38,6 +38,9 @@ func (s *mcpServer) projectBuildPlan(requested string) (string, error) {
 
 // projectBuild runs the build of the detected units and reports the tail of every output.
 func (s *mcpServer) projectBuild(requested, task string, timeoutSeconds int, unitFilter string) (string, error) {
+	if err := s.requireWrite(); err != nil {
+		return "", fmt.Errorf("%w (building a project executes its tools)", err)
+	}
 	root, err := s.workspaceRoot(requested)
 	if err != nil {
 		return "", err

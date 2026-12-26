@@ -8,6 +8,8 @@ export type GoLanguageCommandId =
   | 'go.toolVet' | 'go.toolGenerate' | 'go.toolFix' | 'go.toolModWhy' | 'go.toolModGraph' | 'go.toolDoc'
   | 'go.installGolangci' | 'go.installStaticcheck' | 'go.installDelve' | 'go.toolPaths'
 
+/** Work on a Remote SSH server too: see `CodeStudioCommand.remote`. */
+const REMOTE = new Set<string>(['go.trust', 'go.tidy', 'go.installDelve', 'go.lspInstall', 'go.lspLog', 'go.lspRestart', 'go.lspStart', 'go.lspStop'])
 const requires = { language: GO_LANGUAGE_ID }
 
 /** Comandi del menu Go: contribuiti dall'adapter, disponibili solo se il backend registra Go. */
@@ -38,4 +40,4 @@ export const GO_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'go.installStaticcheck', menu: 'go', label: 'Install staticcheck…' },
   { id: 'go.installDelve', menu: 'go', label: 'Install Delve (debugger)…' },
   { id: 'go.toolPaths', menu: 'go', label: 'Tool Paths (gopls, linter, dlv)…' },
-] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires }))
+] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires, remote: REMOTE.has(command.id) }))

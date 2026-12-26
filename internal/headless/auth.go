@@ -78,6 +78,13 @@ func requestOAuth2Token(auth requestcontract.Auth, vars map[string]string) (stri
 	if tokenURL == "" {
 		return "", 0, fmt.Errorf("OAuth2 token URL is required")
 	}
+	if parsed, err := url.Parse(tokenURL); err == nil && parsed.Scheme != "https" {
+		switch parsed.Hostname() {
+		case "localhost", "127.0.0.1", "::1":
+		default:
+			return "", 0, fmt.Errorf("OAuth2 token URL must use https: the client secret and password are sent to it")
+		}
+	}
 	values := url.Values{"grant_type": []string{grant}}
 	add := func(key, value string) {
 		if resolved := requestcontract.SubstituteVars(value, vars); resolved != "" {
@@ -104,7 +111,7 @@ func requestOAuth2Token(auth requestcontract.Auth, vars map[string]string) (stri
 	}
 	raw := httpexec.Execute(mustJSON(httpexec.HTTPExecRequest{
 		Method: "POST", URL: tokenURL, Headers: map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
-		Body: values.Encode(), TimeoutMs: 15000, FollowRedirects: true,
+		Body: values.Encode(), TimeoutMs: 15000, FollowRedirects: false,
 	}))
 	var response httpexec.HTTPExecResponse
 	if err := json.Unmarshal([]byte(raw), &response); err != nil {

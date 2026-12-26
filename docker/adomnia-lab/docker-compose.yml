@@ -22,8 +22,8 @@ services:
       - --advertise-kafka-addr
       - internal://redpanda:9092,external://localhost:19092
     ports:
-      - "19092:19092"
-      - "9644:9644"
+      - "127.0.0.1:19092:19092"
+      - "127.0.0.1:9644:9644"
 
   kafka-init:
     image: docker.redpanda.com/redpandadata/redpanda:v24.3.1
@@ -40,7 +40,7 @@ services:
       context: ./mock-api
     container_name: adomnia-mock-api
     ports:
-      - "18080:8080"
+      - "127.0.0.1:18080:8080"
     environment:
       ADOMNIA_LAB_NAME: adomnia-local-lab
 
@@ -50,6 +50,6 @@ services:
     depends_on:
       - redpanda
     ports:
-      - "18081:8080"
+      - "127.0.0.1:18081:8080"
     environment:
       KAFKA_BROKERS: redpanda:9092

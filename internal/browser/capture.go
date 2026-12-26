@@ -43,7 +43,7 @@ func CapturePage(ctx context.Context, url string, settle time.Duration) (PageCap
 	if len(targets) == 0 {
 		return PageCapture{}, errors.New("the headless browser did not expose a page in time")
 	}
-	if err := debug.ConnectToTarget(targets[0].WebSocketDebuggerURL); err != nil {
+	if err := debug.ConnectToTargetByID(debug.debugPort, targets[0].ID); err != nil {
 		return PageCapture{}, err
 	}
 	if _, err := debug.sendCommandWithResult("Page.enable", nil); err != nil {

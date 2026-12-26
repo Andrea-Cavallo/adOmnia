@@ -4,8 +4,8 @@ import type { ProfileReport } from './codeStudioProfiles'
 import type { TraceReport } from './codeStudioTrace'
 
 const fn = (name: string, pkg: string, extra: Record<string, unknown> = {}) => ({ name, short: name.split('.').pop() ?? name, package: pkg, ...extra })
-const handler = fn('example.com/shop/api.(*Handler).List', 'example.com/shop/api', { relative: 'api/list.go', line: 41, file: '/home/andrea/shop/api/list.go' })
-const query = fn('github.com/jackc/pgx/v5.(*Conn).Query', 'github.com/jackc/pgx/v5', { file: '/home/andrea/go/pkg/mod/github.com/jackc/pgx/v5/conn.go', line: 400 })
+const handler = fn('example.com/shop/api.(*Handler).List', 'example.com/shop/api', { relative: 'api/list.go', line: 41, file: '/home/devuser/shop/api/list.go' })
+const query = fn('github.com/jackc/pgx/v5.(*Conn).Query', 'github.com/jackc/pgx/v5', { file: '/home/devuser/go/pkg/mod/github.com/jackc/pgx/v5/conn.go', line: 400 })
 const malloc = fn('runtime.mallocgc', 'runtime', { runtime: true, file: 'C:\\Program Files\\Go\\src\\runtime\\malloc.go', line: 900 })
 const pipeName = fn('main.weird|name', 'main', { relative: 'main.go', line: 3 })
 
@@ -13,7 +13,7 @@ const node = (f: object, value: number, children: unknown[] = []) => ({ function
 
 function profile(scale = 1): ProfileReport {
   return {
-    path: '/home/andrea/shop/cpu.pprof', name: 'cpu.pprof', kind: 'cpu', durationNanos: 0, time: '2026-10-03 10:00', samples: 1000,
+    path: '/home/devuser/shop/cpu.pprof', name: 'cpu.pprof', kind: 'cpu', durationNanos: 0, time: '2026-10-03 10:00', samples: 1000,
     periodType: { name: 'cpu', unit: 'nanoseconds' }, period: 1,
     sampleTypes: [{ name: 'samples', unit: 'count' }, { name: 'cpu', unit: 'nanoseconds' }],
     totals: [1000, 1_000_000_000],
@@ -26,7 +26,7 @@ function profile(scale = 1): ProfileReport {
     topCum: [],
     flame: node(fn('root', ''), 1_000_000_000, [node(handler, 900_000_000, [node(query, 400_000_000), node(malloc, 300_000_000)]), node(pipeName, 100_000_000)]) as never,
     edges: [{ caller: handler, callee: query, value: [400, 400_000_000] }],
-    lines: [{ file: '/home/andrea/shop/api/list.go', relative: 'api/list.go', line: 44, value: [200, 200_000_000] }],
+    lines: [{ file: '/home/devuser/shop/api/list.go', relative: 'api/list.go', line: 44, value: [200, 200_000_000] }],
   } as unknown as ProfileReport
 }
 
@@ -41,7 +41,7 @@ describe('profileToMarkdown', () => {
   })
 
   it('never leaks absolute machine paths', () => {
-    expect(markdown).not.toMatch(/\/home\/andrea|Program Files/)
+    expect(markdown).not.toMatch(/\/home\/devuser|Program Files/)
     expect(markdown).toContain('api/list.go:41')
     expect(markdown).toContain('malloc.go:900')
   })
@@ -50,6 +50,22 @@ describe('profileToMarkdown', () => {
     expect(markdown).toContain('weird\\|name')
     expect(markdown).toMatch(/\| `List` \| example\.com\/shop\/api \| project \|/)
     expect(markdown).toContain('| dependency |')
+  })
+
+  it('neutralizes Markdown breakouts in profile names, frames and locations', () => {
+    const hostile = profile()
+    hostile.name = 'cpu.pprof\n# PROFILE_OVERRIDE'
+    const hostileFunction = fn('main.safe`\n# FRAME_OVERRIDE', 'main', { relative: 'safe.go\n# LOCATION_OVERRIDE', line: 7 })
+    hostile.topFlat = [{ function: hostileFunction, flat: [0, 1000], cum: [0, 1000] }]
+    hostile.topCum = hostile.topFlat
+    hostile.flame = node(fn('root', ''), 1000, [node(hostileFunction, 1000)]) as never
+    hostile.edges = []
+    hostile.lines = []
+    const markdown = profileToMarkdown(hostile, { sampleIndex: 1, compareWith: hostile })
+    expect(markdown).not.toContain('\n# PROFILE_OVERRIDE')
+    expect(markdown).not.toContain('\n# FRAME_OVERRIDE')
+    expect(markdown).not.toContain('\n# LOCATION_OVERRIDE')
+    expect(markdown).toContain('# Go cpu profile: cpu.pprof # PROFILE_OVERRIDE')
   })
 
   it('adds regressions and improvements when comparing', () => {
@@ -82,6 +98,12 @@ describe('traceToMarkdown', () => {
     stats: { goroutines: 1, events: 1, running: 40 * ms, runnable: 20 * ms, waiting: 30 * ms, syscall: 0, gc: 5 * ms, gcWait: 0, networkWait: 0, syncWait: 30 * ms },
   } as unknown as TraceReport
   const markdown = traceToMarkdown(report)
+
+  it('neutralizes Markdown breakouts in trace names', () => {
+    const markdown = traceToMarkdown({ ...report, name: 'trace.out\n# TRACE_OVERRIDE' } as TraceReport)
+    expect(markdown).not.toContain('\n# TRACE_OVERRIDE')
+    expect(markdown).toContain('# Go execution trace: trace.out # TRACE_OVERRIDE')
+  })
 
   it('summarises states, GC, processors, blocking and events', () => {
     for (const heading of ['# Go execution trace: trace.out', '## Time breakdown', '## GC and stop-the-world', '## Processor utilization', '### Synchronization', '## Long-running or still-alive goroutines', '## Most scheduler latency', '## Runtime events']) {

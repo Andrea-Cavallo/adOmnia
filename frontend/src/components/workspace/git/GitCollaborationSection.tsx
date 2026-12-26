@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { encryptToVaultRef, isVaultRef, resolveSecret } from '@/lib/vaultRefs'
 import { generatePullRequestDraft } from '@/lib/git/aiPullRequest'
 import { loadGitProfiles, matchingGitProfile, removeGitProfile, saveGitProfile, type GitProfile } from '@/lib/gitProfiles'
+import { openExternal } from '@/lib/openExternal'
 
 interface Props {
   repoPath: string
@@ -19,9 +20,6 @@ const field = 'h-8 min-w-0 rounded border border-border-2 bg-surface-2 px-2 text
 const button = 'inline-flex h-8 items-center justify-center gap-1.5 rounded border border-border-2 bg-surface-2 px-2.5 text-xs font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text-1 disabled:opacity-40'
 
 function shortBranch(value: string) { return value.replace(/^remotes\//, '').replace(/^origin\//, '') }
-function openExternal(url: string) {
-  import('@/wailsjs/runtime/runtime').then(({ BrowserOpenURL }) => BrowserOpenURL(url)).catch(() => window.open(url, '_blank'))
-}
 
 function blankProfile(): Omit<GitProfile, 'id'> {
   return { label: '', name: '', email: '', hostPattern: 'github.com', autoApply: true, provider: 'github', baseURL: '', username: '', tokenRef: '' }
@@ -60,7 +58,7 @@ export function GitCollaborationSection({ repoPath, currentBranch, branches, rem
     if (repoPath && match.name && match.email) void GitSync.ConfigureUser(repoPath, match.name, match.email).catch(() => undefined)
   }, [profiles, remotes, repoPath])
 
-  const account = { provider: draft.provider, baseURL: draft.baseURL, username: draft.username }
+  const account = { provider: draft.provider, baseURL: draft.baseURL, username: draft.username, hostPattern: draft.hostPattern }
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key); setError(''); setNotice('')
     try { await fn() } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)) } finally { setBusy('') }

@@ -26,6 +26,8 @@ export interface LiveSession {
   title: string
   pid?: number
   port?: number
+  /** Service on a Remote SSH server: its port there. `port` is the local end of the tunnel, missing until it is forwarded. */
+  serverPort?: number
   portSource?: 'env' | 'output' | 'listening' | 'manual'
   state: LiveState
   pause?: LivePause | null

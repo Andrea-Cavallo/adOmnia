@@ -3,6 +3,7 @@ package golang
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -193,4 +194,62 @@ func TestApplyMoveFilePlanRollsBackOnFailure(t *testing.T) {
 	if readText(t, source) != "restored source" {
 		t.Fatal("source must be restored from the plan")
 	}
+}
+
+// linkDir creates a directory link at link pointing at target: a symlink where the platform
+// allows it, a junction on Windows (which needs no elevation).
+func linkDir(link, target string) error {
+	if err := os.Symlink(target, link); err == nil {
+		return nil
+	} else if junctionErr := exec.Command("cmd", "/c", "mklink", "/J", link, target).Run(); junctionErr == nil {
+		return nil
+	} else {
+		return err
+	}
+}
+
+func TestApplyMoveFilePlanRefusesLinks(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	source := filepath.Join(dir, "a.go")
+	target := filepath.Join(outside, "user.go")
+	for path, content := range map[string]string{source: "source", target: "original"} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("symlink", func(t *testing.T) {
+		link := filepath.Join(dir, "link.go")
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("file symlinks not available: %v", err)
+		}
+		plan := movePlan{files: []movedFile{
+			{path: source, original: "source"},
+			{path: link, original: "original", content: "overwritten"},
+		}}
+		if err := applyMoveFilePlan(plan, source); err == nil {
+			t.Fatal("writing through a symlink must be refused")
+		}
+		if got := readText(t, target); got != "original" {
+			t.Fatalf("the symlink target was overwritten: %q", got)
+		}
+	})
+
+	t.Run("junction parent", func(t *testing.T) {
+		linked := filepath.Join(dir, "linked")
+		if err := linkDir(linked, outside); err != nil {
+			t.Skipf("directory links not available: %v", err)
+		}
+		plan := movePlan{files: []movedFile{
+			{path: source, original: "source"},
+			{path: filepath.Join(linked, "user.go"), original: "original", content: "overwritten"},
+		}}
+		if err := applyMoveFilePlan(plan, source); err == nil {
+			t.Fatal("writing through a linked parent directory must be refused")
+		}
+		if got := readText(t, target); got != "original" {
+			t.Fatalf("the file behind the linked directory was overwritten: %q", got)
+		}
+	})
 }

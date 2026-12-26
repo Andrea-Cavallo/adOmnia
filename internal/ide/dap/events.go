@@ -159,6 +159,9 @@ func (m *DebugManager) terminate(session *debugger, reason string) {
 		active = children[0].client
 	}
 	session.mu.Unlock()
+	if session.spec.Cleanup != nil {
+		defer session.spec.Cleanup()
+	}
 	// debug adapter termina il programma debuggato solo se gli si lascia completare disconnect: prima la
 	// richiesta, poi l'attesa della sua uscita, e solo alla fine la chiusura forzata dell'albero.
 	if active != nil && detach && session.spec.ResumeBeforeDetach {

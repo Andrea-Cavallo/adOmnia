@@ -1,7 +1,24 @@
 import { useState, type ReactNode } from 'react'
-import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Database, Archive, GitCompareArrows, Plus, RefreshCw, Search, Table2, Upload } from 'lucide-react'
+import { Eye, KeyRound, Braces, ChevronDown, ChevronRight, Database, Archive, GitCompareArrows, Plus, RefreshCw, Search, Table2, Upload, Link2, FunctionSquare, Zap, Repeat, Package, FileCode, ListOrdered } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { type SchemaColumn, type SchemaItem } from './dbShared'
+import { type SchemaColumn, type SchemaItem, type SchemaObjectKind } from './dbShared'
+
+const KIND_META: Record<SchemaObjectKind, { label: string; plural: string; icon: typeof Table2 }> = {
+  table:       { label: 'Table',       plural: 'Tables',       icon: Table2 },
+  view:        { label: 'View',        plural: 'Views',        icon: Eye },
+  index:       { label: 'Index',       plural: 'Indexes',      icon: ListOrdered },
+  foreign_key: { label: 'Foreign key', plural: 'Foreign keys', icon: Link2 },
+  procedure:   { label: 'Procedure',   plural: 'Procedures',   icon: FunctionSquare },
+  function:    { label: 'Function',    plural: 'Functions',    icon: FunctionSquare },
+  trigger:     { label: 'Trigger',     plural: 'Triggers',     icon: Zap },
+  sequence:    { label: 'Sequence',    plural: 'Sequences',    icon: Repeat },
+  package:     { label: 'Package',     plural: 'Packages',     icon: Package },
+  synonym:     { label: 'Synonym',     plural: 'Synonyms',     icon: FileCode },
+  collection:  { label: 'Collection',  plural: 'Collections',  icon: Braces },
+  key:         { label: 'Key',         plural: 'Keys',         icon: KeyRound },
+}
+
+const KIND_ORDER: SchemaObjectKind[] = ['table', 'view', 'index', 'foreign_key', 'procedure', 'function', 'trigger', 'sequence', 'package', 'synonym', 'collection', 'key']
 
 interface RightRailProps {
   connectionName?: string
@@ -23,7 +40,7 @@ interface RightRailProps {
   queryTables: string[]
   onRefreshSchema: () => void
   onSchemaSearch: (s: string) => void
-  onPickCollection: (name: string) => void
+  onPickCollection: (name: string, kind?: SchemaObjectKind) => void
   onCreateObject: () => void
   /** SQL engines: import a file into the schema / sync it to another connection. */
   onImport?: () => void
@@ -104,40 +121,43 @@ export function RightRail(props: RightRailProps) {
               {schemaLoading ? 'Loading...' : schemaError || (schemaSearch ? 'No matching objects' : 'Refresh to load schema.')}
             </div>
           ) : (
-            [false, true].map(view => {
-              const items = filteredSchema.filter(item => !!item.view === view)
+            KIND_ORDER.map(kind => {
+              const items = filteredSchema.filter(item => (item.kind ?? (item.view ? 'view' : 'table')) === kind)
               if (!items.length) return null
-              const title = props.isRedis ? 'Keys' : isMongo ? 'Collections' : view ? 'Views' : 'Tables'
-              return <details key={title} open className="db-object-group">
-                <summary>{title} <span>{items.length}</span></summary>
+              const meta = KIND_META[kind]
+              const ObjectIcon = meta.icon
+              const browsable = kind === 'table' || kind === 'view' || kind === 'collection' || kind === 'key'
+              return <details key={kind} open className="db-object-group">
+                <summary>{meta.plural} <span>{items.length}</span></summary>
                 {items.map((item) => {
-                  const ObjectIcon = isMongo ? Braces : props.isRedis ? KeyRound : item.view ? Eye : Table2
                   const columns = schemaColumns[item.name] ?? []
                   const open = columns.length > 0 && isOpen(item.name)
                   const used = inQuery.has(item.name)
                   return (
                     <div key={item.name} className={cn('rounded-md', used && 'bg-accent/5 ring-1 ring-inset ring-accent/25')}>
                       <div className="group flex w-full items-center gap-1 rounded-md pr-2 transition-colors hover:bg-accent/10">
-                        <button
-                          type="button"
-                          aria-label={open ? `Hide columns of ${item.name}` : `Show columns of ${item.name}`}
-                          aria-expanded={open}
-                          disabled={!columns.length}
-                          onClick={() => setToggled((t) => ({ ...t, [item.name]: !open }))}
-                          className="grid h-7 w-5 flex-none place-items-center text-text-4 hover:text-text-1 disabled:invisible"
-                        >
-                          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                        </button>
-                        <button type="button" onClick={() => onPickCollection(item.name)} title={`Browse ${item.name}`} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">
+                        {browsable && columns.length > 0 ? (
+                          <button
+                            type="button"
+                            aria-label={open ? `Hide columns of ${item.name}` : `Show columns of ${item.name}`}
+                            aria-expanded={open}
+                            onClick={() => setToggled((t) => ({ ...t, [item.name]: !open }))}
+                            className="grid h-7 w-5 flex-none place-items-center text-text-4 hover:text-text-1"
+                          >
+                            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                          </button>
+                        ) : <span className="w-5 flex-none" />}
+                        <button type="button" onClick={() => onPickCollection(item.name, item.kind)} title={browsable ? `Browse ${item.name}` : `${meta.label} ${item.name}${item.parent ? ` on ${item.parent}` : ''}`} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">
                           <ObjectIcon size={13} className={cn('flex-none group-hover:text-accent', used ? 'text-accent' : 'text-text-4')} />
                           <span className="min-w-0 flex-1 truncate text-[11.5px] text-text-2 group-hover:text-text-1">{item.name}</span>
+                          {item.parent && <span className="flex-none truncate text-[10px] text-text-4">{item.parent}</span>}
                         </button>
                         {used && <span className="flex-none rounded bg-accent/15 px-1.5 py-px text-[10px] font-medium text-accent">in query</span>}
                         {item.count != null && (
                           <span className="flex-none rounded bg-surface-3 px-1.5 py-px text-[10px] tabular-nums text-text-3">{item.count}</span>
                         )}
                       </div>
-                      {open && (
+                      {open && browsable && (
                         <ul className="pb-1.5 pl-7 pr-2">
                           {columns.map((col) => (
                             <li key={col.name} className="flex items-center gap-2 py-0.5 font-mono text-[10.5px]">

@@ -57,17 +57,17 @@ func (s *Service) BaseBranchCoverage(sessionID, base string, packageDirs, buildT
 	if err != nil {
 		return BaseCoverage{}, fmt.Errorf("merge-base with %s not found: %w", base, err)
 	}
-	worktree, err := os.MkdirTemp("", "adomnia-base-coverage-")
+	worktree, err := baseCoverageWorktreePath()
 	if err != nil {
 		return BaseCoverage{}, err
 	}
-	_ = os.Remove(worktree)
+	defer os.RemoveAll(filepath.Dir(worktree))
 	if _, err := gitOutput(ctx, paths.repoRoot, "worktree", "add", "--detach", "--quiet", worktree, mergeBase); err != nil {
 		return BaseCoverage{}, fmt.Errorf("temporary worktree not created: %w", err)
 	}
 	defer func() {
 		_, _ = gitOutput(context.Background(), paths.repoRoot, "worktree", "remove", "--force", worktree)
-		_ = os.RemoveAll(worktree)
+		_ = os.RemoveAll(filepath.Dir(worktree))
 	}()
 
 	projectOffset, err := filepath.Rel(paths.repoRoot, paths.projectRoot)
@@ -113,6 +113,18 @@ func (s *Service) BaseBranchCoverage(sessionID, base string, packageDirs, buildT
 	})
 	sort.Strings(result.Missing)
 	return result, nil
+}
+
+// baseCoverageWorktreePath prepara il path del worktree temporaneo: una directory
+// temporanea appena creata da noi, con il worktree in un figlio che non esiste ancora.
+// git worktree add lo crea lui: niente remove+ricreazione del path, quindi nessun
+// altro processo puo' pre-posizionarvi un contenuto che verrebbe adottato (TOCTOU).
+func baseCoverageWorktreePath() (string, error) {
+	parent, err := os.MkdirTemp("", "adomnia-base-coverage-")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, "wt"), nil
 }
 
 func runBaseCoverage(ctx context.Context, binary string, environment []string, baseProject, module string, dirs, buildTags []string) (CoverageReport, bool, error) {

@@ -55,10 +55,10 @@ func ResolvePluginEntryPoint(pluginDir, entryPoint string) (string, error) {
 	if entryPoint == "" {
 		return "", fmt.Errorf("plugin entryPoint is required")
 	}
-	target := entryPoint
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(pluginDir, entryPoint)
+	if filepath.IsAbs(entryPoint) {
+		return "", fmt.Errorf("plugin entryPoint must be relative to the plugin directory: %s", entryPoint)
 	}
+	target := filepath.Join(pluginDir, entryPoint)
 	target = filepath.Clean(target)
 	if !isUnderDir(pluginDir, target) {
 		return "", fmt.Errorf("plugin entryPoint escapes plugin directory: %s", entryPoint)

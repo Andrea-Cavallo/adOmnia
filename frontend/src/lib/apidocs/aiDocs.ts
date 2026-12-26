@@ -1,6 +1,7 @@
 import { stringify } from 'yaml'
 import { collectionsToOAS } from '@/lib/oasExport'
 import { ensureAIConfigured } from '@/lib/aiEngine'
+import { createAIRedactor } from '@/lib/aiRedaction'
 import type { Collection } from '@/lib/types'
 import * as AIEngine from '@/wailsjs/go/main/AIEngine'
 import { buildApiDocModel, parseSpecText } from './parseSpec'
@@ -25,6 +26,7 @@ export async function generateApiDocsWithAI(collections: Collection[]): Promise<
   if (collections.length === 0) throw new Error('Select at least one collection before generating docs.')
   const baseSpec = collectionsToOAS(collections, 'yaml')
   await ensureAIConfigured()
+  const redactor = createAIRedactor()
   const raw = await AIEngine.Complete(
     'You are an API documentation assistant for adOmnia. Return only a complete valid OpenAPI 3.0 YAML document. Do not wrap it in Markdown.',
     [
@@ -33,16 +35,17 @@ export async function generateApiDocsWithAI(collections: Collection[]): Promise<
       'Add professional summaries and descriptions where they are missing.',
       'Keep the output local-first and vendor-neutral. Do not invent authentication secrets or external services.',
       '',
-      baseSpec,
+      redactor.redact(baseSpec),
     ].join('\n'),
     4096,
   )
-  return normalizeSpecText(raw)
+  return normalizeSpecText(redactor.restore(raw))
 }
 
 export async function improveApiDocsWithAI(specText: string): Promise<string> {
   if (!specText.trim()) throw new Error('No API document is loaded.')
   await ensureAIConfigured()
+  const redactor = createAIRedactor()
   const raw = await AIEngine.Complete(
     'You improve OpenAPI documentation. Return only a complete valid OpenAPI 3.0 YAML document. Do not wrap it in Markdown.',
     [
@@ -51,9 +54,9 @@ export async function improveApiDocsWithAI(specText: string): Promise<string> {
       'Add or improve operation summaries, descriptions, tag descriptions, and response descriptions.',
       'Do not remove operations. Do not add fake secrets. Do not add telemetry or cloud assumptions.',
       '',
-      specText,
+      redactor.redact(specText),
     ].join('\n'),
     4096,
   )
-  return normalizeSpecText(raw)
+  return normalizeSpecText(redactor.restore(raw))
 }

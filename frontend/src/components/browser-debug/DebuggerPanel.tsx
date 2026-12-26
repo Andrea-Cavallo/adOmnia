@@ -38,6 +38,9 @@ import {
   ChevronRight,
 } from 'lucide-react'
 
+// Cap on a debugged page's script source stored and rendered in the panel.
+const MAX_DEBUG_SOURCE_CHARS = 4 * 1024 * 1024
+
 export type { BreakpointInfo, CallFrame, PausedState, SourceFileInfo }
 
 function sourceLabel(source: SourceFileInfo) {
@@ -299,7 +302,8 @@ export function DebuggerPanel() {
     setSourceLoading(true)
     try {
       const content = await getSourceFileContent(source.id)
-      setSourceContent(content)
+      // A debugged page controls its script source: cap what is stored and rendered.
+      setSourceContent(content.length > MAX_DEBUG_SOURCE_CHARS ? content.slice(0, MAX_DEBUG_SOURCE_CHARS) + '\n… [truncated]' : content)
       setError('')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load source content')

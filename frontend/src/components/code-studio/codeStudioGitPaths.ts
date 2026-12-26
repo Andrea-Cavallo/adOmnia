@@ -1,6 +1,8 @@
+import { splitRepoPath } from '@/lib/code-studio/remoteSession'
+
 /** Separatori `/` e nessuna `/` finale: scansionato a mano, un `\/+$` riscansa la coda a ogni posizione. */
 function cleanPath(value: string): string {
-  const slashed = value.replace(/\\/g, '/')
+  const slashed = splitRepoPath(value).root.replace(/\\/g, '/')
   let end = slashed.length
   while (end > 0 && slashed[end - 1] === '/') end -= 1
   return slashed.slice(0, end)

@@ -1,11 +1,13 @@
+import { isRemoteSessionId, projectStorageKey } from '@/lib/code-studio/remoteSession'
+import { CodeStudioRemoteIndicator } from './CodeStudioRemoteIndicator'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { goModules, goProjectLayout } from '@/lib/code-studio/goProject'
 import { isLowResource, watchBattery } from './codeStudioResourceMode'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { recordLintSample } from './codeStudioQualityHistory'
-import { Activity, AlertCircle, AlertTriangle, BatteryLow, EyeOff, Flame, Gauge, GitBranch, Loader2, LockKeyhole, Moon, MoreHorizontal, ScanSearch, ShieldAlert, ShieldCheck, Sun } from 'lucide-react'
+import { Activity, AlertCircle, AlertTriangle, BatteryLow, EyeOff, Flame, Gauge, GitBranch, Loader2, LockKeyhole, Moon, ChevronUp, PanelsTopLeft, ScanSearch, ShieldAlert, ShieldCheck, Sun } from 'lucide-react'
 import { getGoIDEWatcherStatus, type GoIDEExecution, type GoIDESession, type GoIDEToolchainInfo, type GoIDEWatcherStatus } from '@/lib/code-studio-api'
 import { CodeStudioToolchainSwitcher } from './CodeStudioToolchainSwitcher'
 import { CodeStudioDocumentStatus } from './CodeStudioDocumentStatus'
@@ -76,6 +78,11 @@ export function localAnalysisLabel(language: string | undefined, state: string, 
   return language === 'java' && state !== 'ready' ? `Local Java analysis (${label})` : label
 }
 
+// Use the panel width: split workspaces can be much narrower than the window.
+export function statusLayout(width: number) {
+  return width >= 1440 ? 'expanded' : width >= 1120 ? 'wide' : width >= 860 ? 'normal' : width >= 640 ? 'compact' : 'small'
+}
+
 export function CodeStudioStatusBar({ session, toolchain, documentInfo, execution, onLanguageServer, onLinter, onSetAuthorization, onManageToolchains }: CodeStudioStatusBarProps) {
   const status = useCodeStudioLspStore((state) => state.status[session.id])
   const progress = useCodeStudioLspStore((state) => state.progress[session.id] ?? null)
@@ -85,8 +92,8 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
   const lintResult = lint?.result
   useEffect(() => {
     // Solo le run complete: un lint dei soli file modificati non misura il debito del progetto.
-    if (lintResult && !lintResult.changedOnly) recordLintSample(session.project.rootPath, { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
-  }, [lintResult, session.project.rootPath])
+    if (lintResult && !lintResult.changedOnly) recordLintSample(projectStorageKey(session.id, session.project.rootPath), { at: new Date().toISOString(), linter: lintResult.linter, issues: lintResult.issueCount, baselined: lintResult.baselined ?? 0 })
+  }, [lintResult, session.id, session.project.rootPath])
   const showToolWindow = useCodeStudioLspStore((state) => state.showToolWindow)
   const counts = diagnosticCounts(mergedReports(reports, lint?.reports))
   const watcher = useWatcherStatus(session.id)
@@ -130,10 +137,33 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
     if (next) applyTheme(next)
   }
 
+  const bar = useRef<HTMLDivElement>(null)
+  const [layout, setLayout] = useState<ReturnType<typeof statusLayout>>('normal')
+  useEffect(() => {
+    if (!bar.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setLayout(statusLayout(entry.contentRect.width)))
+    observer.observe(bar.current)
+    return () => observer.disconnect()
+  }, [])
+  const expanded = layout === 'expanded'
+  const wide = expanded || layout === 'wide'
+  const compact = layout === 'small' || layout === 'compact'
+  const serverLabel = localAnalysisLabel(webLanguage, lspState, languageServerLabel(lspState, serverName, webServer ? webServer.version : status?.version))
+  const serverAction = webLanguage ? () => void useIdeLanguageServersStore.getState().restart(session.id, webLanguage) : onLanguageServer
+  const serverTitle = webServer ? webServer.error || 'Click to restart' : status?.error || 'Click for start, restart or log'
+  const preview = <CodeStudioPreviewStatus sessionId={session.id} className={ITEM} />
+  const git = <button type="button" aria-label="Git" onClick={() => showToolWindow('git')} title="Open project Git" className={ITEM}><GitBranch size={14} />Git</button>
+  const copilot = <CodeStudioCopilotStatus className={ITEM} />
+  const sdk = <CodeStudioToolchainSwitcher sessionId={session.id} toolchain={toolchain} className={ITEM} onManage={onManageToolchains} />
+  const security = <button type="button" onClick={() => showToolWindow('vulns')} title="Security: code scan and known vulnerabilities" className={ITEM}><ShieldAlert size={14} />Security</button>
   return (
-    <div className="code-studio-statusbar flex h-7 min-w-0 shrink-0 items-center gap-1 overflow-hidden px-2 text-[11.5px] text-text-3">
-      {/* Sinistra: dove sei nel codice. Si accorcia per primo, così i widget a destra non escono mai dal bordo. */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+    <div ref={bar} className="code-studio-statusbar" data-layout={layout}>
+      <button type="button" aria-label={`Problems: ${counts.errors} errors, ${counts.warnings} warnings`} onClick={() => showToolWindow('problems')} title="Problems · Alt+6" className={`${ITEM} gs-diagnostics`}>
+        <span className={counts.errors ? 'text-danger' : ''}><AlertCircle size={14} />{counts.errors}</span>
+        <span className={counts.warnings ? 'text-warning' : ''}><AlertTriangle size={14} />{counts.warnings}</span>
+      </button>
+      <div className="gs-status-activity">
+        <CodeStudioRemoteIndicator session={session} />
         {execution && (
           <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-1.5 ${running ? 'text-success' : ''}`} title={execution.command}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'animate-pulse bg-success' : execution.status === 'failed' ? 'bg-danger' : 'bg-text-4'}`} aria-hidden="true" />
@@ -163,29 +193,35 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
           </button>
         )}
       </div>
-      <CodeStudioChromeDisclosure className="code-studio-status-details" label="Editor status and tools" title="Language servers, problems, tools, appearance and project trust" icon={<MoreHorizontal size={14}/> }>
+      {layout !== 'small' && <div className="gs-status-group">
+        {showLsp && <button type="button" className={ITEM} onClick={serverAction} aria-label={serverLabel} title={`${serverLabel} · ${serverTitle}`}>
+          {lspState === 'starting' || progress ? <Loader2 size={13} className="animate-spin" /> : <span aria-hidden className={`gs-server-dot ${lspTone}`} />}
+          <span className="max-w-36 truncate">{compact || serverName.length > 19 ? 'LSP' : serverName}</span>
+        </button>}
+        {expanded && showGo && sdk}
+        {git}
+        {!compact && preview}
+        {wide && security}
+        {expanded && copilot}
+      </div>}
+      <CodeStudioChromeDisclosure className="code-studio-status-details" label="Editor tools and project settings" title="Editor tools and project settings" icon={<><PanelsTopLeft size={14} /><span>Tools</span><ChevronUp size={12} /></>}>
       <CodeStudioStatusPopover>
       <section className="code-studio-status-section" aria-label="Language">
       <h4>Language</h4>
-      {showLsp && <div data-status-item data-search="language server lsp restart log"><button type="button" onClick={webLanguage ? () => void useIdeLanguageServersStore.getState().restart(session.id, webLanguage) : onLanguageServer} title={webServer ? (webServer.error || 'Language server: click to restart') : status?.error || 'Language server: click for start, restart or log'} className={`${ITEM} ${lspTone}`}>
+      {showLsp && <div data-status-item data-search="language server lsp restart log"><button type="button" onClick={serverAction} title={serverTitle} className={`${ITEM} ${lspTone}`}>
         {lspState === 'starting' || progress ? <Loader2 size={12} className="animate-spin" /> : <span className={`h-1.5 w-1.5 rounded-full ${lspState === 'ready' ? 'bg-success' : lspState === 'crashed' ? 'bg-danger' : 'bg-text-4'}`} aria-hidden="true" />}
-        <span className="max-w-56 truncate">{progress ? `${progress.title ?? serverName}${progress.message ? `: ${progress.message}` : ''}${progress.percentage !== undefined ? ` ${progress.percentage}%` : ''}` : localAnalysisLabel(webLanguage, lspState, languageServerLabel(lspState, serverName, webServer ? webServer.version : status?.version))}</span>
+        <span className="max-w-56 truncate">{progress ? `${progress.title ?? serverName}${progress.message ? `: ${progress.message}` : ''}${progress.percentage !== undefined ? ` ${progress.percentage}%` : ''}` : serverLabel}</span>
       </button></div>}
       {showGo && <div data-status-item data-search="lint linter golangci"><button type="button" onClick={onLinter} title={lint?.error || linter?.error || (linter?.available ? `Run ${linter.kind}${linter.configPath ? ` with ${linter.configPath}` : ''} · Ctrl/Cmd+Alt+Shift+L` : 'Install a linter from the Go menu')} className={`${ITEM} ${lint?.error ? 'text-danger' : linter?.available ? '' : 'text-text-4'}`}>
         {lint?.running ? <Loader2 size={12} className="animate-spin" /> : <ScanSearch size={12} />}
         {lint?.running ? `${linter?.kind ?? 'lint'}…` : linter?.available ? `${linter.kind}${lint?.result ? ` · ${lint.result.issueCount}${lint.result.changedOnly ? ' in changed files' : ''}${lint.result.baselined ? ` (+${lint.result.baselined} in baseline)` : ''}` : ''}` : 'No linter'}
       </button></div>}
-      <div data-status-item data-search="problems errors warnings diagnostics"><button type="button" aria-label={`Problems: ${counts.errors} errors, ${counts.warnings} warnings`} onClick={() => showToolWindow('problems')} title="Problems · Alt+6" className={`${ITEM} gap-2`}>
-        <span className={`flex items-center gap-1 ${counts.errors ? 'text-danger' : ''}`}><AlertCircle size={12} />{counts.errors}</span>
-        <span className={`flex items-center gap-1 ${counts.warnings ? 'text-warning' : ''}`}><AlertTriangle size={12} />{counts.warnings}</span>
-        <span className="text-text-3">Problems</span>
-      </button></div>
-      {showGo && <div data-status-item data-search="go version toolchain sdk"><CodeStudioToolchainSwitcher sessionId={session.id} toolchain={toolchain} className={ITEM} onManage={onManageToolchains} /></div>}
+      {showGo && !expanded && <div data-status-item data-search="go version toolchain sdk">{sdk}</div>}
       </section>
       <section className="code-studio-status-section" aria-label="Tools">
       <h4>Tools</h4>
-      <div data-status-item data-search="live preview server"><CodeStudioPreviewStatus sessionId={session.id} className={`${ITEM} gap-1`} /></div>
-      <div data-status-item data-search="git version control"><button type="button" aria-label="Git" onClick={() => showToolWindow('git')} title="Git" className={`${ITEM} gap-1`}><GitBranch size={12} />Git</button></div>
+      {compact && <div data-status-item data-search="live preview server">{preview}</div>}
+      {layout === 'small' && <div data-status-item data-search="git version control">{git}</div>}
       {goModules(session.project).length > 0 && (
         <div data-status-item data-search="go optimization profiling escape analysis struct layout"><button type="button" aria-label="Go optimization" onClick={() => showToolWindow('go')} title="Go optimization · profiling, escape analysis, struct layout and tools · Alt+0" className={`${ITEM} gap-1`}>
           <Flame size={12} />Go optimization
@@ -193,8 +229,8 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
       )}
       <div data-status-item data-search="trace go trace.out"><button type="button" onClick={() => showToolWindow('trace')} title="Go trace (trace.out)" className={`${ITEM} gap-1`}><Activity size={12} />Trace</button></div>
       <div data-status-item data-search="sonar sonarqube quality"><button type="button" onClick={() => showToolWindow('sonar')} title="SonarQube (optional)" className={`${ITEM} gap-1`}><ShieldCheck size={12} />SonarQube</button></div>
-      <div data-status-item data-search="security vulnerabilities scan govulncheck"><button type="button" onClick={() => showToolWindow('vulns')} title="Security: code scan and known vulnerabilities" className={`${ITEM} gap-1`}><ShieldAlert size={12} />Security</button></div>
-      <div data-status-item data-search="copilot ai"><CodeStudioCopilotStatus className={ITEM} /></div>
+      {!wide && <div data-status-item data-search="security vulnerabilities scan govulncheck">{security}</div>}
+      {!expanded && <div data-status-item data-search="copilot ai">{copilot}</div>}
       </section>
       <section className="code-studio-status-section" aria-label="Project">
       <h4>Project</h4>
@@ -203,13 +239,17 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
         <button type="button" onClick={() => applyThemeMode('light')} aria-label="Light theme" aria-pressed={themeMode === 'light'} title="Light theme" className={`${ITEM} h-6 px-1.5 ${themeMode === 'light' ? 'bg-surface-3 text-accent' : ''}`}><Sun size={12} /></button>
         <button type="button" onClick={() => applyThemeMode('dark')} aria-label="Dark theme" aria-pressed={themeMode === 'dark'} title="Dark theme" className={`${ITEM} h-6 px-1.5 ${themeMode === 'dark' ? 'bg-surface-3 text-accent' : ''}`}><Moon size={12} /></button>
       </div></div>
-      <div data-status-item data-search="trust trusted restricted authorization permit tools"><button type="button" onClick={() => onSetAuthorization(!authorized)} aria-pressed={authorized} title={authorized ? 'Local Go tools are permitted. Click to revoke.' : 'Permit local Go tools; nothing starts automatically'} className={`${ITEM} ${authorized ? 'text-success' : 'text-warning'}`}>
+      <div data-status-item data-search="trust trusted restricted authorization permit tools"><button type="button" onClick={() => onSetAuthorization(!authorized)} aria-pressed={authorized} title={isRemoteSessionId(session.id) ? (authorized ? 'Tools, runs and terminals on the server are permitted. Click to revoke; open ones are closed.' : 'Permit tools, runs and terminals on the server; nothing starts automatically') : authorized ? 'Local project tools are permitted. Click to revoke.' : 'Permit local project tools; nothing starts automatically'} className={`${ITEM} ${authorized ? 'text-success' : 'text-warning'}`}>
         {authorized ? <ShieldCheck size={12} /> : <LockKeyhole size={12} />}{authorized ? 'Trusted' : 'Restricted'}
       </button></div>
       </section>
       </CodeStudioStatusPopover>
       </CodeStudioChromeDisclosure>
-      {!authorized && <span title="Project tools are restricted; open Editor status and tools to manage trust" className="text-warning"><LockKeyhole size={12} aria-label="Restricted project"/></span>}
+      {!authorized && <button type="button" onClick={() => onSetAuthorization(true)} title="Review project trust" aria-label="Restricted project. Review trust" className={`${ITEM} text-warning`}><LockKeyhole size={14} />{!compact && 'Restricted'}</button>}
+      {wide && <button type="button" className={ITEM} onClick={() => applyThemeMode(themeMode === 'dark' ? 'light' : 'dark')}
+        aria-label={themeMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title="Switch light / dark theme">
+        {themeMode === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+      </button>}
       <CodeStudioDocumentStatus />
       {!documentInfo && <span className={LABEL}>{!profile.hasGo ? (profile.primaryLanguage ? IDE_LANGUAGE_NAMES[profile.primaryLanguage] ?? profile.primaryLanguage : 'Folder') : goProjectLayout(session.project).goWorkPath ? 'go.work' : goProjectLayout(session.project).goModPath ? 'go.mod' : 'Go folder'}</span>}
     </div>

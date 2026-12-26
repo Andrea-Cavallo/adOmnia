@@ -49,7 +49,8 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 	if err != nil {
 		return SearchStreamInfo{}, err
 	}
-	if _, err := compileSearch(query); err != nil {
+	matcher, err := compileSearch(query)
+	if err != nil {
 		return SearchStreamInfo{}, err
 	}
 	binary, hasRipgrep := RipgrepBinary(s.toolsRoot)
@@ -64,9 +65,9 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 	ctx, cancel := context.WithCancel(context.Background())
 	s.searchesMu.Lock()
 	if s.searches == nil {
-		s.searches = map[string]context.CancelFunc{}
+		s.searches = map[string]searchJob{}
 	}
-	s.searches[id] = cancel
+	s.searches[id] = searchJob{sessionID: session.ID, cancel: cancel}
 	s.searchesMu.Unlock()
 	root := session.Project.RealPath
 	sessionID := session.ID
@@ -100,7 +101,11 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 				return
 			}
 		} else {
-			result, err := s.SearchProject(ctx, query)
+			result, err := s.searchProjectWalk(ctx, session, query, matcher, func(matches []SearchMatch, filesScanned int) {
+				if ctx.Err() == nil {
+					s.emit("search.matches", sessionID, id, SearchBatch{SearchID: id, Matches: matches, FilesScanned: filesScanned})
+				}
+			})
 			if err != nil {
 				if errors.Is(err, context.Canceled) {
 					return
@@ -109,9 +114,6 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 				return
 			}
 			total, scanned, truncated = len(result.Matches), result.FilesScanned, result.Truncated
-			if total > 0 {
-				s.emit("search.matches", sessionID, id, SearchBatch{SearchID: id, Matches: result.Matches, FilesScanned: scanned, Truncated: truncated})
-			}
 		}
 		if ctx.Err() != nil {
 			return
@@ -124,14 +126,28 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 	return SearchStreamInfo{ID: id, Engine: engine}, nil
 }
 
-// CancelProjectSearch ferma il job (se esiste) e ignora gli eventi che erano già in volo.
-func (s *Service) CancelProjectSearch(id string) {
+// searchJob is a running search and the session that owns it.
+type searchJob struct {
+	sessionID SessionID
+	cancel    context.CancelFunc
+}
+
+// CancelProjectSearch stops the job if it is still running and belongs to the session.
+func (s *Service) CancelProjectSearch(sessionID, id string) {
+	s.cancelSearches(func(jobID string, job searchJob) bool {
+		return jobID == id && job.sessionID == SessionID(sessionID)
+	})
+}
+
+// cancelSearches stops the selected jobs: one by id, all those of a closed session, or every job at shutdown.
+func (s *Service) cancelSearches(selected func(id string, job searchJob) bool) {
 	s.searchesMu.Lock()
-	cancel := s.searches[id]
-	delete(s.searches, id)
-	s.searchesMu.Unlock()
-	if cancel != nil {
-		cancel()
+	defer s.searchesMu.Unlock()
+	for id, job := range s.searches {
+		if selected(id, job) {
+			job.cancel()
+			delete(s.searches, id)
+		}
 	}
 }
 

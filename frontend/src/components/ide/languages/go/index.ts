@@ -8,6 +8,7 @@ export { GO_LANGUAGE_ID }
 
 export const GO_LANGUAGE: IdeLanguageContribution = {
   id: GO_LANGUAGE_ID,
+  remoteDebug: true,
   liveTemplates: goLiveTemplates,
   name: 'Go',
   icon: 'go',

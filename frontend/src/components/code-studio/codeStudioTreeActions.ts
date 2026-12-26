@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { goModules } from '@/lib/code-studio/goProject'
 import { create } from 'zustand'
 import { duplicateGoIDEPath, moveGoIDEPath, type GoIDESession } from '@/lib/code-studio-api'
@@ -157,11 +158,18 @@ export function gitChangesUnder(changes: GoIDEVCSFileChange[], relativePath: str
 }
 
 /** Operazioni Git del menu Project. Resta tutto nel repository locale salvo Pull/Push espliciti. */
-export async function runTreeGitAction(sessionId: string, id: 'stage' | 'unstage' | 'revert' | 'reset' | 'pull' | 'push', relativePath: string, directory: boolean): Promise<void> {
+export async function runTreeGitAction(sessionId: string, id: 'fetch' | 'stage' | 'unstage' | 'revert' | 'reset' | 'pull' | 'push', relativePath: string, directory: boolean): Promise<void> {
   const vcs = useCodeStudioVCSStore.getState()
   const status = vcs.status[sessionId]
   if (!status?.available) return report('This project is not in a Git repository.')
   try {
+    if (id === 'fetch') {
+      if (!status.repoRoot) return report('No Git repository selected.')
+      const git = await import('@/wailsjs/go/main/GitSync')
+      await git.Fetch(status.repoRoot)
+      await vcs.refreshStatus(sessionId)
+      return report('Fetch completed.')
+    }
     if (id === 'pull') {
       await pullGoIDERepository(sessionId)
       await Promise.all([vcs.refreshStatus(sessionId), useCodeStudioStore.getState().refreshProject()])
@@ -181,7 +189,9 @@ export async function runTreeGitAction(sessionId: string, id: 'stage' | 'unstage
       const scope = relativePath || 'the project'
       const accepted = await confirm({
         title: id === 'reset' ? `Reset ${scope} to HEAD?` : `Revert ${paths.length === 1 ? paths[0] : `${paths.length} files`}?`,
-        message: 'Tracked changes will be replaced with HEAD. New files will be removed from disk and kept in Local History.',
+        message: isRemoteSessionId(sessionId)
+          ? 'Tracked changes will be replaced with HEAD. New files will be deleted from the server, with no Local History copy.'
+          : 'Tracked changes will be replaced with HEAD. New files will be removed from disk and kept in Local History.',
         details: paths.slice(0, 8).map((path) => ({ label: 'File', value: path, mono: true })),
         confirmLabel: id === 'reset' ? 'Reset to HEAD' : 'Revert', variant: 'danger',
       })

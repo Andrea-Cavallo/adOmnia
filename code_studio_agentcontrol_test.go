@@ -50,8 +50,9 @@ func TestAgentControlRoutesRejectUnknownSessions(t *testing.T) {
 			}
 		})
 	}
+	// The session is resolved before the query: an agent of an unknown project never reaches a saved connection.
 	_, err = router.Operations["ide_database_query"](context.Background(), "missing", map[string]any{})
-	if err == nil || !strings.Contains(err.Error(), "required") {
+	if err == nil || !strings.Contains(err.Error(), "session") {
 		t.Fatalf("empty query: %v", err)
 	}
 }

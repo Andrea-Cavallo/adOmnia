@@ -62,6 +62,9 @@ type Session struct {
 	Title      string `json:"title"`
 	PID        int    `json:"pid,omitzero"`
 	Port       int    `json:"port,omitzero"`
+	// ServerPort is set for a service on a Remote SSH server: Port is then the local end of its tunnel, 0 while
+	// the port is not forwarded.
+	ServerPort int `json:"serverPort,omitzero"`
 	// PortSource is "env", "output", "listening" or "manual".
 	PortSource string     `json:"portSource,omitempty"`
 	State      string     `json:"state"`

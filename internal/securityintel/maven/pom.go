@@ -254,12 +254,32 @@ func extractOption(arguments, prefix string) (string, bool) {
 }
 
 // PomPath è il percorso di un artefatto nella repository locale Maven.
+// Ogni segmento della coordinata è validato: un BOM dichiarato in un build script
+// non può usare "..", separatori di percorso o valori assoluti per leggere un .pom
+// fuori dalla repository locale.
 func PomPath(repository string, coordinate Coordinate) string {
-	if repository == "" || coordinate.GroupID == "" || coordinate.ArtifactID == "" || coordinate.Version == "" {
+	if repository == "" || !validCoordinateSegment(coordinate.GroupID) || !validCoordinateSegment(coordinate.ArtifactID) || !validCoordinateSegment(coordinate.Version) {
 		return ""
 	}
 	groupPath := strings.ReplaceAll(coordinate.GroupID, ".", string(filepath.Separator))
 	return filepath.Join(repository, groupPath, coordinate.ArtifactID, coordinate.Version, coordinate.ArtifactID+"-"+coordinate.Version+".pom")
+}
+
+// validCoordinateSegment accetta solo segmenti di coordinate Maven sicuri
+// (lettere, cifre, '.', '_', '-') per costruire un percorso locale.
+func validCoordinateSegment(segment string) bool {
+	if segment == "" || segment == "." || segment == ".." {
+		return false
+	}
+	for _, r := range segment {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case r == '.', r == '_', r == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // FindPOMs trova i pom.xml più esterni sotto root, come fa la detection dell'IDE: i

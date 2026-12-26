@@ -14,8 +14,6 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
-
-	"github.com/google/pprof/profile"
 )
 
 // Profili catturati da un servizio in esecuzione che espone net/http/pprof. Sono gli unici modi per
@@ -96,8 +94,18 @@ func fetchLiveProfile(ctx context.Context, endpoint string, timeout time.Duratio
 	if err != nil {
 		return nil, err
 	}
-	// Loopback: niente proxy aziendale anche se configurato.
-	client := &http.Client{Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}}
+	// Loopback: niente proxy aziendale anche se configurato, e ogni redirect
+	// deve restare su un host locale (il servizio non può dirottare la cattura).
+	client := &http.Client{Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return fmt.Errorf("too many redirects")
+			}
+			if !netpolicy.IsLocalHost(req.URL.Hostname()) {
+				return fmt.Errorf("refusing redirect to non-local host %q", req.URL.Hostname())
+			}
+			return nil
+		}}
 	response, err := client.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("service unreachable at %s: start it and import net/http/pprof (%w)", endpoint, err)
@@ -131,7 +139,7 @@ func CaptureLiveProfile(ctx context.Context, root string, request LiveProfileReq
 	if err != nil {
 		return ProfileFile{}, err
 	}
-	if _, err := profile.ParseData(data); err != nil {
+	if _, err := parseProfileCapped(data); err != nil {
 		return ProfileFile{}, fmt.Errorf("the response from %s is not a pprof profile: %w", endpoint, err)
 	}
 	name := fmt.Sprintf("%s-%s.pprof", prefix, time.Now().Format("20060102-150405"))

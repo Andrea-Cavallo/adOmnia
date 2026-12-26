@@ -387,8 +387,11 @@ func TestPerformanceReportWithBenchmarkAndStress(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	defer server.Close()
 	outDir := t.TempDir()
+	// SECURITY(F-6aceb1dde4): saving the report requires the --write opt-in and an
+	// output directory inside the server workspace.
+	mcp := &mcpServer{workspace: outDir, allowWrite: true}
 
-	text, err := (&mcpServer{}).performanceReport(perfReportParams{
+	text, err := mcp.performanceReport(perfReportParams{
 		Title:      "Night: Release/Check",
 		Collection: exportTestCollection(t, server.URL, "204"),
 		Runs:       1,
@@ -454,12 +457,16 @@ func TestPerformanceReportSectionErrors(t *testing.T) {
 
 func TestPerformanceReportUnwritableOutputDir(t *testing.T) {
 	useStartupProbe(t, `{"startupMs":100}`, nil)
-	blocker := filepath.Join(t.TempDir(), "blocker")
+	workspace := t.TempDir()
+	blocker := filepath.Join(workspace, "blocker")
 	if err := os.WriteFile(blocker, []byte("file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// SECURITY(F-6aceb1dde4): the save needs --write; the directory is inside the
+	// workspace but cannot be created, so the report is returned without saving.
+	mcp := &mcpServer{workspace: workspace, allowWrite: true}
 
-	text, err := (&mcpServer{}).performanceReport(perfReportParams{OutputDir: filepath.Join(blocker, "reports")})
+	text, err := mcp.performanceReport(perfReportParams{OutputDir: filepath.Join(blocker, "reports")})
 	if err != nil {
 		t.Fatalf("report: %v", err)
 	}

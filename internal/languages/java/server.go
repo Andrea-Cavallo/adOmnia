@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde"
@@ -37,6 +38,14 @@ const (
 	lombokURL  = "https://repo1.maven.org/maven2/org/projectlombok/lombok/1.18.42/" + lombokName
 )
 
+// SHA-256 dei tre artefatti scaricati: verificate prima dell'estrazione/esecuzione, così un mirror
+// compromesso o una risposta alterata non diventa codice eseguito. Aggiornare insieme all'URL.
+const (
+	jdtlsSHA256       = "e94c303d8198f977930803582738771fd18c52c5492878410bf222b1aa81ef1d"
+	debugPluginSHA256 = "4f4778d452a6a0665536f43ce4e32403a24be6593336b80dc85a322912859e24"
+	lombokSHA256      = "3488a4e9994c26596baaceebee58cad36a50e3bdaec5be72b5834d3c3b560306"
+)
+
 // lombokAgent è il jar installato accanto a JDT LS ("" se manca).
 func lombokAgent(home string) string {
 	path := filepath.Join(home, "bundles", lombokName)
@@ -50,10 +59,16 @@ func lombokAgent(home string) string {
 func jdtlsHome(toolsRoot string) string { return filepath.Join(toolsRoot, jdtlsDir) }
 
 // debugBundle è il percorso del plugin di debug installato accanto a JDT LS ("" se manca).
+// Il nome pinnato vince sul glob: con più versioni in bundles/ il glob prenderebbe
+// lessicograficamente la più vecchia.
 func debugBundle(home string) string {
 	matches, _ := filepath.Glob(filepath.Join(home, "bundles", "com.microsoft.java.debug.plugin-*.jar"))
 	if len(matches) == 0 {
 		return ""
+	}
+	pinned := filepath.Join(home, "bundles", debugPluginName)
+	if slices.Contains(matches, pinned) {
+		return pinned
 	}
 	return matches[0]
 }
@@ -133,6 +148,10 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 			return lsp.ServerSpec{}, fmt.Errorf("could not prepare the Eclipse web projects for JDT LS: %w", err)
 		}
 	}
+	debugger, err := loopbackDebugBundle(home)
+	if err != nil {
+		return lsp.ServerSpec{}, err
+	}
 	return lsp.ServerSpec{
 		Language: ID, Name: info.Name, Binary: info.Binary, Root: serverRoot,
 		Arguments: []string{
@@ -148,7 +167,7 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 		// i JDK installati (e il JDK del progetto) devono esserci già al primo import, non alla prima
 		// workspace/configuration — altrimenti i moduli `release 25` dicono "release 25 is not found".
 		InitializationOptions: map[string]any{
-			"bundles":                    []string{debugBundle(home)},
+			"bundles":                    []string{debugger},
 			"extendedClientCapabilities": map[string]any{"classFileContentsSupport": true},
 			"settings":                   JDTSettingsFor(root),
 		},
@@ -190,7 +209,7 @@ func (*Language) InstallPlan(toolsRoot string) (lsp.InstallPlan, error) {
 		return lsp.InstallPlan{}, fmt.Errorf("%s: install a JDK (%d+) first, then Eclipse JDT LS", jdk.Problem, jdtlsMinJava)
 	}
 	home := jdtlsHome(toolsRoot)
-	chain := fmt.Sprintf("curl -fL --retry 2 -o jdtls.tar.gz %s && tar -xzf jdtls.tar.gz && %s && curl -fL --retry 2 --create-dirs -o bundles/%s %s && curl -fL --retry 2 -o bundles/%s %s", jdtlsURL, removeCommand("jdtls.tar.gz"), debugPluginName, debugPluginURL, lombokName, lombokURL)
+	chain := jdtlsInstallChain()
 	executable, arguments := shellCommand(chain)
 	return lsp.InstallPlan{
 		Task: installTask, Title: "Install Eclipse JDT LS?", Label: "Installing JDT LS…",
@@ -214,6 +233,33 @@ func shellCommand(chain string) (string, []string) {
 		return "cmd", []string{"/c", chain}
 	}
 	return "sh", []string{"-c", chain}
+}
+
+// verifyChecksum restituisce il frammento di shell che fallisce se il file non ha il SHA-256 atteso.
+func verifyChecksum(file, sum string) string {
+	if runtime.GOOS == "windows" {
+		return "certutil -hashfile " + file + " SHA256 | findstr /i " + sum + " >nul"
+	}
+	check := "sha256sum"
+	if runtime.GOOS == "darwin" {
+		check = "shasum -a 256"
+	}
+	return "echo '" + sum + "  " + file + "' | " + check + " -c -"
+}
+
+// jdtlsInstallChain scarica i tre artefatti e ne verifica il SHA-256 prima di estrarre/eseguire.
+func jdtlsInstallChain() string {
+	steps := []string{
+		"curl -fL --retry 2 -o jdtls.tar.gz " + jdtlsURL,
+		verifyChecksum("jdtls.tar.gz", jdtlsSHA256),
+		"tar -xzf jdtls.tar.gz",
+		removeCommand("jdtls.tar.gz"),
+		"curl -fL --retry 2 --create-dirs -o bundles/" + debugPluginName + " " + debugPluginURL,
+		verifyChecksum("bundles/"+debugPluginName, debugPluginSHA256),
+		"curl -fL --retry 2 -o bundles/" + lombokName + " " + lombokURL,
+		verifyChecksum("bundles/"+lombokName, lombokSHA256),
+	}
+	return strings.Join(steps, " && ")
 }
 
 func removeCommand(file string) string {

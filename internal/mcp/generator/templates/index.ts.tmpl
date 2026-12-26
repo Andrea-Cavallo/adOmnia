@@ -37,9 +37,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const headers: Record<string, string> = { "Content-Type": "application/json"{{- if .AuthHeader}}, {{.AuthHeader}}{{- end}} };
 {{- if .HasBody}}
     const body = JSON.stringify({{.BodyTemplate}});
-    const resp = await fetch(url, { method: "{{.Method}}", headers, body });
+    const resp = await fetch(url, { method: {{.MethodLiteral}}, headers, body });
 {{- else}}
-    const resp = await fetch(url, { method: "{{.Method}}", headers });
+    const resp = await fetch(url, { method: {{.MethodLiteral}}, headers });
 {{- end}}
     const text = await resp.text();
     return { content: [{ type: "text", text }] };

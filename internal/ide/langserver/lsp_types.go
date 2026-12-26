@@ -68,6 +68,14 @@ type EditorDiagnostic struct {
 	// Suppression e Fixes arrivano solo dai linter: direttiva per ignorare la riga e correzioni proposte.
 	Suppression string          `json:"suppression,omitempty"`
 	Fixes       []DiagnosticFix `json:"fixes,omitempty"`
+	// Related are the other places the language server names for this problem, often in other files.
+	Related []RelatedDiagnostic `json:"related,omitempty"`
+}
+
+// RelatedDiagnostic is one place that explains a diagnostic.
+type RelatedDiagnostic struct {
+	Location EditorLocation `json:"location"`
+	Message  string         `json:"message"`
 }
 
 // DiagnosticFix è una correzione applicabile al file così come è stato analizzato.

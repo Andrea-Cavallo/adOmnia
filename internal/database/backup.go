@@ -193,7 +193,11 @@ func writeBackupFile(ctx context.Context, cfg dbConnectionRequest, req dbQueryRe
 		return runTool(ctx, path, man.Compressed, "mysqldump", []string{"MYSQL_PWD=" + cfg.Password}, "--single-transaction", "--routines", "--triggers",
 			"-h", cfg.Host, "-P", strconv.Itoa(cfg.Port), "-u", cfg.User, cfg.Database)
 	case "mongodb":
-		args := []string{"--archive", "--uri=" + mongoURI(cfg)}
+		args, config, err := mongoToolArgs(cfg, "--archive")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(config)
 		if man.Compressed {
 			args = append(args, "--gzip")
 		}
@@ -219,6 +223,47 @@ func mongoURI(cfg dbConnectionRequest) string {
 		auth = cfg.User + ":" + cfg.Password + "@"
 	}
 	return fmt.Sprintf("mongodb://%s%s:%d/%s", auth, cfg.Host, cfg.Port, cfg.Database)
+}
+
+// mongoConfigFile writes the credential-bearing connection URI to a temporary
+// 0600 YAML config file, so mongodump/mongorestore read it through --config
+// instead of the command line, where any local user could read the password
+// from the process list (F-77c59c2e08). The caller removes the file.
+func mongoConfigFile(cfg dbConnectionRequest) (string, error) {
+	f, err := os.CreateTemp("", "adomnia-mongo-*.yaml")
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	fail := func(err error) (string, error) {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return "", err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		return fail(err)
+	}
+	// YAML single-quoted scalar: a single quote is escaped by doubling it.
+	uri := strings.ReplaceAll(mongoURI(cfg), "'", "''")
+	if _, err := fmt.Fprintf(f, "uri: '%s'\n", uri); err != nil {
+		return fail(err)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}
+
+// mongoToolArgs appends the --config reference to the tool arguments and
+// returns them together with the config file path, which the caller must
+// remove after the run. The URI itself never appears in argv.
+func mongoToolArgs(cfg dbConnectionRequest, args ...string) ([]string, string, error) {
+	config, err := mongoConfigFile(cfg)
+	if err != nil {
+		return nil, "", err
+	}
+	return append(args, "--config", config), config, nil
 }
 
 // runTool runs a native CLI writing its stdout to path. Passwords travel in the

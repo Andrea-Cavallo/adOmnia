@@ -74,6 +74,16 @@ func (s *Store) Add(spans []Span) {
 		s.total -= len(s.traces[oldest])
 		delete(s.traces, oldest)
 	}
+	// A single trace can still exceed the cap on its own: keep only its newest spans
+	// so one trace ID cannot grow the store without bound.
+	if s.total > s.maxSpans && len(s.order) == 1 {
+		only := s.order[0]
+		spans := s.traces[only]
+		if excess := len(spans) - s.maxSpans; excess > 0 {
+			s.traces[only] = spans[excess:]
+			s.total -= excess
+		}
+	}
 }
 
 // Import loads saved traces (Trace Studio "Save", a reproduction's trace.json). A trace already in

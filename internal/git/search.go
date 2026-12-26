@@ -65,6 +65,10 @@ func SearchHistory(repoPath string, f SearchFilters) ([]CommitInfo, error) {
 
 	// Revision scope: explicit branch, or all refs, else current HEAD.
 	if b := strings.TrimSpace(f.Branch); b != "" {
+		b, err := refArg(b)
+		if err != nil {
+			return []CommitInfo{}, nil
+		}
 		args = append(args, b)
 	} else if f.All {
 		args = append(args, "--all")

@@ -386,3 +386,52 @@ func TestSetPersistConfig(t *testing.T) {
 		t.Fatal("installed persist function not used")
 	}
 }
+
+func TestRecordedResponsesRequireAuthEvenWithoutPassword(t *testing.T) {
+	// A recorded response replays real API traffic, which can hold sensitive data:
+	// with no password set it must not be served to anonymous callers.
+	useMockConfig(t, mockServerConfig{
+		Endpoints: []mockEndpoint{
+			{ID: "rec-1", Path: "/api/me", Method: "GET", Responses: []mockResponse{
+				{ID: "rec-1720000000", Name: "recorded", Status: 200, Body: `{"token":"real-secret"}`, IsActive: true},
+			}},
+		},
+	})
+	rec := serveMock(httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("recorded response without password = %d, want 401", rec.Code)
+	}
+
+	// Once a password is set, the recorded response is served to authenticated callers only.
+	useMockConfig(t, mockServerConfig{
+		Password: "pw",
+		Endpoints: []mockEndpoint{
+			{ID: "rec-1", Path: "/api/me", Method: "GET", Responses: []mockResponse{
+				{ID: "rec-1720000000", Name: "recorded", Status: 200, Body: `{"token":"real-secret"}`, IsActive: true},
+			}},
+		},
+	})
+	anon := serveMock(httptest.NewRequest(http.MethodGet, "/api/me", nil))
+	if anon.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous request = %d, want 401", anon.Code)
+	}
+	auth := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	auth.Header.Set("X-Mock-Auth", "pw")
+	ok := serveMock(auth)
+	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), "real-secret") {
+		t.Fatalf("authenticated request = %d %q", ok.Code, ok.Body.String())
+	}
+
+	// Hand-written (not recorded) endpoints keep working without a password.
+	useMockConfig(t, mockServerConfig{
+		Endpoints: []mockEndpoint{
+			{ID: "users", Path: "/users", Method: "GET", Responses: []mockResponse{
+				{ID: "r1", Status: 200, Body: `{"id":1}`, IsActive: true},
+			}},
+		},
+	})
+	plain := serveMock(httptest.NewRequest(http.MethodGet, "/users", nil))
+	if plain.Code != http.StatusOK {
+		t.Fatalf("hand-written endpoint without password = %d, want 200", plain.Code)
+	}
+}

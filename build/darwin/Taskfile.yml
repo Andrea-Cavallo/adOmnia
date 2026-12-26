@@ -12,6 +12,8 @@ tasks:
       GOARCH: '{{.GOARCH | default ARCH}}'
       CGO_ENABLED: '1'
     cmds:
+      # Embedded by the go build below: every path to an executable (package, installer, CI) needs them.
+      - task: :remote-ssh:build
       - go build -buildvcs=false -trimpath -tags production -ldflags="-s -w {{.LD_VERSION}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
 
   generate:icons:

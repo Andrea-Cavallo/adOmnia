@@ -148,11 +148,20 @@ export function importCandidates(fromRelativePath: string, importPath: string): 
   return [...new Set([importPath, joined])]
 }
 
-/** protoc arguments for Go (and gRPC when the file declares a service), output next to the .proto. */
+/** protoc arguments for Go (and gRPC when the file declares a service), output next to the .proto.
+ *  SECURITY(F-192d9e95fa): protoPath arriva dal nome di un file nel repo (controllato
+ *  dall'autore). Un nome che inizia con `-` verrebbe parsato da protoc come opzione
+ *  (es. `--plugin=protoc-gen-go=pwn.proto` sovrascriverebbe il plugin path).
+ *  Rifiutiamo i path flag-like e prefissiamo `./` ai relativi. */
 export function protocArguments(protoPath: string, plugins: { go: string; grpc?: string }): string[] {
   const args = ['-I', '.', `--plugin=protoc-gen-go=${plugins.go}`, '--go_out=.', '--go_opt=paths=source_relative']
   if (plugins.grpc) args.push(`--plugin=protoc-gen-go-grpc=${plugins.grpc}`, '--go-grpc_out=.', '--go-grpc_opt=paths=source_relative')
-  return [...args, protoPath]
+  let safePath = protoPath
+  if (safePath.startsWith('-')) {
+    // Nome file flag-like: prefissa ./ per forzare il parsing come path, non come opzione.
+    safePath = `./${safePath}`
+  }
+  return [...args, safePath]
 }
 
 /** Directories from the file's folder up to the project root ('' = root). */

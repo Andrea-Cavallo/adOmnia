@@ -44,7 +44,7 @@ type transitiveResult struct {
 // provided e test dei figli, `<exclusions>`, e le versioni di `dependencyManagement` del progetto che valgono
 // anche per le transitive. Non conosce i profili né i range di versione complessi: un POM mancante o un range
 // non risolvibile si dichiara, mai si inventa.
-func (r *Resolver) walkTransitive(seeds []transitiveSeed, rootManaged map[string]managedVersion, repository string, manifest string) transitiveResult {
+func (r *Resolver) walkTransitive(seeds []transitiveSeed, rootManaged map[string]managedVersion, repository string, manifest string, root string) transitiveResult {
 	result := transitiveResult{}
 	visited := map[string]bool{}
 	var queue []transitiveNode
@@ -67,7 +67,7 @@ func (r *Resolver) walkTransitive(seeds []transitiveSeed, rootManaged map[string
 			result.Truncated = true
 			continue
 		}
-		model := r.childModelOf(PomPath(repository, node.Coordinate), repository, models)
+		model := r.childModelOf(PomPath(repository, node.Coordinate), repository, models, root)
 		if model == nil {
 			result.Missing++
 			continue
@@ -108,14 +108,14 @@ type childModel struct {
 	managed      map[string]managedVersion
 }
 
-func (r *Resolver) childModelOf(path, repository string, cache map[string]*childModel) *childModel {
+func (r *Resolver) childModelOf(path, repository string, cache map[string]*childModel, root string) *childModel {
 	if path == "" || !isFile(path) {
 		return nil
 	}
 	if cached, ok := cache[path]; ok {
 		return cached
 	}
-	chain, properties, managed, _, err := r.loadModel(path, repository)
+	chain, properties, managed, _, err := r.loadModel(path, repository, root)
 	if err != nil || len(chain) == 0 {
 		cache[path] = nil
 		return nil

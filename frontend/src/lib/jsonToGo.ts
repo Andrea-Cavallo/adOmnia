@@ -66,12 +66,15 @@ function structOf(ctx: Ctx, objects: Record<string, unknown>[], hint: string): s
     fieldNames.add(field)
     const optional = objects.some((o) => !(key in o))
     const type = typeOf(ctx, objects.map((o) => o[key]), singular(key))
-    const tag = `json:"${key}${optional ? ',omitempty' : ''}"`
+    // A JSON key is data, not Go source: characters that could break out of the backtick-quoted
+    // struct tag are stripped before the key is interpolated into the generated code.
+    const tagKey = key.replace(/[`"\\\x00-\x1f\x7f]/g, '')
+    const tag = tagKey ? `json:"${tagKey}${optional ? ',omitempty' : ''}"` : ''
     return { field, type, tag }
   })
   const wf = Math.max(0, ...lines.map((l) => l.field.length))
   const wt = Math.max(0, ...lines.map((l) => l.type.length))
-  const body = lines.map((l) => `\t${l.field.padEnd(wf)} ${l.type.padEnd(wt)} \`${l.tag}\``).join('\n')
+  const body = lines.map((l) => `\t${l.field.padEnd(wf)} ${l.type.padEnd(wt)}${l.tag ? ` \`${l.tag}\`` : ''}`).join('\n')
   ctx.decls.set(name, `type ${name} struct {\n${body}${body ? '\n' : ''}}`)
   return name
 }

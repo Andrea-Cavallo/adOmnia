@@ -71,8 +71,9 @@ export async function runAiCommitAnalysis(action: AiActionId, ctx: AiCommitConte
 
   await ensureAIConfigured()
 
-  // I segreti nel diff restano sulla macchina: l'analisi non ha bisogno dei loro valori.
-  const redacted = createAIRedactor().redact(ctx.diff)
+  // I segreti nel diff e nei metadati restano sulla macchina: l'analisi non ha bisogno dei loro valori.
+  const redactor = createAIRedactor()
+  const redacted = redactor.redact(ctx.diff)
   const diff = redacted.length > MAX_DIFF_CHARS
     ? `${redacted.slice(0, MAX_DIFF_CHARS)}\n\n…diff truncated (${redacted.length - MAX_DIFF_CHARS} more characters)…`
     : redacted
@@ -80,10 +81,10 @@ export async function runAiCommitAnalysis(action: AiActionId, ctx: AiCommitConte
   const user = [
     prompt.instruction,
     '',
-    `Commit: ${ctx.hash}`,
-    `Author: ${ctx.author}`,
-    `Subject: ${ctx.subject}`,
-    ctx.body ? `Body:\n${ctx.body}` : '',
+    `Commit: ${redactor.redact(ctx.hash)}`,
+    `Author: ${redactor.redact(ctx.author)}`,
+    `Subject: ${redactor.redact(ctx.subject)}`,
+    ctx.body ? `Body:\n${redactor.redact(ctx.body)}` : '',
     '',
     'Unified diff:',
     '```diff',
@@ -91,5 +92,5 @@ export async function runAiCommitAnalysis(action: AiActionId, ctx: AiCommitConte
     '```',
   ].filter(Boolean).join('\n')
 
-  return (await AIEngine.Complete(prompt.system, user, 2048)).trim()
+  return redactor.restore((await AIEngine.Complete(prompt.system, user, 2048)).trim())
 }

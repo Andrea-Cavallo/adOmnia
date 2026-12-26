@@ -389,3 +389,42 @@ func TestUnavailableDatabaseIsDeclaredNotCollected(t *testing.T) {
 		t.Fatalf("a connection that cannot report must not read as zero queries: %+v", evidence.Observations)
 	}
 }
+
+func TestMovedWorktreeFolderDoesNotInheritProjectTrust(t *testing.T) {
+	root := initRepoWithCommit(t)
+	worktrees := filepath.Join(t.TempDir(), "worktrees")
+	provider := NewGitWorkspaceProvider(worktrees)
+	workspace, err := provider.Create(agenttask.WorkspaceRequest{TaskID: "task-move", RepoRoot: root, BaseRef: "HEAD"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(worktrees, "task-moved")
+	t.Cleanup(func() {
+		_ = git.RemoveWorktree(root, workspace.Path, true)
+		_ = os.RemoveAll(moved)
+	})
+
+	service := NewService(&memoryStore{}, func(EventEnvelope) {})
+	t.Cleanup(service.Shutdown)
+	service.SetAgentWorktreeRoot(worktrees)
+	project, err := service.OpenProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetToolAuthorization(string(project.ID), true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Il worktree registrato da Git eredita la trust del progetto.
+	if !service.worktreeTrusted(workspace.Path) {
+		t.Fatal("il worktree registrato deve ereditare la trust del progetto")
+	}
+	// La stessa cartella, spostata fuori dalla registrazione Git, non la eredita piu':
+	// MainRepository risolve ancora, ma git worktree list non la elenca.
+	if err := os.Rename(workspace.Path, moved); err != nil {
+		t.Fatal(err)
+	}
+	if service.worktreeTrusted(moved) {
+		t.Fatal("una cartella non piu' registrata come worktree non deve ereditare la trust del progetto")
+	}
+}

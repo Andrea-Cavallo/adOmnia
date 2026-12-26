@@ -325,6 +325,11 @@ func loadEnvironmentVars(root, envName string) (map[string]string, error) {
 	if strings.TrimSpace(envName) == "" {
 		return vars, nil
 	}
+	// SECURITY(F-4c676cf587): validare envName con la stessa regex usata in upsert
+	// (mcpEnvironmentName) per bloccare path traversal ("../../etc/passwd").
+	if !mcpEnvironmentName.MatchString(envName) {
+		return nil, fmt.Errorf("invalid environment name %q: must start with a letter or digit and contain only letters, digits, dot, underscore or hyphen", envName)
+	}
 	path := filepath.Join(root, "environments", envName+".json")
 	data, err := os.ReadFile(path)
 	if err != nil {

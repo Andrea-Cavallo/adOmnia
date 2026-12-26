@@ -64,9 +64,9 @@ import {
   CONNECTIONS_KEY, DRIVER_META, FAVORITES_KEY, HISTORY_KEY, MONGO_DEFAULT_QUERY,
   SQL_DEFAULT_QUERY, REDIS_DEFAULT_QUERY, ELASTIC_DEFAULT_QUERY, isDangerousRedis, STORAGE_BUCKET, WORKSPACE_KEY,
   blankConnection, blankTab, browseQuery, columnsQuery, countQuery, csvEscape, download,
-  createObjectQuery, defaultConnectionName, isPristineConnection, SCRIPT_DRIVERS, extractColumns, extractCount, extractNames, introspectionQuery, namespacesQuery,
+  createObjectQuery, defaultConnectionName, isPristineConnection, SCRIPT_DRIVERS, extractColumns, extractCount, extractNames, extractSchemaItems, introspectionQuery, namespacesQuery,
   isDangerous, isDangerousMongo, nextQueryName, normalizeConnection, parseQueryWorkspace, substituteVars, validateConnection,
-  type DbConnection, type DbResult, type HistoryItem, type QueryTab, type QueryWorkspaceState, type SchemaColumn, type SchemaItem,
+  type DbConnection, type DbResult, type HistoryItem, type QueryTab, type QueryWorkspaceState, type SchemaColumn, type SchemaItem, type SchemaObjectKind,
   upsertConnectionFromRef,
 } from './dbShared'
 import { connectionForDatasource } from './datasourceMatch'
@@ -103,6 +103,13 @@ function useSharedDatabase() {
   const [schemaCache] = useState(() => createSchemaCache())
   const [schemaToken, setSchemaToken] = useState(0)
   return { schemaCache, schemaToken, setSchemaToken, connections, setConnections, connectionDrafts, saveQueue, saveGeneration, statuses, setStatuses, history, setHistory, saved, setSaved, preferences, setPreferences, bindings, setBindings, latestHistory, replaceHistory, saveHistory }
+}
+
+const KIND_LABELS: Record<SchemaObjectKind, string> = {
+  table: 'Table', view: 'View', index: 'Index', foreign_key: 'Foreign key',
+  procedure: 'Procedure', function: 'Function', trigger: 'Trigger',
+  sequence: 'Sequence', package: 'Package', synonym: 'Synonym',
+  collection: 'Collection', key: 'Key',
 }
 
 /** The database a Mongo command names, '' when it uses the connection's own. */
@@ -228,8 +235,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const isRedis = active.driver === 'redis'
   const isElastic = active.driver === 'elasticsearch'
   const renderedQuery = useMemo(() => substituteVars(query, vars), [query, vars])
-  // No interpreter dialect yet for these: the backend still classifies and gates their statements.
-  const queryKind: DbKind | null = active.driver === 'db2' || active.driver === 'elasticsearch' || active.driver === 'sqlserver' || active.driver === 'oracle' || active.driver === 'cassandra' ? null : active.driver
+  // Db2 has no interpreter dialect; the backend still classifies and gates its statements.
+  const queryKind: DbKind | null = active.driver === 'db2' ? null : active.driver
   const connected = statuses[active.id]?.state === 'connected'
   const [connectionsCollapsed, setConnectionsCollapsed] = useState(() => {
     try { return localStorage.getItem('adomnia.database.connectionsCollapsed') === '1' } catch { return false }
@@ -811,15 +818,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     if (connectionError) { setError(connectionError); return }
     const statements = splitStatements(substituteVars(text, vars))
     if (!statements.length) { setError('Write a query before running it.'); return }
-    const whole = queryKind ? interpret(queryKind, statements.join(';\n'), dbSchema.querySchema) : null
-    // Same floor as runQuery: the interpreter, the legacy checks, and every driver (db2 has no interpreter).
-    const needsConfirm = whole?.risk === 'destructive' || statements.some((statement) => isDangerous(statement))
-    // `confirm` reaches the backend only when the user actually confirmed: the server-side gate stays armed otherwise.
-    let confirmed = false
-    if (needsConfirm) {
-      if (!await confirmRun(queryKind, text, whole, false)) return
-      confirmed = true
-    }
+    // Backend-driven confirmation is scoped to one statement; the next statement starts unconfirmed.
+    let confirmedStatement = -1
     setRunning(true)
     const abort = new AbortController()
     runAbort.current = abort
@@ -833,17 +833,26 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       for (let i = 0; i < statements.length; i += 1) {
         const label = `${i + 1}/${statements.length}`
         setProgress(label)
+        const interp = queryKind ? interpret(queryKind, statements[i], dbSchema.querySchema) : null
+        let confirmed = confirmedStatement === i
+        // Same floor as runQuery, applied to this statement rather than the whole script.
+        const needsConfirm = interp?.risk === 'destructive' || isDangerous(statements[i])
+        if (!confirmed && needsConfirm) {
+          if (!await confirmRun(queryKind, statements[i], interp, false)) break
+          confirmed = true
+        }
         try {
           last = await api('/database/query', { ...await queryConnection(active), query: statements[i], limit, timeoutMs, explain: false, analyze: false, confirm: confirmed }, abort.signal, true) as DbResult
+          confirmedStatement = -1
           setResult(last)
           setResultQuery(statements[i])
           lines.push(`[${label}] ${last.statementType || 'query'}: ${last.columns?.length ? `${last.rows.length} rows` : `${last.rowsAffected} affected`} in ${last.durationMs} ms`)
           setLogs([...lines])
         } catch (e) {
           const reason = abort.signal.aborted ? 'cancelled' : e instanceof Error ? e.message : String(e)
-          // Safe Mode or a backend-only check asked: confirm once, then retry this statement and keep going.
-          if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, statements[i], whole, false)) {
-            confirmed = true
+          // Safe Mode or a backend-only check asked: confirm this statement, then retry only it.
+          if (!confirmed && !abort.signal.aborted && reason.endsWith('requires confirmation') && await confirmRun(queryKind, statements[i], interp, false)) {
+            confirmedStatement = i
             i -= 1
             continue
           }
@@ -943,8 +952,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       const runtimeConnection = await queryConnection(target)
       const data = await api('/database/query', { ...runtimeConnection, query: introspection, limit: 1000, timeoutMs, explain: false, confirm: false }) as DbResult
       if (schemaVersion.current !== version) return
-      const names = extractNames(data)
-      const baseItems: SchemaItem[] = names.map((name, i) => ({ name, count: null, view: /view/i.test(String(data.rows[i]?.object_type ?? '')) }))
+      const baseItems = extractSchemaItems(data)
       setSchemaItems(baseItems)
       const colQuery = columnsQuery(target.driver, schema)
       // Column names only feed editor completion: a failure here must not hide the table list.
@@ -959,15 +967,18 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       } else schemaCache.set(cacheKey, target.id, { items: baseItems, columns: {} })
       setSchemaDb(databaseName)
       if (!includeCounts || target.driver === 'redis') return
-      const capped = names.slice(0, 30)
+      // Only count rows for browsable objects (tables, views, collections).
+      const countable = baseItems.filter((item) => !item.kind || item.kind === 'table' || item.kind === 'view')
+      const capped = countable.slice(0, 30)
       const counts = await Promise.allSettled(
-        capped.map((n) => api('/database/query', { ...runtimeConnection, query: countQuery(target.driver, n, schema), limit: 1, timeoutMs, explain: false, confirm: false }) as Promise<DbResult>)
+        capped.map((item) => api('/database/query', { ...runtimeConnection, query: countQuery(target.driver, item.name, schema), limit: 1, timeoutMs, explain: false, confirm: false }) as Promise<DbResult>)
       )
       if (schemaVersion.current !== version) return
-      setSchemaItems(baseItems.map((item, idx) => {
+      const countMap = new Map(capped.map((item, idx) => {
         const r = counts[idx]
-        return r && r.status === 'fulfilled' ? { ...item, count: extractCount(r.value) } : item
+        return [item.name, r && r.status === 'fulfilled' ? extractCount(r.value) : null]
       }))
+      setSchemaItems(baseItems.map((item) => ({ ...item, count: countMap.get(item.name) ?? item.count })))
     } catch (e) {
       if (version !== schemaVersion.current) return
       setSchemaItems([])
@@ -1130,9 +1141,9 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   }
 
   // ── render ──────────────────────────────────────────────────────────────
-  const openObject = (name: string) => {
+  const openObject = (name: string, kind?: SchemaObjectKind) => {
     if (running) return
-    const tab = blankTab(name, browseQuery(active.driver, name, namespace))
+    const tab = blankTab(name, browseQuery(active.driver, name, namespace, kind))
     tab.connectionId = active.id
     setTabs(current => [...current, tab])
     setActiveTabId(tab.id)
@@ -1176,7 +1187,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     } })),
     ...connections.map(c => ({ label: c.name, group: DRIVER_META[c.driver].short + ' · ' + environmentOf(c, preferences[c.id]), icon: <DbDriverIcon driver={c.driver} size={15} />, run: () => selectConnection(c.id) })),
     ...tabs.map(t => ({ label: t.name, group: 'Tab · ' + (connections.find(c => c.id === t.connectionId)?.name ?? 'Unassigned'), run: () => selectTab(t.id) })),
-    ...schemaItems.map(item => ({ label: item.name, group: isMongo ? 'Collection' : isRedis ? 'Key' : item.view ? 'View' : 'Table', icon: <Table2 size={14} />, run: () => openObject(item.name) })),
+    ...schemaItems.map(item => ({ label: item.name, group: isMongo ? 'Collection' : isRedis ? 'Key' : item.kind ? KIND_LABELS[item.kind] ?? 'Object' : item.view ? 'View' : 'Table', icon: <Table2 size={14} />, run: () => openObject(item.name, item.kind) })),
   ] : []
   const mongoModeSwitch = (
     <div role="tablist" aria-label="MongoDB mode" className="flex rounded-md border border-border-2 p-0.5">

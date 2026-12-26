@@ -28,6 +28,8 @@ tasks:
       - frontend/bindings/**/*
     cmds:
       - wails3 generate bindings -clean=true -ts ./...
+      # Remote SSH routing proxy over the GoIDE bindings (mds/REMOTE-SSH.md P1.7); never hand-edited.
+      - node frontend/scripts/generate-goide-remote-proxy.mjs
 
   build:frontend:
     dir: frontend

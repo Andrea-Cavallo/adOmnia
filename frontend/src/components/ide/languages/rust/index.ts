@@ -15,6 +15,7 @@ export const RUST_LANGUAGE_ID = 'rust'
  */
 export const RUST_LANGUAGE: IdeLanguageContribution = {
   id: RUST_LANGUAGE_ID,
+  remoteDebug: true,
   liveTemplates: rustLiveTemplates,
   name: 'Rust',
   icon: 'rust',

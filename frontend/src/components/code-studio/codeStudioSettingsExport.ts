@@ -5,8 +5,13 @@ import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useSettingsStore, type AppSettings } from '@/stores/settings'
 import { networkModeOf, toolchainFormFromEnv } from './codeStudioToolchainEnv'
 
-const SECRET_NAME = /TOKEN|SECRET|PASSW|PASS$|KEY|AUTH|CREDENTIAL|COOKIE/i
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi
+const SECRET_NAME = /TOKEN|SECRET|PASSW|PASS$|PAT|KEY|AUTH|CREDENTIAL|COOKIE/i
+const TOKEN_VALUE = /(?:gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|glpat-[A-Za-z0-9_-]{8,}|sk-(?:live|proj|ant)-[A-Za-z0-9_-]{6,}|AKIA[A-Z0-9]{12,}|AIza[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})/i
+const URL_VALUE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s,;|]+/gi
+const REPORTABLE_ENVIRONMENT = new Set([
+  'GOPROXY', 'GOSUMDB', 'GOPRIVATE', 'GONOPROXY', 'GONOSUMDB', 'GOTOOLCHAIN',
+  'GOOS', 'GOARCH', 'CGO_ENABLED', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+])
 
 export interface CodeStudioSettingsReportInput {
   projectName: string
@@ -19,17 +24,25 @@ export interface CodeStudioSettingsReportInput {
   exportedAt: string
 }
 
-/** Toglie credenziali da un valore: userinfo negli URL; i nomi "segreti" perdono il valore intero. */
+/** Redact secret names and common token values; URLs retain only scheme, host and port. */
 export function redactSetting(name: string, value: string): string {
-  if (SECRET_NAME.test(name)) return value ? '[redacted]' : ''
-  return value.replace(URL_USERINFO, '$1***@')
+  if (!value) return ''
+  if (SECRET_NAME.test(name) || TOKEN_VALUE.test(value)) return '[redacted]'
+  return value.replace(URL_VALUE, (candidate) => {
+    try {
+      const parsed = new URL(candidate)
+      return `${parsed.protocol}//${parsed.host}`
+    } catch {
+      return '[redacted URL]'
+    }
+  })
 }
 
 function redactEnvironment(environment: Record<string, string | undefined> | undefined): Record<string, string> {
   return Object.fromEntries(Object.entries(environment ?? {})
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, value]) => [name, redactSetting(name, value)]))
+    .map(([name, value]) => [name, REPORTABLE_ENVIRONMENT.has(name.toUpperCase()) ? redactSetting(name, value) : value ? '[redacted]' : '']))
 }
 
 function toolchainSection(config: GoIDEToolchainSettings['global'] | null | undefined) {
@@ -42,8 +55,8 @@ function toolchainSection(config: GoIDEToolchainSettings['global'] | null | unde
 }
 
 /**
- * Rapporto leggibile (JSON con chiavi stabili) di cosa Code Studio può contattare e con quali impostazioni,
- * per privacy review e audit. Non contiene chiavi, token, password né percorsi della home.
+ * Stable JSON report of Code Studio network settings for privacy review.
+ * Environment values are deny-by-default and URLs are reduced to their origin.
  */
 export function codeStudioSettingsReport(input: CodeStudioSettingsReportInput): string {
   const { ai } = input
@@ -96,7 +109,7 @@ export async function exportCodeStudioSettingsReport(sessionId: string): Promise
       exportedAt: new Date().toISOString(),
     })
     const path = await saveBase64File(`${projectName}-code-studio-settings.json`, utf8Base64(text))
-    if (path) useCodeStudioLspStore.setState({ message: `Settings report saved to ${path}. It contains no keys, tokens or passwords.` })
+    if (path) useCodeStudioLspStore.setState({ message: `Settings report saved to ${path}. Name/value redaction applied; review it before sharing.` })
   } catch (error) {
     useCodeStudioLspStore.setState({ message: error instanceof Error ? error.message : String(error) })
   }

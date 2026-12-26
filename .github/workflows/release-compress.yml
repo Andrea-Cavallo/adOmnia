@@ -8,7 +8,7 @@ on:
         required: true
 
 env:
-  WAILS_VERSION: v3.1.0
+  WAILS_VERSION: v3.2.0
 
 # Least-privilege default for GITHUB_TOKEN; the publish job raises contents: write to
 # create the GitHub Release.
@@ -28,6 +28,8 @@ jobs:
       tag:     ${{ steps.ver.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -90,6 +92,8 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -154,6 +158,8 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -203,6 +209,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
+          persist-credentials: false
 
       - name: Extract version
         id: ver
@@ -234,7 +241,7 @@ jobs:
         run: node scripts/check-release-version.mjs "$TAG"
 
       - name: Publish
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: adOmnia ${{ steps.ver.outputs.version }}

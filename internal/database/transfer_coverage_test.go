@@ -942,3 +942,42 @@ func TestCovScriptHelpersAndRunModes(t *testing.T) {
 		t.Fatalf("preview script = %d %s", w.Code, w.Body.String())
 	}
 }
+
+// F-6357138ba7: CSV export must neutralize spreadsheet formulas stored in
+// table data, otherwise opening the file in Excel/LibreOffice executes them.
+func TestCovCsvSinkNeutralizesFormulas(t *testing.T) {
+	var buf bytes.Buffer
+	sink, err := newSink(&buf, "sqlite", "t", exportRequest{Format: "csv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.header([]string{"c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12", "=cmd|'/c calc'!A1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.row([]any{"=cmd|'/c calc'!A1", "+SUM(A1:A2)", "-2+3", "@rush", "\t=1", "\r=1", "  =1", "plain", "-5", 5, -5, float64(-2.5), nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.close(); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	for _, want := range []string{
+		"'=cmd|'/c calc'!A1", // header and row cells neutralized
+		"'+SUM(A1:A2)",
+		"'-2+3",
+		"'@rush",
+		"'\t=1",
+		"'\r=1",
+		"'  =1",
+		"plain",
+		"-5", // numbers stay numeric text, no prefix
+		"-2.5",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("csv output missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "\n=cmd") || strings.HasPrefix(got, "=cmd") {
+		t.Errorf("raw formula cell leaked into csv:\n%s", got)
+	}
+}

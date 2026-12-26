@@ -31,8 +31,9 @@ interface CodeStudioDebugSessionProps {
 
 function openFrame(frame: GoIDEDebugFrame | null | undefined) {
   if (!frame) return
-  const path = frame.relativePath || frame.path
-  if (path) void useCodeStudioStore.getState().openLocation(path, frame.line, frame.column || 1)
+  const { openLocation, openExternalLocation } = useCodeStudioStore.getState()
+  if (frame.relativePath) void openLocation(frame.relativePath, frame.line, frame.column || 1)
+  else if (frame.path) void openExternalLocation(frame.path, frame.line, frame.column || 1) // SDK and modules: read-only
 }
 
 const clampColumn = (value: number) => Math.max(180, Math.min(value, 720))
@@ -468,7 +469,7 @@ function FramesPane({ view }: { view: GoIDEDebugView }) {
       <div role="listbox" aria-label="Stack frames" className="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
         {!paused && <p className="px-2 py-1 text-[13px] text-text-4">Frames appear when the program is paused.</p>}
         {paused && frames.map((frame, index) => (
-          <button key={frame.id} type="button" role="option" aria-selected={frame.id === view.frameId} onClick={() => void useCodeStudioDebugStore.getState().selectFrame(view.info.id, frame.id)}
+          <button key={frame.id} type="button" role="option" aria-selected={frame.id === view.frameId} onClick={() => { void useCodeStudioDebugStore.getState().selectFrame(view.info.id, frame.id); if (!frame.relativePath) openFrame(frame) }}
             title={`${frame.name}\n${frame.relativePath || frame.path || ''}:${frame.line}`}
             className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-[13px] ${frame.id === view.frameId ? 'code-studio-tree-row-selected' : 'hover:bg-surface-2'}`}>
             <span className="font-mono text-[11px] text-text-3">#{index}</span>

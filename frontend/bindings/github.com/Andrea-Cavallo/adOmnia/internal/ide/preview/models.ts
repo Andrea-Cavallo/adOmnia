@@ -86,6 +86,15 @@ export class Preview {
      */
     "subscribers"?: number;
 
+    /**
+     * Token è un segreto per-sessione che il frontend mette nel fragment dell'URL
+     * dell'iframe e live.js richiede prima di attivare il bridge. Senza di esso
+     * ANY sito web che incornicia la preview URL diventerebbe l'host fidato,
+     * leggendo DOM, console, URL di rete e prendendo il controllo del design bridge.
+     * SECURITY(F-66a977eec6).
+     */
+    "token"?: string;
+
     /** Creates a new Preview instance. */
     constructor($$source: Partial<Preview> = {}) {
         if (!("id" in $$source)) {

@@ -240,10 +240,30 @@ func (s *mcpServer) performanceReport(p perfReportParams) (string, error) {
 	// ── save to disk ─────────────────────────────────────────────────────────
 	savedPath := ""
 	if strings.TrimSpace(p.OutputDir) != "" {
-		if mkErr := os.MkdirAll(p.OutputDir, 0755); mkErr == nil {
+		// SECURITY(F-6aceb1dde4): saving the report writes a file chosen by the
+		// agent, so it needs the explicit --write opt-in and must stay inside the
+		// server workspace, like every other write tool.
+		if err := s.requireWrite(); err != nil {
+			return "", err
+		}
+		dir, err := secureWorkspacePath(s.workspace, p.OutputDir)
+		if err != nil {
+			return "", err
+		}
+		if mkErr := os.MkdirAll(dir, 0755); mkErr == nil {
+			// MkdirAll follows symlinks: re-resolve the directory and re-check
+			// containment so a linked output directory cannot escape the workspace.
+			resolvedDir, resolveErr := filepath.EvalSymlinks(dir)
+			rootReal, rootErr := filepath.EvalSymlinks(s.workspace)
+			if rootErr != nil {
+				rootReal = s.workspace
+			}
+			if resolveErr != nil || !isWithin(rootReal, resolvedDir) {
+				return "", fmt.Errorf("output directory %s is outside the workspace", p.OutputDir)
+			}
 			slug := strings.ToLower(strings.NewReplacer(" ", "-", "/", "-", "\\", "-", ":", "").Replace(p.Title))
 			filename := fmt.Sprintf("%s-%s.md", now.Format("2006-01-02T15-04-05Z"), slug)
-			full := filepath.Join(p.OutputDir, filename)
+			full := filepath.Join(resolvedDir, filename)
 			if writeErr := os.WriteFile(full, []byte(content), 0644); writeErr == nil {
 				savedPath = full
 			}

@@ -329,6 +329,9 @@ func scanProjectBytecode(ctx context.Context, root string) bytecodeIndex {
 		if index.scannedClasses >= maxScannedClasses {
 			return filepath.SkipAll
 		}
+		if info, err := entry.Info(); err != nil || info.Size() > maxClassBytes {
+			return nil
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil

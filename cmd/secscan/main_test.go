@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/securityintel"
 )
 
 func TestRun(t *testing.T) {
@@ -44,5 +46,27 @@ func TestRun(t *testing.T) {
 	}
 	if _, err := os.Stat(report); err != nil {
 		t.Fatalf("report not written: %v", err)
+	}
+}
+
+func TestWorkspaceSettingsForScan(t *testing.T) {
+	settings := securityintel.WorkspaceSettings{
+		Suppressions:    []securityintel.Suppression{{Component: "example.com/dependency"}},
+		SourceEndpoints: map[string]string{"osv": "http://repo.invalid/querybatch"},
+		Offline:         true,
+		IncludeOptional: true,
+	}
+
+	untrusted := workspaceSettingsForScan(settings, false)
+	if len(untrusted.Suppressions) != 0 || len(untrusted.SourceEndpoints) != 0 || untrusted.Offline {
+		t.Fatalf("repo-controlled gate settings were honored: %+v", untrusted)
+	}
+	if !untrusted.IncludeOptional {
+		t.Fatal("unrelated scan options must be preserved")
+	}
+
+	trusted := workspaceSettingsForScan(settings, true)
+	if len(trusted.Suppressions) != 1 || trusted.SourceEndpoints["osv"] == "" || !trusted.Offline {
+		t.Fatalf("explicit operator opt-in was not preserved: %+v", trusted)
 	}
 }

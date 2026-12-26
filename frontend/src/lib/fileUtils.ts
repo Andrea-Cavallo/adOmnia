@@ -35,7 +35,30 @@ export function downloadText(filename: string, text: string, type = 'text/plain'
   URL.revokeObjectURL(url)
 }
 
+/**
+ * Neutralizes spreadsheet formula triggers (OWASP CSV injection): a cell whose
+ * first non-whitespace character is = + - @ or a control char gets an apostrophe
+ * prefix. Leading whitespace is skipped so " =cmd" cannot hide the trigger.
+ */
+export function csvFormulaSafe(value: string): string {
+  return /^\s*[=+\-@\t\r\n]/.test(value) ? `'${value}` : value
+}
+
+/** Maximum size of a file read into the renderer in one go (64 MiB). */
+export const MAX_FILE_BYTES = 64 * 1024 * 1024
+
+/** Reads a user-picked file as text, refusing files over `maxBytes`. */
+export async function readTextFileCapped(file: File, maxBytes: number = MAX_FILE_BYTES): Promise<string> {
+  if (file.size > maxBytes) {
+    throw new Error(`${file.name} is too large to open (max ${Math.round(maxBytes / 1024 / 1024)} MiB)`)
+  }
+  return file.text()
+}
+
 export function readFileSmart(file: File): Promise<{ text: string; bytes: Uint8Array }> {
+  if (file.size > MAX_FILE_BYTES) {
+    return Promise.reject(new Error(`${file.name} is too large to open (max ${Math.round(MAX_FILE_BYTES / 1024 / 1024)} MiB)`))
+  }
   return file.arrayBuffer().then((buffer) => {
     const bytes = new Uint8Array(buffer)
     let text = ''

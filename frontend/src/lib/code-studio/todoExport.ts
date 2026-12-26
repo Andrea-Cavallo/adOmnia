@@ -20,7 +20,10 @@ const withoutTrailingSlashes = (value: string): string => {
   return value.slice(0, end)
 }
 const normalize = (path: string) => withoutTrailingSlashes(path.replace(/\\/g, '/'))
-const escapeCell = (text: string) => text.replace(/[\\|]/g, '\\$&').replace(/\r?\n/g, ' ')
+/** Untrusted text in a Markdown report: neutralize the characters that carry Markdown structure. */
+const escapeCell = (text: string) => text.replace(/[\\`*_[\]#<>|]/g, '\\$&').replace(/\r?\n/g, ' ')
+/** Text inside a code span: only the backtick can break out, so it is dropped. */
+const codeSpan = (text: string) => text.replace(/`/g, '')
 
 // Cartelle che contengono servizi: il servizio è la sottocartella (services/auth), non la cartella stessa.
 const SERVICE_CONTAINERS = new Set(['services', 'service', 'microservices', 'apps', 'cmd', 'packages', 'svc'])
@@ -60,25 +63,25 @@ function groupByUnit(items: readonly TodoExportItem[], projectRoot: string, unit
 function countLine(items: readonly TodoExportItem[]): string {
   const counts = new Map<string, number>()
   for (const item of items) counts.set(item.keyword, (counts.get(item.keyword) ?? 0) + 1)
-  return [...counts.entries()].map(([keyword, count]) => `${keyword} ${count}`).join(' · ')
+  return [...counts.entries()].map(([keyword, count]) => `${escapeCell(keyword)} ${count}`).join(' · ')
 }
 
 /** Report Markdown dei TODO: riepilogo, poi una sezione per modulo, poi per file. */
 export function todosToMarkdown(items: readonly TodoExportItem[], options: { projectName: string; projectRoot: string; units: readonly TodoExportUnit[]; date?: Date }): string {
   const groups = groupByUnit(items, options.projectRoot, options.units)
   const date = (options.date ?? new Date()).toISOString().slice(0, 10)
-  const out: string[] = [`# TODO report — ${options.projectName}`, '', `Generated ${date} by adOmnia · ${items.length} open items${items.length ? ` (${countLine(items)})` : ''}`, '']
+  const out: string[] = [`# TODO report — ${escapeCell(options.projectName)}`, '', `Generated ${date} by adOmnia · ${items.length} open items${items.length ? ` (${countLine(items)})` : ''}`, '']
   if (items.length === 0) return `${out.join('\n')}\nNo TODO, FIXME, XXX or BUG comments found.\n`
   out.push('## Summary', '', '| Module | Items | Breakdown |', '| --- | ---: | --- |')
   for (const group of groups) out.push(`| ${escapeCell(group.title)} | ${group.items.length} | ${countLine(group.items)} |`)
   out.push('')
   for (const group of groups) {
-    out.push(`## ${group.title}`, '', group.dir ? `\`${group.dir}/\` · ${group.items.length} items` : `${group.items.length} items`, '')
+    out.push(`## ${escapeCell(group.title)}`, '', group.dir ? `\`${codeSpan(group.dir)}/\` · ${group.items.length} items` : `${group.items.length} items`, '')
     const byFile = new Map<string, TodoExportItem[]>()
     for (const item of group.items) byFile.set(item.relativePath, [...(byFile.get(item.relativePath) ?? []), item])
     for (const [file, entries] of [...byFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      out.push(`### \`${file}\``, '')
-      for (const entry of [...entries].sort((a, b) => a.line - b.line)) out.push(`- [ ] **${entry.keyword}** (L${entry.line}) ${escapeCell(entry.text)}`)
+      out.push(`### \`${codeSpan(file)}\``, '')
+      for (const entry of [...entries].sort((a, b) => a.line - b.line)) out.push(`- [ ] **${escapeCell(entry.keyword)}** (L${entry.line}) ${escapeCell(entry.text)}`)
       out.push('')
     }
   }

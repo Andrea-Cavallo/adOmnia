@@ -8,7 +8,7 @@ const finding = (overrides: Record<string, unknown>) => ({
 })
 
 const report = {
-  root: '/home/andrea/shop', filesScanned: 42, truncated: false,
+  root: '/home/devuser/shop', filesScanned: 42, truncated: false,
   rules: [
     { id: 'go/sql-injection', category: 'Injection', severity: 'high', title: 'SQL built from strings', description: 'Values can change the SQL.', remediation: 'Use placeholders.' },
     { id: 'secret/hardcoded', category: 'Secrets', severity: 'high', title: 'Hardcoded secret', description: 'Ends up in Git.', remediation: 'Rotate it.' },
@@ -39,6 +39,25 @@ describe('code security helpers', () => {
     expect(inlineSuppressionComment('go/weak-crypto', ' checksum only ')).toBe('// adomnia:security-ignore go/weak-crypto: checksum only')
   })
 
+  it('neutralizes Markdown breakouts in project-controlled report fields', () => {
+    const hostile = {
+      ...report,
+      rules: [{ ...report.rules[0], title: 'Rule title\n# RULE_OVERRIDE', description: 'Description\n# RULE_OVERRIDE', remediation: 'Fix\n# RULE_OVERRIDE' }],
+      findings: [finding({
+        file: 'safe.go`\n# FILE_OVERRIDE',
+        message: 'Message\n# MESSAGE_OVERRIDE',
+        snippet: 'code`\n# SNIPPET_OVERRIDE',
+      })],
+    } as unknown as GoIDESecurityReport
+    const markdown = securityReportToMarkdown(hostile, 'shop\n# PROJECT_OVERRIDE')
+    expect(markdown).not.toContain('\n# PROJECT_OVERRIDE')
+    expect(markdown).not.toContain('\n# FILE_OVERRIDE')
+    expect(markdown).not.toContain('\n# MESSAGE_OVERRIDE')
+    expect(markdown).not.toContain('\n# SNIPPET_OVERRIDE')
+    expect(markdown).not.toContain('\n# RULE_OVERRIDE')
+    expect(markdown).toContain('# Security review: shop # PROJECT_OVERRIDE')
+  })
+
   it('exports only active findings with rule guidance for an assistant', () => {
     const markdown = securityReportToMarkdown(report, 'shop')
     expect(markdown).toContain('# Security review: shop')
@@ -48,6 +67,6 @@ describe('code security helpers', () => {
     expect(markdown).toContain('AKIA••••••••')
     expect(markdown).not.toContain('cache/key.go')
     expect(markdown).not.toContain('legacy/hash.go')
-    expect(markdown).not.toContain('/home/andrea')
+    expect(markdown).not.toContain('/home/devuser')
   })
 })

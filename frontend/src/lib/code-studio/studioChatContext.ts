@@ -1,3 +1,4 @@
+import { localSessions } from '@/lib/code-studio/remoteSession'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { closeGoIDEDocument, getGoIDEAIPolicy, getGoIDEProjectRules, listGoIDEAIExcludedPaths, openGoIDEDocument, quickOpenGoIDEFiles } from '@/lib/code-studio-api'
 import type { CopilotChatSelection } from '@/lib/copilot-api'
@@ -46,7 +47,7 @@ export async function prepareStudioChat(root: string, message: string, options: 
   }
   const { useCodeStudioStore } = await import('@/stores/codeStudio')
   const state = useCodeStudioStore.getState()
-  const session = state.sessions.find((item) => item.project.realPath === root)
+  const session = localSessions(state.sessions).find((item) => item.project.realPath === root)
   if (!session) throw new Error('The project is no longer open. Reopen it before sending context.')
   const policy = await getGoIDEAIPolicy(session.id)
   if (policy === 'off' || (policy === 'local-only' && !localProvider)) throw new Error(policy === 'off' ? 'AI is turned off for this project.' : 'This project only allows local AI providers; milk and Copilot may use remote providers.')

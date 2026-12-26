@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { dependencyStatuses, isBuildFile, isGradleFile, updateEdit, type PomDependencyStatus } from '@/lib/code-studio/pomInsights'
 import { getPomDependencies } from '@/lib/code-studio-api'
@@ -230,7 +231,8 @@ export function registerCodeStudioPom(): void {
     onDidChange: changed.event,
     provideCodeLenses: (model) => {
       const document = documentForModel(model)
-      if (!document || document.document.readOnly || !isBuildFile(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
+      // Remote SSH: lo scan leggerebbe il percorso del server sul disco locale e direbbe "0 vulnerable".
+      if (!document || document.document.readOnly || isRemoteSessionId(document.document.sessionId) || !isBuildFile(document.document.relativePath)) return { lenses: [], dispose: () => undefined }
       const documentId = document.document.id
       const text = model.getValue()
       if (parsedContent.get(documentId) !== text) {

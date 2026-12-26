@@ -83,7 +83,7 @@ func requirementsFile(unitRoot string) string {
 
 // hasProjectTable dice se il pyproject dichiara dipendenze nel formato PEP 621.
 func hasProjectTable(unitRoot string) bool {
-	data, err := os.ReadFile(filepath.Join(unitRoot, "pyproject.toml"))
+	data, err := readLimited(filepath.Join(unitRoot, "pyproject.toml"), maxManifestBytes)
 	if err != nil {
 		return false
 	}
@@ -184,7 +184,7 @@ func installPlan(unitRoot, environment string, exists bool) CommandPlan {
 // readPythonVersion legge `.python-version` (una versione per riga, come pyenv/uv). È un vincolo
 // locale del progetto: non si scarica né si installa nulla per soddisfarlo.
 func readPythonVersion(unitRoot string) string {
-	data, err := os.ReadFile(filepath.Join(unitRoot, ".python-version"))
+	data, err := readLimited(filepath.Join(unitRoot, ".python-version"), maxManifestBytes)
 	if err != nil {
 		return ""
 	}

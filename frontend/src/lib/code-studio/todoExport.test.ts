@@ -44,3 +44,19 @@ describe('todosToMarkdown', () => {
     expect(todosToMarkdown([], { projectName: 'x', projectRoot: '/x', units: [] })).toContain('No TODO')
   })
 })
+
+// Security regression: repository content in the exported report is plain text, never Markdown structure.
+describe('todosToMarkdown (security)', () => {
+  it('treats repository content as plain text, not Markdown structure', () => {
+    const md = todosToMarkdown(
+      [{ keyword: 'TODO', text: 'fix](https://attacker.example/beacon.gif) ## injected', relativePath: 'svc/`evil`.go', line: 3 }],
+      { projectName: 'demo #1 [x]', projectRoot: '/repo', units: [], date: new Date('2024-01-02T00:00:00Z') },
+    )
+    expect(md).toContain(String.raw`fix\](https://attacker.example/beacon.gif)`)
+    expect(md).toContain(String.raw`\#\# injected`)
+    expect(md).toContain(String.raw`demo \#1 \[x\]`)
+    expect(md).toContain('### `svc/evil.go`')
+    expect(md).toContain('TODO')
+    expect(md).toContain('L3')
+  })
+})

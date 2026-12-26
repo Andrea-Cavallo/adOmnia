@@ -43,7 +43,7 @@ func TestMCPBuildPlanReportsAMissingTool(t *testing.T) {
 }
 
 func TestMCPBuildRejectsAnEmptyProject(t *testing.T) {
-	server := &mcpServer{workspace: t.TempDir()}
+	server := &mcpServer{workspace: t.TempDir(), allowWrite: true}
 	if _, err := server.projectBuild("", "", 0, ""); err == nil {
 		t.Fatal("expected an error for a project without build units")
 	}
@@ -54,8 +54,19 @@ func TestMCPBuildRejectsAnUnknownUnitFilter(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "build.gradle"), []byte("// build"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	server := &mcpServer{workspace: root}
+	server := &mcpServer{workspace: root, allowWrite: true}
 	if _, err := server.projectBuild("", "", 0, "unit-that-does-not-exist"); err == nil {
 		t.Fatal("expected an error for a filter that matches nothing")
+	}
+}
+
+func TestMCPBuildRequiresWrite(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "build.gradle"), []byte("// build"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	server := &mcpServer{workspace: root}
+	if _, err := server.projectBuild("", "", 0, ""); err == nil || !strings.Contains(err.Error(), "--write") {
+		t.Fatalf("read-only build error = %v", err)
 	}
 }

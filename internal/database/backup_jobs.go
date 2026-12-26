@@ -493,7 +493,11 @@ func restoreFile(ctx context.Context, req restoreRequest, cfg dbConnectionReques
 		defer in.Close()
 		return restoreTool(ctx, "mysql", []string{"MYSQL_PWD=" + cfg.Password}, in, "-h", cfg.Host, "-P", strconv.Itoa(cfg.Port), "-u", cfg.User, cfg.Database)
 	case "mongodb":
-		args := []string{"--archive=" + req.File, "--drop", "--uri=" + mongoURI(cfg)}
+		args, config, err := mongoToolArgs(cfg, "--archive="+req.File, "--drop")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(config)
 		if man.Compressed {
 			args = append(args, "--gzip")
 		}

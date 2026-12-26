@@ -194,16 +194,23 @@ function substitute(text: string, replacements: { value: string; variable: strin
   return replacements.reduce((current, { value, variable }) => current.split(value).join(`{{${variable}}}`), text)
 }
 
+// SECURITY(F-00f166b3ee): defense-in-depth — neutralizza eventuali {{}} residui
+// nei valori log-derived prima che entrino nel flow. reproduce.ts già neutralizza
+// alla fonte; qui ricopriamo il caso in cui step.request arrivi da altre sorgenti.
+function neutralizeLogTemplates(text: string): string {
+  return text.replace(/\{\{/g, '{ {').replace(/\}\}/g, '} }')
+}
+
 function templatedRequest(step: ChainStep, replacements: { value: string; variable: string }[]): RequestItem {
   if (!replacements.length) return step.request
-  const rows = (list: KVRow[] | undefined): KVRow[] | undefined => list?.map((row) => ({ ...row, value: substitute(row.value, replacements) }))
+  const rows = (list: KVRow[] | undefined): KVRow[] | undefined => list?.map((row) => ({ ...row, value: substitute(neutralizeLogTemplates(row.value), replacements) }))
   return {
     ...step.request,
     id: uid(),
-    url: substitute(step.request.url, replacements),
+    url: substitute(neutralizeLogTemplates(step.request.url), replacements),
     params: rows(step.request.params) ?? step.request.params,
     headers: rows(step.request.headers) ?? step.request.headers,
-    bodies: step.request.bodies.map((body) => ({ ...body, raw: substitute(body.raw, replacements) })),
+    bodies: step.request.bodies.map((body) => ({ ...body, raw: substitute(neutralizeLogTemplates(body.raw), replacements) })),
   }
 }
 

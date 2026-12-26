@@ -122,8 +122,10 @@ var (
 	pendingBreakpoints   = make(map[string]*pendingBreakpoint)
 	pendingBreakpointsMu sync.Mutex
 	breakpointSeq        int64
-	proxySettings        = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
-	proxySettingsMu      sync.RWMutex
+	// maxPendingBreakpoints bounds the request bodies pinned waiting for a resume.
+	maxPendingBreakpoints = 32
+	proxySettings         = proxySettingsState{MaxTrafficEntries: 500, ReqBodyLimitKB: 32, RespBodyLimitKB: 64, MapLocalEnabled: true, MapRemoteEnabled: true}
+	proxySettingsMu       sync.RWMutex
 
 	caCertPEM       []byte
 	caKeyPEM        []byte
@@ -460,6 +462,26 @@ func clearPendingBreakpoints() {
 
 func waitForBreakpoint(ctx context.Context, method, targetURL string, headers map[string]string, body []byte) (string, string, map[string]string, []byte, bool, error) {
 	pendingBreakpointsMu.Lock()
+	// Bound the pinned request bodies: past the cap the oldest pending breakpoint
+	// is aborted instead of letting local clients pin memory for minutes each.
+	for len(pendingBreakpoints) >= maxPendingBreakpoints {
+		oldestID := ""
+		var oldestTime string
+		for id, bp := range pendingBreakpoints {
+			if oldestID == "" || bp.Timestamp < oldestTime {
+				oldestID, oldestTime = id, bp.Timestamp
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		oldest := pendingBreakpoints[oldestID]
+		delete(pendingBreakpoints, oldestID)
+		select {
+		case oldest.resumeCh <- breakpointResume{Action: "abort"}:
+		default:
+		}
+	}
 	breakpointSeq++
 	pending := &pendingBreakpoint{
 		ID:        fmt.Sprintf("bp-%d", breakpointSeq),
@@ -505,6 +527,14 @@ func waitForBreakpoint(ctx context.Context, method, targetURL string, headers ma
 }
 
 // --- HTTP Intercept Handler ---
+
+// requestHost estrae l'host (senza porta) di un URL target per le regole allow/block.
+func requestHost(targetURL string) string {
+	if u, err := url.Parse(targetURL); err == nil {
+		return u.Hostname()
+	}
+	return targetURL
+}
 
 func interceptHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodConnect {
@@ -593,6 +623,12 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if decision := targetRuleDecision(requestHost(targetURL)); decision == "block" {
+		recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), 0, nil, "", time.Since(start), "blocked by proxy rule", matched)
+		http.Error(w, "blocked by proxy rule", http.StatusForbidden)
+		return
+	}
+
 	if guardErr := forwardTargetError(targetURL, interceptProxyPort); guardErr != nil {
 		recordEntry(targetURL, r.Method, reqHeaders, string(reqBodyBytes), 0, nil, "", time.Since(start), guardErr.Error(), matched)
 		http.Error(w, guardErr.Error(), guardErr.status)
@@ -608,7 +644,7 @@ func interceptHandler(w http.ResponseWriter, r *http.Request) {
 
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		outReq.Header.Set(k, v)
@@ -831,6 +867,13 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if decision := targetRuleDecision(requestHost(targetURL)); decision == "block" {
+		recordEntry(targetURL, req.Method, reqHeaders, string(reqBodyBytes), 0, nil, "", time.Since(startTime), "blocked by proxy rule", matched)
+		response := buildHTTPResponse(http.StatusForbidden, map[string]string{"Content-Type": "text/plain"}, []byte("blocked by proxy rule"))
+		tlsConn.Write(response)
+		return
+	}
+
 	// Forward to upstream
 	upstreamReq, uerr := http.NewRequest(req.Method, targetURL, bytes.NewReader(reqBodyBytes))
 	if uerr != nil {
@@ -839,7 +882,7 @@ func handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range reqHeaders {
 		lk := strings.ToLower(k)
-		if lk == "host" || lk == "connection" || lk == "proxy-connection" {
+		if lk == "host" || lk == "connection" || lk == "proxy-connection" || lk == "proxy-authorization" {
 			continue
 		}
 		upstreamReq.Header.Set(k, v)

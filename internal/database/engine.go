@@ -55,7 +55,7 @@ var engines = []engine{
 	{ID: "redis", Label: "Redis", Kind: "key-value", Available: true, run: runRedisQuery,
 		Capabilities: Capabilities{QueryLanguage: "redis-json", Pooling: true, Cancel: true}},
 	{ID: "sqlserver", Label: "SQL Server", Kind: "sql", Available: true, aliases: []string{"mssql"}, run: runSQLServerQuery,
-		Capabilities: Capabilities{QueryLanguage: "sql", Transactions: true, Schemas: true, Pooling: true, Cancel: true}},
+		Capabilities: Capabilities{QueryLanguage: "sql", Transactions: true, ReadOnlyTransactions: true, Schemas: true, Pooling: true, Cancel: true}},
 	{ID: "elasticsearch", Label: "Elasticsearch", Kind: "search", Available: true, aliases: []string{"elastic", "es"}, run: runElasticsearchQuery,
 		Capabilities: Capabilities{QueryLanguage: "elasticsearch-json", Pooling: true, Cancel: true}},
 	{ID: "oracle", Label: "Oracle Database", Kind: "sql", Available: true, aliases: []string{"ora", "oracledb"}, run: runOracleQuery,

@@ -1,6 +1,5 @@
-import { confirm } from '@/lib/confirmDialog'
 import type { GoIDEDebugRequest, GoIDEDebugStepAction, GoIDEJavaDebugRequest, GoIDEPythonDebugRequest, GoIDERustDebugRequest, GoIDENativeDebugRequest, GoIDEWebDebugRequest } from '@/lib/code-studio-debug-api'
-import { activeDebugView, useCodeStudioDebugStore } from '@/stores/codeStudioDebug'
+import { activeDebugView, confirmDelveInstall, useCodeStudioDebugStore } from '@/stores/codeStudioDebug'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import type { CodeStudioCommandContext, CodeStudioCommandId } from './codeStudioCommands'
 import { activeCodeStudioEditor } from './codeStudioEditorRegistry'
@@ -27,12 +26,7 @@ export function selectDebugState(sessionId: string | null) {
 }
 
 async function confirmInstallDelve(sessionId: string): Promise<void> {
-  const approved = await confirm({
-    title: 'Install Delve?',
-    message: "Command: go install github.com/go-delve/delve/cmd/dlv@latest\n\nDownloads the Go debugger through your Go proxy and installs it into adOmnia's local tools folder, using the Go SDK selected for this project. Output appears in the Run console.",
-    confirmLabel: 'Install Delve',
-  })
-  if (approved) await useCodeStudioDebugStore.getState().installDelve(sessionId)
+  if (await confirmDelveInstall(sessionId)) await useCodeStudioDebugStore.getState().installDelve(sessionId)
 }
 
 /**

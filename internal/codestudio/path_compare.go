@@ -63,6 +63,11 @@ func treeFingerprints(root string) (map[string][sha256.Size]byte, error) {
 		if len(files) >= maxCompareTreeFiles {
 			return fmt.Errorf("folder comparison is limited to %d files", maxCompareTreeFiles)
 		}
+		if info, err := entry.Info(); err != nil {
+			return err
+		} else if info.Size() > maxCompareFileBytes {
+			return fmt.Errorf("%s is larger than the 5 MB comparison limit", filepath.Base(path))
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err

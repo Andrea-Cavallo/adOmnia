@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { ArrowDownToLine } from 'lucide-react'
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
@@ -17,6 +17,9 @@ import { useSettingsStore } from '@/stores/settings'
 import { WorkspaceSidebarColumn } from './WorkspaceSidebarColumn'
 import { panelFor } from './MainAreaRouter'
 import { usePanelLabel } from './panelLabel'
+
+const RequestRoutePicker = lazy(() => import('./RequestRoutePicker').then((module) => ({ default: module.RequestRoutePicker })))
+const RemoteSSHDialogHost = lazy(() => import('./RequestRoutePicker').then((module) => ({ default: module.RemoteSSHDialogHost })))
 
 function Loading() {
   return <div className="flex flex-1 items-center justify-center"><div className="h-5 w-5 animate-spin rounded-full border-2 border-text-3 border-t-transparent" /></div>
@@ -54,6 +57,7 @@ export function DetachedPanelWindow({ rail }: { rail: RailItem }) {
         <div className="flex h-screen w-screen flex-col overflow-hidden bg-surface-0">
           <div {...titlebar.props} className={`flex h-10 shrink-0 items-center gap-2 border-b border-border-1 bg-surface-1 pl-3 ${titlebar.active ? 'app-titlebar' : 'pr-3'}`}>
             <span className="flex-1 px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-text-2">{label}</span>
+            <Suspense fallback={null}><RequestRoutePicker /></Suspense>
             <button
               type="button"
               onClick={() => void closePanelWindow(rail)}
@@ -73,6 +77,7 @@ export function DetachedPanelWindow({ rail }: { rail: RailItem }) {
           </div>
         </div>
         <ConfirmDialogHost />
+        <Suspense fallback={null}><RemoteSSHDialogHost /></Suspense>
       </ThemeProvider>
     </ErrorBoundary>
   )

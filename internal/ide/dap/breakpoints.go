@@ -408,9 +408,17 @@ func (m *DebugManager) sendFunctionBreakpoints(session *debugger, settings Funct
 	session.mu.Lock()
 	client := session.client
 	sessionID := session.info.SessionID
+	supported := session.functionBreakpoints
 	session.mu.Unlock()
 	if client == nil {
 		return nil
+	}
+	if !supported {
+		view := unverifiedFunctionView(sessionID, settings)
+		for index := range view.Functions {
+			view.Functions[index].Message = "the debugger of this language has no function breakpoints"
+		}
+		return &view
 	}
 	requested, indexes := dapFunctionBreakpoints(settings, session.spec.PanicFunction)
 	if requested == nil {

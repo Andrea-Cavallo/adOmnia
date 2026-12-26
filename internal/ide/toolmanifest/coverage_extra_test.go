@@ -47,7 +47,7 @@ func TestCovToolmanifestDownloadCommands(t *testing.T) {
 		t.Fatalf("powershell binary script = %s", ps)
 	}
 	posix = binaryDownload.posix()
-	if !strings.Contains(posix, `"$d/extract/demo.exe"`) || strings.Contains(posix, "tar -xzf") {
+	if !strings.Contains(posix, `"$x/demo.exe"`) || !strings.Contains(posix, `mv "$x" "$d/extract"`) || strings.Contains(posix, "tar -xzf") {
 		t.Fatalf("posix binary script = %s", posix)
 	}
 

@@ -13,19 +13,29 @@ type JavaJFRRecording struct {
 }
 
 // JavaJVMs elenca le JVM locali dell'utente (jcmd -l), con il JDK scelto per il progetto.
+// SECURITY(F-52849123e5): richiede AuthorizationPermitted perché il path del JDK arriva da
+// .adomnia/java.local.json nel progetto (potenzialmente committato da un attacker) e ListJVMs
+// esegue <javaHome>/bin/jcmd. Senza gate un repo malevolo eseguirebbe binari arbitrari.
 func (s *Service) JavaJVMs(sessionID string) ([]java.JVMProcess, error) {
 	session, err := s.session(sessionID)
 	if err != nil {
 		return nil, err
 	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return nil, fmt.Errorf("explicitly authorize the tools for this project")
+	}
 	return java.ListJVMs(s.projectJavaHome(session.ID))
 }
 
 // JavaJVMSample campiona memoria e GC di una JVM (jstat -gc): solo lettura, su richiesta.
+// SECURITY(F-52849123e5): stesso gate di JavaJVMs — SampleJVM esegue <javaHome>/bin/jstat.
 func (s *Service) JavaJVMSample(sessionID string, pid int) (java.JVMHeapSample, error) {
 	session, err := s.session(sessionID)
 	if err != nil {
 		return java.JVMHeapSample{}, err
+	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return java.JVMHeapSample{}, fmt.Errorf("explicitly authorize the tools for this project")
 	}
 	return java.SampleJVM(s.projectJavaHome(session.ID), pid)
 }

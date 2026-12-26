@@ -474,7 +474,16 @@ func applyOSGi(builder *graph.Builder, root string, discovery *Discovery) {
 			}
 		}
 	}
-	for _, node := range builderNodes(builder) {
+	// One snapshot of the graph nodes plus an ID→bundle index: rebuilding the full
+	// node list (copy + sort) per flow node made this pass quadratic.
+	nodes := builderNodes(builder)
+	bundleByID := make(map[string]string, len(nodes))
+	for _, node := range nodes {
+		if bundle := node.Attrs["bundle"]; bundle != "" {
+			bundleByID[node.ID] = bundle
+		}
+	}
+	for _, node := range nodes {
 		if node.Kind != graph.KindFlow && node.Kind != graph.KindSubflow {
 			continue
 		}
@@ -482,11 +491,9 @@ func applyOSGi(builder *graph.Builder, root string, discovery *Discovery) {
 			continue
 		}
 		if method := node.Attrs["method"]; method != "" {
-			for _, candidate := range builderNodes(builder) {
-				if candidate.ID == method && candidate.Attrs["bundle"] != "" {
-					builder.Annotate(node.ID, "bundle", candidate.Attrs["bundle"])
-					break
-				}
+			if bundle, ok := bundleByID[method]; ok {
+				builder.Annotate(node.ID, "bundle", bundle)
+				bundleByID[node.ID] = bundle
 			}
 		}
 	}

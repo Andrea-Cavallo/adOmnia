@@ -305,6 +305,31 @@ func (s *Service) worktreeTrusted(realPath string) bool {
 	if resolved, err := filepath.EvalSymlinks(repo); err == nil {
 		repo = resolved
 	}
+	// Il path deve essere un worktree registrato da Git in quel repository: una
+	// cartella spostata o con un .git piantato risolve MainRepository ma non eredita
+	// la trust del progetto. In dubbio (repository illeggibile) si nega.
+	resolved, err := filepath.EvalSymlinks(realPath)
+	if err != nil {
+		return false
+	}
+	items, err := git.ListWorktrees(repo)
+	if err != nil {
+		return false
+	}
+	registered := false
+	for _, item := range items {
+		candidate := item.Path
+		if itemResolved, err := filepath.EvalSymlinks(candidate); err == nil {
+			candidate = itemResolved
+		}
+		if samePath(candidate, resolved) {
+			registered = true
+			break
+		}
+	}
+	if !registered {
+		return false
+	}
 	return s.isTrusted(repo)
 }
 

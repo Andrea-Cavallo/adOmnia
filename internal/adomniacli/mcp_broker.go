@@ -142,6 +142,14 @@ func (s *mcpServer) callBrokerTool(name string, raw jsonv1.RawMessage) (string, 
 	if strings.TrimSpace(args.Name) == "" || len(args.Brokers) == 0 {
 		return "", errors.New("name and brokers are required")
 	}
+	if name == "broker_save" {
+		// SECURITY(F-ea8219c60e): broker_save persists the connection in the desktop
+		// app (and its Vault), so it needs the explicit --write opt-in like the other
+		// write tools. broker_prepare only fills a draft and stays ungated.
+		if err := s.requireWrite(); err != nil {
+			return "", err
+		}
+	}
 	files := s.absoluteTLSFiles(args.TLSFiles)
 	config := map[string]any{
 		"brokers": strings.Join(args.Brokers, ","), "clientId": args.ClientID,

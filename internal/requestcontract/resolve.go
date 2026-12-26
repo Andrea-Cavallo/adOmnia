@@ -101,6 +101,12 @@ type Request struct {
 type Options struct {
 	Vars        map[string]string
 	DefaultTime int
+	// AllowedFileBaseDir, se impostato, confine i path dei valori "@file:" del
+	// formdata a quella directory (risolta in assoluto). Vuoto = nessun file consentito.
+	// SECURITY(F-ad9374c95c): senza questo confine un autore di collection condivisa
+	// legge file arbitrari della vittima (SSH keys, .env) via "@file:/etc/passwd" o
+	// "@file:../../.ssh/id_rsa" e li esfiltra alla URL della request.
+	AllowedFileBaseDir string
 }
 
 type AssertionFailure struct {
@@ -155,7 +161,7 @@ func BuildHTTPPayload(req Request, opts Options) (httpexec.HTTPExecRequest, stri
 		}
 		headers[key] = value
 	}
-	body, contentType, skip := RequestBodyString(req, vars)
+	body, contentType, skip := RequestBodyStringWithBase(req, vars, opts.AllowedFileBaseDir)
 	if skip != "" {
 		return httpexec.HTTPExecRequest{}, skip, nil
 	}
@@ -190,6 +196,14 @@ func BuildHTTPPayload(req Request, opts Options) (httpexec.HTTPExecRequest, stri
 }
 
 func RequestBodyString(req Request, vars map[string]string) (string, string, string) {
+	return RequestBodyStringWithBase(req, vars, "")
+}
+
+// RequestBodyStringWithBase come RequestBodyString ma con un base directory consentita
+// per i valori "@file:" del formdata. Se allowedBaseDir è vuota, ogni "@file:" è rifiutato.
+// SECURITY(F-ad9374c95c): il path viene risolto in assoluto e verificato che resti dentro
+// allowedBaseDir; path assoluti e ".." che escono dalla base vengono rifiutati.
+func RequestBodyStringWithBase(req Request, vars map[string]string, allowedBaseDir string) (string, string, string) {
 	if req.ActiveBodyIdx < 0 || req.ActiveBodyIdx >= len(req.Bodies) {
 		return "", "", ""
 	}
@@ -231,11 +245,15 @@ func RequestBodyString(req Request, vars map[string]string) (string, string, str
 			}
 			if after, ok := strings.CutPrefix(value, "@file:"); ok {
 				path := strings.TrimSpace(after)
-				file, err := os.Open(path)
+				resolved, err := resolveFilePathWithinBase(path, allowedBaseDir)
+				if err != nil {
+					return "", "", err.Error()
+				}
+				file, err := os.Open(resolved)
 				if err != nil {
 					return "", "", fmt.Sprintf("open multipart file %q: %v", path, err)
 				}
-				part, err := writer.CreateFormFile(key, filepath.Base(path))
+				part, err := writer.CreateFormFile(key, filepath.Base(resolved))
 				if err == nil {
 					_, err = io.Copy(part, file)
 				}
@@ -272,6 +290,33 @@ func RequestBodyString(req Request, vars map[string]string) (string, string, str
 	default:
 		return "", "", fmt.Sprintf("body type %q is not supported by headless run", body.Type)
 	}
+}
+
+// resolveFilePathWithinBase risolve path rispetto a baseDir e verifica che il
+// risultato resti dentro baseDir. Rifiuta path assoluti e ".." che escono.
+// Se baseDir è vuota, ogni path viene rifiutato.
+func resolveFilePathWithinBase(path, baseDir string) (string, error) {
+	if strings.TrimSpace(baseDir) == "" {
+		return "", fmt.Errorf("@file: is not allowed: no base directory configured for file uploads")
+	}
+	absBase, err := filepath.Abs(baseDir)
+	if err != nil {
+		return "", fmt.Errorf("@file: invalid base directory: %w", err)
+	}
+	// Risolvi il path relativo alla base (non alla cwd del processo).
+	candidate := path
+	if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(absBase, filepath.FromSlash(path))
+	}
+	absCandidate, err := filepath.Abs(candidate)
+	if err != nil {
+		return "", fmt.Errorf("@file: invalid path %q: %w", path, err)
+	}
+	rel, err := filepath.Rel(absBase, absCandidate)
+	if err != nil || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("@file: path %q escapes the allowed directory", path)
+	}
+	return absCandidate, nil
 }
 
 func ApplyAuth(headers map[string]string, auth Auth, vars map[string]string) string {

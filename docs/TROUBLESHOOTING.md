@@ -34,7 +34,7 @@ running is worth more than a retry loop.
 ## Builds and checks fail
 
 - **Wrong toolchain.** `go.mod` pins the Go version and `docs/BUILD.md` pins the
-  Wails CLI (`v3.1.0`). `node scripts/check-wails-version.mjs` fails when a
+  Wails CLI (`v3.2.0`). `node scripts/check-wails-version.mjs` fails when a
   document or workflow names a different Wails version.
 - **Version mismatch inside the repository.** `node scripts/check-version-consistency.mjs`
   compares `build/config.yml`, both npm manifests and both lockfiles; a partial
@@ -96,6 +96,18 @@ running is worth more than a retry loop.
 - **CPU profile is missing.** The checkbox appears only for a single local Go
   live session on the same loopback port, and the service must expose
   `/debug/pprof`. See [PERFORMANCE-LAB.md](PERFORMANCE-LAB.md).
+
+## Remote SSH
+
+- **`ssh` works in a terminal but not from adOmnia.** Another `ssh` (for example Git for Windows) is first on
+  `PATH`, or the resolved `known_hosts` is not a full path on this computer: the connection logs name it.
+- **The connection is blocked with a fingerprint.** The host key changed (or the fixture restarted): if the change is
+  expected, run `ssh-keygen -R "[host]:port"` and connect again; otherwise ask the server administrator.
+- **The helper will not install.** The server must be Linux `amd64` or `arm64` with a shell and a writable home that
+  can run programs (not `noexec`); about 100 MB free. The error names the failing step.
+- **The connection drops after about a minute of silence.** That is the designed detection window: **Reconnect**
+  keeps unsaved text and never re-runs, re-saves, commits or pushes by itself.
+- Guide, error table and limits: [REMOTE-SSH.md](REMOTE-SSH.md).
 
 ## Your data
 

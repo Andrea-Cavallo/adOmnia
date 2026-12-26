@@ -105,7 +105,11 @@ func describeVersions(key, current string, versions []string) VersionInfo {
 }
 
 func majorOf(version string) string {
-	return strings.FieldsFunc(version, func(r rune) bool { return r == '.' || r == '-' })[0:1][0]
+	parts := strings.FieldsFunc(version, func(r rune) bool { return r == '.' || r == '-' })
+	if len(parts) == 0 {
+		return ""
+	}
+	return parts[0]
 }
 
 func indexOf(values []string, value string) int {

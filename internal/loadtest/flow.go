@@ -79,7 +79,12 @@ type Edge struct {
 	Branch string `json:"branch"` // next | success | error | true | false | else
 }
 
-const defaultMaxSteps = 80
+const (
+	defaultMaxSteps = 80
+	maxFlowSteps    = 10000
+	maxRetryCount   = 10
+	maxDelayMs      = 60000
+)
 
 // validate rejects a graph that cannot run, before any VU starts.
 func (f *Flow) validate() error {
@@ -104,6 +109,15 @@ func (f *Flow) validate() error {
 			return fmt.Errorf("node %q has unsupported type %q", n.ID, n.Type)
 		}
 		known[n.ID] = true
+		if n.Config.RetryCount < 0 || n.Config.RetryCount > maxRetryCount {
+			return fmt.Errorf("node %q: retry count must be between 0 and %d", n.ID, maxRetryCount)
+		}
+		if n.Config.DelayMs < 0 || n.Config.DelayMs > maxDelayMs {
+			return fmt.Errorf("node %q: delay must be between 0 and %d ms", n.ID, maxDelayMs)
+		}
+	}
+	if g.Settings.MaxSteps > maxFlowSteps {
+		return fmt.Errorf("max steps must not exceed %d", maxFlowSteps)
 	}
 	for _, e := range g.Edges {
 		if !known[e.Source] || !known[e.Target] {

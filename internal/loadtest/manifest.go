@@ -3,9 +3,7 @@ package loadtest
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
 	"runtime"
-	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 )
@@ -37,19 +35,16 @@ var (
 	BuildCommit  = ""
 )
 
-var secretName = regexp.MustCompile(`(?i)secret|token|pass(word|wd|phrase)?|api[-_]?key|auth|cookie|session|credential|private|signature`)
-
-// maskVars keeps the variable names and hides every value that could be a secret.
+// maskVars keeps the variable names and hides every value: the manifest is a
+// persisted, shareable record, and by run time the vars may hold vault-resolved
+// secrets under names no pattern would match. Fail closed: values never persist.
 func maskVars(vars map[string]string) map[string]string {
 	if len(vars) == 0 {
 		return nil
 	}
 	out := make(map[string]string, len(vars))
-	for k, v := range vars {
-		if secretName.MatchString(k) || strings.HasPrefix(v, "vault:") || len(v) > 64 {
-			v = "***"
-		}
-		out[k] = v
+	for k := range vars {
+		out[k] = "***"
 	}
 	return out
 }

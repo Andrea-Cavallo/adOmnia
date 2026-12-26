@@ -64,6 +64,12 @@ type dbConnectionRequest struct {
 	// "authSource=admin&tls=true&replicaSet=rs0".
 	SRV     bool   `json:"srv"`
 	Options string `json:"options"`
+	// ProjectRoot, se impostato, lega la connessione a un progetto: le operation
+	// agent-control (ide_database_*) la usano solo se il root coincide con la
+	// sessione risolta. Vuoto = connessione personale/globale, non esposta all'agente.
+	// SECURITY(F-f9a4f13f25): senza questo scoping un agente autorizzato per un
+	// progetto leggeva le credenziali di OGNI connessione salvata nell'app.
+	ProjectRoot string `json:"projectRoot,omitempty"`
 }
 
 type dbQueryRequest struct {
@@ -409,6 +415,7 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/engines", func(w http.ResponseWriter, _ *http.Request) { dbWriteJSON(w, engines) })
 	mux.HandleFunc("/database/query", databaseQueryHandler)
 	mux.HandleFunc("/database/table-info", databaseTableInfoHandler)
+	mux.HandleFunc("/database/table-objects", databaseTableObjectsHandler)
 	mux.HandleFunc("/database/apply", databaseApplyHandler)
 	mux.HandleFunc("/database/browse", databaseBrowseHandler)
 	mux.HandleFunc("/database/search", databaseSearchHandler)

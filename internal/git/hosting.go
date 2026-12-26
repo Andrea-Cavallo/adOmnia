@@ -24,9 +24,10 @@ import (
 // HostAccount describes the provider-specific connection selected by the UI.
 // Tokens remain caller-owned and are never persisted by the backend.
 type HostAccount struct {
-	Provider string `json:"provider"`
-	BaseURL  string `json:"baseURL"`
-	Username string `json:"username"`
+	Provider    string `json:"provider"`
+	BaseURL     string `json:"baseURL"`
+	Username    string `json:"username"`
+	HostPattern string `json:"hostPattern"`
 }
 
 type remoteProject struct {
@@ -373,6 +374,47 @@ func CreateHostPR(repoPath string, account HostAccount, token, title, head, base
 	}
 }
 
+func pushAccountHost(account HostAccount) string {
+	pattern := strings.ToLower(strings.TrimSpace(account.HostPattern))
+	if pattern == "" && strings.TrimSpace(account.BaseURL) != "" {
+		if parsed, err := url.Parse(strings.TrimSpace(account.BaseURL)); err == nil {
+			pattern = strings.ToLower(parsed.Hostname())
+		}
+	}
+	if pattern == "" {
+		switch normalizeProvider(account.Provider) {
+		case "github":
+			pattern = "github.com"
+		case "gitlab":
+			pattern = "gitlab.com"
+		case "bitbucket":
+			pattern = "bitbucket.org"
+		case "azure":
+			pattern = "dev.azure.com"
+		}
+	}
+	return strings.TrimSuffix(pattern, ".")
+}
+
+func validatePushOrigin(repoPath string, account HostAccount) error {
+	raw := strings.TrimSpace(originURL(repoPath))
+	lower := strings.ToLower(raw)
+	if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+		// Local paths, SCP-like syntax and SSH remotes do not receive Git's HTTP extra header.
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("cannot parse origin remote: %w", err)
+	}
+	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
+	pattern := pushAccountHost(account)
+	if host == "" || pattern == "" || (host != pattern && !strings.HasSuffix(host, "."+pattern)) {
+		return fmt.Errorf("origin host %q does not match the selected account host %q", host, pattern)
+	}
+	return nil
+}
+
 // PushWithHostAccount performs an authenticated HTTPS push without writing the
 // token into .git/config or the remote URL. The temporary header is delivered
 // through Git's process environment so it is not exposed in command arguments.
@@ -387,6 +429,9 @@ func PushWithHostAccount(repoPath, branch string, account HostAccount, token str
 	if strings.TrimSpace(token) == "" {
 		return fmt.Errorf("token is empty")
 	}
+	if err := validatePushOrigin(repoPath, account); err != nil {
+		return err
+	}
 	provider := normalizeProvider(account.Provider)
 	header := "Authorization: Bearer " + strings.TrimSpace(token)
 	if provider == "azure" {
@@ -398,7 +443,12 @@ func PushWithHostAccount(repoPath, branch string, account HostAccount, token str
 	defer cancel()
 	cmd := procutil.CommandContext(ctx, "git", "push", "origin", branch)
 	cmd.Dir = repoPath
-	cmd.Env = append(netpolicy.Environ(), "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0="+header, "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(netpolicy.Environ(),
+		"GIT_CONFIG_COUNT=2",
+		"GIT_CONFIG_KEY_0=http.extraHeader", "GIT_CONFIG_VALUE_0="+header,
+		"GIT_CONFIG_KEY_1=http.followRedirects", "GIT_CONFIG_VALUE_1=false",
+		"GIT_TERMINAL_PROMPT=0",
+	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

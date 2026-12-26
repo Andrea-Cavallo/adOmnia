@@ -243,7 +243,9 @@ func TestCov2CLIWriteHelpersAndBranches(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(emptyProject, "main.go"), []byte("package main\nfunc main() {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := &mcpServer{}
+	// SECURITY(F-4f8f9b4434): the collection write handlers now require the --write
+	// gate, so the direct calls below use a server that opted in.
+	s := &mcpServer{allowWrite: true}
 	if _, err := s.collectionCreateFromCode(emptyProject, filepath.Join(t.TempDir(), "out"), "", ""); err == nil || !strings.Contains(err.Error(), "no HTTP routes") {
 		t.Fatalf("create from code no routes = %v", err)
 	}
@@ -265,7 +267,7 @@ func TestCov2CLIWriteHelpersAndBranches(t *testing.T) {
 	}
 	// Empty requested and no default folder falls back to the current directory.
 	t.Chdir(t.TempDir())
-	s = &mcpServer{}
+	s = &mcpServer{allowWrite: true}
 	folder, _, created, err = s.loadCollectionForWrite("", "", filepath.Join(t.TempDir(), "proj"))
 	if err != nil || !created || filepath.Base(folder) != "." && folder == "" {
 		t.Fatalf("loadCollectionForWrite dot = %q %v %v", folder, created, err)
@@ -359,7 +361,7 @@ func TestCov2CLIWriteHelpersAndBranches(t *testing.T) {
 	if id == "" {
 		t.Fatal("fixture collection has no request id")
 	}
-	server := &mcpServer{defaultFolder: root}
+	server := &mcpServer{defaultFolder: root, allowWrite: true}
 	if _, err := server.collectionDeleteRequest(root, id); err == nil || !strings.Contains(err.Error(), "decode environment") {
 		t.Fatalf("delete with broken environment = %v", err)
 	}

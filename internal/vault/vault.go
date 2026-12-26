@@ -271,6 +271,18 @@ func blockedCredentialRef(ciphertext string) bool {
 	return check != nil && check(ciphertext)
 }
 
+func blockedCredentialRefForms(ciphertext string) bool {
+	return blockedCredentialRef(ciphertext) || blockedCredentialRef("vault:"+ciphertext)
+}
+
+func normalizeCiphertext(ciphertext string) (string, error) {
+	decoded, err := base64.StdEncoding.DecodeString(ciphertext)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(decoded), nil
+}
+
 func vaultDecryptHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
@@ -291,14 +303,32 @@ func vaultDecryptHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if blockedCredentialRef(req.Ciphertext) {
+	// Check both stored and renderer forms before decoding, then check the canonical
+	// re-encoding too: Go's base64 decoder ignores CR/LF, which must not hide a DB ref.
+	if blockedCredentialRefForms(req.Ciphertext) {
 		http.Error(w, "database credentials stay in Go: the database runner opens this reference, not the renderer", http.StatusForbidden)
 		return
+	}
+	normalize := func() bool {
+		canonical, err := normalizeCiphertext(req.Ciphertext)
+		if err != nil {
+			http.Error(w, "invalid ciphertext", http.StatusBadRequest)
+			return false
+		}
+		if canonical != req.Ciphertext && blockedCredentialRefForms(canonical) {
+			http.Error(w, "database credentials stay in Go: the database runner opens this reference, not the renderer", http.StatusForbidden)
+			return false
+		}
+		req.Ciphertext = canonical
+		return true
 	}
 
 	var plaintext string
 	var err error
 	if req.Passphrase != "" {
+		if !normalize() {
+			return
+		}
 		plaintext, err = decryptWithAge(req.Ciphertext, req.Passphrase)
 	} else {
 		vaultMu.RLock()
@@ -307,6 +337,9 @@ func vaultDecryptHandler(w http.ResponseWriter, r *http.Request) {
 		vaultMu.RUnlock()
 		if !unlocked || identity == nil {
 			http.Error(w, "vault is locked", http.StatusLocked)
+			return
+		}
+		if !normalize() {
 			return
 		}
 		plaintext, err = decryptWithIdentity(req.Ciphertext, identity)

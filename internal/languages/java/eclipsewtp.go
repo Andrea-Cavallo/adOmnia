@@ -95,6 +95,11 @@ func readEclipseProject(dir string) (eclipseProject, bool) {
 	if name == "" {
 		name = filepath.Base(dir)
 	}
+	// The name becomes a folder of the shadow workspace: it must be a single path segment,
+	// never a path from the .project file.
+	if filepath.Base(name) != name || name == "." || name == ".." || filepath.IsAbs(name) {
+		name = filepath.Base(dir)
+	}
 	wtp := bytes.Contains(data, []byte("org.eclipse.jst.")) || bytes.Contains(description, []byte("org.eclipse.wst.common"))
 	return eclipseProject{Name: name, Dir: dir, WTP: wtp, Entries: classpath.Entries}, true
 }

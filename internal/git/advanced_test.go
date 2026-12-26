@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -83,10 +84,82 @@ func TestSubmoduleLifecycle(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Path != "vendor/module" {
 		t.Fatalf("ListSubmodules: %v %+v", err, items)
 	}
-	if err := UpdateSubmodules(host, "vendor/module"); err != nil {
-		t.Fatalf("UpdateSubmodules: %v", err)
+	// Gli URL del .gitmodules arrivano dal contenuto del repository (non fidato):
+	// un path locale li' non e' allowlistato, anche se l'add diretto lo consente.
+	if err := UpdateSubmodules(host, "vendor/module"); err == nil {
+		t.Fatal("UpdateSubmodules con URL locale in .gitmodules deve essere refusato")
 	}
 	if err := RemoveSubmodule(host, "vendor/module"); err != nil {
 		t.Fatalf("RemoveSubmodule: %v", err)
+	}
+}
+
+func TestAddSubmoduleRejectsDangerousSchemes(t *testing.T) {
+	gitAvailable(t)
+	source := filepath.Join(t.TempDir(), "module")
+	if err := Init(Config{RepoPath: source, Branch: "main", AuthorName: "T", AuthorEmail: "t@e.com"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "module.txt"), "module")
+	if _, err := CommitAll(source, "module init"); err != nil {
+		t.Fatal(err)
+	}
+	host := filepath.Join(t.TempDir(), "host")
+	if err := Init(Config{RepoPath: host, Branch: "main", AuthorName: "T", AuthorEmail: "t@e.com"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(host, "host.txt"), "host")
+	if _, err := CommitAll(host, "host init"); err != nil {
+		t.Fatal(err)
+	}
+
+	// file:// verso un repository reale: con protocol.file.allow=always verrebbe clonata.
+	if err := AddSubmodule(host, "file://"+filepath.ToSlash(source), "vendor/mod", ""); err == nil {
+		t.Fatal("un URL file:// deve essere refusato")
+	}
+	// ext:: esegue un comando: non deve nemmeno essere provato.
+	marker := filepath.Join(t.TempDir(), "pwned")
+	if err := AddSubmodule(host, "ext::touch "+filepath.ToSlash(marker), "vendor/mod", ""); err == nil {
+		t.Fatal("un URL ext:: deve essere refusato")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("un URL ext:: non deve essere eseguito")
+	}
+	// Un URL che sembra un'opzione di git.
+	if err := AddSubmodule(host, "--upload-pack=touch", "vendor/mod", ""); err == nil {
+		t.Fatal("un URL che inizia con - deve essere refusato")
+	}
+}
+
+func TestUpdateSubmodulesRejectsFileSchemeURLs(t *testing.T) {
+	gitAvailable(t)
+	source := filepath.Join(t.TempDir(), "module")
+	if err := Init(Config{RepoPath: source, Branch: "main", AuthorName: "T", AuthorEmail: "t@e.com"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(source, "module.txt"), "module")
+	if _, err := CommitAll(source, "module init"); err != nil {
+		t.Fatal(err)
+	}
+	sha, err := runGit(source, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := filepath.Join(t.TempDir(), "host")
+	if err := Init(Config{RepoPath: host, Branch: "main", AuthorName: "T", AuthorEmail: "t@e.com"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(host, "host.txt"), "host")
+	// .gitmodules crafted con URL file:// e gitlink corrispondente, come lo lascerebbe
+	// un repository malevolo clonato.
+	writeFile(t, filepath.Join(host, ".gitmodules"), "[submodule \"mod\"]\n\tpath = vendor/mod\n\turl = file://"+filepath.ToSlash(source)+"\n")
+	if _, err := runGit(host, "update-index", "--add", "--cacheinfo", "160000,"+strings.TrimSpace(sha)+",vendor/mod"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitAll(host, "host init"); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpdateSubmodules(host, ""); err == nil {
+		t.Fatal("un URL file:// nel .gitmodules deve essere refusato")
 	}
 }

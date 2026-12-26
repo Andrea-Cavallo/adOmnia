@@ -1,6 +1,7 @@
 package dap
 
 import (
+	"context"
 	jsonv1 "encoding/json"
 	"net"
 
@@ -19,14 +20,21 @@ const (
 
 // AdapterSpec describes an adapter without coupling the lifecycle to its language.
 type AdapterSpec struct {
-	AdapterID            string
-	Executable           string
-	Arguments            []string
-	Environment          []string
-	WorkingDirectory     string
-	Transport            Transport
-	ReadyPattern         string
-	Address              string
+	AdapterID        string
+	Executable       string
+	Arguments        []string
+	Environment      []string
+	WorkingDirectory string
+	Transport        Transport
+	ReadyPattern     string
+	Address          string
+	// Dial, when set, opens the connection to the adapter instead of dialing Address over
+	// TCP: adapters that listen on a user-owned pipe or unix socket use it, so that no
+	// unauthenticated loopback TCP endpoint exists (F-bf08f5b2c1).
+	Dial func(ctx context.Context) (net.Conn, error)
+	// Cleanup releases a private endpoint after the debug session ends. It must
+	// not run when an individual connection closes: child sessions redial it.
+	Cleanup              func()
 	Detach               bool
 	Title                string
 	Launch               func(buildDirectory string) (string, map[string]any)

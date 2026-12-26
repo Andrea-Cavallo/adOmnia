@@ -18,6 +18,10 @@ const (
 	maxStoredTasks  = 200
 	maxStoredEvents = 500
 	maxEventBytes   = 32 * 1024
+	// maxEventFieldBytes caps the short identifier/status fields of an event.
+	maxEventFieldBytes = 256
+	// maxEventPlanEntries caps the plan entries stored with one event.
+	maxEventPlanEntries = 200
 )
 
 type Store interface {
@@ -123,4 +127,12 @@ func redactAndLimit(message string) string {
 		message = message[:end] + "… [truncated]"
 	}
 	return message
+}
+
+// limitEventField truncates a short event field (kind, ids, statuses) to a bounded size.
+func limitEventField(value string) string {
+	if len(value) > maxEventFieldBytes {
+		return value[:maxEventFieldBytes]
+	}
+	return value
 }

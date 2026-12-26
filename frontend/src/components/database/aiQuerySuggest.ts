@@ -7,7 +7,7 @@ import { createAIRedactor } from '@/lib/aiRedaction'
 import { ensureAIConfigured } from '@/lib/aiEngine'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { useSettingsStore } from '@/stores/settings'
-import { redactQueryText, type QueryFamily } from './savedQueries'
+import { redactQueryText } from './savedQueries'
 
 const AI_QUERY_MAX_TOKENS = 1200
 const MAX_TABLES = 40
@@ -42,9 +42,30 @@ const MONGO_FORMAT = [
   'Valid JSON only: double quotes, no comments, no trailing commas.',
 ].join(' ')
 const REDIS_FORMAT = 'Reply with ONE JSON object: {"command":"GET","args":["key"]}, or {"operation":"scan","pattern":"user:*"}, or {"operation":"inspect","key":"user:1"}.'
+const ELASTIC_FORMAT = 'Reply with ONE JSON object: {"method":"GET|POST|PUT|DELETE","path":"/index/_search","body":{...}}. Use Elasticsearch REST API paths and query DSL in body.'
+const CQL_FORMAT = 'Reply with ONE CQL (Cassandra Query Language) statement, no trailing explanation. Use the keyspace-qualified table names from the schema.'
 
 function dialectName(driver: string): string {
-  return ({ postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite' } as Record<string, string>)[driver] ?? driver
+  return ({ postgres: 'PostgreSQL', mysql: 'MySQL', sqlite: 'SQLite', sqlserver: 'T-SQL (SQL Server)', oracle: 'PL/SQL (Oracle)', cassandra: 'CQL (Cassandra)' } as Record<string, string>)[driver] ?? driver
+}
+
+type AiFamily = 'sql' | 'mongodb' | 'redis' | 'elasticsearch' | 'cql'
+
+function queryFamilyOf(driver: string): AiFamily {
+  if (driver === 'mongodb') return 'mongodb'
+  if (driver === 'redis') return 'redis'
+  if (driver === 'elasticsearch') return 'elasticsearch'
+  if (driver === 'cassandra') return 'cql'
+  return 'sql'
+}
+
+function formatFor(driver: string): string {
+  const family = queryFamilyOf(driver)
+  if (family === 'mongodb') return MONGO_FORMAT
+  if (family === 'redis') return REDIS_FORMAT
+  if (family === 'elasticsearch') return ELASTIC_FORMAT
+  if (family === 'cql') return CQL_FORMAT
+  return `Reply with ONE ${dialectName(driver)} statement, no trailing explanation.`
 }
 
 function describeSchema(schema: readonly AiSchemaTable[]): string {
@@ -59,10 +80,10 @@ function describeSchema(schema: readonly AiSchemaTable[]): string {
 
 /** The system and user messages. Pure, so the exact request can be inspected in tests. */
 export function buildQueryPrompt(request: AiQueryRequest): { system: string; user: string } {
-  const family: QueryFamily = request.driver === 'mongodb' ? 'mongodb' : request.driver === 'redis' ? 'redis' : 'sql'
-  const format = family === 'mongodb' ? MONGO_FORMAT : family === 'redis' ? REDIS_FORMAT : `Reply with ONE ${dialectName(request.driver)} statement, no trailing explanation.`
+  const family = queryFamilyOf(request.driver)
+  const format = formatFor(request.driver)
   const system = [
-    `You write ${family === 'sql' ? dialectName(request.driver) : request.driver} queries for a developer tool.`,
+    `You write ${family === 'sql' || family === 'cql' ? dialectName(request.driver) : request.driver} queries for a developer tool.`,
     format,
     'Output only the query, optionally inside one code fence. Never invent tables or columns that are not in the schema.',
     'Prefer a read-only query unless the request clearly asks to change data. Always include a filter on writes.',
@@ -93,7 +114,7 @@ function fencedQuery(response: string): string | null {
 export function parseQueryResponse(driver: string, response: string): string {
   const text = (fencedQuery(response) ?? response).trim()
   if (!text) throw new Error('The AI did not return a query.')
-  if (driver === 'mongodb' || driver === 'redis') {
+  if (driver === 'mongodb' || driver === 'redis' || driver === 'elasticsearch') {
     try {
       return JSON.stringify(JSON.parse(text), null, 2)
     } catch {

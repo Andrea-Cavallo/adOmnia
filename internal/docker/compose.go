@@ -202,23 +202,51 @@ func renderLabReadme(selected []PresetDef) string {
 	return readme.String()
 }
 
-// connectionLabel is the `localhost:<port>` shown for a service in the README table: the host port
-// from the preset's env var when it is a literal value, otherwise the container-side port.
+// connectionLabel is the `localhost:<port>` shown for a service in the README table: the host
+// port resolved from the preset's env var when it is a literal value, otherwise the default of
+// the ${VAR:-default} form, otherwise the container-side port. The mapping may carry a host IP
+// prefix (127.0.0.1:...) and a trailing protocol (/udp).
 func connectionLabel(p PresetDef, svc DockerService) string {
 	if len(svc.Ports) == 0 {
 		return ""
 	}
-	parts := strings.Split(svc.Ports[0], ":")
-	if len(parts) != 2 {
+	mapping := svc.Ports[0]
+	if slash := strings.LastIndex(mapping, "/"); slash >= 0 {
+		mapping = mapping[:slash]
+	}
+	// The last colon separates the container port; what precedes it is [hostIP:]hostPort.
+	colon := strings.LastIndex(mapping, ":")
+	if colon < 0 {
 		return ""
 	}
-	envName := strings.TrimPrefix(parts[0], "${")
-	envName = strings.Split(envName, ":")[0]
-	envName = strings.TrimSuffix(envName, "}")
-	if v, ok := p.EnvVars[envName]; ok && !strings.HasPrefix(v, "${") {
-		return fmt.Sprintf("`localhost:%s`", v)
+	containerPort := mapping[colon+1:]
+	host := mapping[:colon]
+	// Optional host IP in front of the host-port source; a ${VAR:-default} source keeps
+	// its own colon, so only strip when the part before the first colon is not a variable.
+	if c := strings.Index(host, ":"); c >= 0 && !strings.HasPrefix(host, "${") {
+		host = host[c+1:]
 	}
-	return fmt.Sprintf("`localhost:%s`", parts[1])
+	if port, ok := resolveHostPort(p, host); ok {
+		return fmt.Sprintf("`localhost:%s`", port)
+	}
+	return fmt.Sprintf("`localhost:%s`", containerPort)
+}
+
+// resolveHostPort resolves the host-port source: a literal, or ${VAR} / ${VAR:-default}
+// using the preset's env value when literal, else the inline default.
+func resolveHostPort(p PresetDef, spec string) (string, bool) {
+	if !strings.HasPrefix(spec, "${") {
+		return spec, spec != ""
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(spec, "${"), "}")
+	name, def, hasDefault := strings.Cut(body, ":-")
+	if v, ok := p.EnvVars[name]; ok && !strings.HasPrefix(v, "${") {
+		return v, true
+	}
+	if hasDefault && def != "" {
+		return def, true
+	}
+	return "", false
 }
 
 func quoteAll(s []string) []string {

@@ -187,6 +187,10 @@ func (service *Service) start(id, message string, receipt ContextReceipt, option
 		service.mu.Unlock()
 		return Task{}, errors.New("task is already active")
 	}
+	if service.verifying[id] {
+		service.mu.Unlock()
+		return Task{}, errors.New("verifications are still running on this task; wait for them to finish")
+	}
 	if strings.TrimSpace(message) == "" {
 		service.mu.Unlock()
 		return Task{}, errors.New("approved task context is required")
@@ -319,6 +323,16 @@ func (service *Service) finish(id, attemptID string, ctx context.Context, runErr
 	if len(rerun) > 0 {
 		// La correzione è finita: adOmnia riesegue le stesse verifiche sul nuovo
 		// contenuto. Nessun esito viene ereditato dal tentativo precedente.
+		// Lo stato "verifica in corso" va impostato qui, come in StartVerifications,
+		// altrimenti start/commit durante la riesecuzione non lo vedono.
+		task.VerifyingIDs = append([]string(nil), rerun...)
+		task.UpdatedAt = service.now().UTC()
+		service.tasks[id] = task
+		service.verifying[id] = true
+		if err := service.saveLocked(); err != nil {
+			service.reportPersistenceErrorLocked(&task, err)
+		}
+		service.publishLocked(task)
 		go service.runVerifications(id, rerun)
 	}
 }
@@ -437,6 +451,21 @@ func (service *Service) appendEventTaskLocked(task *Task, attemptID string, even
 		event.TaskID, event.AttemptID = task.ID, attemptID
 		event.Timestamp = service.now().UTC()
 		event.Message = redactAndLimit(event.Message)
+		// Every agent-influenced field is bounded like Message: an unbounded
+		// ToolName/Plan content would grow the stored task without limit.
+		event.Kind = limitEventField(event.Kind)
+		event.SessionID = limitEventField(event.SessionID)
+		event.RequestID = limitEventField(event.RequestID)
+		event.ToolName = redactAndLimit(event.ToolName)
+		event.ToolStatus = redactAndLimit(event.ToolStatus)
+		for i := range event.Plan {
+			event.Plan[i].Content = redactAndLimit(event.Plan[i].Content)
+			event.Plan[i].Status = limitEventField(event.Plan[i].Status)
+			event.Plan[i].Priority = limitEventField(event.Plan[i].Priority)
+		}
+		if len(event.Plan) > maxEventPlanEntries {
+			event.Plan = event.Plan[:maxEventPlanEntries]
+		}
 		attempt.Events = append(attempt.Events, event)
 		if len(attempt.Events) > maxStoredEvents {
 			attempt.Events = append([]Event(nil), attempt.Events[len(attempt.Events)-maxStoredEvents:]...)

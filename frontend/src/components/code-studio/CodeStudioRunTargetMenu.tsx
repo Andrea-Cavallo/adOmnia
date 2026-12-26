@@ -9,6 +9,7 @@ import { isNativeTarget } from './codeStudioNativeTargets'
 export type CodeStudioRunTargetAction = 'run' | 'debug' | 'coverage' | 'fuzz' | 'build' | 'buildRun' | 'down' | 'save'
 
 interface CodeStudioRunTargetMenuProps {
+  /** Remote SSH project: on the server only Go programs and tests can be debugged. */
   target: CodeStudioRunTarget
   x: number
   y: number

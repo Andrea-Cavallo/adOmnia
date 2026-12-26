@@ -25,7 +25,15 @@ export type DiffEntry =
  * LCS-based line diff. Falls back to naive all-removed / all-added for inputs
  * that would exceed ~4M DP cells (keeps the UI snappy for huge responses).
  */
+const MAX_DIFF_LINES = 20_000
+
 export function computeLineDiff(a: string[], b: string[]): DiffEntry[] {
+  // Attacker-sized bodies must not allocate an unbounded LCS table or entry list.
+  if (a.length > MAX_DIFF_LINES || b.length > MAX_DIFF_LINES) {
+    const cap = (lines: string[], kind: 'removed' | 'added', side: 'leftIdx' | 'rightIdx') =>
+      lines.slice(0, MAX_DIFF_LINES).map((text, i) => ({ kind, text, [side]: i + 1 }) as DiffEntry)
+    return [...cap(a, 'removed', 'leftIdx'), ...cap(b, 'added', 'rightIdx')]
+  }
   const n = a.length
   const m = b.length
 
