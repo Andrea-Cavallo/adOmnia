@@ -18,6 +18,20 @@ const folder = (relativePath: string): GoIDEFileEntry => ({ name: relativePath.s
 const context = { canPaste: false, vcsAvailable: true, hasGoModule: true, changedPaths: ['internal/api/server.go'] }
 const ids = (items: { id: string; submenu?: { id: string }[] }[]): string[] => items.flatMap((item) => [item.id, ...ids(item.submenu ?? [])])
 
+it('uses project bindings for menu commands and hides removed shortcuts', async () => {
+  const { useCodeStudioKeymap } = await import('./codeStudioKeymap')
+  const { project } = useCodeStudioKeymap.getState()
+  try {
+    useCodeStudioKeymap.setState({ project: { 'code.rename': { key: 'F8' }, 'code.reformat': null } })
+    const menu = buildTreeMenu(file('main.go'), context)
+    const items = menu.find(item => item.id === 'refactor')?.submenu
+    expect(items?.find(item => item.id === 'semanticRename')?.shortcut).toBe('F8')
+    expect(items?.find(item => item.id === 'reformat')?.shortcut).toBe('')
+  } finally {
+    useCodeStudioKeymap.setState({ project })
+  }
+})
+
 describe('treeKeyAction', () => {
   const key = (value: string, modifiers: Partial<Record<'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey', boolean>> = {}) =>
     treeKeyAction({ key: value, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...modifiers })
@@ -42,7 +56,8 @@ describe('treeKeyAction', () => {
 describe('buildTreeMenu', () => {
   it('offers the full IDE menu on a Go file', () => {
     const menu = ids(buildTreeMenu(file('internal/api/server.go'), context))
-    for (const id of ['open', 'splitRight', 'newGitignoreGo', 'cut', 'copy', 'paste', 'copyAbsolutePath', 'copyRelativePath', 'copyFileName', 'copyImportPath', 'findUsages', 'inspectCode', 'rename', 'semanticRename', 'refactorThis', 'moveToNewFile', 'moveSymbol', 'copyClasses', 'safeDelete', 'migratePackages', 'toggleBookmark', 'showBookmarks', 'reformat', 'optimizeImports', 'delete', 'reloadFromDisk', 'testPackage', 'runCurrent', 'debugCurrent', 'terminal', 'reveal', 'localHistory', 'gitResetHead', 'gitCommit', 'gitPull', 'gitPush', 'gitStage', 'gitUnstage', 'gitRevert', 'gitDiff', 'gitHistory', 'gitAnnotate', 'gitStudio', 'compareWith', 'createGist', 'diagramDependencies', 'diagramCalls', 'diagramInterfaces']) {
+    for (const id of ['safeDelete', 'migratePackages', 'moveDirectory']) expect(menu).not.toContain(id)
+    for (const id of ['open', 'splitRight', 'newGitignoreGo', 'cut', 'copy', 'paste', 'copyAbsolutePath', 'copyRelativePath', 'copyFileName', 'copyImportPath', 'findUsages', 'inspectCode', 'rename', 'semanticRename', 'refactorThis', 'moveToNewFile', 'moveSymbol', 'copyClasses', 'toggleBookmark', 'showBookmarks', 'reformat', 'optimizeImports', 'delete', 'reloadFromDisk', 'testPackage', 'runCurrent', 'debugCurrent', 'terminal', 'reveal', 'localHistory', 'gitResetHead', 'gitCommit', 'gitPull', 'gitPush', 'gitStage', 'gitUnstage', 'gitRevert', 'gitDiff', 'gitHistory', 'gitAnnotate', 'gitStudio', 'compareWith', 'createGist', 'diagramDependencies', 'diagramCalls', 'diagramInterfaces']) {
       expect(menu).toContain(id)
     }
     expect(menu).not.toContain('findInFolder')

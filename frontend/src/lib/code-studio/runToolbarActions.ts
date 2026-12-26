@@ -2,6 +2,10 @@ import { templateFor } from './runFormSchema'
 import type { GoIDERunConfiguration, GoIDESession } from '@/lib/code-studio-api'
 import { testTargets } from './testTargets'
 import { unitOfConfiguration } from './runUnits'
+export function needsGoToolchain(config: GoIDERunConfiguration | null, hasGo: boolean) {
+  return config ? templateFor(config).language === 'go' : hasGo
+}
+
 export function configurationTestTarget(project: GoIDESession['project'], config: GoIDERunConfiguration | null) {
   const targets = testTargets(project)
   if (!config) return targets[0] ?? null

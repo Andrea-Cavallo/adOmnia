@@ -64,6 +64,15 @@
  */
 .gs-modal.gs-nothing-soft { --gs-modal-radius: 18px; --gs-modal-pad: 24px; }
 .gs-nothing-soft .gs-modal-header { gap: 0; padding: 22px var(--gs-modal-pad) 4px; }
+.gs-nothing-soft .gs-modal-heading { padding-right: 48px; overflow-wrap: anywhere; }
+.gs-nothing-soft .gs-modal-heading::before {
+  content: 'REMOTE / SSH';
+  display: block;
+  margin-bottom: 6px;
+  font: 600 10px/1.4 var(--font-mono);
+  letter-spacing: .16em;
+  color: var(--color-text-2);
+}
 .gs-nothing-soft .gs-modal-title { font-family: Doto, var(--font-mono); font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -0.02em; }
 .gs-nothing-soft .gs-modal-subtitle { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--color-text-3); }
 .gs-nothing-soft .gs-modal-body { gap: 20px; padding-top: 16px; }
@@ -73,7 +82,8 @@
 /* Bottoni pill: primario pieno bianco con testo scuro (inverso nel tema chiaro). */
 .gs-nothing-soft .gs-btn { height: 34px; padding: 0 18px; border-radius: 999px; font-size: 13px; }
 .gs-nothing-soft .gs-btn-sm { height: 28px; padding: 0 12px; font-size: 12px; }
-.gs-nothing-soft .gs-btn-icon { border-radius: 999px; }
+.gs-nothing-soft .gs-btn-icon { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+.gs-nothing-soft .gs-btn-icon svg { flex: none; }
 .gs-nothing-soft .gs-btn-primary { background: var(--color-text-1); color: var(--color-surface-0); }
 .gs-nothing-soft .gs-btn-primary:hover:not(:disabled) { background: var(--color-text-2); }
 .gs-nothing-soft .gs-btn-primary:disabled { background: var(--color-surface-3); color: var(--color-text-4); opacity: 1; }
@@ -96,23 +106,41 @@
 /* Rimuovi host sempre visibile: grigio a riposo, rosso solo all'intento. */
 .gs-nothing-soft .gs-chip-remove { color: var(--color-text-3); }
 .gs-nothing-soft .gs-chip-remove:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger, var(--color-error)) 12%, transparent); color: var(--color-danger, var(--color-error)); }
-.gs-nothing-soft .gs-chip-remove svg { width: 14px; height: 14px; }
+.gs-nothing-soft .gs-chip-remove svg { width: 16px; height: 16px; }
 
-/* Browser cartelle remote: breadcrumb a pill, lista morbida, righe ariose. */
-.gs-nothing-soft .gs-ssh-crumbs button { padding: 0 3px; border-radius: 6px; }
-.gs-nothing-soft .gs-ssh-crumbs button:hover { background: var(--color-surface-2); text-decoration: none; }
-.gs-nothing-soft .gs-ssh-list { min-height: 0; flex: 1; overflow: auto; border: 1px solid var(--color-border-1); border-radius: 14px; background: var(--color-surface-0); }
-.gs-nothing-soft .gs-ssh-list-row { display: flex; width: 100%; align-items: center; gap: 8px; padding: 4px 12px; text-align: left; font-size: 12px; color: var(--color-text-1); }
-.gs-nothing-soft .gs-ssh-list-row:hover { background: var(--color-surface-2); }
-.gs-nothing-soft .gs-ssh-list-row > svg { flex-shrink: 0; color: var(--color-text-3); }
-.gs-nothing-soft .gs-ssh-list-row.is-hidden { color: var(--color-text-4); }
-.gs-nothing-soft .gs-ssh-load-more { width: 100%; padding: 5px 12px; text-align: left; font-size: 12px; color: var(--color-text-2); }
-.gs-nothing-soft .gs-ssh-load-more:hover { background: var(--color-surface-2); color: var(--color-text-1); text-decoration: underline; }
+/* SSH address and path controls collapse before the host field gets squeezed. */
+.gs-ssh-address { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 6rem; gap: 12px; }
+.gs-ssh-browser { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.gs-ssh-path { display: flex; align-items: center; gap: 8px; }
+.gs-ssh-path .gs-btn { height: 36px; }
+.gs-ssh-path .gs-btn-icon { width: 36px; }
+.gs-ssh-crumbs { color: var(--color-text-3); }
+.gs-ssh-crumbs span { min-width: 0; }
+.gs-ssh-crumbs button { min-width: 28px; min-height: 28px; padding: 0 6px; border-radius: 7px; overflow-wrap: anywhere; }
+.gs-ssh-crumbs button[aria-current] { background: var(--color-surface-2); color: var(--color-text-1); }
+.gs-ssh-list { max-height: min(38vh, 360px); overflow: auto; border-block: 1px solid var(--color-border-1); padding-block: 4px; }
+.gs-ssh-list-row, .gs-ssh-load-more, .gs-ssh-empty {
+  display: flex; width: 100%; min-height: 38px; align-items: center; gap: 12px;
+  padding: 7px 10px; border-radius: 9px; text-align: left; font-size: 13px; color: var(--color-text-1);
+}
+.gs-ssh-list-row > svg { flex: none; color: var(--color-text-2); }
+.gs-ssh-list-row.is-hidden, .gs-ssh-empty { color: var(--color-text-3); }
+.gs-ssh-list-row:hover, .gs-ssh-load-more:hover, .gs-ssh-crumbs button:hover { background: var(--color-surface-2); color: var(--color-text-1); }
+.gs-ssh-browser :is(button, input):focus-visible { outline: 2px solid var(--color-text-1); outline-offset: -2px; }
 
-/* X di chiusura più leggibile. */
-.gs-modal.gs-nothing-soft .gs-modal-close { top: 16px; right: 16px; width: 30px; height: 30px; }
-.gs-modal.gs-nothing-soft .gs-modal-close svg { width: 17px; height: 17px; }
-
-@media (max-width: 760px) {
+.gs-modal.gs-nothing-soft .gs-modal-close {
+  top: 16px; right: 16px; width: 40px; height: 40px; padding: 0;
+  background: var(--color-surface-2); border: 1px solid var(--color-border-2); color: var(--color-text-1);
+}
+.gs-modal.gs-nothing-soft .gs-modal-close svg { width: 21px; height: 21px; stroke-width: 2.25; }
+.gs-modal.gs-nothing-soft .gs-modal-close:is(:hover, :focus-visible) {
+  background: var(--color-text-1); color: var(--color-surface-0);
+}
+@media (max-width: 560px) {
+  .gs-modal.gs-nothing-soft { --gs-modal-pad: 16px; }
   .gs-nothing-soft .gs-modal-title { font-size: 20px; }
+  .gs-ssh-address { grid-template-columns: minmax(0, 1fr) 5rem; }
+  .gs-ssh-address > :first-child { grid-column: 1 / -1; }
+  .gs-nothing-soft .gs-modal-footer { flex-wrap: wrap; }
+  .gs-nothing-soft .gs-modal-footer-start:not(:empty) { flex-basis: 100%; }
 }

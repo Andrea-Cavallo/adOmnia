@@ -158,11 +158,18 @@ export function gitChangesUnder(changes: GoIDEVCSFileChange[], relativePath: str
 }
 
 /** Operazioni Git del menu Project. Resta tutto nel repository locale salvo Pull/Push espliciti. */
-export async function runTreeGitAction(sessionId: string, id: 'stage' | 'unstage' | 'revert' | 'reset' | 'pull' | 'push', relativePath: string, directory: boolean): Promise<void> {
+export async function runTreeGitAction(sessionId: string, id: 'fetch' | 'stage' | 'unstage' | 'revert' | 'reset' | 'pull' | 'push', relativePath: string, directory: boolean): Promise<void> {
   const vcs = useCodeStudioVCSStore.getState()
   const status = vcs.status[sessionId]
   if (!status?.available) return report('This project is not in a Git repository.')
   try {
+    if (id === 'fetch') {
+      if (!status.repoRoot) return report('No Git repository selected.')
+      const git = await import('@/wailsjs/go/main/GitSync')
+      await git.Fetch(status.repoRoot)
+      await vcs.refreshStatus(sessionId)
+      return report('Fetch completed.')
+    }
     if (id === 'pull') {
       await pullGoIDERepository(sessionId)
       await Promise.all([vcs.refreshStatus(sessionId), useCodeStudioStore.getState().refreshProject()])

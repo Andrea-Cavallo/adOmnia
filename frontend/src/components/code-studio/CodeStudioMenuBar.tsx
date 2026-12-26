@@ -117,7 +117,7 @@ export function CodeStudioMenuBar({ state, recentProjects, openProjectPaths, onC
         type="button"
         ref={trigger}
         aria-label="Main menu"
-        title="Main menu: File, Edit, View, Navigate, Code, Go, Java, Run, Tools, Git, Help"
+        title={`Main menu: ${CODE_STUDIO_MENUS.map(menu => menu.label).join(', ')}`}
         aria-haspopup="menu"
         aria-expanded={!!open}
         onClick={(event) => {

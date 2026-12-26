@@ -1,6 +1,7 @@
 import { CodeStudioModal } from './CodeStudioModal'
 import { CodeStudioFindInFiles } from './CodeStudioFindInFiles'
-import { Suspense, lazy, useMemo } from 'react'
+import { CodeStudioCommitDialog } from './CodeStudioCommitDialog'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { Minus } from 'lucide-react'
 import { studioToolLayout } from './studioToolLayout'
 import { ResizeHandle, type ResizeHandleInteraction } from '@/components/ui/ResizeHandle'
@@ -47,6 +48,8 @@ interface CodeStudioWorkspaceProps {
 }
 
 export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bottomHeight, projectOpen, structureOpen, bottomOpen, onProjectResize, onStructureResize, onBottomResize, onCursor, onRequestCloseDocument, onRunTarget, onBookmarks, onDependencies, onCommand, zen = false }: CodeStudioWorkspaceProps) {
+  const [reviewSession, setReviewSession] = useState<string | null>(null)
+  const [reviewTarget, setReviewTarget] = useState<HTMLDivElement | null>(null)
   const allDocuments = useCodeStudioStore((state) => state.documents)
   const documents = useMemo(() => allDocuments.filter((item) => item.document.sessionId === session.id), [allDocuments, session.id])
   const activeDocumentId = useCodeStudioStore((state) => state.activeDocumentBySession[session.id] ?? null)
@@ -77,6 +80,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
   const debugPanes = debugging ? panes.map(pane => ({ ...pane, open: false })) : panes
   const { focused, left, centerColumns, gridStyle, styleFor } = studioToolLayout(debugPanes, zen || debugging ? null : maximized, bottomHeight)
   const functionExplorerVisible = styleFor('functions').display !== 'none'
+  const reviewing = reviewSession === session.id && projectOpen && !zen && !debugging && !focused
   const editor = active
     ? <Suspense fallback={<section aria-label="Editor" className="flex min-h-0 flex-1" />}><CodeStudioEditor documents={documents} active={active} onCursor={onCursor} onRequestClose={onRequestCloseDocument} onRunTarget={onRunTarget} /></Suspense>
     : <CodeStudioEditorEmpty documents={documents} onRequestClose={onRequestCloseDocument} />
@@ -95,7 +99,12 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
               sconfinare nel gap senza essere tagliata da overflow: hidden. */}
           <div className="relative" style={styleFor('project')}>
             <div className="code-studio-island absolute inset-0">
-              <CodeStudioProjectTree session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={active?.document.external ? active.document.path : null} onCommand={onCommand} onBookmarks={onBookmarks} />
+              <div className="h-full" hidden={reviewing}><CodeStudioProjectTree onReview={() => { useStudioTools.setState({ maximized: null }); setReviewSession(session.id) }} session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={active?.document.external ? active.document.path : null} onCommand={onCommand} onBookmarks={onBookmarks} /></div>
+              {reviewSession === session.id && <div className="h-full" hidden={!reviewing}>
+                <CodeStudioCommitDialog key={session.id} sessionId={session.id} open onClose={() => setReviewSession(null)}
+                  onResolveConflicts={() => onCommand('vcs.resolveConflicts')}
+                  dock={{ target: reviewing ? reviewTarget : null, documents, activeId: activeDocumentId ?? '', onRequestClose: onRequestCloseDocument, showGit: () => onCommand('vcs.gitStudio') }} />
+              </div>}
             </div>
             {!focused && <ResizeHandle variant="splitter" label="Resize project pane" className="absolute inset-y-0 -right-2" {...onProjectResize} />}
           </div>
@@ -107,6 +116,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
                 </div>
                 <CodeStudioDebugPanel session={session} editor={editor} />
               </div> : editor}</div>
+            <div ref={setReviewTarget} className="gs-review-target" />
           </div>
           <div className="relative" style={styleFor('side')}>
             <div className="code-studio-island absolute inset-0">

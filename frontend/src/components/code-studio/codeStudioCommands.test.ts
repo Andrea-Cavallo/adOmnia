@@ -79,6 +79,11 @@ describe('Code Studio command availability', () => {
     for (const id of ['debug.debug', 'debug.toggleBreakpoint', 'go.installDelve'] as const) expect(commandAvailability(id, remote), id).toBe(true)
     for (const id of ['debug.attach', 'debug.remote'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
     expect(commandAvailability('run.testChanged', remote)).toBe(true)
+    for (const id of ['vcs.pull', 'vcs.push', 'vcs.fetch'] as const) {
+      expect(commandAvailability(id, { ...remote, vcsAvailable: true })).toBe(true)
+      expect(commandAvailability(id, { ...remote, vcsAvailable: false })).toMatch(/repository/)
+      expect(commandAvailability(id, { ...remote, authorized: false })).toMatch(/Trust/)
+    }
     expect(commandAvailability('vcs.commit', { ...remote, vcsAvailable: true, vcsChanges: 1 })).toBe(true)
     expect(commandAvailability('vcs.commit', { ...remote, authorized: false })).toMatch(/Trust this remote folder/)
     expect(commandAvailability('file.save', remote)).toBe(true)
@@ -86,7 +91,7 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('file.localHistory', ready)).toBe(true)
     expect(commandAvailability('nav.findInFiles', remote)).toBe(true)
     for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
-    expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/gopls/)
+    expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/language server/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
     expect(commandAvailability('go.trust', { ...remote, authorized: false })).toBe(true)
     for (const id of ['java.debugMain', 'java.runTest', 'java.mvnTest', 'java.selectJdk', 'python.selectInterpreter', 'python.installDebugpy', 'rust.installDebugger', 'rust.selectToolchain', 'web.installTools', 'web.installDebugger'] as const) {
@@ -99,7 +104,7 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('run.run', { ...remote, webOnly: true })).toBe(true)
     // No Go module, no Go SDK: the other languages run and debug with their own tools, here and on a server.
     for (const context of [ready, remote]) {
-      for (const id of ['run.run', 'run.context', 'run.rerunFailedTests', 'debug.debug'] as const) expect(commandAvailability(id, { ...context, hasGo: false, toolchainReady: false }), id).toBe(true)
+      for (const id of ['run.run', 'run.build', 'run.context', 'run.rerunFailedTests', 'debug.debug'] as const) expect(commandAvailability(id, { ...context, hasGo: false, toolchainReady: false }), id).toBe(true)
       expect(commandAvailability('run.run', { ...context, hasGo: false, toolchainReady: false, authorized: false })).toMatch(/[Tt]rust/)
     }
     expect(commandAvailability('remote.disconnect', remote)).toBe(true)
@@ -148,6 +153,8 @@ describe('Code Studio command availability', () => {
 
   it('explains why run commands are blocked without trust or SDK', () => {
     expect(commandAvailability('run.run', { ...ready, authorized: false })).toMatch(/Trust/)
+    expect(commandAvailability('run.build', { ...ready, hasGo: true, buildNeedsGo: false, toolchainReady: false })).toBe(true)
+    expect(commandAvailability('run.build', { ...ready, buildNeedsGo: false, authorized: false })).toMatch(/Trust/)
     expect(commandAvailability('run.build', { ...ready, toolchainReady: false })).toMatch(/Go SDK/)
     expect(commandAvailability('run.startWorkspace', { ...ready, toolchainReady: false })).toBe(true)
     expect(commandAvailability('run.run', ready)).toBe(true)
@@ -195,7 +202,7 @@ describe('Code Studio command availability', () => {
 
   it('gates semantic commands on a ready gopls and explains how to start it', () => {
     expect(commandAvailability('nav.usages', ready)).toBe(true)
-    expect(commandAvailability('code.rename', { ...ready, lspState: 'starting' })).toMatch(/gopls/)
+    expect(commandAvailability('code.rename', { ...ready, lspState: 'starting' })).toMatch(/language server/)
     expect(commandAvailability('nav.findInFiles', { ...ready, lspState: 'stopped' })).toBe(true)
     expect(commandAvailability('go.lspStart', { ...ready, lspState: 'stopped', goplsAvailable: false })).toMatch(/Install gopls/)
     expect(commandAvailability('go.lspStart', { ...ready, lspState: 'stopped' })).toBe(true)

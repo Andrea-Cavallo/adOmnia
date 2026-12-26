@@ -103,7 +103,7 @@ export function CodeStudioBreakpointsDialog({ sessionId }: CodeStudioBreakpoints
         <div className="flex min-h-0 flex-1">
           <div role="listbox" aria-label="Breakpoints" className="min-w-0 flex-1 overflow-auto border-r border-border-1 py-2">
             <p className="gs-section-title px-4 pb-1.5 pt-2">Line breakpoints</p>
-            {lines.length === 0 && <p className="px-4 py-1 text-[12.5px] text-text-4">None yet. Click a line number in a Go file to add one.</p>}
+            {lines.length === 0 && <p className="px-4 py-1 text-[12.5px] text-text-4">None yet. Click a line number in a source file to add one.</p>}
             {lines.map(({ relativePath, state }) => {
               const id = `${relativePath}:${state.line}`
               return (

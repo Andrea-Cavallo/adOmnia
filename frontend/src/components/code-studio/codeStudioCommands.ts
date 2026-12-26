@@ -40,7 +40,7 @@ export type CodeStudioCommandId =
   | 'debug.debug' | 'debug.toggleBreakpoint' | 'debug.resume' | 'debug.pause' | 'debug.stepOver' | 'debug.stepInto' | 'debug.stepOut'
   | 'debug.stop' | 'debug.restart' | 'view.debug' | 'debug.attach' | 'debug.remote'
   | 'debug.viewBreakpoints' | 'debug.runToCursor' | 'debug.muteBreakpoints'
-  | 'vcs.commit' | 'vcs.history' | 'vcs.lineHistory' | 'vcs.annotate' | 'vcs.resolveConflicts' | 'vcs.gitStudio'
+  | 'vcs.pull' | 'vcs.push' | 'vcs.fetch' | 'vcs.commit' | 'vcs.history' | 'vcs.lineHistory' | 'vcs.annotate' | 'vcs.resolveConflicts' | 'vcs.gitStudio'
   | 'tools.services' | 'tools.httpRequest' | 'tools.openInApiWorkspace' | 'tools.plugins' | 'tools.extensions' | 'tools.aiHub' | 'tools.copilot' | 'tools.copilotChat' | 'tools.milkChat' | 'tools.claudeChat' | 'tools.reviewAgentChanges' | 'tools.copilotCompletions' | 'tools.dependencyGraph' | 'tools.adrLinks' | 'tools.runtimeEnrichment'
   | 'help.shortcuts'
 
@@ -292,6 +292,9 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'tools.adrLinks', menu: 'tools', label: 'Architecture Decisions…' },
   { id: 'tools.runtimeEnrichment', menu: 'tools', label: 'Runtime Enrichment…' },
   { id: 'vcs.commit', menu: 'git', label: 'Commit…', binding: { key: 'k', mod: true, shift: true } },
+  { id: 'vcs.pull', menu: 'git', label: 'Pull' },
+  { id: 'vcs.push', menu: 'git', label: 'Push…' },
+  { id: 'vcs.fetch', menu: 'git', label: 'Fetch' },
   { id: 'vcs.history', menu: 'git', label: 'Show File History…' },
   { id: 'vcs.lineHistory', menu: 'git', label: 'Show History for Selection…' },
   { id: 'vcs.annotate', menu: 'git', label: 'Annotate with Git Blame' },
@@ -427,6 +430,7 @@ export interface CodeStudioCommandContext {
   /** Il progetto ha solo unità web (nessun modulo Go): ▶ Run avvia la Live Preview. */
   webOnly?: boolean
   /** Il progetto ha almeno un modulo Go; false = i comandi `go build/test/vet` non hanno nulla da fare. */
+  buildNeedsGo?: boolean
   hasGo?: boolean
 }
 
@@ -436,13 +440,13 @@ const GO_ONLY_RUN_COMMANDS = new Set<CodeStudioCommandId>([
   'run.benchPackage', 'run.testCoverage', 'run.testRace', 'run.runRace', 'run.testChanged',
 ])
 
-const NO_PROJECT = 'Open a Go project first'
-const NOT_TRUSTED = 'Trust this project to allow local Go tools'
+const NO_PROJECT = 'Open a project first'
+const NOT_TRUSTED = 'Trust this project to run project tools'
 const GOPLS_MISSING = 'Install gopls first (Go → Install gopls…)'
-const LSP_NOT_READY = 'Waiting for gopls (Go → Start Language Server)'
+const LSP_NOT_READY = 'Waiting for the language server'
 
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
-  if (!context.hasEditor) return 'Open a Go file first'
+  if (!context.hasEditor) return 'Open a file first'
   return context.lspState === 'ready' ? true : LSP_NOT_READY
 }
 
@@ -519,6 +523,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (remote !== null) return remote
   if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
+  if (id === 'run.build' && !(context.buildNeedsGo ?? context.hasGo ?? true)) return context.authorized ? true : NOT_TRUSTED
   if (context.hasGo === false && ANY_LANGUAGE_RUN_COMMANDS.has(id)) return context.authorized ? true : NOT_TRUSTED
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
@@ -558,7 +563,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     return context.linterAvailable ? true : 'Install golangci-lint or staticcheck (Go menu)'
   }
   if (id === 'code.typeHints') return context.inlayHints ? true : 'Turn on Inlay Hints first'
-  if (id === 'code.semanticHighlighting' || id === 'code.inlayHints') return context.lspState === 'ready' && !context[id === 'code.inlayHints' ? 'inlayHintsSupported' : 'semanticTokensSupported'] ? 'The running gopls does not provide this feature' : true
+  if (id === 'code.semanticHighlighting' || id === 'code.inlayHints') return context.lspState === 'ready' && !context[id === 'code.inlayHints' ? 'inlayHintsSupported' : 'semanticTokensSupported'] ? 'The active language server does not provide this feature' : true
   if (id.startsWith('code.') && ['code.formatOnSave', 'code.importsOnSave', 'code.gofumpt', 'code.staticcheck', 'code.vulncheck', 'code.lintOnSave'].indexOf(id) < 0) return semanticAvailability(context)
   switch (id) {
     case 'file.save': return context.activeDocumentDirty ? true : 'No unsaved changes in this file'
@@ -573,6 +578,9 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'file.localHistory': return context.hasEditor ? true : 'Open a file first'
     case 'tools.httpRequest': return context.hasEditor ? true : 'Open a Go file with route registrations first'
     case 'tools.openInApiWorkspace': return context.hasEditor ? true : 'Open a handler first'
+    case 'vcs.pull':
+    case 'vcs.push':
+    case 'vcs.fetch': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.authorized ? true : NOT_TRUSTED
     case 'vcs.commit': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.vcsChanges > 0 ? true : 'No local changes to commit'
     case 'vcs.resolveConflicts': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.vcsConflicts > 0 ? true : 'No conflicted files'
     case 'vcs.history':
@@ -627,10 +635,10 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'debug.attach':
     case 'go.installDelve': return runAvailability(context)
     case 'debug.remote': return context.authorized ? true : NOT_TRUSTED
-    case 'debug.toggleBreakpoint': return context.hasEditor ? true : 'Open a Go file first'
+    case 'debug.toggleBreakpoint': return context.hasEditor ? true : 'Open a file first'
     case 'debug.viewBreakpoints':
     case 'debug.muteBreakpoints': return true
-    case 'debug.runToCursor': return context.debugState !== 'stopped' ? 'The debugger is not paused' : context.hasEditor ? true : 'Open a Go file first'
+    case 'debug.runToCursor': return context.debugState !== 'stopped' ? 'The debugger is not paused' : context.hasEditor ? true : 'Open a file first'
     case 'debug.resume':
     case 'debug.stepOver':
     case 'debug.stepInto':
