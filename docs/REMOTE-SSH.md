@@ -214,10 +214,8 @@ your login shell; adOmnia installs the rest under `~/.adomnia-server/tools` afte
   above the handlers and in the Live Session, as for a local project. A service on the server becomes reachable once
   you forward its port (*Forward :8080* in the Live Session, or the Ports panel): `{{service:name}}` then points to
   the tunnel. SQL and Kafka capture work only for services of this computer.
-- **Java debug and shared servers.** The debug server inside JDT LS listens on every network address of the server,
-  on a random port, and has no option to restrict it. Anyone who can reach that port could start a debug session as
-  your user. On a server that other machines can reach, allow only SSH through its firewall before debugging Java.
-  Every other debugger listens on the loopback of the server only.
+- **Debuggers and shared servers.** Every debugger listens on the loopback of the server only. The Java debug plugin
+  would take every network address: adOmnia loads a copy of it, made next to the download, that is bound to 127.0.0.1.
 
 **Not available in remote sessions** (the command is disabled and says why): Live Preview and web preview windows,
 Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, the

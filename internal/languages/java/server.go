@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde"
@@ -58,10 +59,16 @@ func lombokAgent(home string) string {
 func jdtlsHome(toolsRoot string) string { return filepath.Join(toolsRoot, jdtlsDir) }
 
 // debugBundle è il percorso del plugin di debug installato accanto a JDT LS ("" se manca).
+// Il nome pinnato vince sul glob: con più versioni in bundles/ il glob prenderebbe
+// lessicograficamente la più vecchia.
 func debugBundle(home string) string {
 	matches, _ := filepath.Glob(filepath.Join(home, "bundles", "com.microsoft.java.debug.plugin-*.jar"))
 	if len(matches) == 0 {
 		return ""
+	}
+	pinned := filepath.Join(home, "bundles", debugPluginName)
+	if slices.Contains(matches, pinned) {
+		return pinned
 	}
 	return matches[0]
 }
@@ -141,6 +148,10 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 			return lsp.ServerSpec{}, fmt.Errorf("could not prepare the Eclipse web projects for JDT LS: %w", err)
 		}
 	}
+	debugger, err := loopbackDebugBundle(home)
+	if err != nil {
+		return lsp.ServerSpec{}, err
+	}
 	return lsp.ServerSpec{
 		Language: ID, Name: info.Name, Binary: info.Binary, Root: serverRoot,
 		Arguments: []string{
@@ -156,7 +167,7 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 		// i JDK installati (e il JDK del progetto) devono esserci già al primo import, non alla prima
 		// workspace/configuration — altrimenti i moduli `release 25` dicono "release 25 is not found".
 		InitializationOptions: map[string]any{
-			"bundles":                    []string{debugBundle(home)},
+			"bundles":                    []string{debugger},
 			"extendedClientCapabilities": map[string]any{"classFileContentsSupport": true},
 			"settings":                   JDTSettingsFor(root),
 		},
