@@ -68,7 +68,7 @@ func TestFixtureLanguagesOnTheServer(t *testing.T) {
 	if os.Getenv("ADOMNIA_REMOTE_SSH_FIXTURE_LANGS") != "1" {
 		t.Skip("set ADOMNIA_REMOTE_SSH_FIXTURE_LANGS=1 with wails3 task remote-ssh:fixture-langs up")
 	}
-	dockerExec(t, targetLangs, `rm -rf ~/.adomnia-server/tools
+	dockerExec(t, targetLangs, `rm -rf ~/.cache/adomnia/virtual/decompiled ~/.adomnia-server/tools
 ~/.cargo/bin/rustup component remove rust-analyzer 2>/dev/null
 ~/pyapp/.venv/bin/pip uninstall -y -q debugpy 2>/dev/null
 for p in javaapp springapp pyapp fastapiapp rustapp nodeapp; do git -C ~/$p checkout -q . ; git -C ~/$p clean -fdq; done`)
@@ -147,6 +147,14 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 		lang.finish(t, r, lang.debugInstall(s))
 	}
 	step("tests and debugger install")
+	if lang.name == "rustapp" {
+		dockerExec(t, targetLangs, "sh -lc 'rustup component remove rustfmt' >/dev/null 2>&1 || true")
+		s.fails("confirmation", "InstallRustComponent", s.session, "rustfmt", false)
+		lang.finish(t, r, s.invoke("InstallRustComponent", s.session, "rustfmt", true))
+		if version := dockerExec(t, targetLangs, "sh -lc 'rustfmt --version'"); !strings.HasPrefix(version, "rustfmt ") {
+			t.Fatalf("rustfmt = %q", version)
+		}
+	}
 	if lang.name == "javaapp" {
 		jar := dockerExec(t, targetLangs, `find ~/.m2 -name "junit-jupiter-api-*.jar" ! -name "*sources*" | head -1`)
 		s.fails("", "DecompileJavaJar", s.session, jar) // the decompiler is not installed yet
