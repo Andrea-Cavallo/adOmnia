@@ -1,3 +1,4 @@
+import { runJavaToolCommand } from './codeStudioJavaToolCommands'
 import { getRunSuggestions } from '@/lib/code-studio-api'
 import { javaCounterpartPaths, javaGoalSuggestion, javaTargetAtLine, mavenModuleFor } from '@/lib/code-studio/javaCommands'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -78,6 +79,7 @@ export function runJavaCommand(
 ): boolean {
   if (!id.startsWith('java.')) return false
   if (!sessionId) return true
+  if (runJavaToolCommand(id, sessionId)) return true
   const activePath = document?.document.relativePath ?? ''
   const goals = GOALS[id]
   if (goals) { void runGoal(sessionId, activePath, [goals]); return true }

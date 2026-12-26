@@ -327,6 +327,16 @@ func TestCovDAPChildSessionSuccessAndFailure(t *testing.T) {
 	if !strings.Contains(commands, "initialize") || !strings.Contains(commands, "launch") || !strings.Contains(commands, "configurationDone") {
 		t.Fatalf("child commands = %v", childRecorder.snapshot())
 	}
+	// js-debug nests: "npm run start" is a child and the node process it starts asks through that child.
+	session.mu.Lock()
+	child := session.children[0].client
+	session.mu.Unlock()
+	child.mu.Lock()
+	reverse := child.reverse
+	child.mu.Unlock()
+	if reverse == nil || !reverse("startDebugging", []byte(`{"configuration":{"program":"child-program"}}`)) {
+		t.Fatal("a child session must be able to start its own child")
+	}
 	// A second child whose initialize fails is dropped and reported.
 	failingAddress, failingRecorder, failingCleanup := covDAPServer(t, func(command string, _ map[string]any) (bool, any, string) {
 		if command == "initialize" {
@@ -352,7 +362,7 @@ func TestCovDAPChildSessionSuccessAndFailure(t *testing.T) {
 		session.mu.Lock()
 		children := len(session.children)
 		session.mu.Unlock()
-		if children == 1 { // the first healthy child remains
+		if children == 2 { // the healthy child and the one it started remain
 			break
 		}
 		if time.Now().After(deadline) {

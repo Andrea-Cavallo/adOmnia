@@ -5,7 +5,9 @@ import type { Profile, Prompt, Status, HostKey, Recent } from '../../bindings/gi
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
+import { hasActiveGoIDERuns, listGoIDERuns, stopGoIDERun } from '@/lib/code-studio-api'
 import { useCodeStudioLspStore } from './codeStudioLsp'
+import { useIdeLanguageServersStore } from './ideLanguageServers'
 import { useCodeStudioVCSStore } from './codeStudioVcs'
 import { subscribeRemotePortsEvents } from './codeStudioRemotePorts'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
@@ -80,10 +82,24 @@ async function resyncSessions(sessions: GoIDESession[]): Promise<void> {
   await Promise.all(sessions.map(async (session) => {
     await resyncCodeStudioSession(session.id)
     await useCodeStudioLspStore.getState().ensureStarted(session.id)
+    // The other languages' servers died with the old helper too, whether their entry says "ready" or already "stopped".
+    const servers = useIdeLanguageServersStore.getState()
+    const lost = Object.entries(servers.servers[session.id] ?? {}).filter(([, entry]) => !entry.userStopped && entry.state !== 'missing')
+    await Promise.all(lost.map(([language]) => servers.restart(session.id, language)))
   }))
   // A commit or push cut by the lost connection may have finished: show the real branch state.
   await Promise.all(sessions.map((session) => useCodeStudioVCSStore.getState().refreshStatus(session.id)))
 }
+
+/** A folder with a running process does not close: stop its runs (installs too) and wait for them to end. */
+async function stopRuns(sessionId: string): Promise<void> {
+  const running = (await listGoIDERuns(sessionId)).filter((run) => run.status === 'running')
+  await Promise.all(running.map((run) => stopGoIDERun(run.id)))
+  for (let attempt = 0; attempt < 40 && await hasActiveGoIDERuns(sessionId); attempt++) await new Promise((resolve) => setTimeout(resolve, 250))
+}
+
+/** The last folder listing asked for: a slow answer to an older one is dropped. */
+let lastBrowse = 0
 
 const openSessions = (connectionId: string) => useCodeStudioStore.getState().sessions.filter((session) => connectionOfSession(session.id) === connectionId)
 
@@ -175,11 +191,13 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   browse: async (path, append = false) => {
     const id = get().connectionId
     if (!id) return
+    const request = ++lastBrowse
     try {
       const offset = append ? get().listing?.nextOffset ?? 0 : 0
       const listing = await RemoteSSH.Browse(id, path, offset, 200)
+      if (request !== lastBrowse) return // a newer folder is already asked for or shown
       set((state) => ({ error: null, listing: append && state.listing ? { ...listing, entries: [...state.listing.entries, ...listing.entries] } : listing }))
-    } catch (error) { set({ error: message(error) }) }
+    } catch (error) { if (request === lastBrowse) set({ error: message(error) }) }
   },
 
   openFolder: async (path) => {
@@ -215,6 +233,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     const remote = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
     for (const session of remote) {
       await studio.selectSession(session.id)
+      await stopRuns(session.id)
       if (!await useCodeStudioStore.getState().closeActiveSession(discardDocuments)) return
     }
     await RemoteSSH.Disconnect(connectionId)

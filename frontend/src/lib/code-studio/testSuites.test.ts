@@ -73,3 +73,10 @@ describe('relativeTime', () => {
     expect(relativeTime(null, now)).toBe('')
   })
 })
+
+describe('text a passing run writes beside its results', () => {
+  it('does not make the suite failed: cargo always reports the build there', () => {
+    const cargo = run({ workingDirectory: 'app', language: 'rust', status: 'finished', diagnostics: 'Finished `test` profile\n Running unittests' })
+    expect(buildSuites([{ ...target('app'), key: 'rust|app', language: 'rust' }], [cargo])[0].status).toBe('passed')
+  })
+})

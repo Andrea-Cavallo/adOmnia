@@ -658,7 +658,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'go.lspInstall':
     case 'go.installGolangci':
     case 'go.installStaticcheck': return runAvailability(context)
-    case 'run.restart': return context.restartable ? runAvailability(context) : 'Run or build first'
+    case 'run.restart': return context.restartable ? commandAvailability('run.run', context) : 'Run or build first'
     default: return true
   }
 }

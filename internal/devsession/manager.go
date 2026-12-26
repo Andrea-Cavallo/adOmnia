@@ -261,15 +261,18 @@ var serviceRunKinds = map[string]bool{
 	"main": true, "tomcat": true, "wildfly": true,
 }
 
+// serviceTasks are the Gradle tasks and the package.json scripts that start the application.
+var serviceTasks = map[string]bool{"bootRun": true, "quarkusDev": true, "start": true, "dev": true, "serve": true}
+
 func isServiceRun(kind, command string) bool {
 	if serviceRunKinds[kind] {
 		return true
 	}
-	if kind != "maven" {
+	if kind != "maven" && kind != "command" {
 		return false
 	}
 	for field := range strings.FieldsSeq(command) {
-		if strings.HasSuffix(field, ":run") || strings.HasSuffix(field, ":dev") || strings.HasSuffix(field, ":start") {
+		if strings.HasSuffix(field, ":run") || strings.HasSuffix(field, ":dev") || strings.HasSuffix(field, ":start") || serviceTasks[field] {
 			return true
 		}
 	}

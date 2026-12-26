@@ -155,6 +155,10 @@ func (m *DebugManager) startChildSession(session *debugger, spec AdapterSpec, re
 		return
 	}
 	child := &childSession{client: NewClient(conn), conn: conn}
+	// A child can start its own: with "npm run start" js-debug attaches npm first, then the node process it runs.
+	child.client.SetReverseHandler(func(command string, arguments jsonv1.RawMessage) bool {
+		return m.handleReverseRequest(session, command, arguments)
+	})
 	session.mu.Lock()
 	if session.closed {
 		session.mu.Unlock()

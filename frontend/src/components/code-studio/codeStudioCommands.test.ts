@@ -102,6 +102,8 @@ describe('Code Studio command availability', () => {
     for (const id of ['java.jvmMonitor', 'java.osgi', 'java.camelDebug', 'python.attach', 'rust.attach', 'cpp.installDebugger'] as const) expect(commandAvailability(id, remote), id).toMatch(/this computer/)
     expect(commandAvailability('preview.goLive', remote)).toMatch(/Ports panel/)
     expect(commandAvailability('run.run', { ...remote, webOnly: true })).toBe(true)
+    // What Run can start, Restart can start again: a Python project does not need Go.
+    expect(commandAvailability('run.restart', { ...remote, restartable: true, hasGo: false, toolchainReady: false })).toBe(true)
     // No Go module, no Go SDK: the other languages run and debug with their own tools, here and on a server.
     for (const context of [ready, remote]) {
       for (const id of ['run.run', 'run.build', 'run.context', 'run.rerunFailedTests', 'debug.debug'] as const) expect(commandAvailability(id, { ...context, hasGo: false, toolchainReady: false }), id).toBe(true)

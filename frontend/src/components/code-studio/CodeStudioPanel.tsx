@@ -180,7 +180,6 @@ import { nativeDebugTargetOf } from '@/lib/code-studio/nativeDebug'
 import { webDebugTargetOf } from '@/lib/code-studio/webDebug'
 import { runRustCommand } from './codeStudioRustCommands'
 import { runDeclaredDebuggerCommand } from './codeStudioDeclaredDebuggerCommands'
-import { runJavaToolCommand } from './codeStudioJavaToolCommands'
 import { runWebCommand } from './codeStudioWebCommands'
 import { confirm } from '@/lib/confirmDialog'
 import { errorActions } from './codeStudioErrorGuidance'
@@ -459,7 +458,7 @@ export function CodeStudioPanel() {
       const previews = useLivePreviewStore.getState()
       const sessionId = activeSession?.id
       const report = sessionId ? await previews.load(sessionId) : null
-      const previewRequest = sessionId ? devServerPreviewRequest(activeConfig, report) : null
+      const previewRequest = sessionId ? devServerPreviewRequest(activeConfig, report, sessionId) : null
       if (sessionId && previewRequest) {
         previews.show(sessionId)
         await previews.goLive(sessionId, previewRequest)
@@ -963,7 +962,6 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
     if (id === 'rust.attach') return setAttachMode('attach-rust')
     if (runRustCommand(id, activeSession?.id ?? null)) return
     if (runDeclaredDebuggerCommand(id, activeSession?.id ?? null)) return
-    if (runJavaToolCommand(id, activeSession?.id ?? null)) return
     if (runWebCommand(id, activeSession?.id ?? null)) return
     if (runDebugCommand(id, activeSession?.id ?? null, configuredDebugRequest, configuredJavaDebugRequest, configuredPythonDebugRequest, configuredRustDebugRequest, configuredWebDebugRequest, configuredNativeDebugRequest)) return
     if (id === 'file.localHistory') return setLocalHistoryOpen(true)
