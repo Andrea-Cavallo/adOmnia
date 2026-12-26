@@ -197,7 +197,7 @@ func executableTarget(text, directory, source string) string {
 		return ""
 	}
 	for _, match := range cmakeExecutable.FindAllStringSubmatch(text, -1) {
-		for _, item := range strings.Fields(match[2]) {
+		for item := range strings.FieldsSeq(match[2]) {
 			if cmakePath(item) == filepath.ToSlash(relative) {
 				return match[1]
 			}
