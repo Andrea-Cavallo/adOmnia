@@ -1,6 +1,7 @@
 # gitleaks (job "Secret scanning" di quality.yml). Parte dalle regole predefinite e ignora solo
 # ciò che è dimostrabilmente finto: fixture dei test che esercitano i redattori di segreti e un
 # esempio di documentazione. Ogni voce dice perché; nessun percorso di produzione è escluso.
+# `[[allowlists]]` richiede gitleaks >= 8.25: la versione è fissata in quality.yml (GITLEAKS_VERSION).
 [extend]
 useDefault = true
 
@@ -25,3 +26,7 @@ regexes = ['''curl -u admin:''']
 description = "localStorage key name, not a credential"
 paths = ['''(^|/)frontend/src/components/scenarios/DailyScenariosPanel\.tsx$''']
 regexes = ['''STORAGE_KEY''']
+
+[[allowlists]]
+description = "Sample Sec-WebSocket-Key of RFC 6455, public by definition"
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
