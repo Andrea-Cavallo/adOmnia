@@ -8,7 +8,26 @@ import (
 	"testing"
 )
 
+// fakeLoopbackCompiler stands for the compiler of JDT LS, which the fake homes do not have.
+func fakeLoopbackCompiler(t *testing.T) {
+	t.Helper()
+	previous := compileLoopback
+	t.Cleanup(func() { compileLoopback = previous })
+	compileLoopback = func(string, string) (loopbackClasses, error) {
+		return loopbackClasses{[]byte("socket"), []byte("connector")}, nil
+	}
+}
+
+func TestLoopbackDebugBundleNeedsTheCompiler(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, "bundles", debugPluginName), string(fakeDebugPlugin(t)))
+	if path, err := loopbackDebugBundle(home, "java"); err == nil {
+		t.Fatalf("without the loopback classes the debugger must not start: %q", path)
+	}
+}
+
 func TestLoopbackDebugBundleReplacesTheServerSocket(t *testing.T) {
+	fakeLoopbackCompiler(t)
 	home := t.TempDir()
 	bundles := filepath.Join(home, "bundles")
 	if err := os.MkdirAll(bundles, 0o755); err != nil {
@@ -19,7 +38,7 @@ func TestLoopbackDebugBundleReplacesTheServerSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 { // made once, then reused
-		path, err := loopbackDebugBundle(home)
+		path, err := loopbackDebugBundle(home, "java")
 		if err != nil || path == original {
 			t.Fatalf("bundle = %q, %v", path, err)
 		}
@@ -47,15 +66,16 @@ func TestLoopbackDebugBundleReplacesTheServerSocket(t *testing.T) {
 	if launcher := string(entries[debugServerPackage+"AdvancedLaunchingConnector.class"]); launcher != "(L"+loopbackListener+";)V" {
 		t.Fatalf("launcher = %q", launcher)
 	}
-	if len(entries) != 7 || !bytes.Equal(entries[debugServerPackage+"LoopbackServerSocket.class"], loopbackServerSocket) {
+	if len(entries) != 7 || string(entries[debugServerPackage+"LoopbackServerSocket.class"]) != "socket" || string(entries[loopbackListener+".class"]) != "connector" {
 		t.Fatalf("entries = %d", len(entries))
 	}
 }
 
 func TestLoopbackDebugBundleRefusesAnUnknownPlugin(t *testing.T) {
+	fakeLoopbackCompiler(t)
 	home := t.TempDir()
 	write(t, filepath.Join(home, "bundles", debugPluginName), "x")
-	if path, err := loopbackDebugBundle(home); err == nil {
+	if path, err := loopbackDebugBundle(home, "java"); err == nil {
 		t.Fatalf("a plugin that cannot be limited must not be used: %q", path)
 	}
 	if left, _ := filepath.Glob(filepath.Join(home, "bundles", "*loopback*")); len(left) != 0 {
@@ -63,13 +83,13 @@ func TestLoopbackDebugBundleRefusesAnUnknownPlugin(t *testing.T) {
 	}
 }
 
-// TestLoopbackPluginLoads runs only with ADOMNIA_JAVA_DEBUG_HOME, a folder with bundles/<the real plugin>.
+// TestLoopbackPluginLoads runs only with ADOMNIA_JAVA_DEBUG_HOME, a JDT LS folder with bundles/<the real plugin>.
 func TestLoopbackPluginLoads(t *testing.T) {
 	home := os.Getenv("ADOMNIA_JAVA_DEBUG_HOME")
 	if home == "" {
 		t.Skip("set ADOMNIA_JAVA_DEBUG_HOME to a folder with the downloaded debug plugin")
 	}
-	if _, err := loopbackDebugBundle(home); err != nil {
+	if _, err := loopbackDebugBundle(home, "java"); err != nil {
 		t.Fatal(err)
 	}
 }

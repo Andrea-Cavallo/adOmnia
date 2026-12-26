@@ -24,6 +24,7 @@ func fakeJava(t *testing.T, version string) {
 func installFakeJdtls(t *testing.T, tools string) {
 	t.Helper()
 	write(t, filepath.Join(tools, jdtlsDir, "plugins", "org.eclipse.equinox.launcher_1.7.0.jar"), "x")
+	fakeLoopbackCompiler(t)
 	write(t, filepath.Join(tools, jdtlsDir, "bundles", debugPluginName), string(fakeDebugPlugin(t)))
 	write(t, filepath.Join(tools, jdtlsDir, "bundles", lombokName), "x")
 }

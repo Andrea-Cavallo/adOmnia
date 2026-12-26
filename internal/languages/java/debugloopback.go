@@ -3,7 +3,8 @@ package java
 import (
 	"archive/zip"
 	"bytes"
-	_ "embed"
+	"context"
+	"embed"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -11,12 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
+	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 // The Java Debug Server opens `new ServerSocket(0, 1)`: every address, no option to change it, and whoever
 // reaches that port can drive the debugger. The socket on which it waits for the launched JVM does the same.
 // JDT LS therefore loads a copy of the plugin whose classes use the two loopback-only ones of loopback/. The copy is made on this machine from
-// the verified download, which stays as it is.
+// the verified download, which stays as it is; the two classes are compiled here with the compiler of JDT LS.
 const (
 	debugServerPackage = "com/microsoft/java/debug/plugin/internal/"
 	loopbackBundleName = "adomnia-loopback-" + debugPluginName
@@ -28,24 +33,83 @@ const (
 	loopbackListener = debugServerPackage + "LoopbackJdiConnector"
 )
 
-//go:embed loopback/LoopbackServerSocket.class
-var loopbackServerSocket []byte
+const loopbackCompileTimeout = time.Minute
 
-//go:embed loopback/LoopbackJdiConnector.class
-var loopbackJdiConnector []byte
+//go:embed loopback/*.java
+var loopbackSources embed.FS
+
+type loopbackClasses struct{ serverSocket, jdiConnector []byte }
+
+// compileLoopback is replaced by the tests that have no JDT LS.
+var compileLoopback = compileLoopbackClasses
+
+// compileLoopbackClasses compiles loopback/ against the JDI model of JDT LS, with the Java that runs JDT LS.
+func compileLoopbackClasses(home, javaBinary string) (loopbackClasses, error) {
+	compilers, _ := filepath.Glob(filepath.Join(home, "plugins", "org.eclipse.jdt.core.compiler.batch_*.jar"))
+	models, _ := filepath.Glob(filepath.Join(home, "plugins", "org.eclipse.jdt.debug_*.jar"))
+	if len(compilers) == 0 || len(models) == 0 {
+		return loopbackClasses{}, errors.New("the compiler or the debug model of Eclipse JDT LS is missing: install it again")
+	}
+	work, err := os.MkdirTemp("", "adomnia-loopback-*")
+	if err != nil {
+		return loopbackClasses{}, err
+	}
+	defer func() { _ = os.RemoveAll(work) }() // temporary folder
+	if err := os.CopyFS(work, loopbackSources); err != nil {
+		return loopbackClasses{}, err
+	}
+	model := filepath.Join(work, "jdimodel.jar")
+	if err := extractJdiModel(models[0], model); err != nil {
+		return loopbackClasses{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), loopbackCompileTimeout)
+	defer cancel()
+	command := procutil.CommandContext(ctx, javaBinary, "-jar", compilers[0], "-source", "11", "-target", "11",
+		"-g:none", "-proc:none", "-cp", model, "-d", work, filepath.Join(work, "loopback"))
+	process.Configure(command, false)
+	if output, err := command.CombinedOutput(); err != nil {
+		return loopbackClasses{}, fmt.Errorf("compiling the loopback classes: %w: %s", err, bytes.TrimSpace(output))
+	}
+	classes := filepath.Join(work, filepath.FromSlash(debugServerPackage))
+	serverSocket, socketErr := os.ReadFile(filepath.Join(classes, "LoopbackServerSocket.class"))
+	jdiConnector, connectorErr := os.ReadFile(filepath.Join(classes, "LoopbackJdiConnector.class"))
+	return loopbackClasses{serverSocket, jdiConnector}, errors.Join(socketErr, connectorErr)
+}
+
+func extractJdiModel(debugJar, target string) error {
+	archive, err := zip.OpenReader(debugJar)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = archive.Close() }() // read only
+	model, err := archive.Open("jdimodel.jar")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = model.Close() }() // read only
+	content, err := io.ReadAll(model)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(target, content, 0o600)
+}
 
 // loopbackDebugBundle returns the loopback-only copy of the debug plugin, making it at the first use.
-func loopbackDebugBundle(home string) (string, error) {
+func loopbackDebugBundle(home, javaBinary string) (string, error) {
 	target := filepath.Join(home, "bundles", loopbackBundleName)
 	if info, err := os.Stat(target); err == nil && info.Mode().IsRegular() {
 		return target, nil
+	}
+	classes, err := compileLoopback(home, javaBinary)
+	if err != nil {
+		return "", fmt.Errorf("could not limit the Java debugger to this computer: %w", err)
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(target), ".loopback-*")
 	if err != nil {
 		return "", fmt.Errorf("could not prepare the Java debugger: %w", err)
 	}
 	defer func() { _ = os.Remove(temporary.Name()) }() // already renamed on success
-	if err := errors.Join(writeLoopbackPlugin(temporary, debugBundle(home)), temporary.Close()); err != nil {
+	if err := errors.Join(writeLoopbackPlugin(temporary, debugBundle(home), classes), temporary.Close()); err != nil {
 		return "", fmt.Errorf("could not limit the Java debugger to this computer: %w", err)
 	}
 	if err := os.Rename(temporary.Name(), target); err != nil {
@@ -54,7 +118,7 @@ func loopbackDebugBundle(home string) (string, error) {
 	return target, nil
 }
 
-func writeLoopbackPlugin(output io.Writer, source string) error {
+func writeLoopbackPlugin(output io.Writer, source string, classes loopbackClasses) error {
 	plugin, err := zip.OpenReader(source)
 	if err != nil {
 		return err
@@ -92,8 +156,8 @@ func writeLoopbackPlugin(output io.Writer, source string) error {
 		return errors.New("unexpected debug plugin: the launcher does not use the JDI listener")
 	}
 	return errors.Join(
-		writeZipEntry(writer, debugServerPackage+"LoopbackServerSocket.class", loopbackServerSocket),
-		writeZipEntry(writer, loopbackListener+".class", loopbackJdiConnector),
+		writeZipEntry(writer, debugServerPackage+"LoopbackServerSocket.class", classes.serverSocket),
+		writeZipEntry(writer, loopbackListener+".class", classes.jdiConnector),
 		writer.Close(),
 	)
 }
