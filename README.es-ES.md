@@ -194,12 +194,12 @@ Las solicitudes, aserciones o umbrales fallidos devuelven un código de salida d
 
 ## Compilar desde el código fuente
 
-Requisitos: Go 1.27.5, Node.js 22.13.0 o posterior, la CLI de Wails 3 `v3.1.0` y los paquetes de desarrollo WebView de la plataforma.
+Requisitos: Go 1.27.5, Node.js 22.13.0 o posterior, la CLI de Wails 3 `v3.2.0` y los paquetes de desarrollo WebView de la plataforma.
 
 ```bash
 git clone https://github.com/Andrea-Cavallo/adOmnia.git
 cd adOmnia
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 npm --prefix frontend ci
 wails3 task dev
 ```

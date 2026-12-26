@@ -15,10 +15,10 @@ Read:
 
 ## Development Setup
 
-Requires Go 1.27.5+, Node.js 22.13.0+, and the Wails 3 CLI `v3.1.0` (the version pinned in `go.mod`).
+Requires Go 1.27.5+, Node.js 22.13.0+, and the Wails 3 CLI `v3.2.0` (the version pinned in `go.mod`).
 
 ```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
 cd frontend
 npm install
