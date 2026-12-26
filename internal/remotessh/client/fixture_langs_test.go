@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -146,13 +147,18 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 		lang.finish(t, r, lang.debugInstall(s))
 	}
 	step("tests and debugger install")
+	if method := map[string]string{"javaapp": "JavaLibraries", "pyapp": "PythonLibraries"}[lang.name]; method != "" {
+		if found, _ := s.invoke(method, s.session).(map[string]any)["libraries"].([]any); len(found) == 0 {
+			t.Fatalf("%s found no library on the server", method)
+		}
+	}
 	if lang.name == "nodeapp" {
 		webPages(t, s, r, lang)
 		step("HTML, CSS and JSON")
 	}
 	s.invoke("SetBreakpoints", s.session, lang.file, []any{map[string]any{"line": lang.breakLine}})
 	debugID, thread := lang.pause(t, s, r)
-	// Every debugger listens on the loopback of the server, except the one of Java: known limit, see exposedPorts.
+	// Every debugger listens on the loopback of the server.
 	if exposed := exposedPorts(t); exposed != "" {
 		t.Fatalf("listening beyond loopback: %s", exposed)
 	}
@@ -189,13 +195,12 @@ func (lang langCase) check(t *testing.T, key string, helpers Helpers) {
 	lang.gone(t)
 }
 
-// exposedPorts lists the processes of dev that listen on more than the loopback of the target. JDT LS is left out:
-// its debug server takes every address and has no option for it (docs/REMOTE-SSH.md says so).
+// exposedPorts lists the processes of dev that listen on more than the loopback of the target.
 func exposedPorts(t *testing.T) string {
 	t.Helper()
 	return dockerExec(t, targetLangs, `for inode in $(awk '$4 == "0A" && $2 !~ /7F:|0+1000000:|:0016$/ { print $10 }' /proc/net/tcp /proc/net/tcp6); do
   fd=$(find /proc/[0-9]*/fd -lname "socket:\\[$inode\\]" 2>/dev/null | head -1); pid=${fd#/proc/}; pid=${pid%%/*}
-  test -n "$pid" && tr "\0" " " < /proc/$pid/cmdline | cut -c1-300 | grep -v -i 'jdt' ; done; true`)
+  test -n "$pid" && tr "\0" " " < /proc/$pid/cmdline | cut -c1-300 ; done; true`)
 }
 
 // saveAndRun saves another greeting on the server, runs the project as its Run menu suggests and reads it.
@@ -354,10 +359,7 @@ func positionOf(text, part string) (line, column int) {
 
 func merge(first, second map[string]any) map[string]any {
 	out := make(map[string]any, len(first)+len(second))
-	for _, from := range []map[string]any{first, second} {
-		for key, value := range from {
-			out[key] = value
-		}
-	}
+	maps.Copy(out, first)
+	maps.Copy(out, second)
 	return out
 }

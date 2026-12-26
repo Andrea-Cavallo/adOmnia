@@ -23,6 +23,8 @@ var languageToolMethods = []string{
 	"RustToolchains", "RustEnvironment", "SetRustToolchain", "RustDependencyTree",
 	"SetRustLowResources", "CleanRustAnalyzerCache",
 	"DetectWebProject",
+	// External Libraries: what the project uses, read from the environment of the server.
+	"JavaLibraries", "JavaLibrarySource", "PythonLibraries", "PythonLibrarySource", "NativeLibraries", "NativeLibrarySource",
 }
 
 var languageTools = func() map[string]bool {

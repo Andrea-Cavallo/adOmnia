@@ -146,5 +146,5 @@ func WriteManifest(dir, version string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o644)
+	return os.WriteFile(filepath.Join(dir, "manifest.json"), data, 0o600)
 }
