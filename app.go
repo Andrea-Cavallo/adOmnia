@@ -20,7 +20,6 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/dropfiles"
 	"github.com/Andrea-Cavallo/adOmnia/internal/httpexec"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
-	"github.com/Andrea-Cavallo/adOmnia/internal/nativewindow"
 	"github.com/Andrea-Cavallo/adOmnia/internal/nettools"
 	"github.com/Andrea-Cavallo/adOmnia/internal/panelwindow"
 	"github.com/Andrea-Cavallo/adOmnia/internal/perf"
@@ -46,8 +45,6 @@ type App struct {
 	mainWindow     *application.WebviewWindow
 	requestWindows *requestwindow.Manager
 	swaggerWindow  *swaggerwindow.Manager
-	nativeWindows  *nativewindow.Opener
-	shellWindow    *application.WebviewWindow
 	panelWindows   *panelwindow.Manager
 	startupStages  map[string]any
 	shutdownOnce   sync.Once
@@ -72,7 +69,6 @@ func (a *App) AttachDesktop(desktop *application.App) {
 	})
 	a.requestWindows = requestwindow.New(desktop)
 	a.swaggerWindow = swaggerwindow.New(desktop)
-	a.nativeWindows = nativewindow.New(desktop)
 	a.panelWindows = panelwindow.New(desktop, windowchrome.IsApp(startupWindowChrome))
 }
 

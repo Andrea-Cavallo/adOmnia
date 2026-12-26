@@ -24,7 +24,6 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/browser"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
 	"github.com/Andrea-Cavallo/adOmnia/internal/docker"
-	"github.com/Andrea-Cavallo/adOmnia/internal/nativewindow"
 	"github.com/Andrea-Cavallo/adOmnia/internal/plugins"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/templates"
@@ -177,7 +176,11 @@ func main() {
 			UniqueID:      "com.adomnia.app.single-instance",
 			EncryptionKey: singleInstanceKey,
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
-				app.focusPrimaryWindow()
+				if mainWindow == nil {
+					return
+				}
+				mainWindow.Restore()
+				mainWindow.Focus()
 			},
 		},
 		Windows: application.WindowsOptions{
@@ -211,9 +214,6 @@ func main() {
 	collabService.attachDesktop(desktopApp)
 	loadTest.attachDesktop(desktopApp)
 
-	// With the native shell the classic web window starts hidden: the shell is the
-	// main window and shows the classic one on demand (#421).
-	nativeShell := nativewindow.ShellRequested()
 	winW, winH, winMinW, winMinH := windowfit.Size(desktopApp, 1400, 900, 900, 600)
 	mainWindow = desktopApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",
@@ -227,7 +227,6 @@ func main() {
 		// Carries over the v2 DragAndDrop.EnableFileDrop behaviour. Without it
 		// the drop handlers never fire and App.ReadDroppedFiles is unreachable.
 		EnableFileDrop: true,
-		Hidden:         nativeShell,
 	})
 	// Wails delivers native drops to Go window listeners. Forward only to the
 	// receiving WebView, where the global router deduplicates HTML5 drops.
@@ -241,11 +240,7 @@ func main() {
 	confirmUpdateWhenWindowReady(mainWindow)
 	app.SetMainWindow(mainWindow)
 	goIDE.attachMainWindow(mainWindow)
-	if nativeShell {
-		app.startNativeShell(themeManager.ThemeManager)
-	} else {
-		app.attachPanelWindowsToMain(mainWindow)
-	}
+	app.attachPanelWindowsToMain(mainWindow)
 	if err := desktopApp.Run(); err != nil {
 		devlog.Init(dataDir())
 		devlog.Err("DesktopRun", "webview creation or application run failed", err, map[string]any{"window": "main"})

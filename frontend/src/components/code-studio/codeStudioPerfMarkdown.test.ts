@@ -4,8 +4,8 @@ import type { ProfileReport } from './codeStudioProfiles'
 import type { TraceReport } from './codeStudioTrace'
 
 const fn = (name: string, pkg: string, extra: Record<string, unknown> = {}) => ({ name, short: name.split('.').pop() ?? name, package: pkg, ...extra })
-const handler = fn('example.com/shop/api.(*Handler).List', 'example.com/shop/api', { relative: 'api/list.go', line: 41, file: '/home/andrea/shop/api/list.go' })
-const query = fn('github.com/jackc/pgx/v5.(*Conn).Query', 'github.com/jackc/pgx/v5', { file: '/home/andrea/go/pkg/mod/github.com/jackc/pgx/v5/conn.go', line: 400 })
+const handler = fn('example.com/shop/api.(*Handler).List', 'example.com/shop/api', { relative: 'api/list.go', line: 41, file: '/home/devuser/shop/api/list.go' })
+const query = fn('github.com/jackc/pgx/v5.(*Conn).Query', 'github.com/jackc/pgx/v5', { file: '/home/devuser/go/pkg/mod/github.com/jackc/pgx/v5/conn.go', line: 400 })
 const malloc = fn('runtime.mallocgc', 'runtime', { runtime: true, file: 'C:\\Program Files\\Go\\src\\runtime\\malloc.go', line: 900 })
 const pipeName = fn('main.weird|name', 'main', { relative: 'main.go', line: 3 })
 
@@ -13,7 +13,7 @@ const node = (f: object, value: number, children: unknown[] = []) => ({ function
 
 function profile(scale = 1): ProfileReport {
   return {
-    path: '/home/andrea/shop/cpu.pprof', name: 'cpu.pprof', kind: 'cpu', durationNanos: 0, time: '2026-10-03 10:00', samples: 1000,
+    path: '/home/devuser/shop/cpu.pprof', name: 'cpu.pprof', kind: 'cpu', durationNanos: 0, time: '2026-10-03 10:00', samples: 1000,
     periodType: { name: 'cpu', unit: 'nanoseconds' }, period: 1,
     sampleTypes: [{ name: 'samples', unit: 'count' }, { name: 'cpu', unit: 'nanoseconds' }],
     totals: [1000, 1_000_000_000],
@@ -26,7 +26,7 @@ function profile(scale = 1): ProfileReport {
     topCum: [],
     flame: node(fn('root', ''), 1_000_000_000, [node(handler, 900_000_000, [node(query, 400_000_000), node(malloc, 300_000_000)]), node(pipeName, 100_000_000)]) as never,
     edges: [{ caller: handler, callee: query, value: [400, 400_000_000] }],
-    lines: [{ file: '/home/andrea/shop/api/list.go', relative: 'api/list.go', line: 44, value: [200, 200_000_000] }],
+    lines: [{ file: '/home/devuser/shop/api/list.go', relative: 'api/list.go', line: 44, value: [200, 200_000_000] }],
   } as unknown as ProfileReport
 }
 
@@ -41,7 +41,7 @@ describe('profileToMarkdown', () => {
   })
 
   it('never leaks absolute machine paths', () => {
-    expect(markdown).not.toMatch(/\/home\/andrea|Program Files/)
+    expect(markdown).not.toMatch(/\/home\/devuser|Program Files/)
     expect(markdown).toContain('api/list.go:41')
     expect(markdown).toContain('malloc.go:900')
   })

@@ -116,13 +116,15 @@ function ToolButton({ icon, label, onClick, disabled, active }: { icon: ReactNod
   return (
     <button
       onClick={onClick}
+      aria-label={label}
+      title={label}
       disabled={disabled}
       className={cn(
         'flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-40',
         active ? 'bg-accent/15 text-accent' : 'text-text-2 hover:bg-surface-2 hover:text-text-1'
       )}
     >
-      {icon} {label}
+      {icon} <span className="db-action-label">{label}</span>
     </button>
   )
 }
@@ -134,6 +136,25 @@ export function QueryEditor(props: QueryEditorProps) {
   } = props
   const isJson = isMongo || !!props.isRedis || !!props.isElastic
   const { driver, interpretation, jsonContext, columnTypes, completionContext, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
+
+  const tabsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = tabsRef.current
+    if (!strip) return
+    const reveal = () => {
+      const tab = strip.querySelector('[aria-selected="true"]')?.parentElement
+      if (!tab) return
+      const bounds = strip.getBoundingClientRect()
+      const rect = tab.getBoundingClientRect()
+      if (rect.left < bounds.left) strip.scrollLeft += rect.left - bounds.left
+      else if (rect.right > bounds.right) strip.scrollLeft += rect.right - bounds.right
+    }
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [activeTabId, tabs.length])
 
   const taRef = useRef<HTMLTextAreaElement>(null)
   const escaped = useRef(false)
@@ -253,8 +274,8 @@ export function QueryEditor(props: QueryEditorProps) {
   return (
     <div className="flex min-h-0 flex-col border-b border-border-1 bg-surface-1">
       {/* ── tab bar + primary actions ─────────────────────────────────── */}
-      <div className="flex h-11 flex-none items-center gap-1 border-b border-border-1 px-2">
-        <div role="tablist" aria-label="Query tabs" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+      <div className="db-query-bar flex flex-none flex-wrap items-center gap-1 border-b border-border-1 px-2 py-1">
+        <div ref={tabsRef} role="tablist" aria-label="Query tabs" className="db-query-tabs flex min-w-0 items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId
             return (
@@ -268,7 +289,7 @@ export function QueryEditor(props: QueryEditorProps) {
                   if (from) { e.preventDefault(); e.stopPropagation(); props.onMoveTab?.(from, tab.id) }
                 }}
                 className={cn(
-                  'group flex h-8 items-center gap-2 rounded-md border px-3 text-[12px] transition-colors focus-within:ring-2 focus-within:ring-accent',
+                  'group flex h-8 max-w-full shrink-0 items-center gap-2 rounded-md border px-3 text-[12px] transition-colors focus-within:ring-2 focus-within:ring-accent',
                   isActive
                     ? 'border-accent/60 bg-accent/10 text-text-1 shadow-[inset_0_-2px_0_var(--color-accent)]'
                     : 'border-transparent text-text-3 hover:bg-surface-2 hover:text-text-2'
@@ -282,14 +303,17 @@ export function QueryEditor(props: QueryEditorProps) {
                   }}
                   title={[tab.connectionId && props.connectionNames?.[tab.connectionId], tab.name, 'Alt + ← / → to reorder'].filter(Boolean).join(' · ')} onClick={() => onSelectTab(tab.id)} className="flex min-w-0 items-center gap-2 outline-none">
                   <Terminal size={12} className={isActive ? 'text-accent' : 'text-text-4'} />
-                  <span className="max-w-[170px] truncate">{tab.connectionId && props.connectionNames?.[tab.connectionId] && <span className="text-text-3">{props.connectionNames[tab.connectionId]} / </span>}{tab.name}</span>
+                  <span className="flex min-w-0 max-w-[190px] items-center gap-1">
+                    {tab.connectionId && props.connectionNames?.[tab.connectionId] && <span className="db-tab-connection max-w-[55%] truncate text-text-3">{props.connectionNames[tab.connectionId]}</span>}
+                    <span className="truncate">{tab.name}</span>
+                  </span>
                   {isActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
                 </button>
                 {tabs.length > 1 && (
                   <button
                     aria-label={`Close ${tab.name}`}
                     onClick={(e) => { e.stopPropagation(); onCloseTab(tab.id) }}
-                    className="grid h-4 w-4 place-items-center rounded text-text-4 opacity-0 hover:bg-surface-4 hover:text-text-1 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="grid h-4 w-4 shrink-0 place-items-center rounded text-text-4 opacity-0 hover:bg-surface-4 hover:text-text-1 group-hover:opacity-100 group-focus-within:opacity-100"
                   >
                     <X size={11} />
                   </button>
@@ -302,14 +326,15 @@ export function QueryEditor(props: QueryEditorProps) {
           </button>
         </div>
 
-        <div className="flex flex-none items-center gap-1">
+        <div className="db-query-actions flex min-w-0 flex-wrap items-center gap-1">
           {props.connectionNames && Object.keys(props.connectionNames).length > 1 && (
             <select
               aria-label="Connection"
+              title={props.connectionNames[props.connectionId]}
               value={props.connectionId}
               disabled={running}
               onChange={(e) => props.onSelectConnection(e.target.value)}
-              className="h-7 max-w-[160px] truncate rounded-md border border-border-2 bg-surface-1 px-2 text-[11.5px] text-text-2"
+              className="h-7 min-w-0 max-w-[160px] truncate rounded-md border border-border-2 bg-surface-1 px-2 text-[11.5px] text-text-2"
             >
               {Object.entries(props.connectionNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>

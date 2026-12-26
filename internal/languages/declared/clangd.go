@@ -29,36 +29,46 @@ const (
 )
 
 // clangdArguments adds the flags that let clangd understand a project with no compilation database.
-// A project that has its own database, a .clangd config or a compile_flags.txt is left untouched.
-func clangdArguments(root, toolsRoot string, args []string) []string {
+// A project that has its own database, a .clangd config or a compile_flags.txt is left untouched; a
+// CMake project gets the database CMake itself exports. projectRoot is the opened folder, root the unit.
+func clangdArguments(projectRoot, root, toolsRoot string, args []string) []string {
 	arguments := append(append([]string(nil), args...), "--enable-config")
-	if root == "" || hasClangProjectConfig(root) || !hasImplicitIntSource(root) {
+	if root == "" || hasClangProjectConfig(projectRoot, root) {
 		return arguments
 	}
-	directory, err := writeClangdFallback(root, toolsRoot)
+	for _, build := range cmakeBuildDirectories(root) {
+		if exists(filepath.Join(build, compilationDatabase)) {
+			// clangd looks in build/ by itself, not in cmake-build-debug/ or out/.
+			return append(arguments, "--compile-commands-dir="+build)
+		}
+	}
+	directory, err := clangdCacheDirectory(root, toolsRoot)
 	if err != nil {
+		return arguments
+	}
+	if flags := cmakeDatabase(root, filepath.Join(directory, "cmake")); flags != nil {
+		return append(arguments, flags...)
+	}
+	if !hasImplicitIntSource(root) || writeClangdFallback(directory) != nil {
 		return arguments
 	}
 	return append(arguments, "--compile-commands-dir="+directory)
 }
 
-// hasClangProjectConfig reports whether the project already says how to compile its sources.
-func hasClangProjectConfig(root string) bool {
-	for _, name := range []string{"compile_commands.json", "compile_flags.txt", ".clangd"} {
-		if info, err := os.Stat(filepath.Join(root, name)); err == nil && !info.IsDir() {
-			return true
+// hasClangProjectConfig reports whether the unit, or a folder above it in the opened project, already
+// says how to compile its sources. clangd finds these files by itself.
+func hasClangProjectConfig(projectRoot, root string) bool {
+	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
+		for _, name := range []string{compilationDatabase, "compile_flags.txt", ".clangd"} {
+			if exists(filepath.Join(directory, name)) {
+				return true
+			}
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory || projectRoot == "" || project.EnsureWithin(projectRoot, parent) != nil {
+			return false
 		}
 	}
-	// CMake puts the database in its build folder, often one of these.
-	for _, directory := range []string{"build", "out", "cmake-build-debug", "cmake-build-release"} {
-		if info, err := os.Stat(filepath.Join(root, directory, "compile_commands.json")); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	if matches, _ := filepath.Glob(filepath.Join(root, "cmake-build-*", "compile_commands.json")); len(matches) > 0 {
-		return true
-	}
-	return false
 }
 
 // hasImplicitIntSource scans a bounded number of C sources for a definition without a return type.
@@ -105,9 +115,9 @@ func readHead(path string, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, limit))
 }
 
-// writeClangdFallback keeps the generated compile_flags.txt in adOmnia's own folders, never in the
-// project: the project is not modified and the flags disappear with adOmnia's cache.
-func writeClangdFallback(root, toolsRoot string) (string, error) {
+// clangdCacheDirectory is the folder of root's generated files, in adOmnia's own folders and never in
+// the project: the project is not modified and the files disappear with adOmnia's cache.
+func clangdCacheDirectory(root, toolsRoot string) (string, error) {
 	base := toolsRoot
 	if base == "" {
 		cache, err := os.UserCacheDir()
@@ -119,16 +129,14 @@ func writeClangdFallback(root, toolsRoot string) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(filepath.Clean(root)))
 	directory := filepath.Join(base, "clangd", hex.EncodeToString(sum[:8]))
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		return "", err
-	}
+	return directory, os.MkdirAll(directory, 0o755)
+}
+
+func writeClangdFallback(directory string) error {
 	content := clangdFallbackFlag + "\n"
 	path := filepath.Join(directory, "compile_flags.txt")
 	if existing, err := os.ReadFile(path); err == nil && string(existing) == content {
-		return directory, nil
+		return nil
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return "", err
-	}
-	return directory, nil
+	return os.WriteFile(path, []byte(content), 0o644)
 }

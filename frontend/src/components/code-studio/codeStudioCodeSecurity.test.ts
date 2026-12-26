@@ -8,7 +8,7 @@ const finding = (overrides: Record<string, unknown>) => ({
 })
 
 const report = {
-  root: '/home/andrea/shop', filesScanned: 42, truncated: false,
+  root: '/home/devuser/shop', filesScanned: 42, truncated: false,
   rules: [
     { id: 'go/sql-injection', category: 'Injection', severity: 'high', title: 'SQL built from strings', description: 'Values can change the SQL.', remediation: 'Use placeholders.' },
     { id: 'secret/hardcoded', category: 'Secrets', severity: 'high', title: 'Hardcoded secret', description: 'Ends up in Git.', remediation: 'Rotate it.' },
@@ -67,6 +67,6 @@ describe('code security helpers', () => {
     expect(markdown).toContain('AKIA••••••••')
     expect(markdown).not.toContain('cache/key.go')
     expect(markdown).not.toContain('legacy/hash.go')
-    expect(markdown).not.toContain('/home/andrea')
+    expect(markdown).not.toContain('/home/devuser')
   })
 })

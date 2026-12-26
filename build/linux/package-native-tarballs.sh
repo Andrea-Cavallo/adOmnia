@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Build and package a portable Wails 3 Linux target.
-#   LINUX_VARIANT=gtk3 (default): GTK3/WebKitGTK 4.1, usable on LTS distributions.
-#   LINUX_VARIANT=gtk4: GTK4/WebKitGTK 6.0, the Wails 3 default. Recent distributions
-#   only, and the one Linux build that can open the native FluidUI windows (#421).
+# Build and package the portable Wails 3 GTK3/WebKitGTK 4.1 Linux target.
+# The Wails 3 default uses GTK4/WebKitGTK 6.0; GTK3 keeps the release usable
+# on supported LTS distributions and is the target used by the CI runners.
 set -euo pipefail
 
 VERSION="${1:?Usage: $0 <version> [artifact-suffix]}"
@@ -12,7 +11,6 @@ APP_NAME="${APP_NAME:-adomnia}"
 BUILD_DATE="${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 GIT_COMMIT="${GIT_COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}"
 COMPRESS_WITH_UPX="${COMPRESS_WITH_UPX:-0}"
-LINUX_VARIANT="${LINUX_VARIANT:-gtk3}"
 
 mkdir -p dist
 
@@ -100,12 +98,12 @@ package_tarball() {
 build_and_package() {
     local variant="$1"
     local readme_note="$2"
-    local build_tags="$3"
 
-    # The root build task also builds the Remote SSH helpers (linux/amd64 +
-    # linux/arm64) and stages them for embedding.
+    # The frontend is identical across variants, so build it once up front and
+    # only re-link the Go binary per target. The root build task also builds the
+    # Remote SSH helpers (linux/amd64 + linux/arm64) and stages them for embedding.
     VERSION="${VERSION}" BUILD_DATE="${BUILD_DATE}" GIT_COMMIT="${GIT_COMMIT}" \
-        LINUX_BUILD_TAGS="${build_tags}" \
+        LINUX_BUILD_TAGS="production gtk3" \
         wails3 task build
 
     if [[ "$COMPRESS_WITH_UPX" = "1" ]]; then
@@ -115,21 +113,6 @@ build_and_package() {
     package_tarball "$variant" "$readme_note"
 }
 
-case "$LINUX_VARIANT" in
-    gtk3)
-        build_and_package \
-            "gtk3-webkitgtk-4.1" \
-            "Built against GTK 3 and WebKitGTK 4.1 using the Wails 3 build tag gtk3." \
-            "production gtk3"
-        ;;
-    gtk4)
-        build_and_package \
-            "gtk4-webkitgtk-6.0" \
-            "Built against GTK 4 and WebKitGTK 6.0 (recent distributions). Opens the experimental native FluidUI windows with ADOMNIA_FLUIDUI=1." \
-            "production"
-        ;;
-    *)
-        echo "Unknown LINUX_VARIANT: ${LINUX_VARIANT} (expected gtk3 or gtk4)" >&2
-        exit 1
-        ;;
-esac
+build_and_package \
+    "gtk3-webkitgtk-4.1" \
+    "Built against GTK 3 and WebKitGTK 4.1 using the Wails 3 build tag gtk3."

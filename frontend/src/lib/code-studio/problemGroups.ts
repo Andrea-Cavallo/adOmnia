@@ -1,4 +1,4 @@
-import { languageName, unitForPath, unitLabel, type ProjectRef, type UnitRef } from './projectUnits'
+import { unitLanguageName, unitForPath, unitLabel, type ProjectRef, type UnitRef } from './projectUnits'
 
 /** Un file con i suoi problemi: la forma minima che serve a raggruppare (6.5). */
 export interface ProblemReportRef {
@@ -32,7 +32,7 @@ export function groupProblemReports<R extends ProblemReportRef>(project: Project
     groups.set(key, {
       key,
       label: unitLabel(project, unit),
-      language: { id: unit.language, name: languageName(unit.language) },
+      language: { id: unit.language, name: unitLanguageName(unit) },
       reports: [],
       count: 0,
     })

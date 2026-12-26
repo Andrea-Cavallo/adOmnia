@@ -3,7 +3,7 @@ import type { GoIDEVulnReport } from '@/lib/code-studio-api'
 import { countByLevel, frameLabel, frameLocation, upgradePreview, vulnLevel, vulnReportToMarkdown } from './codeStudioVulns'
 
 const report = {
-  modulePath: 'example.com/shop', moduleDirectory: '/home/andrea/shop', scannedAt: '2026-10-03T10:00:00Z',
+  modulePath: 'example.com/shop', moduleDirectory: '/home/devuser/shop', scannedAt: '2026-10-03T10:00:00Z',
   scannerVersion: 'v1.1.4', databaseUpdated: '2026-09-30T18:00:00Z', goVersion: 'go1.26.5',
   findings: [
     {
@@ -11,8 +11,8 @@ const report = {
       module: 'golang.org/x/net', foundVersion: 'v0.25.0', fixedVersion: 'v0.30.0', goModVersion: 'v0.25.0', level: 'called',
       symbols: ['Framer.ReadFrame'], dependencyPath: ['example.com/shop', 'github.com/acme/web', 'golang.org/x/net'], cvss: ['CVSS:3.1/AV:N/AC:L'],
       callPaths: [[
-        { function: 'Serve', package: 'example.com/shop/api', relative: 'api/handler.go', file: '/home/andrea/shop/api/handler.go', line: 41, inProject: true },
-        { function: 'ReadFrame', receiver: '*Framer', package: 'golang.org/x/net/http2', file: '/home/andrea/go/pkg/mod/golang.org/x/net@v0.25.0/http2/frame.go', line: 502, inProject: false },
+        { function: 'Serve', package: 'example.com/shop/api', relative: 'api/handler.go', file: '/home/devuser/shop/api/handler.go', line: 41, inProject: true },
+        { function: 'ReadFrame', receiver: '*Framer', package: 'golang.org/x/net/http2', file: '/home/devuser/go/pkg/mod/golang.org/x/net@v0.25.0/http2/frame.go', line: 502, inProject: false },
       ]],
     },
     { id: 'GO-2026-0002', summary: 'Path traversal', url: 'https://pkg.go.dev/vuln/GO-2026-0002', module: 'github.com/acme/archive', foundVersion: 'v1.4.0', fixedVersion: 'v1.4.2', level: 'imported' },
@@ -58,7 +58,7 @@ describe('vulnReportToMarkdown', () => {
     expect(markdown).toContain('1. `api.Serve` (api/handler.go:41) → `Framer.ReadFrame` (frame.go:502)')
     expect(markdown).toContain('Dependency path: example.com/shop → github.com/acme/web → golang.org/x/net')
     expect(markdown).toContain('> Crafted frames\n> exhaust memory.')
-    expect(markdown).not.toContain('/home/andrea')
+    expect(markdown).not.toContain('/home/devuser')
   })
 
   it('reports a clean scan', () => {

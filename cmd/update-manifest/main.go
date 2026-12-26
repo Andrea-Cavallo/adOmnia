@@ -69,9 +69,6 @@ func run(args []string, signingKey string) error {
 		case strings.Contains(base, "-windows-amd64-"):
 			platform = "windows"
 			arch = "amd64"
-		case strings.Contains(base, "-linux-amd64-gtk4-"):
-			platform = update.LinuxGTK4OS
-			arch = "amd64"
 		case strings.Contains(base, "-linux-amd64-"):
 			platform = "linux"
 			arch = "amd64"
@@ -93,7 +90,7 @@ func run(args []string, signingKey string) error {
 		}
 		manifest.Assets = append(manifest.Assets, update.Asset{Name: base, URL: "https://github.com/Andrea-Cavallo/adOmnia/releases/download/" + *version + "/" + base, SHA256: hex.EncodeToString(h.Sum(nil)), Size: n, OS: platform, Arch: arch})
 	}
-	if !hasCorePlatforms(manifest.Assets) {
+	if len(manifest.Assets) != 3 {
 		return fmt.Errorf("need all three platform update packages before signing")
 	}
 	payload, e := jsonutil.Marshal(manifest)
@@ -106,23 +103,4 @@ func run(args []string, signingKey string) error {
 		return fmt.Errorf("signing key does not match the app publisher identity")
 	}
 	return os.WriteFile(filepath.Join(*dir, "update-manifest.json"), raw, 0644)
-}
-
-// corePlatforms must each have a package; the GTK4 Linux package is extra.
-var corePlatforms = []string{"windows", "linux", "darwin"}
-
-func hasCorePlatforms(assets []update.Asset) bool {
-	for _, platform := range corePlatforms {
-		found := false
-		for _, asset := range assets {
-			if asset.OS == platform {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return false
-		}
-	}
-	return true
 }

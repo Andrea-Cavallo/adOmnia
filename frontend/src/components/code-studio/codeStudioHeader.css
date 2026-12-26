@@ -76,18 +76,55 @@
 .code-studio-tool-drawer-right .code-studio-tool-drawer-content { right: 0; }
 .code-studio-tool-drawer-content .code-studio-stripe { width: 36px; padding: 4px 0; }
 .code-studio-tool-drawer > summary:focus-visible, .code-studio-status-details > summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-.code-studio-status-details > summary { display: grid; width: 24px; height: 20px; place-items: center; cursor: pointer; list-style: none; border-radius: 3px; }
-.code-studio-status-details > summary:hover { background: var(--color-surface-3); }
-.code-studio-status-popover { position: fixed; bottom: 34px; right: 8px; z-index: 100; display: flex; width: min(320px, calc(100vw - 16px)); max-height: min(520px, calc(100vh - 80px)); flex-direction: column; overflow-y: auto; padding: 6px; border: 1px solid var(--color-border-2); border-radius: 6px; background: var(--gs-island); box-shadow: 0 12px 28px -12px rgb(0 0 0 / 0.45); font-size: 12.5px; }
-.code-studio-status-search { display: flex; height: 30px; flex-shrink: 0; align-items: center; gap: 6px; margin-bottom: 4px; padding: 0 8px; border: 1px solid var(--color-border-1); border-radius: 4px; background: var(--color-surface-1); color: var(--color-text-3); }
+/* Keep diagnostics and document controls stable as background tasks change. */
+.code-studio-statusbar {
+  display: flex; flex: none; align-items: center; min-width: 0; height: 32px; gap: 4px; padding: 0 8px;
+  color: var(--color-text-2); font-size: 11.5px; font-variant-numeric: tabular-nums;
+  background: var(--gs-island); border-top: 1px solid var(--color-border-1);
+}
+.gs-status-activity, .gs-status-group, .gs-document-status, .gs-diagnostics span {
+  display: flex; align-items: center; gap: 4px; white-space: nowrap;
+}
+.gs-status-activity { min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.gs-status-activity::-webkit-scrollbar { display: none; }
+.gs-status-group, .gs-document-status { border-left: 1px solid var(--color-border-2); padding-left: 6px; gap: 1px; }
+.gs-document-status { font: 11.5px var(--font-mono); }
+.gs-document-status select { background-color: transparent; field-sizing: content; cursor: pointer; }
+.gs-document-status select:last-child { max-width: 108px; }
+.gs-document-status select option { background: var(--color-surface-1); }
+.gs-server-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.code-studio-statusbar .gs-diagnostics { gap: 10px; font-weight: 600; }
+.code-studio-statusbar :is(.gs-status-group > button, .gs-diagnostics, .gs-document-status > button, .gs-document-status > select) { height: 24px; border-radius: 6px; }
+.code-studio-statusbar :is(button,select):focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.code-studio-status-details > summary {
+  display: flex; align-items: center; height: 24px; padding: 0 7px; gap: 5px;
+  cursor: pointer; list-style: none; border-radius: 6px; font-weight: 550; background: var(--color-surface-2);
+}
+.code-studio-status-details[open] > summary, .code-studio-status-details > summary:hover, .gs-document-status select:hover { background: var(--color-surface-3); color: var(--color-text-1); }
+.code-studio-status-details[open] > summary svg:last-child { transform: rotate(180deg); }
+.code-studio-statusbar[data-layout=small] :is([data-encoding], summary > svg:first-child) { display: none; }
+.code-studio-statusbar[data-layout=small] .gs-document-status select:last-child { max-width: 72px; }
+.code-studio-status-popover {
+  position: fixed; bottom: 38px; right: 8px; z-index: 100; width: min(390px, calc(100vw - 16px));
+  max-height: calc(100vh - 60px); overflow-y: auto; padding: 12px; border: 1px solid var(--color-border-2);
+  border-radius: 14px; background: var(--gs-island); box-shadow: 0 12px 32px -10px rgb(0 0 0 / 35%); font-size: 12px;
+}
+.code-studio-status-search { display: flex; height: 34px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--color-border-1); border-radius: 8px; background: var(--color-surface-1); color: var(--color-text-3); }
 .code-studio-status-search:focus-within { border-color: var(--color-accent); }
 .code-studio-status-search > input { min-width: 0; flex: 1; border: 0; background: transparent; color: var(--color-text-1); outline: none; }
-.code-studio-status-section { display: flex; flex-direction: column; padding: 2px 0; }
-.code-studio-status-section + .code-studio-status-section { border-top: 1px solid var(--color-border-1); margin-top: 2px; padding-top: 4px; }
-.code-studio-status-section > h4 { padding: 4px 8px 2px; color: var(--color-text-4); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.code-studio-status-section > [data-status-item] { display: flex; min-height: 28px; align-items: center; }
-.code-studio-status-section > [data-status-item] > button, .code-studio-status-section > [data-status-item] > [role=group] { height: 28px; width: 100%; justify-content: flex-start; padding-inline: 8px; }
+.code-studio-status-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+.code-studio-status-section > h4 { grid-column: 1/-1; padding: 2px 6px; color: var(--color-text-3); font: 600 10.5px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
+.code-studio-status-section > [data-status-item] { display: flex; min-width: 0; align-items: center; background: var(--color-surface-1); border-radius: 7px; }
+.code-studio-status-section [data-search^="language"], .code-studio-status-section [data-search^="go version"] { grid-column: 1/-1; }
+.code-studio-status-section [data-search^="go version"] > div { width: 100%; }
+.code-studio-status-section [data-status-item] > button, .code-studio-status-section [data-status-item] > [role=group], .code-studio-status-section [data-search^="go version"] > div > button {
+  min-height: 34px; width: 100%; justify-content: flex-start; padding-inline: 9px; border-radius: 7px; overflow: hidden; white-space: normal; text-align: left;
+}
+.code-studio-status-section [data-status-item] svg { flex: none; width: 14px; height: 14px; }
 .code-studio-status-section[hidden], [data-status-item][hidden] { display: none; }
+.code-studio-status-popover:has(section:not([hidden])) > .gs-status-empty { display: none; }
+.gs-status-empty { padding: 16px 6px 6px; color: var(--color-text-3); }
+@media (max-width: 380px) { .code-studio-status-section { grid-template-columns: minmax(0, 1fr); } }
 .code-studio-tool-drawer:not([open]) > .code-studio-tool-drawer-content, .code-studio-status-details:not([open]) > .code-studio-status-popover { display: none; }
 @container (max-width: 260px) {
   .code-studio-project-navigation > button .code-studio-navigation-label { display: none; }

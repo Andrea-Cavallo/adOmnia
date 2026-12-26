@@ -72,7 +72,6 @@ func (a *App) ListPanelWindows() []string {
 // FocusMainWindow brings the main adOmnia window to the front, for actions sent from a detached window.
 func (a *App) FocusMainWindow() {
 	if a.mainWindow != nil {
-		a.mainWindow.Show() // hidden behind the native shell (#421)
 		a.mainWindow.Restore()
 		a.mainWindow.Focus()
 	}

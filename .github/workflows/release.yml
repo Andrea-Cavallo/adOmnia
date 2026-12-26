@@ -177,73 +177,6 @@ jobs:
             dist/adomnia-*-linux-amd64-gtk3-webkitgtk-*.tar.gz.sha256
             dist/adomnia-*-linux-amd64-update.zip
 
-  # GTK4/WebKitGTK 6.0 needs a recent base: 24.04 has it, 22.04 does not. This is the
-  # one Linux build that opens the native FluidUI windows (#421).
-  build-linux-gtk4:
-    name: Linux · amd64 GTK4 tarball
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.ver.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag }}
-          persist-credentials: false
-
-      - name: Extract version
-        id: ver
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          TAG="${GITHUB_REF_NAME:-$INPUT_TAG}"
-          [[ "$TAG" != v* ]] && TAG="$INPUT_TAG"
-          echo "tag=$TAG"          >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}"  >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: '22.13.0'
-
-      - name: Install system dependencies
-        run: |
-          sudo rm -f /etc/apt/sources.list.d/*google* /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*
-          sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            libgtk-4-dev \
-            libwebkitgtk-6.0-dev \
-            pkg-config
-
-      - name: Install Wails
-        # Wails' default GTK4/WebKitGTK 6.0 backend.
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-
-      - name: Build Linux GTK4 tarball
-        env:
-          LINUX_VARIANT: gtk4
-        run: |
-          VER="${{ steps.ver.outputs.version }}"
-          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          BUILD_DATE="${BUILD_DATE}" GIT_COMMIT="${GITHUB_SHA}" \
-            bash build/linux/package-native-tarballs.sh "$VER"
-          ls -lh dist
-
-      - name: Package Linux updater
-        run: zip -j "dist/adomnia-${{ steps.ver.outputs.version }}-linux-amd64-gtk4-update.zip" bin/adomnia
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-amd64-gtk4
-          path: |
-            dist/adomnia-*-linux-amd64-gtk4-webkitgtk-*.tar.gz
-            dist/adomnia-*-linux-amd64-gtk4-webkitgtk-*.tar.gz.sha256
-            dist/adomnia-*-linux-amd64-gtk4-update.zip
-
 # ─────────────────────────────────────────────────────────────────────────────
 # MACOS · universal (arm64 + amd64 via lipo)
 # Builds both slices on the macOS runner, merges with lipo,
@@ -306,7 +239,7 @@ jobs:
 # ─────────────────────────────────────────────────────────────────────────────
   release:
     name: Publish Release
-    needs: [build-windows, build-linux, build-linux-gtk4, build-macos]
+    needs: [build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -351,7 +284,6 @@ jobs:
           cp adomnia-*-windows-amd64-setup.exe adomnia-windows-amd64-setup.exe
           cp adomnia-*-macos-universal.dmg adomnia-macos-universal.dmg
           cp adomnia-*-linux-amd64-gtk3-webkitgtk-4.1.tar.gz adomnia-linux-amd64-gtk3-webkitgtk-4.1.tar.gz
-          cp adomnia-*-linux-amd64-gtk4-webkitgtk-6.0.tar.gz adomnia-linux-amd64-gtk4-webkitgtk-6.0.tar.gz
 
       - name: Include installation scripts
         run: cp scripts/install.sh scripts/install.ps1 dist/
@@ -387,7 +319,6 @@ jobs:
           cd dist
           for pattern in 'adomnia-*-windows-amd64.exe' 'adomnia-*-windows-amd64-setup.exe' \
                          'adomnia-*-macos-universal.dmg' 'adomnia-*-linux-amd64-gtk3-webkitgtk-4.1.tar.gz' \
-                         'adomnia-*-linux-amd64-gtk4-webkitgtk-6.0.tar.gz' \
                          'update-manifest.json' 'adomnia-*.mcpb'; do
             if ! compgen -G "$pattern" > /dev/null; then
               echo "::error::release is missing $pattern"

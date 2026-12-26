@@ -27,7 +27,7 @@ export function CodeStudioDocumentStatus() {
   if (!document) return null
   if (document.image) return <span className="px-1 text-text-3">Image · read-only</span>
   return (
-    <div className="flex shrink-0 items-center gap-1" aria-label="Document settings">
+    <div className="gs-document-status" aria-label="Document settings">
       <select aria-label="Line ending" title={document.readOnly ? 'Read-only document' : 'Convert line endings (saved with the document)'} disabled={document.readOnly} value={document.lineEnding} className={CONTROL} onChange={async (event) => {
         const ending = event.currentTarget.value
         const { monaco } = await import('@/lib/monacoSetup')
@@ -45,7 +45,7 @@ export function CodeStudioDocumentStatus() {
         if (activeGoIDEDocument(useCodeStudioStore.getState())?.document.id !== document.id) return
         runCodeStudioEditorCommand('edit.gotoLine', monaco.Uri.parse(document.uri).with({ fragment: `session=${document.sessionId}` }).toString())
       }} className={`${CONTROL} tabular-nums hover:bg-surface-3`}>{cursor.line}:{cursor.column}</button>
-      <span title="Code Studio reads and saves text as UTF-8; other encodings are not supported" className="px-1 text-text-3">UTF-8</span>
+      <span data-encoding title="Code Studio reads and saves text as UTF-8; other encodings are not supported" className="px-1 text-text-3">UTF-8</span>
       <select aria-label="Editor language" title="Editor language mode" value={document.language} className={CONTROL} onChange={async (event) => {
         const language = event.currentTarget.value
         const { monaco } = await import('@/lib/monacoSetup')
