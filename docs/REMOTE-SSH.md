@@ -13,6 +13,7 @@ computer as a fallback.
 | [Keys, passwords and bastions](#keys-passwords-and-bastions) | Sign-in prompts, agent, ProxyJump, MFA |
 | [What is installed on the server](#what-is-installed-on-the-server) | Helper path, tools, updates |
 | [Working on a remote folder](#working-on-a-remote-folder) | Files, search, terminals, run, debug, Git, ports |
+| [Sending requests from the server](#sending-requests-from-the-server) | API Workspace, load tests, brokers and network tools over SSH |
 | [Reconnect, network loss, disconnect](#reconnect-network-loss-disconnect) | What survives a dropped link |
 | [Update and removal](#update-and-removal) | New versions, removing old helpers |
 | [Troubleshooting](#troubleshooting) | Errors by phase and what to do |
@@ -195,11 +196,55 @@ Everything below runs on the server, in the same Code Studio UI.
   program you run or debug are offered with **Forward…** and always ask first (URLs printed in a terminal are not
   suggested). Tunnels close with the folder or the connection.
 
+## Languages on the server
+
+Go, Java, Python, Rust and TypeScript/JavaScript (with HTML, CSS and JSON) work in a trusted remote folder: code
+intelligence, run, tests and debug all execute on the server. The runtime must be on the server, on the `PATH` of
+your login shell; adOmnia installs the rest under `~/.adomnia-server/tools` after showing the exact command.
+
+| Language | You provide on the server | adOmnia offers to install |
+| --- | --- | --- |
+| Java | JDK 21 or later, Maven or Gradle (or the wrapper of the project) | JDT LS with the Java debugger, test launcher, decompiler |
+| Python | Python 3 with `venv` | the language server; debugpy in the environment of the project |
+| Rust | `rustup` and a C linker | rust-analyzer, CodeLLDB |
+| TypeScript, JavaScript, HTML, CSS, JSON | Node.js 22 or later with `npm` | the language servers, js-debug |
+
+- An install that is interrupted, even by a lost connection, leaves no tool in use: start it again.
+- HTTP routes, gRPC services, topics and contracts found in the project appear in the command palette, in the lenses
+  above the handlers and in the Live Session, as for a local project. A service on the server becomes reachable once
+  you forward its port (*Forward :8080* in the Live Session, or the Ports panel): `{{service:name}}` then points to
+  the tunnel. SQL and Kafka capture work only for services of this computer.
+- **Debuggers and shared servers.** Every debugger listens on the loopback of the server only. The Java debug plugin
+  would take every network address: adOmnia loads a copy of it, made next to the download, that is bound to 127.0.0.1.
+
 **Not available in remote sessions** (the command is disabled and says why): Live Preview and web preview windows,
-Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, other
-languages (Java, Python, Rust, TypeScript), debuggers of other languages, extensions, container and devcontainer
+Go workspace start/stop/clean, linters and lint-on-save, Attach to Process and Connect to Remote Delve, the
+remaining languages (C/C++, C#, PHP…), OSGi, Camel and JVM monitor tools, extensions, container and devcontainer
 targets, the AI assistants and AI commit messages, Local File History, Create Gist and Reveal in File Explorer.
 The last four are a privacy decision, not a missing feature: see *What stays on this computer* below.
+
+## Sending requests from the server
+
+The status bar has a selector, **Requests: this computer**. Choose a connected server, or **Connect to an SSH host…**:
+no folder and no port to forward are needed. From then on these connections start from the server, which resolves the
+names itself, so `localhost` is the server and names or private addresses only the server can reach work as written.
+
+| Starts from the chosen server | Always starts from this computer |
+| --- | --- |
+| API Workspace: HTTP, GraphQL, SOAP, file uploads, parallel sends, collections, flows, OAuth2/OIDC tokens | Mock server and proxy: they listen here |
+| WebSocket, SSE, gRPC (reflection included) | Browser debugging |
+| Load tests | DNS tools and the list of listening ports |
+| Kafka, RabbitMQ, MQTT (`tcp://`, `ssl://`), Redis, NATS | Database Studio: each connection has its own **SSH tunnel** settings |
+| Port scan and CORS tester | AI, updates, Git, the command line and the MCP server |
+
+- The choice is for the whole app and every window, and is not kept after a restart. Open streams stay where they started.
+- If the server disconnects, the selector turns red and requests **fail**: they never leave from this computer instead.
+  **Reconnect** brings them back; choose *Requests: this computer* to send from here.
+- The hosts map still applies. The proxy of *Settings → Network* does not: it belongs to the network of this computer.
+  TLS is verified on this computer, end to end: the server only carries the encrypted bytes.
+- Load tests measure the time through the SSH link too, and share its bandwidth with the editor. A connection carries at
+  most 256 TCP connections at a time.
+- MQTT over WebSocket is refused with a message while a server is chosen.
 
 ## What stays on this computer
 
@@ -278,6 +323,8 @@ something only when you confirm a tool install (Go, gopls, Delve), and the comma
 No. The helper talks only through the stdin/stdout of your SSH session and listens on no port. It stops with the
 connection: at once when the channel closes, within 60 seconds when the network goes silent, and it stops the
 processes it started. Forwarded ports listen on `127.0.0.1` of this computer and reach only the server's own loopback.
+When you choose the server in the *Requests* selector, the helper opens TCP connections to the hosts of your requests,
+as your Linux user, like `ssh -W` would, also where `AllowTcpForwarding` is off.
 
 **Can adOmnia run whatever it wants on my server?**
 Only the allowlisted operations above, and only after you trust the folder for anything that executes. Once you do, a
@@ -338,7 +385,7 @@ Common causes seen in practice:
 | --- | --- |
 | Desktop | Windows 11 verified; macOS and Linux desktop clients not verified |
 | Server | Linux `amd64` and `arm64` only; no Windows servers, no 32-bit ARM |
-| Languages | Go only (gopls, Delve, `go`); other languages are local-only for now |
+| Languages | Go, Java, Python, Rust, TypeScript/JavaScript, HTML, CSS, JSON: see *Languages on the server* |
 | Files | UTF-8 text up to 16 MiB; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
 | Transport | The system OpenSSH client; no bundled `ssh`, no daemon, no manual tunnel setup |
 | Project | Never mounted, copied, cloned or synced; no local fallback for a remote session |

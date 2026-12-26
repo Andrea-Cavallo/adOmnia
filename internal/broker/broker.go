@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/httputil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -160,7 +161,7 @@ func rabbitPublishHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := amqp.DialConfig(req.Config.URL, amqp.Config{
-		Dial: amqp.DefaultDial(10 * time.Second),
+		Dial: amqpDial,
 	})
 	if err != nil {
 		httputil.JSONError(w, "connect failed: "+err.Error(), 502)
@@ -237,7 +238,7 @@ func rabbitConsumeHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := amqp.DialConfig(req.Config.URL, amqp.Config{
-		Dial: amqp.DefaultDial(10 * time.Second),
+		Dial: amqpDial,
 	})
 	if err != nil {
 		httputil.JSONError(w, "connect failed: "+err.Error(), 502)
@@ -348,6 +349,7 @@ func mqttClient(cfg MQTTConfig) (mqtt.Client, error) {
 	}
 	opts.SetConnectTimeout(10 * time.Second)
 	opts.SetAutoReconnect(false)
+	routeMQTT(opts)
 	client := mqtt.NewClient(opts)
 	token := client.Connect()
 	if !token.WaitTimeout(10 * time.Second) {
@@ -510,6 +512,7 @@ func redisClient(cfg RedisConfig) *redis.Client {
 		Password:    cfg.Password,
 		DB:          cfg.DB,
 		DialTimeout: 10 * time.Second,
+		Dialer:      netroute.Dialer(10 * time.Second),
 	})
 }
 
@@ -649,6 +652,9 @@ func natsConnect(cfg NATSConfig) (*nats.Conn, error) {
 	}
 	if cfg.Token != "" {
 		opts = append(opts, nats.Token(cfg.Token))
+	}
+	if netroute.ID() != "" { // the names are the ones of the server
+		opts = append(opts, nats.SetCustomDialer(netroute.NetDialer{Timeout: 10 * time.Second}), nats.SkipHostLookup())
 	}
 	return nats.Connect(url, opts...)
 }

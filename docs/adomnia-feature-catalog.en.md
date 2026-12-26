@@ -1129,6 +1129,8 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 
 ### J8. Remote SSH
 
+Languages on the server: Go, Java, Python, Rust and TypeScript/JavaScript with code intelligence, run, tests, debug and confirmed tool installs. HTTP routes of a remote project reach the API Workspace, Mock Server, OpenAPI and Live Session through the forwarded port.
+
 A folder on a Linux server opens as a Code Studio project; the project, toolchain, language server, debugger and Git stay on that server. Nothing is mounted, copied, cloned or synced, and there is no local fallback. Full guide: [docs/REMOTE-SSH.md](REMOTE-SSH.md).
 
 | ID | Feature | Description |
@@ -1144,6 +1146,7 @@ A folder on a Linux server opens as a Code Studio project; the project, toolchai
 | J8.9 | **Reconnect and network loss** | About 60 s of silence marks the connection failed; unsaved text stays and saves are refused until Reconnect. Reconnect reopens the same folders, re-sends breakpoints and never re-runs, re-saves, commits or pushes by itself; a lost save response is verified against the server before anything is resent. The helper stops its processes at once on a closed channel, within 60 s on a silent network. |
 | J8.10 | **Logs and errors** | Distinct errors per class (DNS, timeout, refused, changed key, auth, bootstrap, permissions, missing tool, conflict, disconnect), each with its phase and recovery action; per-connection logs with secrets masked, exportable to a file. |
 | J8.11 | **No copy of the server on this computer** | Reviewed subsystem by subsystem: no source cache, no local file history, no crash-recovery copy, no Quick Open or search index and no workspace graph for a remote folder; AI assistants, inline completion, AI commit messages and the agent panes are off for remote projects, and agents connected through MCP see only the projects of this computer. The desktop keeps profile, recents, trust, run configurations (no secret values) and breakpoints. Consequence: unsaved changes to a remote file survive a Reconnect, not a crash of the app. |
+| J8.12 | **Requests from the server** | A status bar selector makes API requests, WebSocket/SSE/gRPC, load tests, Kafka/RabbitMQ/MQTT/Redis/NATS, port scan and CORS tests start from a connected SSH server, with its DNS and its `localhost`; no folder or forwarded port needed. A lost connection makes requests fail, never leave from this computer |
 
 ---
 

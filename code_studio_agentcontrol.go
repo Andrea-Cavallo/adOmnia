@@ -86,6 +86,13 @@ func (g *GoIDE) agentControlRouter() *agentcontrol.Router {
 		}
 		return database.AgentConnectionsScoped(projectRoot)
 	}
+	router.Operations["ide_database_schema"] = agentcontrol.Typed(func(ctx context.Context, session string, args agentcontrol.SchemaRequest) (any, error) {
+		projectRoot, err := g.service.SessionRoot(session)
+		if err != nil {
+			return nil, err
+		}
+		return database.AgentSchemaScoped(ctx, projectRoot, args.ConnectionID, args.Schema)
+	})
 	agentcontrol.RegisterReview(router, g.agentReview)
 	g.onServiceEvent(func(event codestudio.EventEnvelope) {
 		if event.Type == "run.output" || event.Type == "debug.output" || event.Type == "run.finished" {

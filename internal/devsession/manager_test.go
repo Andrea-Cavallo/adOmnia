@@ -407,3 +407,28 @@ func TestNewListeningPortIgnoresStrangerSockets(t *testing.T) {
 		t.Fatalf("newListeningPort = %d, want 0: a stranger's socket must not be attributed", got)
 	}
 }
+
+// A service on a Remote SSH server is reached at the local end of its tunnel, never at its own port number.
+func TestServerPortIsReachedThroughItsTunnel(t *testing.T) {
+	local := 0
+	manager, _ := testManager(Hooks{Tunnel: func(session string, port int) (int, bool) { return local, session == "ssh~c~1" }})
+	manager.RunStartedIn("ssh~c~1", "r1", "main", "java", "", 0)
+	manager.Output("run", "r1", "stdout", "Tomcat started on port 8080 (http)\n")
+	session := manager.Snapshot().Sessions[0]
+	if session.Port != 0 || session.ServerPort != 8080 || manager.MatchURL("http://localhost:8080/x") != "" {
+		t.Fatalf("before the tunnel = %+v", session)
+	}
+	if err := manager.SetPort(session.ID, 9090); err == nil {
+		t.Fatal("a port that is not forwarded was accepted")
+	}
+	local = 18080
+	manager.TunnelsChanged()
+	if manager.MatchURL("http://localhost:18080/x") != session.ID {
+		t.Fatal("the tunnel does not lead to the service")
+	}
+	local = 0
+	manager.TunnelsChanged()
+	if manager.MatchURL("http://localhost:18080/x") != "" {
+		t.Fatal("still matched after the tunnel closed")
+	}
+}

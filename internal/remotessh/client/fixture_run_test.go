@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,12 +15,13 @@ type runEvents struct {
 	t      *testing.T
 	events chan map[string]any
 	output map[string]string
+	limit  time.Duration // of one wait; zero is a minute
 }
 
 // wait returns the payload of the first event of that type about that run, collecting output on the way.
 func (r *runEvents) wait(kind, id string, accept func(map[string]any) bool) map[string]any {
 	r.t.Helper()
-	deadline := time.After(time.Minute)
+	deadline := time.After(cmp.Or(r.limit, time.Minute))
 	for {
 		select {
 		case event := <-r.events:

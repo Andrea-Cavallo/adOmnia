@@ -1,3 +1,4 @@
+import { isRemoteSessionId } from './remoteSession'
 import type { LivePreviewReport, LivePreviewRequest } from '../livepreview-api'
 
 interface ConfigLike { kind?: string; language?: string; workingDirectory?: string; programArguments?: ReadonlyArray<string> | null }
@@ -7,9 +8,10 @@ const slash = (path: string) => path.replace(/\\/g, '/').replace(/^\.\/?/, '').r
 /**
  * Se la configurazione lancia lo script dev di un'app Node (`<pm> run dev`), Run deve aprire la Live Preview:
  * è la preview a possedere il dev server (URL, prontezza, proxy), non un secondo processo in console.
+ * In una sessione remota la preview non c'è: Run lancia lo script.
  */
-export function devServerPreviewRequest(config: ConfigLike | null | undefined, report: LivePreviewReport | null): LivePreviewRequest | null {
-  if (!config || config.kind !== 'command' || !report) return null
+export function devServerPreviewRequest(config: ConfigLike | null | undefined, report: LivePreviewReport | null, sessionId?: string): LivePreviewRequest | null {
+  if (!config || config.kind !== 'command' || !report || isRemoteSessionId(sessionId)) return null
   const [verb, script] = config.programArguments ?? []
   if (verb !== 'run' || !script) return null
   const directory = slash(config.workingDirectory ?? '')

@@ -792,6 +792,12 @@ export class Session {
     "port"?: number;
 
     /**
+     * ServerPort is set for a service on a Remote SSH server: Port is then the local end of its tunnel, 0 while
+     * the port is not forwarded.
+     */
+    "serverPort"?: number;
+
+    /**
      * PortSource is "env", "output", "listening" or "manual".
      */
     "portSource"?: string;
@@ -838,10 +844,10 @@ export class Session {
      * Creates a new Session instance from a string or object.
      */
     static createFrom($$source: any = {}): Session {
-        const $$createField11_0 = $$createType15;
+        const $$createField12_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pause" in $$parsedSource) {
-            $$parsedSource["pause"] = $$createField11_0($$parsedSource["pause"]);
+            $$parsedSource["pause"] = $$createField12_0($$parsedSource["pause"]);
         }
         return new Session($$parsedSource as Partial<Session>);
     }

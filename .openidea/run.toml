@@ -1,0 +1,45 @@
+[[configurations]]
+id = "user:go-build-adomnia"
+name = "go build adomnia"
+kind = "go"
+command = "go"
+args = ["build", "github.com/Andrea-Cavallo/adOmnia"]
+debug-adapter = "delve"
+params = { goKind = "build", runAfterBuild = "true", scope = "package", target = "github.com/Andrea-Cavallo/adOmnia" }
+
+[[configurations]]
+id = "user:go-build-adomnia-cmd-secscan"
+name = "go build adomnia/cmd/secscan"
+kind = "go"
+command = "go"
+args = ["build", "github.com/Andrea-Cavallo/adOmnia/cmd/secscan"]
+debug-adapter = "delve"
+params = { goKind = "build", runAfterBuild = "true", scope = "package", target = "github.com/Andrea-Cavallo/adOmnia/cmd/secscan" }
+
+[[configurations]]
+id = "user:go-build-adomnia-cmd-update-manifest"
+name = "go build adomnia/cmd/update-manifest"
+kind = "go"
+command = "go"
+args = ["build", "github.com/Andrea-Cavallo/adOmnia/cmd/update-manifest"]
+debug-adapter = "delve"
+params = { goKind = "build", runAfterBuild = "true", scope = "package", target = "github.com/Andrea-Cavallo/adOmnia/cmd/update-manifest" }
+
+[[configurations]]
+id = "user:go-build-example-com-adomnia-orders"
+name = "go build example.com/adomnia/orders"
+kind = "go"
+command = "go"
+args = ["build", "example.com/adomnia/orders"]
+cwd = "docs/examples/readme-service"
+debug-adapter = "delve"
+params = { goKind = "build", module = "docs/examples/readme-service", runAfterBuild = "true", scope = "package", target = "example.com/adomnia/orders" }
+
+[[configurations]]
+id = "user:go-build-github-com-andrea-cavallo-adomnia-cmd-benchseed"
+name = "go build github.com/Andrea-Cavallo/adOmnia/cmd/benchseed"
+kind = "go"
+command = "go"
+args = ["build", "github.com/Andrea-Cavallo/adOmnia/cmd/benchseed"]
+debug-adapter = "delve"
+params = { goKind = "build", runAfterBuild = "true", scope = "package", target = "github.com/Andrea-Cavallo/adOmnia/cmd/benchseed" }

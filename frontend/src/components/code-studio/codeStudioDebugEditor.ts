@@ -4,6 +4,7 @@ import { monaco, type Monaco } from '@/lib/monacoRef'
 import { evaluateGoIDEDebug, type GoIDEBreakpointState, type GoIDEDebugScope, type GoIDEDebugVariable } from '@/lib/code-studio-debug-api'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { activeDebugView, executionPoint, hasBreakpointOptions, hasLiveDebugger, useCodeStudioDebugStore, type GoIDEExecutionPoint } from '@/stores/codeStudioDebug'
+import { ideLanguageForEditor } from '../ide/languages'
 import { breakpointSummary, useCodeStudioBreakpointUi } from './codeStudioBreakpoints'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { useTrackedLineMarkers } from './codeStudioLineMarkers'
@@ -19,9 +20,9 @@ const INLINE_VALUE_GAP = '    '
 const IDENTIFIER = /[A-Za-z_][A-Za-z0-9_]*/
 const SELECTOR_BEFORE = /(?<![A-Za-z_])(?:[A-Za-z_][A-Za-z0-9_]*\.)+$/
 
-/** Solo i file Go e Java del progetto accettano breakpoint: fuori dal progetto il debugger non li risolverebbe. */
+/** Breakpoint nei file del progetto di un linguaggio con un debugger: fuori dal progetto non li risolverebbe. */
 export function canHoldBreakpoints(document: GoIDEEditorDocument | null): document is GoIDEEditorDocument {
-  return !!document && !document.document.external && /\.(go|java)$/.test(document.document.relativePath)
+  return !!document && !document.document.external && !!ideLanguageForEditor(document.document.language)?.canDebugRun
 }
 
 /** Classi del glifo: pallino, "?" per condizione e hit count, rombo per i logpoint, grigio se disattivato. */

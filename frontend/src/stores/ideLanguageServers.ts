@@ -1,5 +1,5 @@
-import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { create } from 'zustand'
+import { connectionOf } from '@/lib/code-studio/remoteSession'
 import { subscribeGoIDEEvents, type GoIDEEvent } from '@/lib/code-studio-api'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { languageServers, startLanguageServer, stopLanguageServer, previewServerInstall, installLanguageServer, type LanguageServerRunStatus } from '@/lib/ide-servers-api'
@@ -94,7 +94,9 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
       const current = serverEntry(get(), sessionId, languageId)
       if (current.state === 'ready' || current.state === 'starting' || current.state === 'missing' || current.state === 'crashed' || current.userStopped) return
       const session = useCodeStudioStore.getState().sessions.find((item) => item.id === sessionId)
-      if (isRemoteSessionId(sessionId) || session?.project.authorization !== 'tooling-permitted') return
+      // P6.1: a remote session starts its managed servers like a local one — on the server, through the same
+      // generic provider path. Only trust still gates it.
+      if (session?.project.authorization !== 'tooling-permitted') return
       setEntry(sessionId, languageId, { state: 'starting', error: undefined })
       try {
         const known = await languageServers(sessionId)
@@ -163,12 +165,13 @@ ${plan.note}`, confirmLabel: 'Install' })
         const names = run.languages.map((id) => ideLanguage(id)?.name ?? id).join(', ')
         if (succeeded) {
           studioToast(`Language server installed (${names})`, 'success')
-          // Gli strumenti stanno nella cartella di adOmnia, condivisa da tutte le sessioni: i server mancanti
-          // ora esistono ovunque, e i file aperti di quei linguaggi li avviano da soli.
-          set((state) => ({ servers: Object.fromEntries(Object.entries(state.servers).map(([session, entries]) => [session, Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, entry.state === 'missing' && run.languages.includes(id) ? { ...entry, state: 'stopped' as const, error: undefined } : entry]))])) }))
+          // Gli strumenti stanno nella cartella di adOmnia della macchina che li ha installati, condivisa dalle sue
+          // sessioni: lì i server mancanti ora esistono, e i file aperti di quei linguaggi li avviano da soli.
+          const sameMachine = (other: string) => connectionOf(other) === connectionOf(sessionId)
+          set((state) => ({ servers: Object.fromEntries(Object.entries(state.servers).map(([session, entries]) => [session, !sameMachine(session) ? entries : Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, entry.state === 'missing' && run.languages.includes(id) ? { ...entry, state: 'stopped' as const, error: undefined } : entry]))])) }))
           for (const document of useCodeStudioStore.getState().documents) {
             const languageId = serverLanguageForEditor(document.document.language)
-            if (languageId && run.languages.includes(languageId)) void get().ensureStarted(document.document.sessionId, languageId)
+            if (languageId && run.languages.includes(languageId) && sameMachine(document.document.sessionId)) void get().ensureStarted(document.document.sessionId, languageId)
           }
         } else {
           studioToast(`Installing the language server failed (${names}): see the Run console`, 'info')

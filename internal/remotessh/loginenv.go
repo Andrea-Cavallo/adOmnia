@@ -16,7 +16,13 @@ const (
 	loginEnvTimeout = 5 * time.Second
 )
 
-// adoptLoginEnvironment gives the helper the PATH and GO* variables of the user's login shell. sshd starts
+// languageHomes are the variables a profile uses to say where a language lives, besides GO*.
+var languageHomes = map[string]bool{
+	"JAVA_HOME": true, "MAVEN_HOME": true, "M2_HOME": true, "GRADLE_HOME": true, "GRADLE_USER_HOME": true,
+	"CARGO_HOME": true, "RUSTUP_HOME": true, "NVM_DIR": true, "NODE_PATH": true, "PYENV_ROOT": true,
+}
+
+// adoptLoginEnvironment gives the helper the PATH, GO* and languageHomes variables of the user's login shell. sshd starts
 // it with a bare PATH, so a Go added in ~/.profile or ~/.bashrc would look missing here while the terminal
 // finds it. It runs the user's own profile, so only after a folder is trusted.
 func adoptLoginEnvironment(ctx context.Context, shell string) error {
@@ -53,7 +59,7 @@ func parseLoginEnvironment(output string) map[string]string {
 	}
 	for line := range strings.SplitSeq(parts[1], "\n") {
 		name, value, ok := strings.Cut(line, "=")
-		if ok && (name == "PATH" || strings.HasPrefix(name, "GO")) {
+		if ok && (name == "PATH" || strings.HasPrefix(name, "GO") || languageHomes[name]) {
 			values[name] = value
 		}
 	}

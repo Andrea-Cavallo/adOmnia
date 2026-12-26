@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 )
 
 func TestLocateServerFindsRustAnalyzerInPath(t *testing.T) {
@@ -176,3 +178,23 @@ var errNotFound = &notFoundError{}
 type notFoundError struct{}
 
 func (*notFoundError) Error() string { return "not found" }
+
+// rustup puts a rust-analyzer proxy next to itself even when the component is not installed.
+func TestLocateServerTreatsRustupProxyWithoutComponentAsMissing(t *testing.T) {
+	bin, home := t.TempDir(), t.TempDir()
+	proxy := writeFile(t, bin, sdk.ExecutableName("rust-analyzer"), "")
+	writeFile(t, bin, sdk.ExecutableName("rustup"), "")
+	t.Setenv("RUSTUP_HOME", home)
+	writeFile(t, filepath.Join(home, "toolchains", "minimal-x", "bin"), sdk.ExecutableName("cargo"), "")
+	original := lookPath
+	lookPath = func(string) (string, error) { return proxy, nil }
+	defer func() { lookPath = original }()
+
+	if info := New().LocateServer(t.TempDir(), ""); info.Available || !strings.Contains(info.Error, "is not installed") {
+		t.Fatalf("proxy without component: %+v", info)
+	}
+	writeFile(t, filepath.Join(home, "toolchains", "stable-x", "bin"), sdk.ExecutableName("rust-analyzer"), "")
+	if info := New().LocateServer(t.TempDir(), ""); !info.Available || info.Binary != proxy {
+		t.Fatalf("proxy with component: %+v", info)
+	}
+}

@@ -6,6 +6,10 @@ The IDE is a flagship area: it must feel like a real IDE (fast, stable, never lo
 
 ---
 
+## Remote SSH dialog design
+
+Keep Remote SSH dialogs consistent with Connect to Host and Open Remote Folder. Reuse `CodeStudioModal` with `gs-nothing-soft` in `frontend/src/components/code-studio/codeStudioNothingDialogs.css`. Use Doto for headings, monospace for paths and hosts, theme tokens, restrained monochrome surfaces and rounded actions. Keep the circular close button visible at rest (40px target, 21px glyph). Icon-only buttons need zero padding and non-shrinking SVGs. Let short folder lists fit their content and scroll long lists. Check keyboard focus, light and dark skins, narrow windows and long paths when changing these dialogs.
+
 ## What it is
 
 **adOmnia IDE Platform + language adapters.** Code Studio is the host and composition root on top of a language-agnostic core. Go lives in `internal/languages/golang`; Java in `internal/languages/java` (JDT LS, JDK, Maven/Gradle, debug and JaCoCo); the web frontend languages (TypeScript/JavaScript, HTML, CSS, JSON) live in `internal/languages/web`, with the Live Server in `internal/ide/preview` (see `docs/LIVE-PREVIEW.md`); Python in `internal/languages/python` (basedpyright, pytest, debugpy). Rust in `internal/languages/rust` (Cargo, rustup toolchains, rust-analyzer, `cargo test`, CodeLLDB; see `mds/MULTILANGUAGE-IDE.md` §9.6); the declared rows (C/C++, C#, F#, PHP, Swift, …) in `internal/languages/declared`. The original 12-phase migration is complete; feature code still leaving the host follows `docs/architecture/ide-package-rules.md`.

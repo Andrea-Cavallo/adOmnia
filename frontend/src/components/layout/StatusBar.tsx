@@ -18,6 +18,8 @@ const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light
 const HubContext = lazy(() => import('./HubStudio').then(m => ({ default: m.HubContext })))
 const ResourceStatus = lazy(() => import('./ResourceStatus').then((module) => ({ default: module.ResourceStatus })))
 
+const RequestRoutePicker = lazy(() => import('./RequestRoutePicker').then((module) => ({ default: module.RequestRoutePicker })))
+
 const quickButton = (active: unknown) => cn('h-6 px-2 gap-1.5 flex items-center justify-center rounded transition-colors', active ? 'bg-surface-3 text-accent' : 'text-text-4 hover:bg-surface-3 hover:text-text-2')
 
 export function StatusBar() {
@@ -122,6 +124,8 @@ export function StatusBar() {
         {saveError && <span className="text-error">{tr('Save error:')} {saveError}</span>}
       </div>
       <div className="flex items-center gap-2">
+        <Suspense fallback={null}><RequestRoutePicker /></Suspense>
+        <span className="h-3 w-px bg-border-2" />
         {/* Mock running indicator — click to navigate */}
         {mockRunning && (
           <button

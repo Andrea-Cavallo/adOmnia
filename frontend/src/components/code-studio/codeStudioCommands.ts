@@ -40,7 +40,7 @@ export type CodeStudioCommandId =
   | 'debug.debug' | 'debug.toggleBreakpoint' | 'debug.resume' | 'debug.pause' | 'debug.stepOver' | 'debug.stepInto' | 'debug.stepOut'
   | 'debug.stop' | 'debug.restart' | 'view.debug' | 'debug.attach' | 'debug.remote'
   | 'debug.viewBreakpoints' | 'debug.runToCursor' | 'debug.muteBreakpoints'
-  | 'vcs.commit' | 'vcs.history' | 'vcs.lineHistory' | 'vcs.annotate' | 'vcs.resolveConflicts' | 'vcs.gitStudio'
+  | 'vcs.pull' | 'vcs.push' | 'vcs.fetch' | 'vcs.commit' | 'vcs.history' | 'vcs.lineHistory' | 'vcs.annotate' | 'vcs.resolveConflicts' | 'vcs.gitStudio'
   | 'tools.services' | 'tools.httpRequest' | 'tools.openInApiWorkspace' | 'tools.plugins' | 'tools.extensions' | 'tools.aiHub' | 'tools.copilot' | 'tools.copilotChat' | 'tools.milkChat' | 'tools.claudeChat' | 'tools.reviewAgentChanges' | 'tools.copilotCompletions' | 'tools.dependencyGraph' | 'tools.adrLinks' | 'tools.runtimeEnrichment'
   | 'help.shortcuts'
 
@@ -69,6 +69,8 @@ export interface CodeStudioCommand {
   separatorBefore?: boolean
   /** Linguaggio che deve essere registrato nel backend: lo dichiarano le contribuzioni di linguaggio. */
   requires?: { language: string }
+  /** Funziona anche in una sessione Remote SSH: tutto ciò che chiama gira sul server (internal/remotessh, SessionMethods). */
+  remote?: boolean
 }
 
 export const CODE_STUDIO_MENUS: ReadonlyArray<{ id: CodeStudioMenuId; label: string }> = [
@@ -290,6 +292,9 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'tools.adrLinks', menu: 'tools', label: 'Architecture Decisions…' },
   { id: 'tools.runtimeEnrichment', menu: 'tools', label: 'Runtime Enrichment…' },
   { id: 'vcs.commit', menu: 'git', label: 'Commit…', binding: { key: 'k', mod: true, shift: true } },
+  { id: 'vcs.pull', menu: 'git', label: 'Pull' },
+  { id: 'vcs.push', menu: 'git', label: 'Push…' },
+  { id: 'vcs.fetch', menu: 'git', label: 'Fetch' },
   { id: 'vcs.history', menu: 'git', label: 'Show File History…' },
   { id: 'vcs.lineHistory', menu: 'git', label: 'Show History for Selection…' },
   { id: 'vcs.annotate', menu: 'git', label: 'Annotate with Git Blame' },
@@ -425,6 +430,7 @@ export interface CodeStudioCommandContext {
   /** Il progetto ha solo unità web (nessun modulo Go): ▶ Run avvia la Live Preview. */
   webOnly?: boolean
   /** Il progetto ha almeno un modulo Go; false = i comandi `go build/test/vet` non hanno nulla da fare. */
+  buildNeedsGo?: boolean
   hasGo?: boolean
 }
 
@@ -434,13 +440,13 @@ const GO_ONLY_RUN_COMMANDS = new Set<CodeStudioCommandId>([
   'run.benchPackage', 'run.testCoverage', 'run.testRace', 'run.runRace', 'run.testChanged',
 ])
 
-const NO_PROJECT = 'Open a Go project first'
-const NOT_TRUSTED = 'Trust this project to allow local Go tools'
+const NO_PROJECT = 'Open a project first'
+const NOT_TRUSTED = 'Trust this project to run project tools'
 const GOPLS_MISSING = 'Install gopls first (Go → Install gopls…)'
-const LSP_NOT_READY = 'Waiting for gopls (Go → Start Language Server)'
+const LSP_NOT_READY = 'Waiting for the language server'
 
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
-  if (!context.hasEditor) return 'Open a Go file first'
+  if (!context.hasEditor) return 'Open a file first'
   return context.lspState === 'ready' ? true : LSP_NOT_READY
 }
 
@@ -450,6 +456,9 @@ function runAvailability(context: CodeStudioCommandContext): true | string {
   if (context.remoteSession && !context.toolchainReady) return 'Go is not available on the server: click the SSH indicator in the status bar to install it or set its path'
   return context.toolchainReady ? true : 'Detect or install a Go SDK first'
 }
+
+/** Run and debug of any language: only a project with Go code needs the Go SDK for them. */
+const ANY_LANGUAGE_RUN_COMMANDS = new Set<CodeStudioCommandId>(['run.run', 'run.context', 'run.rerunFailedTests', 'debug.debug'])
 
 /** Calcola se un comando è eseguibile nello stato corrente e, se no, perché. */
 const MAIN_WINDOW_ONLY = new Set<CodeStudioCommandId>(['file.openProject', 'file.newProject', 'tools.services', 'tools.httpRequest', 'tools.plugins', 'view.apiWorkspaceSplit'])
@@ -471,15 +480,20 @@ function windowAvailability(id: CodeStudioCommandId, context: CodeStudioCommandC
 
 const REQUIRED_LANGUAGE = new Map(CODE_STUDIO_COMMANDS.flatMap((command) => command.requires ? [[command.id, command.requires.language] as const] : []))
 
-/** Commands a Remote SSH session supports in this phase (files, editing, views, navigation, Go code intelligence, run, test and debug, Git, the connection). */
-const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.', 'nav.', 'code.', 'debug.', 'go.lsp']
+/** Families of commands of every project that work on a server too; a language declares its own with `remote`. */
+const REMOTE_PREFIXES = ['file.', 'edit.', 'view.', 'remote.', 'help.', 'window.', 'run.', 'vcs.', 'nav.', 'code.', 'debug.']
+const REMOTE_COMMANDS = new Set(CODE_STUDIO_COMMANDS.filter((command) => command.remote).map((command) => command.id))
 /** Commands that work on this computer (Compose detection, snapshots, linters, its processes and debug servers). */
 const REMOTE_BLOCKED = new Set<CodeStudioCommandId>([
   'run.startWorkspace', 'run.stopWorkspace', 'run.cleanWorkspace', 'run.openWorkspaceApi', 'run.openWorkspaceLogs', 'run.runtimeSnapshots', 'run.analyzeStartup',
   'code.changeImpact', 'code.quality', 'code.lint', 'code.lintChanged', 'code.lintConfig', 'code.lintOnSave', 'code.lintBaseline', 'code.lintBaselineClear',
   'debug.attach', 'debug.remote',
 ])
-export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions yet: this runs on the server in a later phase'
+export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions: this works on the files and programs of this computer'
+/** The languages without `remoteDebug`. */
+export const REMOTE_NO_DEBUGGER = 'The debugger of this language does not run on a Remote SSH server'
+/** Live Preview serves the files and opens the ports of this computer. */
+export const REMOTE_NO_PREVIEW = 'Not available in Remote SSH sessions: Live Preview serves files of this computer. Run the dev server and forward its port from the Ports panel'
 /** Privacy (P5.4): the versions of a file would be a copy of the server's source on this computer. */
 const REMOTE_NO_LOCAL_COPY = 'Not available in Remote SSH sessions: adOmnia keeps no copy of the files of a server on this computer'
 
@@ -488,8 +502,9 @@ function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, aut
   if (!remoteSession) return null
   if (id === 'file.localHistory') return REMOTE_NO_LOCAL_COPY
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
+  if (id.startsWith('preview.')) return REMOTE_NO_PREVIEW
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
-  return id === 'go.trust' || id === 'go.tidy' || id === 'go.installDelve' || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
+  return REMOTE_COMMANDS.has(id) || REMOTE_PREFIXES.some((prefix) => id.startsWith(prefix)) ? null : REMOTE_UNAVAILABLE
 }
 
 export function commandAvailability(id: CodeStudioCommandId, context: CodeStudioCommandContext): true | string {
@@ -508,7 +523,8 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (remote !== null) return remote
   if (!context.hasSession) return NO_PROJECT
   if (GO_ONLY_RUN_COMMANDS.has(id) && context.hasGo === false) return 'This command runs the Go toolchain; the project has no Go module (Java menu has Maven/Gradle builds)'
-  if (id === 'run.run' && context.webOnly && context.remoteSession) return REMOTE_UNAVAILABLE // Live Preview
+  if (id === 'run.build' && !(context.buildNeedsGo ?? context.hasGo ?? true)) return context.authorized ? true : NOT_TRUSTED
+  if (context.hasGo === false && ANY_LANGUAGE_RUN_COMMANDS.has(id)) return context.authorized ? true : NOT_TRUSTED
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installer') return true
@@ -547,7 +563,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     return context.linterAvailable ? true : 'Install golangci-lint or staticcheck (Go menu)'
   }
   if (id === 'code.typeHints') return context.inlayHints ? true : 'Turn on Inlay Hints first'
-  if (id === 'code.semanticHighlighting' || id === 'code.inlayHints') return context.lspState === 'ready' && !context[id === 'code.inlayHints' ? 'inlayHintsSupported' : 'semanticTokensSupported'] ? 'The running gopls does not provide this feature' : true
+  if (id === 'code.semanticHighlighting' || id === 'code.inlayHints') return context.lspState === 'ready' && !context[id === 'code.inlayHints' ? 'inlayHintsSupported' : 'semanticTokensSupported'] ? 'The active language server does not provide this feature' : true
   if (id.startsWith('code.') && ['code.formatOnSave', 'code.importsOnSave', 'code.gofumpt', 'code.staticcheck', 'code.vulncheck', 'code.lintOnSave'].indexOf(id) < 0) return semanticAvailability(context)
   switch (id) {
     case 'file.save': return context.activeDocumentDirty ? true : 'No unsaved changes in this file'
@@ -562,6 +578,9 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'file.localHistory': return context.hasEditor ? true : 'Open a file first'
     case 'tools.httpRequest': return context.hasEditor ? true : 'Open a Go file with route registrations first'
     case 'tools.openInApiWorkspace': return context.hasEditor ? true : 'Open a handler first'
+    case 'vcs.pull':
+    case 'vcs.push':
+    case 'vcs.fetch': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.authorized ? true : NOT_TRUSTED
     case 'vcs.commit': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.vcsChanges > 0 ? true : 'No local changes to commit'
     case 'vcs.resolveConflicts': return !context.vcsAvailable ? 'The project is not in a Git repository' : context.vcsConflicts > 0 ? true : 'No conflicted files'
     case 'vcs.history':
@@ -616,10 +635,10 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'debug.attach':
     case 'go.installDelve': return runAvailability(context)
     case 'debug.remote': return context.authorized ? true : NOT_TRUSTED
-    case 'debug.toggleBreakpoint': return context.hasEditor ? true : 'Open a Go file first'
+    case 'debug.toggleBreakpoint': return context.hasEditor ? true : 'Open a file first'
     case 'debug.viewBreakpoints':
     case 'debug.muteBreakpoints': return true
-    case 'debug.runToCursor': return context.debugState !== 'stopped' ? 'The debugger is not paused' : context.hasEditor ? true : 'Open a Go file first'
+    case 'debug.runToCursor': return context.debugState !== 'stopped' ? 'The debugger is not paused' : context.hasEditor ? true : 'Open a file first'
     case 'debug.resume':
     case 'debug.stepOver':
     case 'debug.stepInto':
@@ -639,7 +658,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'go.lspInstall':
     case 'go.installGolangci':
     case 'go.installStaticcheck': return runAvailability(context)
-    case 'run.restart': return context.restartable ? runAvailability(context) : 'Run or build first'
+    case 'run.restart': return context.restartable ? commandAvailability('run.run', context) : 'Run or build first'
     default: return true
   }
 }

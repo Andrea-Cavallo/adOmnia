@@ -34,9 +34,11 @@ func AgentQuery(parent context.Context, connectionID, query string, limit int) (
 	return AgentQueryScoped(parent, "", connectionID, query, limit)
 }
 
-// AgentQueryScoped come AgentQuery ma con scoping di progetto: se projectRoot è
-// valorizzato, la connessione deve avere ProjectRoot uguale (o la connessione deve
-// essere esplicitamente globale con ProjectRoot vuoto E projectRoot vuoto).
+// AgentQueryScoped come AgentQuery ma con scoping di progetto. Regole di accesso:
+//   - projectRoot vuoto (nessun progetto aperto): solo connessioni globali (ProjectRoot vuoto).
+//   - projectRoot valorizzato: solo connessioni con ProjectRoot uguale a projectRoot.
+//     Le connessioni personali (ProjectRoot vuoto) NON sono esposte all'agente di progetto.
+//
 // SECURITY(F-f9a4f13f25): senza scoping l'agente di un progetto leggeva tutte le
 // connessioni salvate, incluse quelle personali e di altri progetti.
 func AgentQueryScoped(parent context.Context, projectRoot, connectionID, query string, limit int) (any, error) {
@@ -52,6 +54,16 @@ func AgentQueryScoped(parent context.Context, projectRoot, connectionID, query s
 	// il progetto è valorizzato) vengono rifiutate.
 	if !connectionAllowedForProject(config, projectRoot) {
 		return nil, fmt.Errorf("connection is not shared with this project")
+	}
+	eng, engErr := engineFor(config.Driver)
+	if engErr != nil || !eng.Available {
+		return nil, fmt.Errorf("unsupported database driver: %s", config.Driver)
+	}
+	// NoSQL engines (document, key-value, search, wide-column) don't have
+	// database/sql read-only transactions: they go through their own runner
+	// with the same read-only classification as the console policy.
+	if eng.Kind != "sql" {
+		return agentQueryNoSQL(parent, config, eng, query, limit)
 	}
 	config, err = resolveCredentials(config)
 	if err != nil {
@@ -114,6 +126,48 @@ func AgentQueryScoped(parent context.Context, projectRoot, connectionID, query s
 	return map[string]any{"columns": columns, "rows": result, "limited": limited}, nil
 }
 
+// agentQueryNoSQL runs a read-only query on a NoSQL engine (MongoDB, Redis,
+// Elasticsearch, Cassandra) through the engine's own runner. The query is
+// classified with the same rules as the console policy: only read operations
+// are allowed, and the result is capped at 200 rows/documents.
+func agentQueryNoSQL(parent context.Context, config dbConnectionRequest, eng engine, query string, limit int) (any, error) {
+	if isWriteQuery(eng.ID, query) {
+		return nil, fmt.Errorf("agent queries support read-only operations only")
+	}
+	resolved, err := resolveCredentials(config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	resolved, tunnel, err := openTunnel(parent, resolved)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	defer tunnel.close()
+	start := time.Now()
+	var auditErr error
+	defer func() {
+		recordOperation("agent", dbQueryRequest{Connection: resolved, Query: query}, dbQueryResponse{}, auditErr, time.Since(start))
+	}()
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+	if limit <= 0 || limit > 200 {
+		limit = 200
+	}
+	req := dbQueryRequest{Connection: resolved, Query: query, Limit: limit, TimeoutMS: 10000}
+	resp, err := eng.run(ctx, req)
+	if err != nil {
+		auditErr = err
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	return map[string]any{
+		"columns":   resp.Columns,
+		"rows":      resp.Rows,
+		"limited":   resp.Limited,
+		"driver":    resp.Driver,
+		"documents": resp.Documents,
+	}, nil
+}
+
 // AgentConnections returns identifiers and driver names, never connection strings or credentials.
 func AgentConnections() (any, error) {
 	return AgentConnectionsScoped("")
@@ -135,11 +189,133 @@ func AgentConnectionsScoped(projectRoot string) (any, error) {
 		if !connectionAllowedForProject(config, projectRoot) {
 			continue
 		}
-		if eng, err := engineFor(config.Driver); err == nil && eng.Available && eng.Capabilities.ReadOnlyTransactions {
-			result = append(result, map[string]string{"id": config.ID, "driver": config.Driver})
+		eng, err := engineFor(config.Driver)
+		if err != nil || !eng.Available {
+			continue
 		}
+		// SQL engines need read-only transactions; NoSQL engines are read-only
+		// by classification (isWriteQuery) in agentQueryNoSQL.
+		if !eng.Capabilities.ReadOnlyTransactions && eng.Kind == "sql" {
+			continue
+		}
+		result = append(result, map[string]string{
+			"id":          config.ID,
+			"driver":      config.Driver,
+			"name":        config.Name,
+			"environment": config.environment(),
+			"database":    config.Database,
+			"kind":        eng.Kind,
+		})
 	}
 	return result, nil
+}
+
+// AgentSchema returns the tables, columns and keys of a saved connection.
+// It runs the same catalog queries as the Schema Explorer, read-only.
+func AgentSchema(parent context.Context, connectionID, schema string) (any, error) {
+	return AgentSchemaScoped(parent, "", connectionID, schema)
+}
+
+// AgentSchemaScoped come AgentSchema ma con scoping di progetto.
+func AgentSchemaScoped(parent context.Context, projectRoot, connectionID, schema string) (any, error) {
+	if strings.TrimSpace(connectionID) == "" {
+		return nil, fmt.Errorf("connectionId is required")
+	}
+	config, err := savedConfig(connectionID)
+	if err != nil {
+		return nil, fmt.Errorf("saved connection not found")
+	}
+	if !connectionAllowedForProject(config, projectRoot) {
+		return nil, fmt.Errorf("connection is not shared with this project")
+	}
+	eng, err := engineFor(config.Driver)
+	if err != nil || !eng.Available || !eng.Capabilities.Schemas {
+		return nil, fmt.Errorf("schema reading is not available for %s", config.Driver)
+	}
+	config, err = resolveCredentials(config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	config, tunnel, err := openTunnel(parent, config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	defer tunnel.close()
+	db, driver, err := openDatabase(config)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
+	defer cancel()
+
+	// List tables.
+	tablesQuery := listTablesQuery(driver)
+	if tablesQuery == "" {
+		return nil, fmt.Errorf("schema reading is not available for %s", driver)
+	}
+	var schemaArg any = schema
+	if driver == "oracle" && schema == "" {
+		schemaArg = nil
+	}
+	rows, err := db.QueryContext(ctx, tablesQuery, schemaArg)
+	if err != nil {
+		return nil, fmt.Errorf("%s", safeDatabaseError(err))
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("%s", safeDatabaseError(err))
+		}
+		tables = append(tables, name)
+	}
+	rows.Close()
+	if len(tables) > 500 {
+		tables = tables[:500]
+	}
+
+	// Columns and primary keys for each table.
+	type columnInfo struct {
+		Name       string `json:"name"`
+		Type       string `json:"type"`
+		Nullable   bool   `json:"nullable"`
+		PrimaryKey bool   `json:"primaryKey,omitempty"`
+	}
+	type tableSchema struct {
+		Name    string       `json:"name"`
+		Columns []columnInfo `json:"columns"`
+	}
+	result := make([]tableSchema, 0, len(tables))
+	colsQuery := tableColumnsQuery(driver)
+	for _, table := range tables {
+		entry := tableSchema{Name: table, Columns: []columnInfo{}}
+		if colsQuery != "" {
+			crows, err := db.QueryContext(ctx, colsQuery, schemaArg, table)
+			if err == nil {
+				for crows.Next() {
+					var c columnInfo
+					var nullable string
+					var def sql.NullString
+					var pk int
+					if err := crows.Scan(&c.Name, &c.Type, &nullable, &def, &pk); err == nil {
+						c.Nullable = !strings.EqualFold(nullable, "NO")
+						c.PrimaryKey = pk == 1
+						entry.Columns = append(entry.Columns, c)
+					}
+				}
+				crows.Close()
+			}
+		}
+		result = append(result, entry)
+	}
+	return map[string]any{
+		"connectionId": connectionID,
+		"driver":       driver,
+		"schema":       schema,
+		"tables":       result,
+	}, nil
 }
 
 // connectionAllowedForProject decide se una connessione è visibile all'agente

@@ -415,6 +415,7 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/engines", func(w http.ResponseWriter, _ *http.Request) { dbWriteJSON(w, engines) })
 	mux.HandleFunc("/database/query", databaseQueryHandler)
 	mux.HandleFunc("/database/table-info", databaseTableInfoHandler)
+	mux.HandleFunc("/database/table-objects", databaseTableObjectsHandler)
 	mux.HandleFunc("/database/apply", databaseApplyHandler)
 	mux.HandleFunc("/database/browse", databaseBrowseHandler)
 	mux.HandleFunc("/database/search", databaseSearchHandler)

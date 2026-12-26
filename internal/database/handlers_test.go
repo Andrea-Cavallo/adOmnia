@@ -445,13 +445,23 @@ func TestAgentConnectionsListsOnlySQLDriversWithoutSecrets(t *testing.T) {
 		dbConnectionRequest{ID: "pg", Driver: "postgres", DSN: "postgres://u:secret@h/d"},
 		dbConnectionRequest{ID: "lite", Driver: "sqlite", SQLitePath: "/x.db"},
 		dbConnectionRequest{ID: "mongo", Driver: "mongodb"},
+		dbConnectionRequest{ID: "db2", Driver: "db2"},
 	)
 	got, err := AgentConnections()
 	if err != nil {
 		t.Fatal(err)
 	}
 	list := got.([]map[string]string)
-	if len(list) != 2 || list[0]["id"] != "pg" || list[1]["driver"] != "sqlite" {
+	// postgres, sqlite (read-only transactions) and mongodb (NoSQL read-only by
+	// classification) are listed; db2 is not available.
+	if len(list) != 3 {
+		t.Fatalf("connections = %v", list)
+	}
+	ids := map[string]bool{}
+	for _, c := range list {
+		ids[c["id"]] = true
+	}
+	if !ids["pg"] || !ids["lite"] || !ids["mongo"] {
 		t.Fatalf("connections = %v", list)
 	}
 	encoded, _ := jsonutil.Marshal(list)
@@ -479,7 +489,7 @@ func TestAgentQueryRejectsMissingInputs(t *testing.T) {
 		{"", "SELECT 1", "required"},
 		{"x", " ", "required"},
 		{"absent", "SELECT 1", "not found"},
-		{"bad-driver", "SELECT 1", "Database operation failed"},
+		{"bad-driver", "SELECT 1", "unsupported database driver"},
 		{"locked", "SELECT 1", "Database operation failed"},
 	} {
 		if _, err := AgentQuery(context.Background(), tc.id, tc.query, 10); err == nil || !strings.Contains(err.Error(), tc.want) {

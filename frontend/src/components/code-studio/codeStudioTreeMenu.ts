@@ -1,3 +1,4 @@
+import { CODE_STUDIO_COMMANDS, commandShortcut, formatBinding, type CodeStudioCommandId } from './codeStudioCommands'
 import {
   Bug, ClipboardPaste, Copy, CopyPlus, Download, Ellipsis, FileCode2, FilePlus, FolderOpen, FolderPlus, GitBranch, GitCompare, KeyRound, Package, Pencil, Play, Radio, Scissors, Search, Send, Settings2, Trash2, Undo2, Wand2,
 } from 'lucide-react'
@@ -5,6 +6,11 @@ import type { ContextMenuItem } from '@/components/ui/ContextMenu'
 import type { GoIDEFileEntry } from '@/lib/code-studio-api'
 import { isApiCollectionCandidate, isPemCandidate } from './codeStudioFileHandoffs'
 import { isPythonDependencyManifest } from '@/lib/code-studio/pythonDependencyManifest'
+
+function shortcut(id: CodeStudioCommandId) {
+  const command = CODE_STUDIO_COMMANDS.find(item => item.id === id)
+  return command ? commandShortcut(command) : ''
+}
 
 export interface TreeMenuContext {
   /** C'è qualcosa negli appunti dell'albero da incollare. */
@@ -78,8 +84,8 @@ function newItem(entry: Entry, context: TreeMenuContext): ContextMenuItem {
 function copyReferenceItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   const isGoPackage = !entry || entry.directory || entry.name.endsWith('.go')
   return [
-    { id: 'copyAbsolutePath', label: 'Absolute Path', shortcut: 'Ctrl+Shift+C' },
-    ...(entry ? [{ id: 'copyRelativePath', label: 'Path From Project Root', shortcut: 'Ctrl+Alt+Shift+C' }] : []),
+    { id: 'copyAbsolutePath', label: 'Absolute Path', shortcut: formatBinding({ key: 'C', mod: true, shift: true }) },
+    ...(entry ? [{ id: 'copyRelativePath', label: 'Path From Project Root', shortcut: formatBinding({ key: 'C', mod: true, shift: true, alt: true }) }] : []),
     { id: 'copyFileName', label: entry?.directory === false ? 'File Name' : 'Folder Name' },
     ...(isGoPackage && context.hasGoModule ? [{ id: 'copyImportPath', label: 'Go Import Path' }] : []),
   ]
@@ -88,33 +94,28 @@ function copyReferenceItems(entry: Entry, context: TreeMenuContext): ContextMenu
 function clipboardItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   return [
     ...(entry ? [
-      { id: 'cut', label: 'Cut', icon: Scissors, shortcut: 'Ctrl+X', separatorBefore: true },
-      { id: 'copy', label: 'Copy', icon: Copy, shortcut: 'Ctrl+C' },
+      { id: 'cut', label: 'Cut', icon: Scissors, shortcut: formatBinding({ key: 'X', mod: true }), separatorBefore: true },
+      { id: 'copy', label: 'Copy', icon: Copy, shortcut: formatBinding({ key: 'C', mod: true }) },
     ] : []),
-    { id: 'paste', label: 'Paste', icon: ClipboardPaste, shortcut: 'Ctrl+V', separatorBefore: !entry, disabled: !context.canPaste, disabledReason: 'Copy or cut a file or folder first' },
+    { id: 'paste', label: 'Paste', icon: ClipboardPaste, shortcut: formatBinding({ key: 'V', mod: true }), separatorBefore: !entry, disabled: !context.canPaste, disabledReason: 'Copy or cut a file or folder first' },
     { id: 'copyReference', label: 'Copy Path', submenu: copyReferenceItems(entry, context) },
   ]
 }
 
 function refactorItem(entry: GoIDEFileEntry): ContextMenuItem | null {
   if (entry.directory) return { id: 'refactor', label: 'Refactor', icon: Wand2, submenu: [
-    { id: 'rename', label: 'Rename…', shortcut: 'Shift+F6' },
-    { id: 'moveDirectory', label: 'Move Directory…', shortcut: 'F6' },
-    { id: 'copyClasses', label: 'Copy Files…', shortcut: 'F5' },
-    { id: 'safeDelete', label: 'Safe Delete…', shortcut: 'Alt+Delete', disabled: true, disabledReason: 'Package-safe delete analysis is not available for directories yet' },
-    { id: 'migratePackages', label: 'Migrate Packages and Classes', disabled: true, disabledReason: 'No migration target is configured' },
+    { id: 'rename', label: 'Rename…', shortcut: formatBinding({ key: 'F2' }) },
+    { id: 'copyClasses', label: 'Copy Files…' },
   ] }
   if (!isGoFile(entry)) return null
   return { id: 'refactor', label: 'Refactor', icon: Wand2, submenu: [
-    { id: 'semanticRename', label: 'Rename Symbol…', shortcut: 'Shift+F6' },
+    { id: 'semanticRename', label: 'Rename Symbol…', shortcut: shortcut('code.rename') },
     { id: 'refactorThis', label: 'Refactor This…' },
     { id: 'moveToNewFile', label: 'Move to New File' },
     { id: 'moveSymbol', label: 'Move Symbol to Package…' },
-    { id: 'copyClasses', label: 'Copy File…', shortcut: 'F5' },
-    { id: 'safeDelete', label: 'Safe Delete…', shortcut: 'Alt+Delete', disabled: true, disabledReason: 'Use Find Usages before deleting a symbol' },
-    { id: 'migratePackages', label: 'Migrate Packages and Classes', disabled: true, disabledReason: 'No migration target is configured' },
-    { id: 'reformat', label: 'Reformat Code', shortcut: 'Ctrl+Alt+L', separatorBefore: true },
-    { id: 'optimizeImports', label: 'Optimize Imports', shortcut: 'Ctrl+Alt+O' },
+    { id: 'copyClasses', label: 'Copy File…' },
+    { id: 'reformat', label: 'Reformat Code', shortcut: shortcut('code.reformat'), separatorBefore: true },
+    { id: 'optimizeImports', label: 'Optimize Imports', shortcut: shortcut('code.organizeImports') },
   ] }
 }
 
@@ -122,20 +123,20 @@ function editItems(entry: Entry): ContextMenuItem[] {
   if (!entry) return []
   const refactor = refactorItem(entry)
   return [
-    { id: 'rename', label: 'Rename…', icon: Pencil, shortcut: 'Shift+F6', separatorBefore: true },
+    { id: 'rename', label: 'Rename…', icon: Pencil, shortcut: formatBinding({ key: 'F2' }), separatorBefore: true },
     { id: 'duplicate', label: 'Duplicate…', icon: CopyPlus },
     ...(refactor ? [refactor] : []),
-    { id: 'delete', label: 'Delete…', icon: Trash2, shortcut: 'Delete', danger: true },
+    { id: 'delete', label: 'Delete…', icon: Trash2, shortcut: formatBinding({ key: 'Delete' }), danger: true },
   ]
 }
 
 function findItem(entry: Entry): ContextMenuItem {
   const goFile = isGoFile(entry)
   return { id: 'find', label: 'Find', icon: Search, separatorBefore: true, submenu: [
-    ...(goFile ? [{ id: 'findUsages', label: 'Find Usages', shortcut: 'Alt+F7' }] : []),
+    ...(goFile ? [{ id: 'findUsages', label: 'Find Usages', shortcut: shortcut('nav.usages') }] : []),
     ...(entry && !entry.directory ? [] : [{ id: 'findInFolder', label: 'Find in Folder…' }]),
-    { id: 'findInFiles', label: 'Find in Files…', shortcut: 'Ctrl+Shift+F' },
-    { id: 'replaceInFiles', label: 'Replace in Files…', shortcut: 'Ctrl+Shift+R' },
+    { id: 'findInFiles', label: 'Find in Files…', shortcut: shortcut('nav.findInFiles') },
+    { id: 'replaceInFiles', label: 'Replace in Files…' },
     ...(goFile ? [{ id: 'inspectCode', label: 'Inspect Code…', separatorBefore: true }] : []),
   ] }
 }
@@ -165,7 +166,7 @@ function goItems(entry: Entry): ContextMenuItem[] {
 }
 
 function gitItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
-  const compare: ContextMenuItem[] = entry ? [{ id: 'compareWith', label: 'Compare With…', icon: GitCompare, shortcut: 'Ctrl+D', separatorBefore: !context.vcsAvailable }] : []
+  const compare: ContextMenuItem[] = entry ? [{ id: 'compareWith', label: 'Compare With…', icon: GitCompare, shortcut: formatBinding({ key: 'D', mod: true }), separatorBefore: !context.vcsAvailable }] : []
   if (!context.vcsAvailable) return compare
   const selectedPath = entry?.relativePath ?? ''
   const prefix = selectedPath ? `${selectedPath}/` : ''
@@ -174,7 +175,7 @@ function gitItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
   return [{
     id: 'git', label: 'Git', icon: GitBranch, separatorBefore: true,
     submenu: [
-      { id: 'gitCommit', label: 'Commit…' },
+      { id: 'gitCommit', label: 'Commit…', shortcut: shortcut('vcs.commit') },
       { id: 'gitPull', label: 'Pull' },
       { id: 'gitPush', label: 'Push…' },
       ...(entry ? [
@@ -233,8 +234,8 @@ function moreItem(entry: Entry, context: TreeMenuContext): ContextMenuItem {
     // Local History e Gist terrebbero o invierebbero una copia del sorgente del server: P5.4, mai in remoto.
     ...(isFile && !context.remote ? [{ id: 'localHistory', label: 'Local History…', separatorBefore: true }] : []),
     ...(isGoFile(entry) ? [
-      { id: 'toggleBookmark', label: 'Toggle Bookmark', shortcut: 'F11', separatorBefore: !isFile },
-      { id: 'showBookmarks', label: 'Show Bookmarks…', shortcut: 'Shift+F11' },
+      { id: 'toggleBookmark', label: 'Toggle Bookmark', shortcut: shortcut('nav.toggleBookmark'), separatorBefore: !isFile },
+      { id: 'showBookmarks', label: 'Show Bookmarks…', shortcut: shortcut('nav.bookmarks') },
     ] : []),
     ...(entry?.directory ? [{ id: 'markDirectory', label: 'Mark Directory As', separatorBefore: true, submenu: [
       { id: 'markSources', label: 'Sources Root' },

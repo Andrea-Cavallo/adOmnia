@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowRightToLine, ChevronLeft, ChevronRight, Columns2, Globe, Lock, Pin, RotateCcw, Rows2, SquareDashed, Trash2, X } from 'lucide-react'
+import { ArrowRightToLine, ChevronLeft, ChevronRight, Columns2, GitCommitHorizontal, Globe, Lock, Pin, RotateCcw, Rows2, SquareDashed, Trash2, X } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -13,7 +13,7 @@ interface CodeStudioEditorTabsProps {
   /** Azioni fisse a destra della riga: restano visibili anche quando le tab scorrono. */
   actions?: ReactNode
   /** Tab virtuale della Live Preview accanto ai file; assente se la preview non è in una tab. */
-  previewTab?: { active: boolean; label: string; onSelect: () => void; onClose: () => void }
+  previewTab?: { kind?: 'commit'; active: boolean; label: string; onSelect: () => void; onClose: () => void }
   /** Chiamata quando si seleziona un file: la tab della preview smette di essere quella attiva. */
   onSelectDocument?: () => void
 }
@@ -212,10 +212,10 @@ export function CodeStudioEditorTabs({ documents, activeId, onRequestClose, acti
         )
       })}
       {previewTab && (
-        <button type="button" role="tab" aria-selected={previewTab.active} onClick={previewTab.onSelect} className="code-studio-tab group" title="Live Preview">
-          <Globe size={13} className="shrink-0 text-text-3" aria-hidden="true" />
+        <button type="button" role="tab" aria-selected={previewTab.active} onClick={previewTab.onSelect} className="code-studio-tab group" title={previewTab.label}>
+          {previewTab.kind === 'commit' ? <GitCommitHorizontal size={15} aria-hidden /> : <Globe size={13} className="shrink-0 text-text-3" aria-hidden="true" />}
           <span className="truncate">{previewTab.label}</span>
-          <TabCloseButton label="Close Live Preview" onClose={previewTab.onClose} />
+          <TabCloseButton label={`Close ${previewTab.label}`} onClose={previewTab.onClose} />
         </button>
       )}
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={items(menu.document)} onSelect={(id) => run(id as TabAction, menu.document)} onClose={() => setMenu(null)} />}

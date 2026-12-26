@@ -39,7 +39,7 @@ func (m *Manager) detectPort(id string) {
 	for time.Now().Before(deadline) {
 		m.mu.Lock()
 		session, ok := m.sessions[id]
-		if !ok || session.EndedAt != nil || session.Port != 0 {
+		if !ok || session.EndedAt != nil || session.Port != 0 || session.ServerPort != 0 {
 			m.mu.Unlock()
 			return
 		}
@@ -93,15 +93,43 @@ func (m *Manager) portTaken(port int) bool {
 	return false
 }
 
+func (m *Manager) tunnel(session *Session, port int) (local int, remote bool) {
+	if m.hooks.Tunnel == nil {
+		return 0, false
+	}
+	return m.hooks.Tunnel(session.GoSessionID, port)
+}
+
+// TunnelsChanged follows the ports forwarded or closed for the services on Remote SSH servers.
+func (m *Manager) TunnelsChanged() {
+	m.mu.Lock()
+	var events []Event
+	for _, id := range m.order {
+		session := m.sessions[id]
+		if session.EndedAt != nil || session.ServerPort == 0 {
+			continue
+		}
+		if local, remote := m.tunnel(session, session.ServerPort); remote && local != session.Port {
+			session.Port = local
+			events = append(events, Event{Type: "service.updated", SessionID: id, Payload: cloneSession(session)})
+		}
+	}
+	m.mu.Unlock()
+	m.publish(events)
+}
+
 // setDetectedPort records a detected port unless one is already known.
 func (m *Manager) setDetectedPort(id string, port int, source string) {
 	m.mu.Lock()
 	session, ok := m.sessions[id]
-	if !ok || session.EndedAt != nil || session.Port != 0 {
+	if !ok || session.EndedAt != nil || session.Port != 0 || session.ServerPort != 0 {
 		m.mu.Unlock()
 		return
 	}
 	session.Port, session.PortSource = port, source
+	if local, remote := m.tunnel(session, port); remote {
+		session.Port, session.ServerPort = local, port
+	}
 	event := Event{Type: "service.updated", SessionID: id, Payload: cloneSession(session)}
 	m.mu.Unlock()
 	m.publish([]Event{event})

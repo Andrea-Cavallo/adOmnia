@@ -14,6 +14,24 @@ func stubCustomTemplatesRoot(t *testing.T, root string) {
 	t.Cleanup(func() { customTemplatesRoot = previous })
 }
 
+func TestRustTemplateCargo(t *testing.T) {
+	cargo, err := exec.LookPath("cargo")
+	if err != nil {
+		t.Skip("cargo unavailable")
+	}
+	parent := t.TempDir()
+	_, err = NewService(&memoryStore{}, nil).CreateProject(CreateProjectRequest{ParentPath: parent, Name: "demo.app", Template: "rust-cli"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An existing target folder: on Windows cargo renames a new one into place, which an antivirus can block.
+	cmd := exec.Command(cargo, "test", "--offline", "--target-dir", t.TempDir())
+	cmd.Dir = filepath.Join(parent, "demo.app")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("cargo test: %v\n%s", err, out)
+	}
+}
+
 func TestPackageNameFor(t *testing.T) {
 	cases := map[string]string{"example.com/hello-lib": "hellolib", "x/123": "lib123", "Foo": "foo", "a/-": "lib"}
 	for input, want := range cases {
@@ -119,6 +137,7 @@ func TestNonGoTemplatesCreateFilesWithoutGo(t *testing.T) {
 		"spring-boot-gradle": {"build.gradle", "settings.gradle", "README.md", ".gitignore", "src/main/resources/application.properties"},
 		"java-maven":         {"pom.xml", "README.md", ".gitignore"},
 		"quarkus-maven":      {"pom.xml", "README.md", ".gitignore", "src/main/resources/application.properties"},
+		"rust-cli":           {"Cargo.toml", "src/main.rs", "README.md", ".gitignore"},
 		"python-script":      {"main.py", "README.md", ".gitignore"},
 		"python-pytest":      {"pyproject.toml", "app.py", "tests/test_app.py", "README.md", ".gitignore"},
 	}

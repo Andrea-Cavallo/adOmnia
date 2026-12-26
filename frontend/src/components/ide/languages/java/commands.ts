@@ -7,6 +7,8 @@ export type JavaLanguageCommandId =
   | 'java.optimizeImports' | 'java.goToTest' | 'java.generate'
   | 'java.checkUpdates' | 'java.scanVulnerabilities' | 'java.selectJdk' | 'java.dependencyTree' | 'java.osgi' | 'java.osgiBuild' | 'java.osgiRun' | 'java.osgiDebug' | 'java.osgiExport' | 'java.osgiExportP2' | 'java.flowExplorer' | 'java.jvmMonitor' | 'java.springEndpoints' | 'java.springBeanGraph' | 'java.camelRoutes' | 'java.camelDebug'
 
+/** Work on a Remote SSH server too: see `CodeStudioCommand.remote`. */
+const REMOTE = new Set<string>(['java.runMain', 'java.debugMain', 'java.runTest', 'java.debugTest', 'java.springBootRun', 'java.installTestLauncher', 'java.installDecompiler', 'java.mvnCompile', 'java.mvnTest', 'java.mvnPackage', 'java.mvnCleanInstall', 'java.quarkusNative', 'java.optimizeImports', 'java.generate', 'java.goToTest', 'java.selectJdk', 'java.dependencyTree'])
 const requires = { language: JAVA_LANGUAGE_ID }
 
 /** Comandi Java: tutti nel menu "Java" (come "Go" per Go), visibili solo se il backend registra Java. */
@@ -42,4 +44,4 @@ export const JAVA_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'java.jvmMonitor', menu: 'java', label: 'JVM Monitor (heap, GC, JFR)…' },
   { id: 'java.checkUpdates', menu: 'java', label: 'Check for Updates (pom.xml)', separatorBefore: true },
   { id: 'java.scanVulnerabilities', menu: 'java', label: 'Scan Vulnerabilities (pom.xml)' },
-] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires }))
+] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires, remote: REMOTE.has(command.id) }))

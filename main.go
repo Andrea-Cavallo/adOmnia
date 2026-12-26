@@ -136,6 +136,7 @@ func main() {
 	collabService := NewCollab(goIDE.sessionRoot)
 	loadTest := NewLoadTest()
 	remoteSSH := NewRemoteSSH()
+	remoteSSH.follow(devSession, devContext)
 
 	var mainWindow *application.WebviewWindow
 	appOptions := application.Options{

@@ -15,6 +15,7 @@ export const JAVA_LANGUAGE_ID = 'java'
  */
 export const JAVA_LANGUAGE: IdeLanguageContribution = {
   id: JAVA_LANGUAGE_ID,
+  remoteDebug: true,
   liveTemplates: javaLiveTemplates,
   name: 'Java',
   icon: 'openjdk',

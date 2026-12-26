@@ -40,6 +40,7 @@ const CodeStudioCloseGuard = React.lazy(() => import('@/components/code-studio/C
 const DebugBar = React.lazy(() => import('@/components/devsession/DebugBar').then((module) => ({ default: module.DebugBar })))
 const DevSessionHost = React.lazy(() => import('@/components/devsession/DevSessionHost').then((module) => ({ default: module.DevSessionHost })))
 const DevLogOverlay = React.lazy(() => import('@/components/ui/DevLogOverlay').then((module) => ({ default: module.DevLogOverlay })))
+const RemoteSSHDialogHost = React.lazy(() => import('@/components/layout/RequestRoutePicker').then((module) => ({ default: module.RemoteSSHDialogHost })))
 const UpdateNotice = React.lazy(() => import('@/components/settings/UpdateNotice'))
 const ApiCodeLinkHost = React.lazy(() => import('@/components/api-code-link/ApiCodeLinkHost').then((module) => ({ default: module.ApiCodeLinkHost })))
 const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/DroppedDocumentReader'))
@@ -169,6 +170,7 @@ function App() {
         <ConfirmDialogHost />
         {firstStableFrame && <Suspense fallback={null}><CodeStudioCloseGuard /></Suspense>}
         {firstStableFrame && <Suspense fallback={null}><DevSessionHost /></Suspense>}
+        {firstStableFrame && <Suspense fallback={null}><RemoteSSHDialogHost /></Suspense>}
         {firstStableFrame && <Suspense fallback={null}><UpdateNotice /></Suspense>}
         {firstStableFrame && <Suspense fallback={null}><ApiCodeLinkHost /></Suspense>}
         {import.meta.env.DEV && devLogVisible && <Suspense fallback={null}><DevLogOverlay visible onClose={toggleDevTools} /></Suspense>}

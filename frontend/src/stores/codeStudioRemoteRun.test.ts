@@ -46,3 +46,18 @@ describe('a run ended by a lost connection', () => {
     expect(last?.sequence).toBeGreaterThan(0)
   })
 })
+
+describe('a run that ends before its start is answered', () => {
+  it('stays finished when the late answer still says running', async () => {
+    const running = { id: 'fast', sessionId: 'ssh~c~s', kind: 'build', status: 'running', command: 'go build', workingDirectory: '', startedAt: '', durationMillis: 0 }
+    const finished = { ...running, status: 'exited', exitCode: 0, durationMillis: 5 }
+    useCodeStudioStore.setState({ executions: [], consoleByRun: {} })
+    open('ssh~c~s', async () => true)
+    api.startGoIDERun.mockImplementationOnce(async () => {
+      useCodeStudioStore.getState().handleEvent({ version: 1, type: 'run.finished', sessionId: 'ssh~c~s', resourceId: 'fast', sequence: 1, timestamp: '', payload: finished })
+      return running
+    })
+    await useCodeStudioStore.getState().startRun('build')
+    expect(useCodeStudioStore.getState().executions).toEqual([finished])
+  })
+})

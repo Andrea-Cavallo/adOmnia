@@ -1,0 +1,66 @@
+# Remote SSH fixture target for the language tests (P6): sshd + the four runtimes a developer's server
+# would already have (JDK + Maven, Python, Node, Rust). adOmnia installs the IDE tools on top of them —
+# JDT LS, debugpy, the TypeScript server, rust-analyzer — which is exactly what the tests exercise.
+#
+# Dependencies are pre-warmed at build time (Maven plugins, npm packages, a Python environment) so a build or
+# a test run is offline and deterministic; only a tool install started from the app needs the network.
+# Debian 13: its JDK 21 is the oldest one JDT LS runs on.
+FROM debian:trixie-slim
+
+ARG NODE_MAJOR=22
+ARG RUST_VERSION=1.92.0
+ENV DEBIAN_FRONTEND=noninteractive
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# hadolint ignore=DL3008
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      openssh-server git ca-certificates procps vim-tiny curl gnupg xz-utils unzip \
+      openjdk-21-jdk-headless maven \
+      python3 python3-pip python3-venv \
+      build-essential \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --shell /bin/bash dev \
+ && mkdir -p /run/sshd \
+ && rm -f /etc/ssh/ssh_host_*
+
+# Node 22 from its own repository: Debian's is too old for `node --test` with TypeScript.
+# hadolint ignore=DL3008
+RUN curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" -o /tmp/node.sh \
+ && bash /tmp/node.sh \
+ && apt-get install -y --no-install-recommends nodejs \
+ && rm -rf /var/lib/apt/lists/* /tmp/node.sh
+
+COPY sshd_config /etc/ssh/sshd_config.d/fixture.conf
+COPY --chown=dev:dev seed-langs /home/dev
+COPY entrypoint-langs.sh /entrypoint-langs.sh
+RUN chmod 0755 /entrypoint-langs.sh
+
+# As the user would: rustup in the home folder, on PATH only through ~/.profile (sshd does not read it).
+USER dev
+RUN curl -fsSL https://sh.rustup.rs -o /tmp/rustup.sh \
+ && sh /tmp/rustup.sh -y --profile minimal --default-toolchain "${RUST_VERSION}" \
+ && rm -f /tmp/rustup.sh
+WORKDIR /home/dev/javaapp
+RUN mvn -q -B test && rm -rf target
+WORKDIR /home/dev/springapp
+RUN mvn -q -B test-compile && rm -rf target
+WORKDIR /home/dev/nodeapp
+RUN npm install --no-audit --no-fund
+WORKDIR /home/dev/pyapp
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir pytest==8.4.2
+WORKDIR /home/dev/fastapiapp
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir fastapi==0.121.0 uvicorn==0.38.0
+WORKDIR /home/dev
+RUN for project in javaapp springapp pyapp fastapiapp rustapp nodeapp; do \
+      git -C "$project" init -q -b main \
+      && git -C "$project" add -A \
+      && git -C "$project" -c user.name=fixture -c user.email=fixture@localhost commit -qm 'fixture seed' || exit 1; \
+    done
+
+# The entrypoint starts sshd, which needs root; the tests only sign in as dev.
+# hadolint ignore=DL3002
+USER root
+EXPOSE 22
+WORKDIR /
+ENTRYPOINT ["/entrypoint-langs.sh"]

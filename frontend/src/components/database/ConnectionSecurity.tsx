@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { FolderOpen } from 'lucide-react'
-import { pickFile } from '@/lib/fileDialogs'
+import { FolderOpen, X } from 'lucide-react'
+import { pickFile, pickFolder } from '@/lib/fileDialogs'
 import { isVaultRef } from '@/lib/vaultRefs'
 import { cn } from '@/lib/utils'
 import type { DbConnection, DbSshTunnel } from './dbShared'
@@ -27,6 +27,43 @@ export function ConnectionSecurity({ active, safeMode, production, onUpdate }: P
         <input type="checkbox" checked={safeMode} onChange={(e) => onUpdate({ safeMode: e.target.checked })} />
         Safe Mode{active.safeMode === undefined && production ? ' (on for Production)' : ''}
       </label>
+
+      <Section title="Agent access (MCP)">
+        <Field label="Project root">
+          <div className="flex gap-1">
+            <input
+              aria-label="Project root for agent access"
+              className={cn('dbc-input', 'min-w-0 flex-1 font-mono text-[11px]')}
+              value={active.projectRoot ?? ''}
+              onChange={(e) => onUpdate({ projectRoot: e.target.value || undefined })}
+              placeholder="empty = personal, not shared with agents"
+            />
+            <button
+              type="button"
+              className="dbc-btn"
+              aria-label="Browse project root"
+              onClick={() => void pickFolder('Project root shared with the agent').then((path) => { if (path) onUpdate({ projectRoot: path }) }).catch(() => undefined)}
+            >
+              <FolderOpen size={13} />
+            </button>
+            {active.projectRoot && (
+              <button
+                type="button"
+                className="dbc-btn"
+                aria-label="Clear project root"
+                onClick={() => onUpdate({ projectRoot: undefined })}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        </Field>
+        <p className="dbc-note">
+          {active.projectRoot
+            ? 'Shared with the MCP agent only when a Code Studio session has this project root. Read-only queries via ide_database_* tools.'
+            : 'Personal connection: not visible to MCP agents. Set a project root to share it read-only with the agent of that project.'}
+        </p>
+      </Section>
 
       {!local && (
         <Section title="TLS certificates">

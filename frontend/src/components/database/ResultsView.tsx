@@ -1,6 +1,6 @@
 import { useRowSelection, RowDetails, type Selection } from './DatabaseTools'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Columns3, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Columns3, Copy, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { detectCellType, inferColumnKind, highlightedJson, type DbResult } from './dbShared'
 import { flattenRow, normalizeCell } from './dbValue'
@@ -214,6 +214,16 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
               </>
             )}
           </div>
+          {selection.selectedRows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => selection.copySelected(visibleColumns)}
+              className="flex h-7 items-center gap-1 rounded-md border border-border-2 px-2 text-[11px] text-text-2 hover:bg-surface-2 hover:text-text-1"
+              title={`Copy ${selection.selectedRows.length} selected row${selection.selectedRows.length === 1 ? '' : 's'} as TSV`}
+            >
+              <Copy size={12} /> {selection.selectedRows.length}
+            </button>
+          )}
           <div className="relative">
             <button onClick={() => setExportMenu((v) => !v)} disabled={!result} className="grid h-7 w-7 place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1 disabled:opacity-30" title="Export"><Download size={13} /></button>
             {exportMenu && (
@@ -237,7 +247,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
       </div>
 
       {editing?.table && tab === 'results' && result?.columns?.length ? (
-        <EditBar editing={editing} pageSize={limit ?? 200} onStructure={() => setStructureOpen(true)} onImport={onImportFile} onExport={onExportFile} />
+        <EditBar editing={editing} pageSize={limit ?? 200} onStructure={() => setStructureOpen(true)} onImport={onImportFile} onExport={onExportFile} driver={result?.driver} />
       ) : null}
 
       {/* body */}
@@ -307,7 +317,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
 
       {inspector && <ValueInspector request={inspector} onClose={() => setInspector(null)} />}
       {structureOpen && editing?.table && onOpenSql && (
-        <StructureDialog driver={result?.driver ?? ''} info={editing.table} onClose={() => setStructureOpen(false)} onOpenSql={onOpenSql} />
+        <StructureDialog driver={result?.driver ?? ''} info={editing.table} onClose={() => setStructureOpen(false)} onOpenSql={onOpenSql} loadObjects={editing.loadObjects} />
       )}
     </div>
   )
@@ -335,7 +345,9 @@ interface DataTableProps extends Selection {
   edit?: TableEditing
 }
 
-function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrollToIndex, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect, edit }: DataTableProps) {
+// Selection now carries selectedRows, select(row, event) and copySelected(columns).
+
+function DataTable({ selectedRows, select, columns, rows, pageRows, pageStart, scrollToIndex, allRows, startIndex, paddingTop = 0, paddingBottom = 0, widthOf, gripProps, isMongo, onInspect, edit }: DataTableProps) {
   const [editingCell, setEditingCell] = useState<{ row: Record<string, unknown>; column: string } | null>(null)
   const tableColumns = edit?.table?.columns ?? []
   const tableRef = useRef<HTMLTableElement>(null)
@@ -384,8 +396,8 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
         ))}
         {paddingTop > 0 && <tr style={{ height: paddingTop }}><td colSpan={columns.length + 1} /></tr>}
         {rows.map((row, idx) => (
-          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className={cn('group db-record', edit?.edits.deletes.has(row) && 'bg-error/8 line-through opacity-60')} role="row" aria-selected={selected === row}
-              onClick={event => { if (!(event.target as Element).closest('button')) select(row) }}
+          <tr key={JSON.stringify(row._id ?? startIndex + idx)} className={cn('group db-record', selectedRows.includes(row) && 'bg-accent/8', edit?.edits.deletes.has(row) && 'bg-error/8 line-through opacity-60')} role="row" aria-selected={selectedRows.includes(row)}
+              onClick={event => { if (!(event.target as Element).closest('button')) select(row, event) }}
               onKeyDown={event => {
                 if (event.target !== event.currentTarget) return
                 if (event.key === 'F2' && edit) {
@@ -397,7 +409,7 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
                 }
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
-                select(row)
+                select(row, event)
               }}
               tabIndex={0}>
             <td className="sticky left-0 w-10 border-b border-r border-border-1 bg-surface-1 pr-2 text-right font-mono text-[10px] text-text-4 group-hover:bg-surface-2" style={{ height: ROW_HEIGHT }}>
@@ -466,7 +478,7 @@ function DataTable({ selected, select, columns, rows, pageRows, pageStart, scrol
                     <CellInput initial={changed ? pending[col] : (row[col] as CellValue | undefined) ?? null} column={column}
                       onCommit={(value) => { edit.setCell(row, col, value); setEditingCell(null) }} onCancel={() => setEditingCell(null)} />
                   ) : changed && edit ? (
-                    <PendingValue value={pending[col]} onRevert={() => edit.revertCell(row, col)} />
+                    <PendingValue value={pending[col]} oldValue={row[col]} onRevert={() => edit.revertCell(row, col)} />
                   ) : <ValueCell
                     variant={isMongo ? 'mongo' : 'sql'}
                     column={col}

@@ -14,6 +14,8 @@ describe('devServerPreviewRequest', () => {
     expect(devServerPreviewRequest({ ...config, workingDirectory: 'api' }, report)).toBeNull()
     expect(devServerPreviewRequest({ ...config, kind: 'package' }, report)).toBeNull()
     expect(devServerPreviewRequest(config, null)).toBeNull()
+    // Live Preview has no remote side: there Run starts the script itself.
+    expect(devServerPreviewRequest(config, report, 'ssh~c1~s1')).toBeNull()
   })
 })
 

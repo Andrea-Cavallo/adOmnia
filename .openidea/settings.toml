@@ -1,0 +1,2 @@
+scopes = [{ name = "agenttask_bindings.go", pattern = "file:agenttask_bindings.go" }]
+fileColors = { colors = [{ color = "green", scope = "agenttask_bindings.go" }, { color = "yellow", scope = "Non-Project Files" }, { color = "green", scope = "Tests" }], editorTabs = true, enabled = true, projectView = true }

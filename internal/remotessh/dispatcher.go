@@ -39,7 +39,7 @@ func (s *MemoryStore) Save(data []byte) error {
 // SessionMethods are the GoIDE methods a remote session may call; the first argument (or its
 // sessionId field) is the session. The desktop refuses every other name before it reaches the wire.
 // Each name is the same method on codestudio.Service, except those in ServiceNames.
-var SessionMethods = []string{
+var SessionMethods = slices.Concat([]string{
 	"ListDirectory", "OpenDocument", "SaveDocument", "CheckDocument", "CloseDocument", "CloseSession",
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
@@ -80,7 +80,9 @@ var SessionMethods = []string{
 	"VCSStatus", "VCSSelectRepository", "VCSFileAtRevision", "VCSWorkingDiff", "VCSFileHistory", "VCSLineHistory",
 	"VCSBlame", "VCSChangedSymbols", "VCSPatchLines", "VCSCommitFiles", "VCSCheckout", "VCSStage", "VCSRevert",
 	"VCSPull", "VCSPush", "RepoGit",
-}
+	// Developer Context (P6.7): the server parses its own sources, the desktop gets the entities.
+	"DevContextSnapshot", "DevContextStale", "DevContextFile",
+}, languageToolMethods)
 
 // ServiceNames maps the GoIDE bindings whose codestudio.Service method has another name.
 var ServiceNames = map[string]string{
@@ -111,6 +113,11 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 	methods := map[string]reflect.Value{"BrowseDirectory": reflect.ValueOf(BrowseDirectory)}
 	tools := &toolbox{service: service, basePath: os.Getenv("PATH")}
 	methods["RepoGit"] = reflect.ValueOf(tools.RepoGit)
+	projects := newProjectContext(service)
+	methods["DevContextSnapshot"] = reflect.ValueOf(projects.Snapshot)
+	methods["DevContextStale"] = reflect.ValueOf(projects.Stale)
+	methods["DevContextFile"] = reflect.ValueOf(projects.manager.ReadFile)
+	methods["CloseSession"] = reflect.ValueOf(projects.CloseSession)
 	value := reflect.ValueOf(service)
 	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
 		if methods[name].IsValid() {
@@ -147,7 +154,7 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 	if err := d.tools.trustedGit(method, call.Args); err != nil {
 		return nil, err
 	}
-	if needsToolchain[method] && len(call.Args) > 0 {
+	if (needsToolchain[method] || languageTools[method]) && len(call.Args) > 0 {
 		sessionID, err := sessionOf(call.Args[0])
 		if err != nil {
 			return nil, err
@@ -155,8 +162,10 @@ func (d *Dispatcher) Invoke(ctx context.Context, method string, payload jsontext
 		if err := d.tools.requireTrust(sessionID); err != nil {
 			return nil, err // even reading the version of gopls runs it
 		}
-		if err := d.tools.service.EnsureToolchain(sessionID); err != nil {
-			return nil, err
+		if needsToolchain[method] {
+			if err := d.tools.service.EnsureToolchain(sessionID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	result, err := callMethod(ctx, fn, call.Args)

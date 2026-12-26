@@ -12,7 +12,7 @@ import { beforeCodeStudioMount, useCodeStudioEditorTheme } from './CodeStudioCod
 import { applyCodeStudioHunkToIndex } from './codeStudioVcsHunkStage'
 
 const LANGUAGE_BY_EXTENSION: Record<string, string> = {
-  go: 'go', mod: 'go', sum: 'plaintext', md: 'markdown', json: 'json', yaml: 'yaml', yml: 'yaml', ts: 'typescript', tsx: 'typescript',
+  py: 'python', rs: 'rust', java: 'java', go: 'go', mod: 'go', sum: 'plaintext', md: 'markdown', json: 'json', yaml: 'yaml', yml: 'yaml', ts: 'typescript', tsx: 'typescript',
   js: 'javascript', jsx: 'javascript', css: 'css', html: 'html', xml: 'xml', sql: 'sql', sh: 'shell', proto: 'proto', toml: 'toml', dockerfile: 'dockerfile',
   mf: 'manifest',
 }
@@ -214,7 +214,7 @@ export function CodeStudioCommitDiff({ sessionId, relativePath }: { sessionId: s
               onMount={mountEditor}
               originalModelPath={`inmemory://commit/head/${relativePath}`}
               modifiedModelPath={`inmemory://commit/working/${relativePath}`}
-              options={{ automaticLayout: true, renderSideBySide: sideBySide, readOnly: true, originalEditable: false, minimap: { enabled: false }, fontSize: 12.5, scrollBeyondLastLine: false, renderOverviewRuler: true, hideUnchangedRegions: { enabled: !expanded, contextLineCount: 3, minimumLineCount: 6 } }}
+              options={{ automaticLayout: true, renderSideBySide: sideBySide, useInlineViewWhenSpaceIsLimited: false, readOnly: true, originalEditable: false, minimap: { enabled: false }, fontSize: 12.5, scrollBeyondLastLine: false, renderOverviewRuler: true, hideUnchangedRegions: { enabled: !expanded, contextLineCount: 3, minimumLineCount: 6 } }}
             />
             <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-label="Change actions">
               {marks.map((mark, index) => (

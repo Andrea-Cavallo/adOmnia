@@ -132,7 +132,7 @@ describe('Oracle and Cassandra helpers', () => {
 
   it('names Cassandra tables through the selected keyspace and marks key columns', () => {
     expect(introspectionQuery('cassandra')).toBe('')
-    expect(introspectionQuery('cassandra', "shop'x")).toBe("SELECT table_name AS name FROM system_schema.tables WHERE keyspace_name = 'shop''x'")
+    expect(introspectionQuery('cassandra', "shop'x")).toBe("SELECT table_name AS name, 'TABLE' AS object_type, null AS parent_name FROM system_schema.tables WHERE keyspace_name = 'shop''x'")
     expect(browseQuery('cassandra', 'orders', 'shop')).toBe('SELECT * FROM "shop"."orders" LIMIT 100')
     expect(namespacesQuery('cassandra')).toContain('system_schema.keyspaces')
     const columns = extractColumns({ columns: [], rows: [{ table_name: 'orders', column_name: 'customer', data_type: 'text', kind: 'partition_key' }, { table_name: 'orders', column_name: 'note', data_type: 'text', kind: 'regular' }] } as unknown as DbResult)

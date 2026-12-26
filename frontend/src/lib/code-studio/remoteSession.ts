@@ -1,6 +1,11 @@
 /** Desktop ids of Remote SSH sessions start with this prefix (internal/remotessh/client). */
 export const REMOTE_SESSION_PREFIX = 'ssh~'
 
+/** The connection of a remote session, null for one of this computer. */
+export function connectionOf(sessionId: string): string | null {
+  return isRemoteSessionId(sessionId) ? sessionId.split('~')[1] || null : null
+}
+
 export function isRemoteSessionId(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith(REMOTE_SESSION_PREFIX)
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Copy, Download, Filter, Upload, KeyRound, Lock, Plus, Rows3, Save, Undo2, Wrench, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Filter, Upload, KeyRound, Lock, Plus, Rows3, Save, Undo2, Wrench, X, ListChecks } from 'lucide-react'
 import { FilterConditions } from './FilterConditions'
 import { filterSummary, hasEmptyFilterGroup } from './filters'
 import { cn } from '@/lib/utils'
@@ -15,12 +15,14 @@ interface EditBarProps {
   onStructure: () => void
   onImport?: () => void
   onExport?: () => void
+  driver?: string
 }
 
 /** Table context above the grid: key, pending change set, filters and structure. */
-export function EditBar({ editing, pageSize, onStructure, onImport, onExport }: EditBarProps) {
+export function EditBar({ editing, pageSize, onStructure, onImport, onExport, driver }: EditBarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [statements, setStatements] = useState<string[] | null>(null)
+  const [changesOpen, setChangesOpen] = useState(false)
   const { table, blocker, active, count, issues, busy, error, browse, browsing } = editing
   if (!table) return null
   const filtered = browsing && (browse.filters.length > 0 || browse.sort.length > 0)
@@ -52,13 +54,18 @@ export function EditBar({ editing, pageSize, onStructure, onImport, onExport }: 
           {active && <button type="button" className={BTN} onClick={editing.addRow} disabled={busy}><Plus size={12} /> Row</button>}
           {count > 0 && (
             <>
-              <span className="mx-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">{count} pending</span>
+              <button type="button" className={cn(BTN, changesOpen && 'border-accent/50 text-accent')} onClick={() => setChangesOpen((v) => !v)} aria-expanded={changesOpen}
+                title="Review pending changes with old and new values">
+                <ListChecks size={12} />
+                <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">{editing.enabledCount}/{count}</span>
+                {changesOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+              </button>
               <button type="button" className={BTN} onClick={() => void openPreview()} disabled={busy}>Preview SQL</button>
               <button type="button" className={BTN} onClick={editing.discard} disabled={busy}><Undo2 size={12} /> Discard</button>
-              <button type="button" onClick={() => void editing.apply()} disabled={busy || issues.length > 0}
+              <button type="button" onClick={() => void editing.apply()} disabled={busy || issues.length > 0 || editing.enabledCount === 0}
                 className="flex h-7 items-center gap-1.5 rounded-md bg-accent px-2.5 text-[11px] font-semibold text-white hover:bg-accent-hover disabled:opacity-40"
-                title={issues.length ? issues.join('\n') : 'Apply every change in one transaction'}>
-                <Save size={12} /> Save
+                title={issues.length ? issues.join('\n') : editing.enabledCount === 0 ? 'Every change is unchecked' : `Apply ${editing.enabledCount} change${editing.enabledCount === 1 ? '' : 's'} in one transaction`}>
+                <Save size={12} /> Save{editing.enabledCount !== count ? ` (${editing.enabledCount})` : ''}
               </button>
             </>
           )}
@@ -74,7 +81,41 @@ export function EditBar({ editing, pageSize, onStructure, onImport, onExport }: 
           {i > 0 ? browse.match.toUpperCase() + ' ' : ''}{filterSummary(filter)}
         </button>)}
       </div>}
-      {filtersOpen && <FilterEditor editing={editing} pageSize={pageSize} />}
+      {filtersOpen && <FilterEditor editing={editing} pageSize={pageSize} driver={driver} />}
+      {changesOpen && count > 0 && (
+        <div className="border-t border-border-1 px-3 py-2">
+          <p className="mb-1.5 text-[10.5px] text-text-4">Uncheck a change to exclude it from the next Save. Old → new values are shown for updates.</p>
+          <ul className="max-h-48 space-y-0.5 overflow-y-auto">
+            {editing.pendingItems.map((item) => (
+              <li key={item.id} className={cn('flex items-center gap-2 rounded px-2 py-1 text-[11px]', item.excluded && 'opacity-40')}>
+                <input
+                  type="checkbox"
+                  checked={!item.excluded}
+                  onChange={() => editing.toggleExcluded(item.id)}
+                  aria-label={`${item.excluded ? 'Include' : 'Exclude'} ${item.op} ${item.label}${item.column ? ` ${item.column}` : ''}`}
+                  className="flex-none"
+                />
+                <span className={cn('flex-none rounded px-1.5 py-px text-[10px] font-medium', 
+                  item.op === 'delete' ? 'bg-error/15 text-error' : item.op === 'insert' ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning')}>
+                  {item.op}
+                </span>
+                <span className="flex-none font-mono text-text-2">{item.label}</span>
+                {item.column && <span className="flex-none font-mono text-text-1">{item.column}</span>}
+                {item.op === 'update' && (
+                  <span className="flex min-w-0 items-center gap-1 truncate font-mono text-[10.5px]">
+                    <span className="truncate rounded bg-error/10 px-1 text-error line-through decoration-error/40">{item.oldValue === '' ? '∅' : item.oldValue}</span>
+                    <span className="text-text-4">→</span>
+                    <span className="truncate rounded bg-warning/15 px-1 text-warning">{item.newValue}</span>
+                  </span>
+                )}
+                {item.op === 'insert' && item.newValue && (
+                  <span className="min-w-0 truncate font-mono text-[10.5px] text-text-3">{item.newValue}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {statements && (
         <DialogOverlay open onClose={() => setStatements(null)} className="z-[270]">
           <DialogContent size="lg">
@@ -94,14 +135,14 @@ export function EditBar({ editing, pageSize, onStructure, onImport, onExport }: 
   )
 }
 
-function FilterEditor({ editing, pageSize }: { editing: TableEditing; pageSize: number }) {
+function FilterEditor({ editing, pageSize, driver }: { editing: TableEditing; pageSize: number; driver?: string }) {
   const columns = editing.table?.columns.map((c) => c.name) ?? []
   const [draft, setDraft] = useState<BrowseState>(editing.browse)
   const run = (state: BrowseState) => { setDraft(state); void editing.runBrowse(state) }
   const page = Math.floor(editing.browse.offset / pageSize) + 1
   return (
     <form className="space-y-1.5 border-t border-border-1 px-3 py-2" onSubmit={(e) => { e.preventDefault(); if (!editing.busy && !hasEmptyFilterGroup(draft.filters)) run({ ...draft, offset: 0 }) }}>
-      <FilterConditions filters={draft.filters} match={draft.match} columns={editing.table?.columns ?? []}
+      <FilterConditions filters={draft.filters} match={draft.match} columns={editing.table?.columns ?? []} driver={driver}
         onChange={(filters, match) => setDraft(d => ({ ...d, filters, match }))} />
       {hasEmptyFilterGroup(draft.filters) && <p role="alert" className="text-[11px] text-warning">Add a condition to each group or remove the empty group.</p>}
       {draft.sort.map((s, i) => (

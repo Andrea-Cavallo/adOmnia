@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,34 @@ func lookPathOrCargoHome(name string) (string, error) {
 	return "", err
 }
 
+// emptyRustupProxy reports a rust-analyzer that is only the proxy rustup puts next to itself, while no
+// toolchain has the component: it starts and fails at once, so the server counts as missing and the
+// editor offers the install.
+// ponytail: any toolchain counts, not the one the project selects, because asking rustup can download one.
+func emptyRustupProxy(binary string) bool {
+	if !hasFile(filepath.Join(filepath.Dir(binary), sdk.ExecutableName("rustup"))) {
+		return false
+	}
+	home := os.Getenv("RUSTUP_HOME")
+	if home == "" {
+		user, err := os.UserHomeDir()
+		if err != nil {
+			return false
+		}
+		home = filepath.Join(user, ".rustup")
+	}
+	toolchains, err := os.ReadDir(filepath.Join(home, "toolchains"))
+	if err != nil {
+		return false // not where rustup keeps them: let the binary speak for itself
+	}
+	for _, toolchain := range toolchains {
+		if hasFile(filepath.Join(home, "toolchains", toolchain.Name(), "bin", sdk.ExecutableName(rustAnalyzerName))) {
+			return false
+		}
+	}
+	return true
+}
+
 // LocateServer implementa lsp.ServerProvider: il rust-analyzer della toolchain/PATH. Un server
 // mancante non è fatale: l'editor continua con le funzioni di Monaco, e la UI offre "Install…".
 func (*Language) LocateServer(root, toolsRoot string) lsp.ServerInfo {
@@ -47,7 +76,7 @@ func (*Language) LocateServer(root, toolsRoot string) lsp.ServerInfo {
 			return info
 		}
 	}
-	if binary, err := lookPath(sdk.ExecutableName(rustAnalyzerName)); err == nil && hasFile(binary) {
+	if binary, err := lookPath(sdk.ExecutableName(rustAnalyzerName)); err == nil && hasFile(binary) && !emptyRustupProxy(binary) {
 		info.Available, info.Binary, info.Source = true, binary, "PATH"
 		return info
 	}

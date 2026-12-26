@@ -79,6 +79,7 @@ func TestDAPAdapterProcess(t *testing.T) {
 		switch request.Command {
 		case "initialize":
 			success = request.Arguments["adapterID"] == "fake-language"
+			body = map[string]any{"supportsFunctionBreakpoints": true}
 		case "launch":
 			success = request.Arguments["program"] == "fake-program"
 		case "threads":

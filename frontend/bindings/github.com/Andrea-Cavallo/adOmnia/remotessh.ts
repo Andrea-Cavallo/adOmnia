@@ -145,6 +145,21 @@ export function RemoveInactiveHelpers(connectionID: string): $CancellablePromise
     });
 }
 
+/**
+ * RequestRoute is the connection requests start from, "" for this computer.
+ */
+export function RequestRoute(): $CancellablePromise<string> {
+    return $Call.ByID(2540228158);
+}
+
+/**
+ * RouteRequests chooses where API requests, load tests, brokers and network tools connect from: the server of
+ * a connection, or "" for this computer. Changes arrive as "remote-ssh:route".
+ */
+export function RouteRequests(connectionID: string): $CancellablePromise<void> {
+    return $Call.ByID(1813816127, connectionID);
+}
+
 export function SaveProfile(profile: client$0.Profile): $CancellablePromise<client$0.Profile> {
     return $Call.ByID(4240937642, profile).then(($result: any) => {
         return $$createType11($result);

@@ -35,11 +35,17 @@ export function CellInput({ initial, column, onCommit, onCancel }: {
   )
 }
 
-/** A changed cell: the new value, marked, with a revert button. */
-export function PendingValue({ value, onRevert }: { value: CellValue; onRevert: () => void }) {
+/** A changed cell: old → new value, marked, with a revert button. */
+export function PendingValue({ value, oldValue, onRevert }: { value: CellValue; oldValue?: unknown; onRevert: () => void }) {
+  const oldText = oldValue === undefined ? undefined : cellText(oldValue)
+  const newText = value === null ? 'NULL' : String(value)
   return (
-    <span className="flex items-center gap-1">
-      <span className={cn('truncate rounded bg-warning/15 px-1 text-warning', value === null && 'italic')}>{value === null ? 'NULL' : String(value)}</span>
+    <span className="flex items-center gap-1" title={oldText !== undefined ? `${oldText} → ${newText}` : newText}>
+      {oldText !== undefined && oldText !== newText && (
+        <span className="truncate rounded bg-error/10 px-1 text-error line-through decoration-error/40">{oldText === '' ? '∅' : oldText}</span>
+      )}
+      {oldText !== undefined && oldText !== newText && <span className="text-text-4">→</span>}
+      <span className={cn('truncate rounded bg-warning/15 px-1 text-warning', value === null && 'italic')}>{newText}</span>
       <button type="button" onClick={onRevert} title="Revert this cell" aria-label="Revert this cell" className="opacity-0 group-hover:opacity-100 text-text-4 hover:text-text-1"><Undo2 size={11} /></button>
     </span>
   )

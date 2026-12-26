@@ -1,3 +1,11 @@
+import { createPortal } from 'react-dom'
+import { ChevronLeft, ChevronRight, RefreshCw, History } from 'lucide-react'
+import { CodeStudioCommitTree } from './CodeStudioCommitTree'
+import { CodeStudioEditorTabs } from './CodeStudioEditorTabs'
+import type { GoIDEEditorDocument } from '@/stores/codeStudio'
+import * as GitSync from '@/wailsjs/go/main/GitSync'
+import { parseGitOverview } from '@/lib/git/overview'
+import './codeStudioCommitDock.css'
 import './codeStudioNothingDialogs.css'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
@@ -7,7 +15,7 @@ import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { draftCodeStudioCommitMessage, type CommitMessageSymbol } from './codeStudioCommitMessageAI'
 import { loadCommitFormat, normalizeCommitTemplate, saveCommitFormat, type CommitFormatPreference } from './codeStudioCommitFormat'
 import { useSettingsStore } from '@/stores/settings'
-import { getGoIDEChangedSymbols, type GoIDEVCSChangedSymbol } from '@/lib/code-studio-vcs-api'
+import { pushGoIDERepository, getGoIDEChangedSymbols, type GoIDEVCSChangedSymbol } from '@/lib/code-studio-vcs-api'
 import { runCodeStudioChangedTests } from './codeStudioQuickActions'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { mergedReports, useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -25,6 +33,13 @@ interface CodeStudioCommitDialogProps {
   sessionId: string
   open: boolean
   onClose: () => void
+  dock?: {
+    target: HTMLElement | null
+    documents: GoIDEEditorDocument[]
+    activeId: string
+    onRequestClose: (documents: GoIDEEditorDocument[]) => void
+    showGit: () => void
+  }
   onResolveConflicts?: () => void
 }
 
@@ -97,8 +112,23 @@ function ChangedSymbols({ symbols, selected, onClose }: { symbols: GoIDEVCSChang
 }
 
 /** Commit (Ctrl+Shift+K): si registrano solo i file spuntati; i file non versionati partono esclusi. */
-export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConflicts }: CodeStudioCommitDialogProps) {
+export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConflicts, dock }: CodeStudioCommitDialogProps) {
   const status = useCodeStudioVCSStore((state) => state.status[sessionId] ?? null)
+  const [revision, setRevision] = useState(0)
+  const [pushAfterChecks, setPushAfterChecks] = useState(false)
+  const [preview, setPreview] = useState(true)
+  const [stashError, setStashError] = useState('')
+  const [stash, setStash] = useState(false)
+  const [stashes, setStashes] = useState<string[] | null>(null)
+  const root = dock && stash ? status?.repoRoot : ''
+  useEffect(() => {
+    if (!root) return
+    let cancelled = false
+    GitSync.Overview(root, 1).then(raw => {
+      if (!cancelled) setStashes(parseGitOverview(raw).stashes)
+    }).catch(reason => { if (!cancelled) setStashError(String(reason)) })
+    return () => { cancelled = true }
+  }, [root])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -113,7 +143,7 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
   // Server content is not sent to AI providers.
   const aiAvailable = useSettingsStore((state) => isAICompanionAvailable(state.settings.ai)) && !isRemoteSessionId(sessionId)
   const messageRef = useRef<HTMLTextAreaElement>(null)
-  const [formHeight, setFormHeight] = useState(300)
+  const [formHeight, setFormHeight] = useState(dock ? 190 : 300)
   const changes = status?.changes ?? []
 
   // Opening (or switching session) resets the transient form state during render, not in an effect.
@@ -139,12 +169,14 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [open, sessionId])
   // The selection restarts only when the list of changed files changes, not on every tick.
-  const changesKey = open ? changes.map((change) => change.relativePath).join('\n') : null
+  const changesKey = open ? JSON.stringify(changes.map(change => [change.relativePath, change.untracked, change.conflicted])) : null
   const [seenChangesKey, setSeenChangesKey] = useState<string | null>(null)
   if (seenChangesKey !== changesKey) {
     setSeenChangesKey(changesKey)
     if (changesKey !== null) {
-      setSelected(new Set(changes.filter((change) => !change.untracked && !change.conflicted).map((change) => change.relativePath)))
+      setSelected(current => new Set(changes.filter(change => !change.conflicted &&
+        (dock && seenChangesKey && seenChangesKey !== '[]' ? current.has(change.relativePath) : !change.untracked)
+      ).map(change => change.relativePath)))
       setFocused((current) => (current && changes.some((change) => change.relativePath === current) ? current : changes.find((change) => !change.untracked)?.relativePath ?? changes[0]?.relativePath ?? null))
     }
   }
@@ -175,7 +207,7 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
     return next
   })
 
-  const commit = async (force = false) => {
+  const commit = async (force = false, push = false) => {
     if (busy || !message.trim() || selected.size === 0) return
     setBusy(true)
     setError(null)
@@ -186,6 +218,7 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
       if (checkFirst && !force) {
         const problems = await runPrecommitChecks(sessionId, selected)
         if (problems.errors + problems.warnings > 0) {
+          setPushAfterChecks(push)
           setBlocked(problems)
           return setBusy(false)
         }
@@ -193,6 +226,15 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
       const hash = await useCodeStudioVCSStore.getState().commit(sessionId, message.trim(), [...selected])
       useCodeStudioLspStore.setState({ message: `Committed ${selected.size} file(s) as ${hash ?? 'a new commit'}.` })
       setMessage('')
+      if (push) {
+        try {
+          await pushGoIDERepository(sessionId)
+        } catch (reason) {
+          setBusy(false)
+          setError(`Committed locally. Push failed: ${String(reason)}`)
+          return
+        }
+      }
       onClose()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
@@ -237,51 +279,14 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
     saveCommitFormat(next)
   }
 
-  return (
-    <CodeStudioModal
-      open={open}
-      onClose={onClose}
-      size="full"
-      tall
-      className="gs-nothing-dialog gs-commit-dialog !h-[min(90vh,920px)] !w-[min(1480px,95vw)]"
-      divided
-      flush
-      icon={GitCommitHorizontal}
-      title="Commit changes"
-      ariaLabel="Commit changes"
-      subtitle={<>Branch / <span className="gs-mono">{status?.branch ?? 'branch'}</span> · Local commit</>}
-      footerStart={<>{selected.size} of {changes.length} file{changes.length === 1 ? '' : 's'} · <span className="gs-kbd">Ctrl</span><span className="gs-kbd">Enter</span> commits</>}
-      footer={<>
-        <CodeStudioButton variant="ghost" onClick={onClose}>Cancel</CodeStudioButton>
-        <CodeStudioButton variant="primary" type="submit" form="code-studio-commit-form" loading={busy} disabled={!canCommit}>Commit</CodeStudioButton>
-      </>}
-    >
-      <div className="gs-commit-workspace flex min-h-0 flex-1">
-      <div className="gs-commit-sidebar flex shrink-0 flex-col border-r border-border-1">
-      <div className="gs-nothing-section"><span>Changed files</span><span>{selected.size} / {changes.length}</span></div>
-      <div className="min-h-0 flex-1 overflow-auto p-1.5">
-        {changes.length === 0 && <p className="gs-list-empty">No local changes in this project.</p>}
-        {changes.map((change) => (
-          <div key={change.relativePath} role="button" tabIndex={0} aria-pressed={focused === change.relativePath} onClick={() => setFocused(change.relativePath)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocused(change.relativePath) } }} title="Show the changes of this file"
-            className={`gs-commit-file flex h-8 cursor-pointer items-center gap-2.5 px-2.5 ${focused === change.relativePath ? 'gs-commit-file-selected' : 'hover:bg-surface-2/60'} ${change.conflicted ? 'opacity-60' : ''}`}>
-            <input type="checkbox" aria-label={`Include ${change.relativePath}`} checked={selected.has(change.relativePath)} disabled={change.conflicted} onClick={(event) => event.stopPropagation()} onChange={() => toggle(change.relativePath)} className="h-[15px] w-[15px] accent-[var(--color-accent)]" />
-            <CodeStudioFileIcon name={change.relativePath.split('/').pop() ?? change.relativePath} relativePath={change.relativePath} />
-            <span className="flex min-w-0 flex-1 items-baseline gap-2" title={change.relativePath}>
-              <span className="shrink-0 truncate text-[12.5px] font-medium text-text-1">{change.relativePath.split('/').pop()}</span>
-              <span className="min-w-0 truncate font-mono text-[11px] text-text-4">{change.relativePath.split('/').slice(0, -1).join('/')}</span>
-            </span>
-            {change.conflicted && onResolveConflicts
-              ? <button type="button" onClick={(event) => { event.preventDefault(); onResolveConflicts() }} className="gs-badge h-[18px] text-[10.5px] text-danger underline-offset-2 hover:underline">conflict · resolve…</button>
-              : <span title={change.conflicted ? 'conflict · resolve in Project Git' : describe(change.status)} className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded text-[10.5px] font-semibold ${change.untracked ? 'text-text-3' : change.conflicted ? 'text-danger' : STATUS_TONE[change.status.trim().charAt(0)] ?? 'text-accent'}`}>{change.untracked ? 'U' : change.conflicted ? '!' : change.status.trim().charAt(0) || 'M'}</span>}
-          </div>
-        ))}
-      </div>
+  const formId = dock ? 'commit-dock' : 'code-studio-commit'
+  const controls = <>
       <div role="separator" aria-orientation="horizontal" aria-label="Resize commit panel" title="Drag to resize the commit panel" onMouseDown={resizeForm} className="-mt-px h-1.5 shrink-0 cursor-row-resize border-t border-border-1 hover:bg-accent/30" />
-      <div className="min-h-0 shrink-0 overflow-auto" style={{ height: formHeight }}>
+      <div className="min-h-0 shrink-0 overflow-auto" style={{ height: formHeight, maxHeight: dock ? '48%' : undefined }}>
       <ChangedSymbols symbols={symbols} selected={selected} onClose={onClose} />
-      <form id="code-studio-commit-form" className="flex flex-col gap-3 p-4" onSubmit={(event) => { event.preventDefault(); void commit() }}>
-        <label htmlFor="code-studio-commit-message" className="gs-nothing-section-label">Commit message</label>
-        <textarea id="code-studio-commit-message" ref={messageRef} value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commit() } }}
+      <form id={formId + "-form"} className="flex flex-col gap-3 p-4" onSubmit={(event) => { event.preventDefault(); void commit() }}>
+        <label htmlFor={formId + "-message"} className="gs-nothing-section-label">Commit message</label>
+        <textarea id={formId + "-message"} ref={messageRef} value={message} onChange={(event) => setMessage(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void commit() } }}
           rows={3} placeholder="Commit message" aria-label="Commit message" className="gs-input" />
         {aiAvailable && (
           <div className="flex flex-col gap-2">
@@ -290,9 +295,9 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
               <span className="text-[11px] text-text-4">Summarises the selected changes · secrets are redacted</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-text-3">
-              <label htmlFor="code-studio-commit-format">Message format</label>
+              <label htmlFor={formId + "-format"}>Message format</label>
               <select
-                id="code-studio-commit-format"
+                id={formId + "-format"}
                 value={commitFormat.format}
                 onChange={(event) => changeFormat({ format: event.target.value as CommitFormatPreference['format'] })}
                 className="gs-input h-7 w-auto min-w-40 px-1.5 text-[11.5px]"
@@ -333,7 +338,7 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
               <span>{blocked.errors} error{blocked.errors === 1 ? '' : 's'} and {blocked.warnings} warning{blocked.warnings === 1 ? '' : 's'} in {blocked.files.length} file{blocked.files.length === 1 ? '' : 's'} you are committing.</span>
               <span className="ml-auto flex gap-1.5">
                 <CodeStudioButton small variant="ghost" onClick={() => { useCodeStudioLspStore.getState().showToolWindow('problems'); onClose() }}>Show Problems</CodeStudioButton>
-                <CodeStudioButton small variant="secondary" onClick={() => void commit(true)}>Commit anyway</CodeStudioButton>
+                <CodeStudioButton small variant="secondary" onClick={() => void commit(true, pushAfterChecks)}>{pushAfterChecks ? 'Commit and push anyway' : 'Commit anyway'}</CodeStudioButton>
               </span>
             </div>
           </CodeStudioAlert>
@@ -341,6 +346,95 @@ export function CodeStudioCommitDialog({ sessionId, open, onClose, onResolveConf
         {error && <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert>}
       </form>
       </div>
+  </>
+  if (dock) {
+    const index = changes.findIndex(change => change.relativePath === focused)
+    const show = (path: string) => { setFocused(path); setPreview(true); setStash(false) }
+    const hide = () => setPreview(false)
+    return <>
+      <aside className="gs-review-dock gs-commit-dialog gs-nothing-dialog" aria-label="Commit changes">
+        <div className="gs-review-bar">
+          <button type="button" disabled={busy} onClick={onClose}>Files</button>
+          <button type="button" aria-pressed={!stash} onClick={() => setStash(false)}>Commit {changes.length}</button>
+          <button type="button" aria-pressed={stash} onClick={() => { setStashes(null); setStashError(''); setStash(true) }} disabled={stash}>Stash</button>
+          <button type="button" className="ml-auto" title="Git history" aria-label="Git history" onClick={dock.showGit}><History size={15} /></button>
+          <button type="button" title="Refresh changes" aria-label="Refresh changes" onClick={() => { setRevision(value => value + 1); void useCodeStudioVCSStore.getState().refreshStatus(sessionId) }}><RefreshCw size={14} /></button>
+        </div>
+        <div className="gs-review-summary"><span className="truncate">{status?.branch}</span><span>{selected.size} / {changes.length} selected</span></div>
+        <div className="min-h-0 flex-1 overflow-auto p-1">
+          {stash ? <div className="p-2 text-xs">
+            {stashes?.map((item, i) => <p key={i} className="border-b border-border-1 py-2 break-words">{item}</p>)}
+            {!stashes?.length && (stashes ? 'No stashes' : stashError || 'Loading…')}
+          </div> : changes.length ? <CodeStudioCommitTree changes={changes} selected={selected} focused={focused} preview={show} resolve={onResolveConflicts}
+            include={(paths, checked) => setSelected(current => {
+              const next = new Set(current)
+              for (const path of paths) { if (checked) next.add(path); else next.delete(path) }
+              return next
+            })} /> : <p className="p-3 text-xs text-text-3">No local changes</p>}
+        </div>
+        {!stash && controls}
+        <div className="gs-review-bar border-t border-border-1">
+          {stash ? <CodeStudioButton onClick={dock.showGit}>Open Git</CodeStudioButton> :
+            <CodeStudioButton variant="primary" type="submit" form={formId + '-form'} loading={busy} disabled={!canCommit}>Commit</CodeStudioButton>}
+          {!stash && <CodeStudioButton disabled={!canCommit} onClick={() => void commit(false, true)}>Commit and Push</CodeStudioButton>}
+          <button type="button" disabled={busy} onClick={onClose}>Close</button>
+        </div>
+      </aside>
+      {dock.target && preview && focused && index >= 0 && createPortal(
+        <section className="gs-review-editor" aria-label="Commit diff">
+          <CodeStudioEditorTabs documents={dock.documents} activeId={dock.activeId} onRequestClose={dock.onRequestClose} onSelectDocument={hide}
+            previewTab={{kind: 'commit', active: true, label: 'Commit: ' + focused.split('/').pop(), onSelect: () => show(focused), onClose: hide}} />
+          <div className="gs-review-bar">
+            <button type="button" aria-label="Previous file" disabled={index === 0} onClick={() => show(changes[index - 1].relativePath)}><ChevronLeft size={15} /></button>
+            <span>{index + 1} / {changes.length} files</span>
+            <button type="button" aria-label="Next file" disabled={index === changes.length - 1} onClick={() => show(changes[index + 1].relativePath)}><ChevronRight size={15} /></button>
+            <label className="ml-auto flex items-center gap-2"><input type="checkbox" checked={selected.has(focused)} disabled={changes[index].conflicted} onChange={() => toggle(focused)} />Include in commit</label>
+          </div>
+          <div className="min-h-0 flex-1"><Suspense fallback={null}><CodeStudioCommitDiff key={revision} sessionId={sessionId} relativePath={focused} /></Suspense></div>
+        </section>, dock.target)}
+    </>
+  }
+
+  return (
+    <CodeStudioModal
+      open={open}
+      onClose={onClose}
+      size="full"
+      tall
+      className="gs-nothing-dialog gs-commit-dialog !h-[min(90vh,920px)] !w-[min(1480px,95vw)]"
+      divided
+      flush
+      icon={GitCommitHorizontal}
+      title="Commit changes"
+      ariaLabel="Commit changes"
+      subtitle={<>Branch / <span className="gs-mono">{status?.branch ?? 'branch'}</span> · Local commit</>}
+      footerStart={<>{selected.size} of {changes.length} file{changes.length === 1 ? '' : 's'} · <span className="gs-kbd">Ctrl</span><span className="gs-kbd">Enter</span> commits</>}
+      footer={<>
+        <CodeStudioButton variant="ghost" onClick={onClose}>Cancel</CodeStudioButton>
+        <CodeStudioButton variant="primary" type="submit" form="code-studio-commit-form" loading={busy} disabled={!canCommit}>Commit</CodeStudioButton>
+      </>}
+    >
+      <div className="gs-commit-workspace flex min-h-0 flex-1">
+      <div className="gs-commit-sidebar flex shrink-0 flex-col border-r border-border-1">
+      <div className="gs-nothing-section"><span>Changed files</span><span>{selected.size} / {changes.length}</span></div>
+      <div className="min-h-0 flex-1 overflow-auto p-1.5">
+        {changes.length === 0 && <p className="gs-list-empty">No local changes in this project.</p>}
+        {changes.map((change) => (
+          <div key={change.relativePath} role="button" tabIndex={0} aria-pressed={focused === change.relativePath} onClick={() => setFocused(change.relativePath)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocused(change.relativePath) } }} title="Show the changes of this file"
+            className={`gs-commit-file flex h-8 cursor-pointer items-center gap-2.5 px-2.5 ${focused === change.relativePath ? 'gs-commit-file-selected' : 'hover:bg-surface-2/60'} ${change.conflicted ? 'opacity-60' : ''}`}>
+            <input type="checkbox" aria-label={`Include ${change.relativePath}`} checked={selected.has(change.relativePath)} disabled={change.conflicted} onClick={(event) => event.stopPropagation()} onChange={() => toggle(change.relativePath)} className="h-[15px] w-[15px] accent-[var(--color-accent)]" />
+            <CodeStudioFileIcon name={change.relativePath.split('/').pop() ?? change.relativePath} relativePath={change.relativePath} />
+            <span className="flex min-w-0 flex-1 items-baseline gap-2" title={change.relativePath}>
+              <span className="shrink-0 truncate text-[12.5px] font-medium text-text-1">{change.relativePath.split('/').pop()}</span>
+              <span className="min-w-0 truncate font-mono text-[11px] text-text-4">{change.relativePath.split('/').slice(0, -1).join('/')}</span>
+            </span>
+            {change.conflicted && onResolveConflicts
+              ? <button type="button" onClick={(event) => { event.preventDefault(); onResolveConflicts() }} className="gs-badge h-[18px] text-[10.5px] text-danger underline-offset-2 hover:underline">conflict · resolve…</button>
+              : <span title={change.conflicted ? 'conflict · resolve in Project Git' : describe(change.status)} className={`grid h-[18px] w-[18px] shrink-0 place-items-center rounded text-[10.5px] font-semibold ${change.untracked ? 'text-text-3' : change.conflicted ? 'text-danger' : STATUS_TONE[change.status.trim().charAt(0)] ?? 'text-accent'}`}>{change.untracked ? 'U' : change.conflicted ? '!' : change.status.trim().charAt(0) || 'M'}</span>}
+          </div>
+        ))}
+      </div>
+      {controls}
       </div>
       <div className="gs-commit-review min-w-0 flex-1">
         <Suspense fallback={null}><CodeStudioCommitDiff sessionId={sessionId} relativePath={focused} /></Suspense>

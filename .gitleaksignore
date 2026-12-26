@@ -15,3 +15,4 @@ afcd52e501832b95613de22cb2a254ddf22b05c0:frontend/src/lib/apiPhrases.ts:generic-
 4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:generic-api-key:62
 4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:github-pat:62
 4b61b61fdbff889ab12d5a3f2e25b08564d8d05a:frontend/src/lib/teamWorkspace.test.ts:github-pat:74
+682c52112c596102daf15745d2019d1017bc4964:internal/mock/websocket_security_coverage_test.go:generic-api-key:38

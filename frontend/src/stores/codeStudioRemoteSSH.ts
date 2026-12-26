@@ -5,7 +5,9 @@ import type { Profile, Prompt, Status, HostKey, Recent } from '../../bindings/gi
 import type { Listing } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/models'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from './codeStudio'
+import { hasActiveGoIDERuns, listGoIDERuns, stopGoIDERun } from '@/lib/code-studio-api'
 import { useCodeStudioLspStore } from './codeStudioLsp'
+import { useIdeLanguageServersStore } from './ideLanguageServers'
 import { useCodeStudioVCSStore } from './codeStudioVcs'
 import { subscribeRemotePortsEvents } from './codeStudioRemotePorts'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
@@ -26,13 +28,18 @@ interface RemoteSSHState {
   /** Open questions of ssh (passphrase, password, bastion key). Answers are never kept here. */
   asks: Prompt[]
   connectionId: string | null
+  /** Connection that API requests, load tests, brokers and network tools start from; '' is this computer. */
+  route: string
+  /** The connect dialog was opened to choose where requests start from: no folder is needed afterwards. */
+  forRequests: boolean
+  routeRequests: (connectionId: string) => Promise<void>
   listing: Listing | null
   logs: string
   /** Esito dell'ultima operazione di manutenzione (es. Remove inactive helpers). */
   notice: string | null
   /** Disconnect waiting for Save/Discard: the dirty documents of that connection. */
   unsaved: { connectionId: string; documents: GoIDEEditorDocument[] } | null
-  show: (step?: RemoteStep, connectionId?: string | null) => Promise<void>
+  show: (step?: RemoteStep, connectionId?: string | null, forRequests?: boolean) => Promise<void>
   close: () => void
   connect: (profile: Profile) => Promise<void>
   /** Forgets a saved host. Open connections, recents and known_hosts are not touched. */
@@ -75,21 +82,53 @@ async function resyncSessions(sessions: GoIDESession[]): Promise<void> {
   await Promise.all(sessions.map(async (session) => {
     await resyncCodeStudioSession(session.id)
     await useCodeStudioLspStore.getState().ensureStarted(session.id)
+    // The other languages' servers died with the old helper too, whether their entry says "ready" or already "stopped".
+    const servers = useIdeLanguageServersStore.getState()
+    const lost = Object.entries(servers.servers[session.id] ?? {}).filter(([, entry]) => !entry.userStopped && entry.state !== 'missing')
+    await Promise.all(lost.map(([language]) => servers.restart(session.id, language)))
   }))
   // A commit or push cut by the lost connection may have finished: show the real branch state.
   await Promise.all(sessions.map((session) => useCodeStudioVCSStore.getState().refreshStatus(session.id)))
 }
 
+/** A folder with a running process does not close: stop its runs (installs too) and wait for them to end. */
+async function stopRuns(sessionId: string): Promise<void> {
+  const running = (await listGoIDERuns(sessionId)).filter((run) => run.status === 'running')
+  await Promise.all(running.map((run) => stopGoIDERun(run.id)))
+  for (let attempt = 0; attempt < 40 && await hasActiveGoIDERuns(sessionId); attempt++) await new Promise((resolve) => setTimeout(resolve, 250))
+}
+
+/** The last folder listing asked for: a slow answer to an older one is dropped. */
+let lastBrowse = 0
+
 const openSessions = (connectionId: string) => useCodeStudioStore.getState().sessions.filter((session) => connectionOfSession(session.id) === connectionId)
+
+/** After a sign-in: requests need no folder, Code Studio asks for one. */
+async function arrive(connectionId: string): Promise<void> {
+  const store = useRemoteSSHStore.getState()
+  if (store.forRequests) {
+    useRemoteSSHStore.setState({ open: false, forRequests: false })
+    return store.routeRequests(connectionId)
+  }
+  useRemoteSSHStore.setState({ step: 'browse' })
+  await store.browse('')
+}
 
 export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   open: false, step: 'connect', busy: false, error: null, aliases: [], profiles: [], recents: [],
-  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null, notice: null, asks: [],
+  statuses: {}, prompt: null, connectionId: null, listing: null, logs: '', unsaved: null, notice: null, asks: [], route: '', forRequests: false,
 
-  show: async (step = 'connect', connectionId = null) => {
+  routeRequests: async (connectionId) => {
+    try {
+      await RemoteSSH.RouteRequests(connectionId)
+      set({ route: connectionId })
+    } catch (error) { set({ error: message(error), open: true, step: 'connect' }) }
+  },
+
+  show: async (step = 'connect', connectionId = null, forRequests = false) => {
     const ready = Object.values(get().statuses).find((status) => status.state === 'ready')
     const target = connectionId ?? (step === 'browse' ? ready?.connectionId ?? null : null)
-    set({ open: true, error: null, notice: null, step: step === 'browse' && !target ? 'connect' : step, connectionId: target, prompt: null })
+    set({ open: true, forRequests, error: null, notice: null, step: step === 'browse' && !target ? 'connect' : step, connectionId: target, prompt: null })
     try {
       const [hosts, recents, statuses] = await Promise.all([RemoteSSH.ListHosts(), RemoteSSH.ListRecents(), RemoteSSH.Statuses()])
       set({ aliases: hosts.aliases ?? [], profiles: hosts.profiles ?? [], recents: recents ?? [], statuses: Object.fromEntries((statuses ?? []).map((s) => [s.connectionId, s])) })
@@ -109,10 +148,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
       set({ connectionId: result.status.connectionId })
       if (result.hostKeyPrompt && result.promptToken) {
         set({ step: 'hostkey', prompt: { key: result.hostKeyPrompt, token: result.promptToken, label: result.status.label } })
-      } else {
-        set({ step: 'browse' })
-        await get().browse('')
-      }
+      } else await arrive(result.status.connectionId)
     } catch (error) { set({ error: message(error) }) }
     finally { set({ busy: false }) }
   },
@@ -142,7 +178,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
         set({ open: false })
         return await get().reconnect(result.status.connectionId)
       }
-      await get().browse('')
+      await arrive(result.status.connectionId)
     } catch (error) { set({ error: message(error), step: 'connect', prompt: null }) }
     finally { set({ busy: false }) }
   },
@@ -155,11 +191,13 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   browse: async (path, append = false) => {
     const id = get().connectionId
     if (!id) return
+    const request = ++lastBrowse
     try {
       const offset = append ? get().listing?.nextOffset ?? 0 : 0
       const listing = await RemoteSSH.Browse(id, path, offset, 200)
+      if (request !== lastBrowse) return // a newer folder is already asked for or shown
       set((state) => ({ error: null, listing: append && state.listing ? { ...listing, entries: [...state.listing.entries, ...listing.entries] } : listing }))
-    } catch (error) { set({ error: message(error) }) }
+    } catch (error) { if (request === lastBrowse) set({ error: message(error) }) }
   },
 
   openFolder: async (path) => {
@@ -195,6 +233,7 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
     const remote = studio.sessions.filter((session) => connectionOfSession(session.id) === connectionId)
     for (const session of remote) {
       await studio.selectSession(session.id)
+      await stopRuns(session.id)
       if (!await useCodeStudioStore.getState().closeActiveSession(discardDocuments)) return
     }
     await RemoteSSH.Disconnect(connectionId)
@@ -247,6 +286,12 @@ export function subscribeRemoteSSHEvents(): void {
   subscribed = true
   subscribeRemotePortsEvents()
   void RemoteSSH.Prompts().then((asks) => useRemoteSSHStore.setState({ asks: asks ?? [] })).catch(() => undefined) // later ones arrive as events
+  void Promise.all([RemoteSSH.Statuses(), RemoteSSH.RequestRoute()]).then(([statuses, route]) => useRemoteSSHStore.setState((state) => (
+    { route, statuses: { ...Object.fromEntries((statuses ?? []).map((status) => [status.connectionId, status])), ...state.statuses } }
+  ))).catch(() => undefined) // no desktop backend (tests, browser preview)
+  Events.On('remote-ssh:route', (event) => {
+    useRemoteSSHStore.setState({ route: (event.data as { connectionId: string }).connectionId })
+  })
   Events.On('remote-ssh:prompt', (event) => {
     const ask = event.data as Prompt
     if (ask?.id) useRemoteSSHStore.setState((state) => ({ asks: [...state.asks.filter((item) => item.id !== ask.id), ask] }))

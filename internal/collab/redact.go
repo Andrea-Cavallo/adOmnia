@@ -65,6 +65,10 @@ func redactValue(value any, key, path string, paths *[]string) any {
 		}
 		return v
 	case map[string]any:
+		if matchesSecretKey(key) {
+			*paths = append(*paths, path)
+			return redactedValue
+		}
 		if isSecretRow(v) {
 			if value, ok := v["value"]; ok && value != redactedValue {
 				// Redact whatever the value is, not only plain strings: a
@@ -80,8 +84,19 @@ func redactValue(value any, key, path string, paths *[]string) any {
 			v[k] = redactValue(child, k, path+"."+k, paths)
 		}
 		return v
+	default:
+		if matchesSecretKey(key) {
+			// A boolean secret flag marks its row; it is metadata, not the secret value.
+			if key == "secret" {
+				if _, ok := value.(bool); ok {
+					return value
+				}
+			}
+			*paths = append(*paths, path)
+			return redactedValue
+		}
+		return value
 	}
-	return value
 }
 
 func isSecretRow(row map[string]any) bool {

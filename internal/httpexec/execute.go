@@ -2,7 +2,9 @@
 package httpexec
 
 import (
+	"bytes"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
+	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 
 	"context"
 	"crypto/tls"
@@ -80,14 +82,16 @@ func Cancel(id string) {
 
 // HTTPExecRequest is the payload sent by the frontend to ExecuteHTTP.
 type HTTPExecRequest struct {
-	ID              string            `json:"id,omitempty"`
-	Method          string            `json:"method"`
-	URL             string            `json:"url"`
-	Headers         map[string]string `json:"headers"`
-	Body            string            `json:"body"`
-	TimeoutMs       int               `json:"timeoutMs"`
-	FollowRedirects bool              `json:"followRedirects"`
-	MaxRedirects    int               `json:"maxRedirects,omitzero"`
+	ID      string            `json:"id,omitempty"`
+	Method  string            `json:"method"`
+	URL     string            `json:"url"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+	// BodyBase64 is a binary body (file uploads); it wins over Body.
+	BodyBase64      string `json:"bodyBase64,omitempty"`
+	TimeoutMs       int    `json:"timeoutMs"`
+	FollowRedirects bool   `json:"followRedirects"`
+	MaxRedirects    int    `json:"maxRedirects,omitzero"`
 	// StripAuthOnRedirect drops Authorization/Cookie on cross-host redirects. Nil (option
 	// not sent) means true: stripping is the default, the caller must opt out explicitly.
 	StripAuthOnRedirect  *bool               `json:"stripAuthOnRedirect,omitzero"`
@@ -238,6 +242,13 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 	if req.Body != "" {
 		bodyReader = strings.NewReader(req.Body)
 	}
+	if req.BodyBase64 != "" {
+		data, err := base64.StdEncoding.DecodeString(req.BodyBase64)
+		if err != nil {
+			return HTTPExecResponse{Error: &HTTPExecError{Code: "PARSE_ERR", Message: "the binary body is not valid base64"}}, 0
+		}
+		bodyReader = bytes.NewReader(data)
+	}
 
 	method := strings.ToUpper(req.Method)
 	httpReq, err := http.NewRequestWithContext(ctx, method, req.URL, bodyReader)
@@ -333,6 +344,9 @@ func buildTransport(req *HTTPExecRequest) (*http.Transport, *HTTPExecError) {
 	// Proxy e CA aziendali di adOmnia; le richieste dell'utente non sono bloccate dal modo offline.
 	if err := netpolicy.Apply(transport); err != nil {
 		return nil, &HTTPExecError{Code: "NETWORK_SETTINGS", Message: err.Error()}
+	}
+	if netroute.ID() != "" {
+		transport.Proxy = nil // the proxy belongs to the network of this computer, the request starts from the server
 	}
 	return transport, nil
 }

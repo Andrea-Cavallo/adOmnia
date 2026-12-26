@@ -12,6 +12,7 @@ export const PYTHON_LANGUAGE_ID = 'python'
  */
 export const PYTHON_LANGUAGE: IdeLanguageContribution = {
   id: PYTHON_LANGUAGE_ID,
+  remoteDebug: true,
   liveTemplates: pythonLiveTemplates,
   name: 'Python',
   icon: 'python',

@@ -1,4 +1,4 @@
-// Package tunnel carries TCP connections to the loopback of a server as Chunk frames of the helper
+// Package tunnel carries TCP connections that start from a server (forwarded ports, routed requests) as Chunk frames of the helper
 // channel. Every stream has its own window, so a slow browser never blocks the calls and events that
 // share the channel, and never grows memory beyond that window.
 package tunnel
@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,7 +31,8 @@ const (
 
 // Operations, in Frame.Method; Frame.ID is the stream.
 const (
-	opOpen   = "open"
+	opOpen   = "open" // to the loopback
+	opDial   = "dial" // to any host the server reaches
 	opOpened = "opened"
 	opData   = "data"
 	opCredit = "credit"
@@ -40,6 +43,7 @@ const (
 // message is the payload of every operation.
 // ponytail: base64 inside JSON costs a third more bandwidth; binary frames need a protocol version bump.
 type message struct {
+	Host   string `json:"host,omitempty"`
 	Port   int    `json:"port,omitzero"`
 	Data   []byte `json:"data,omitempty"`
 	Credit int    `json:"credit,omitzero"`
@@ -96,11 +100,21 @@ func (m *Mux) write(id, operation string, body message) error {
 
 // Open connects to a loopback port of the peer. The error says what the peer found there.
 func (m *Mux) Open(ctx context.Context, port int) (*Stream, error) {
+	return m.start(ctx, opOpen, message{Port: port})
+}
+
+// Dial connects to a host as the peer resolves and reaches it: localhost is the peer itself.
+func (m *Mux) Dial(ctx context.Context, host string, port int) (*Stream, error) {
+	return m.start(ctx, opDial, message{Host: host, Port: port})
+}
+
+func (m *Mux) start(ctx context.Context, operation string, target message) (*Stream, error) {
 	s, err := m.add("")
 	if err != nil {
 		return nil, err
 	}
-	if err := m.write(s.id, opOpen, message{Port: port}); err != nil {
+	s.remote = address(net.JoinHostPort(target.Host, strconv.Itoa(target.Port)))
+	if err := m.write(s.id, operation, target); err != nil {
 		s.end(errClosed, true)
 		return nil, err
 	}
@@ -126,8 +140,12 @@ func (m *Mux) Handle(frame protocol.Frame) {
 	if json.Unmarshal(frame.Payload, &body) != nil {
 		return
 	}
-	if frame.Method == opOpen {
-		m.accept(frame.ID, body.Port)
+	if frame.Method == opOpen || frame.Method == opDial {
+		dial := func(ctx context.Context) (net.Conn, error) { return dialLoopback(ctx, body.Port) }
+		if frame.Method == opDial {
+			dial = func(ctx context.Context) (net.Conn, error) { return dialHost(ctx, body.Host, body.Port) }
+		}
+		m.accept(frame.ID, dial)
 		return
 	}
 	m.mu.Lock()
@@ -138,7 +156,7 @@ func (m *Mux) Handle(frame protocol.Frame) {
 	}
 }
 
-func (m *Mux) accept(id string, port int) {
+func (m *Mux) accept(id string, dial func(context.Context) (net.Conn, error)) {
 	if !m.dials || id == "" {
 		return // no answer: a hostile server could pile them up
 	}
@@ -147,7 +165,7 @@ func (m *Mux) accept(id string, port int) {
 		go func() { _ = m.write(id, opClose, message{Error: err.Error()}) }() // fails only with the channel
 		return
 	}
-	go s.serve(port)
+	go s.serve(dial)
 }
 
 // Close ends every stream. It sends nothing: the channel is already closing.
@@ -164,9 +182,10 @@ func (m *Mux) Close() {
 	}
 }
 
-// Stream is one TCP connection through the channel.
+// Stream is one TCP connection through the channel. It is a net.Conn.
 type Stream struct {
 	mux    *Mux
+	remote address
 	id     string
 	opened chan struct{}
 	done   chan struct{}
@@ -178,6 +197,8 @@ type Stream struct {
 	credit  int    // bytes the peer still accepts
 	started bool
 	err     error // set once the stream ended
+
+	readLimit, writeLimit limit
 }
 
 func (s *Stream) handle(operation string, body message) {
@@ -220,8 +241,12 @@ func (s *Stream) Read(p []byte) (int, error) {
 		return 0, nil
 	}
 	s.mu.Lock()
-	for len(s.in) == 0 && !s.eof && s.err == nil {
+	for len(s.in) == 0 && !s.eof && s.err == nil && !s.readLimit.passed {
 		s.cond.Wait()
+	}
+	if s.readLimit.passed {
+		s.mu.Unlock()
+		return 0, os.ErrDeadlineExceeded
 	}
 	if len(s.in) == 0 {
 		defer s.mu.Unlock()
@@ -245,11 +270,14 @@ func (s *Stream) Write(p []byte) (int, error) {
 	written := 0
 	for written < len(p) {
 		s.mu.Lock()
-		for s.credit == 0 && s.err == nil {
+		for s.credit == 0 && s.err == nil && !s.writeLimit.passed {
 			s.cond.Wait()
 		}
-		if s.err != nil {
+		if s.err != nil || s.writeLimit.passed {
 			defer s.mu.Unlock()
+			if s.err == nil {
+				return written, os.ErrDeadlineExceeded
+			}
 			return written, s.err
 		}
 		n := min(len(p)-written, s.credit, chunkSize)
@@ -307,11 +335,11 @@ func (s *Stream) end(err error, discard bool) bool {
 	return first
 }
 
-// serve connects a stream opened by the peer to a local port.
-func (s *Stream) serve(port int) {
+// serve connects a stream opened by the peer.
+func (s *Stream) serve(dial func(context.Context) (net.Conn, error)) {
 	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
 	defer cancel()
-	conn, err := dialLoopback(ctx, port)
+	conn, err := dial(ctx)
 	if err != nil {
 		s.fail(err)
 		return
@@ -335,6 +363,20 @@ func dialLoopback(ctx context.Context, port int) (net.Conn, error) {
 		}
 	}
 	return nil, fmt.Errorf("nothing is listening on port %d of the server", port)
+}
+
+func dialHost(ctx context.Context, host string, port int) (net.Conn, error) {
+	if host == "" || strings.EqualFold(strings.TrimSuffix(host, "."), "localhost") {
+		return dialLoopback(ctx, port)
+	}
+	if port < 1 || port > 65535 {
+		return nil, fmt.Errorf("port %d is not valid", port)
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return nil, fmt.Errorf("from the SSH server: %w", err)
+	}
+	return conn, nil
 }
 
 // Relay copies both ways until both directions end, or one fails, then closes conn and stream.

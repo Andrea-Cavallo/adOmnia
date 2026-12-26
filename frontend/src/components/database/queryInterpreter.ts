@@ -12,7 +12,7 @@ import { parseShellDoc } from './mongo/bson'
 
 // ── public API ───────────────────────────────────────────────────────────────
 
-export type DbKind = 'postgres' | 'mysql' | 'sqlite' | 'mongodb' | 'redis'
+export type DbKind = 'postgres' | 'mysql' | 'sqlite' | 'mongodb' | 'redis' | 'sqlserver' | 'oracle' | 'cassandra' | 'elasticsearch'
 export type QueryRisk = 'read' | 'write' | 'destructive'
 
 export interface QuerySchemaTable {
@@ -87,6 +87,10 @@ export function interpret(driver: DbKind, text: string, schema?: QuerySchema): Q
   if (!text.trim()) return emptyInterpretation()
   if (driver === 'mongodb') return interpretMongo(text, schema)
   if (driver === 'redis') return interpretRedis(text, schema)
+  if (driver === 'elasticsearch') return interpretElasticsearch(text, schema)
+  if (driver === 'cassandra') return interpretCassandra(text, schema)
+  // sqlserver and oracle share the SQL analyzer; T-SQL GO batches and PL/SQL /
+  // blocks are split by the backend, so the interpreter sees one statement.
   return interpretSql(text, schema)
 }
 
@@ -107,7 +111,18 @@ export function countRewrite(driver: DbKind, text: string): string | null {
     const database = stringField(doc.database)
     return JSON.stringify({ operation: 'count', ...(database ? { database } : {}), collection, filter })
   }
-  if (driver === 'redis') return null
+  if (driver === 'redis' || driver === 'elasticsearch') return null
+  if (driver === 'cassandra') {
+    const stmts = splitStatements(text)
+    if (stmts.length !== 1) return null
+    const masked = maskNonCode(stmts[0])
+    const kw = /^\s*([A-Za-z_][\w$]*)/.exec(masked)?.[1]?.toUpperCase() ?? ''
+    if (kw !== 'UPDATE' && kw !== 'DELETE') return null
+    const tableMatch = /\b(?:UPDATE|FROM)\s+([\w.]+)/i.exec(masked)
+    if (!tableMatch) return null
+    const whereMatch = /\bWHERE\b([\s\S]*?)(?:\bIF\b|\bUSING\b|$)/i.exec(masked)
+    return `SELECT COUNT(*) FROM ${tableMatch[1]}${whereMatch ? ` WHERE ${whereMatch[1].trim()}` : ''}`
+  }
 
   const stmts = splitStatements(text)
   if (stmts.length !== 1) return null
@@ -1034,5 +1049,164 @@ function interpretRedis(text: string, _schema?: QuerySchema): QueryInterpretatio
     risk: 'write',
     summary: `Runs \`${command}\`.`,
     issues: [`unknown command \`${command}\``],
+  }
+}
+
+// ── Elasticsearch ────────────────────────────────────────────────────────────
+// Mirrors the method/path classification in internal/database/elasticsearch.go.
+
+const ES_READ_METHODS = new Set(['GET', 'HEAD'])
+const ES_READ_PATHS = /^\/_(cat|cluster|nodes|search|count|mapping|settings|aliases|template|ingest|snapshot|tasks|stats|health|state|refresh|flush|forcemerge|upgrade|reindex|resolve)/i
+
+function interpretElasticsearch(text: string, _schema?: QuerySchema): QueryInterpretation {
+  let doc: Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (!isPlainObject(parsed)) throw new Error('not an object')
+    doc = parsed
+  } catch {
+    return {
+      kind: 'unknown', targets: [], filterPresent: false, writes: true, risk: 'write',
+      summary: 'Could not understand this query.', issues: ['invalid JSON'],
+    }
+  }
+
+  const method = stringField(doc.method).toUpperCase() || 'GET'
+  const path = stringField(doc.path)
+  const index = path.replace(/^\//, '').split('/')[0] ?? ''
+  const targets = index && !index.startsWith('_') ? [index] : []
+  const hasBody = isPlainObject(doc.body) && Object.keys(doc.body).length > 0
+  const hasQuery = isPlainObject(doc.body) && isPlainObject((doc.body as Record<string, unknown>).query)
+
+  // DELETE on a document or index is destructive; PUT/POST without a read path writes.
+  if (method === 'DELETE') {
+    const destructive = !path.includes('/_doc/') && !path.includes('/_delete')
+    return {
+      kind: 'delete', targets, filterPresent: false, writes: true,
+      risk: destructive ? 'destructive' : 'write',
+      summary: destructive ? `Deletes \`${index || path}\` (cannot be undone).` : `Deletes a document in \`${index}\`.`,
+      issues: destructive ? ['irreversible'] : [],
+    }
+  }
+
+  const isRead = ES_READ_METHODS.has(method) || (method === 'POST' && ES_READ_PATHS.test(path))
+  if (isRead) {
+    return {
+      kind: method === 'POST' && path.includes('_search') ? 'search' : 'read',
+      targets, filterPresent: hasQuery, writes: false, risk: 'read',
+      summary: `Reads from \`${index || path}\`${hasQuery ? ' with a query' : ''}.`,
+      issues: [],
+    }
+  }
+
+  // PUT/POST that is not a read path: indexing, updates, bulk, reindex.
+  const isBulk = path.includes('_bulk')
+  const isDestructive = path.includes('_delete_by_query') || path.includes('_update_by_query')
+  return {
+    kind: isBulk ? 'bulk' : 'write',
+    targets, filterPresent: hasQuery, writes: true,
+    risk: isDestructive ? 'destructive' : 'write',
+    summary: isBulk ? `Runs a bulk operation on \`${index || '_bulk'}\`.` : `Writes to \`${index || path}\`.`,
+    issues: isDestructive ? ['bulk modification'] : hasBody ? [] : ['no body'],
+  }
+}
+
+// ── Cassandra (CQL) ──────────────────────────────────────────────────────────
+// Mirrors the CQL classification in internal/database/policy.go.
+
+const CQL_READ_KEYWORDS = new Set(['SELECT', 'DESCRIBE', 'DESC', 'SHOW', 'CONSISTENCY', 'USE', 'EXPAND', 'PAGING', 'CAPTURE', 'COPY', 'SOURCE', 'TRACING'])
+const CQL_WRITE_KEYWORDS: Record<string, { kind: string; destructive: boolean }> = {
+  INSERT: { kind: 'insert', destructive: false },
+  UPDATE: { kind: 'update', destructive: false },
+  DELETE: { kind: 'delete', destructive: false },
+  TRUNCATE: { kind: 'truncate', destructive: true },
+  CREATE: { kind: 'create', destructive: false },
+  ALTER: { kind: 'alter', destructive: false },
+  DROP: { kind: 'drop', destructive: true },
+  BATCH: { kind: 'batch', destructive: false },
+  GRANT: { kind: 'grant', destructive: true },
+  REVOKE: { kind: 'revoke', destructive: true },
+  LIST: { kind: 'list', destructive: false },
+}
+
+function interpretCassandra(text: string, _schema?: QuerySchema): QueryInterpretation {
+  // CQL statements end with ';' like SQL. BATCH blocks contain inner statements.
+  const stmts = splitStatements(text)
+  if (!stmts.length) return emptyInterpretation()
+
+  const analyses = stmts.map((stmt) => {
+    const masked = maskNonCode(stmt)
+    const top = blankParens(blankQuoted(masked))
+    const kwMatch = /^\s*([A-Za-z_][\w$]*)/.exec(top)
+    const keyword = kwMatch ? kwMatch[1].toUpperCase() : ''
+
+    // BATCH contains inner DML statements.
+    if (keyword === 'BATCH') {
+      const inner = /\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP)\b/i.exec(masked)
+      const innerKw = inner ? inner[1].toUpperCase() : ''
+      const info = CQL_WRITE_KEYWORDS[innerKw] ?? { kind: 'batch', destructive: false }
+      const tableMatch = /\b(?:INTO|UPDATE|FROM)\s+([\w.]+)/i.exec(masked)
+      const table = tableMatch ? tableMatch[1] : ''
+      const hasWhere = /\bWHERE\b/i.test(top) || /\bIF\b/i.test(top)
+      return {
+        kind: 'batch', targets: table ? [table] : [], filterPresent: hasWhere,
+        writes: true, destructive: info.destructive || (innerKw === 'DELETE' && !hasWhere) || (innerKw === 'UPDATE' && !hasWhere),
+        summary: `Runs a BATCH with ${innerKw || 'writes'}${table ? ` on \`${table}\`` : ''}.`,
+        issues: !hasWhere && (innerKw === 'DELETE' || innerKw === 'UPDATE') ? ['no filter'] : [],
+      }
+    }
+
+    if (CQL_READ_KEYWORDS.has(keyword)) {
+      const tableMatch = /\bFROM\s+([\w.]+)/i.exec(masked)
+      const table = tableMatch ? tableMatch[1] : ''
+      const hasWhere = /\bWHERE\b/i.test(top)
+      return {
+        kind: 'select', targets: table ? [table] : [], filterPresent: hasWhere,
+        writes: false, destructive: false,
+        summary: `Reads from \`${table || 'the keyspace'}\`${hasWhere ? ' where …' : ''}.`,
+        issues: keyword === 'SELECT' && !hasWhere && /\bALLOW\s+FILTERING\b/i.test(top) ? ['ALLOW FILTERING'] : [],
+      }
+    }
+
+    const info = CQL_WRITE_KEYWORDS[keyword]
+    if (!info) {
+      return {
+        kind: 'unknown', targets: [], filterPresent: false, writes: true, destructive: false,
+        summary: `Runs \`${keyword.toLowerCase() || 'unknown'}\`.`, issues: [`unknown statement \`${keyword}\``],
+      }
+    }
+
+    const tableMatch = /\b(?:INTO|UPDATE|FROM|TABLE|KEYSPACE|INDEX|TYPE|ROLE|USER)\s+([\w.]+)/i.exec(masked)
+    const table = tableMatch ? tableMatch[1] : ''
+    const hasWhere = /\bWHERE\b/i.test(top) || /\bIF\b/i.test(top)
+    const destructive = info.destructive || ((info.kind === 'delete' || info.kind === 'update') && !hasWhere)
+    const issues: string[] = []
+    if ((info.kind === 'delete' || info.kind === 'update') && !hasWhere) issues.push('no filter')
+
+    return {
+      kind: info.kind, targets: table ? [table] : [], filterPresent: hasWhere,
+      writes: true, destructive,
+      summary: info.kind === 'delete'
+        ? hasWhere ? `Deletes rows from \`${table}\` where ….`.replace('….', '…') : `Deletes all rows from \`${table}\`.`
+        : info.kind === 'update'
+        ? hasWhere ? `Updates rows in \`${table}\` where ….`.replace('….', '…') : `Updates all rows in \`${table}\`.`
+        : `${info.kind.charAt(0).toUpperCase() + info.kind.slice(1)} \`${table || keyword.toLowerCase()}\`.`,
+      issues,
+    }
+  })
+
+  const first = analyses[0]
+  const issues = dedupe(analyses.flatMap((a) => a.issues))
+  if (analyses.length > 1) issues.push('multiple statements')
+  let risk: QueryRisk = 'read'
+  for (const a of analyses) risk = worseRisk(risk, riskOf(a.writes, a.destructive))
+  return {
+    kind: first.kind,
+    targets: dedupe(analyses.flatMap((a) => a.targets)),
+    filterPresent: first.filterPresent,
+    writes: analyses.some((a) => a.writes),
+    risk,
+    summary: first.summary,
+    issues,
   }
 }

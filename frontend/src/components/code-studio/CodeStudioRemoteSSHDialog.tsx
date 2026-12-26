@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import '@fontsource/doto/latin-800.css'
-import { AlertCircle, Folder, FolderOpen, Home, ShieldAlert, Trash2 } from 'lucide-react'
+import { AlertCircle, ChevronRight, Folder, FolderOpen, Home, ShieldAlert, Trash2 } from 'lucide-react'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
 import './codeStudioNothingDialogs.css'
 import { UnsavedChangesDialog } from './CodeStudioDialogs'
+import { requestRemoteDisconnect } from './requestRemoteDisconnect'
 import { confirm } from '@/lib/confirmDialog'
 import { connectionOfSession, subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -28,11 +29,11 @@ export function CodeStudioRemoteSSHDialog() {
   const progress = store.busy && status ? STATE_LABEL[status.state] : null
   const titles = { connect: 'Connect to Host', hostkey: 'Verify the host key', browse: 'Open Remote Folder', manage: 'Remote SSH connection' }
   return (<>
-    <CodeStudioModal open onClose={store.close} size="md" tall={store.step === 'browse'} className="gs-nothing-soft"
-      title={titles[store.step]} subtitle={status ? <span className="gs-mono">SSH · {status.label}{status.platform?.arch ? ` · linux/${status.platform.arch}` : ''}</span> : 'Uses the OpenSSH client, keys and ~/.ssh/config already on this machine.'}
-      footerStart={progress ?? (store.step === 'browse' ? 'Files stay on the server: nothing is mounted, synced or copied.' : undefined)}
+    <CodeStudioModal open onClose={store.close} size="md" className="gs-nothing-soft"
+      title={titles[store.step]} subtitle={status ? <span className="gs-mono">{status.label}{status.platform?.arch ? ` · linux/${status.platform.arch}` : ''}</span> : 'Uses your local OpenSSH keys and ~/.ssh/config.'}
+      footerStart={progress ?? (store.step === 'browse' ? 'Files stay on the server.' : undefined)}
       footer={<Footer />}>
-      <div className={store.step === 'browse' ? 'flex min-h-0 flex-1 flex-col gap-5' : 'flex flex-col gap-5'}>
+      <div className={store.step === 'browse' ? 'gs-ssh-browser' : 'flex flex-col gap-5'}>
         {store.step === 'connect' && <ConnectForm />}
         {store.step === 'hostkey' && <HostKeyPrompt />}
         {store.step === 'browse' && <FolderPicker />}
@@ -94,7 +95,7 @@ function ConnectForm() {
         </select>
       </CodeStudioField>}
       {!alias && <>
-        <div className="grid grid-cols-[1fr_8rem_6rem] gap-3">
+        <div className="gs-ssh-address">
           <CodeStudioField label="Host"><input data-autofocus value={host} onChange={(event) => setHost(event.target.value)} placeholder="raspberrypi.local" className="gs-input gs-mono" /></CodeStudioField>
           <CodeStudioField label="User"><input value={user} onChange={(event) => setUser(event.target.value)} placeholder="pi" className="gs-input gs-mono" /></CodeStudioField>
           <CodeStudioField label="Port"><input value={port} onChange={(event) => setPort(event.target.value.replace(/\D/g, ''))} placeholder="22" inputMode="numeric" className="gs-input gs-mono" /></CodeStudioField>
@@ -128,33 +129,36 @@ function FolderPicker() {
   const store = useRemoteSSHStore()
   const [manual, setManual] = useState('')
   const listing = store.listing
+  const folders = listing?.entries.filter((entry) => entry.dir) ?? []
   const crumbs = listing ? listing.path.split('/').filter(Boolean) : []
   const recents = store.recents.filter((recent) => store.statuses[store.connectionId ?? '']?.profileId === recent.profileId)
   return (
     <>
-      <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (manual.trim()) void store.browse(manual.trim()) }}>
-        <CodeStudioButton small icon={Home} onClick={() => void store.browse('')} aria-label="Remote home" />
-        <input value={manual} onChange={(event) => setManual(event.target.value)} placeholder="/srv/app or ~/projects" className="gs-input gs-mono flex-1" />
-        <CodeStudioButton small type="submit">Go</CodeStudioButton>
+      <form className="gs-ssh-path" onSubmit={(event) => { event.preventDefault(); if (manual.trim()) void store.browse(manual.trim()) }}>
+        <CodeStudioButton small className="gs-btn-icon" icon={Home} onClick={() => void store.browse('')} aria-label="Remote home" />
+        <input aria-label="Remote folder path" spellCheck={false} value={manual} onChange={(event) => setManual(event.target.value)} placeholder="/srv/app or ~/projects" className="gs-input gs-mono flex-1" />
+        <CodeStudioButton small disabled={!manual.trim()} type="submit">Go</CodeStudioButton>
       </form>
       {recents.length > 0 && <div className="flex flex-wrap gap-2">{recents.map((recent) => (
         <CodeStudioButton key={recent.root} small icon={FolderOpen} className="gs-chip" onClick={() => void store.openFolder(recent.root)}>{recent.root}</CodeStudioButton>
       ))}</div>}
       {listing && <nav aria-label="Remote path" className="gs-ssh-crumbs gs-mono flex flex-wrap items-center gap-0.5 text-[12px]">
-        <button type="button" className="hover:underline" onClick={() => void store.browse('/')}>/</button>
+        <button type="button" aria-label="Root" className="hover:underline" onClick={() => void store.browse('/')}>/</button>
         {crumbs.map((part, index) => (
           <span key={index} className="flex items-center gap-0.5">
-            <button type="button" className="hover:underline" onClick={() => void store.browse('/' + crumbs.slice(0, index + 1).join('/'))}>{part}</button>
+            <button type="button" aria-current={index === crumbs.length - 1 ? 'location' : undefined} className="hover:underline" onClick={() => void store.browse('/' + crumbs.slice(0, index + 1).join('/'))}>{part}</button>
             {index < crumbs.length - 1 && <span className="text-[var(--color-text-muted)]">/</span>}
           </span>
         ))}
       </nav>}
-      <ul className="gs-ssh-list" role="listbox" aria-label="Remote folders">
-        {listing?.entries.filter((entry) => entry.dir).map((entry) => (
+      <ul className="gs-ssh-list" aria-label="Remote folders">
+        {listing && !folders.length && !listing.nextOffset && <li className="gs-ssh-empty">No subfolders</li>}
+        {listing && folders.map((entry) => (
           <li key={entry.name}>
             <button type="button" onDoubleClick={() => void store.openFolder(listing.path.replace(/\/$/, '') + '/' + entry.name)} onClick={() => void store.browse(listing.path.replace(/\/$/, '') + '/' + entry.name)}
               className={`gs-ssh-list-row ${entry.hidden ? 'is-hidden' : ''}`}>
-              <Folder size={13} /> <span className="gs-mono truncate">{entry.name}</span>
+              <Folder size={16} aria-hidden /> <span className="gs-mono truncate">{entry.name}</span>
+              <ChevronRight className="ml-auto" size={15} aria-hidden />
             </button>
           </li>
         ))}
@@ -191,11 +195,7 @@ function Manage() {
           message: `Old helper versions on ${status.label} that no connection uses are deleted. The active connection and the current version are kept.`,
           confirmLabel: 'Remove',
         }).then((ok) => { if (ok) void store.removeInactiveHelpers(id) })}>Remove inactive helpers</CodeStudioButton>
-        <CodeStudioButton small variant="danger" onClick={() => void confirm({
-          title: 'Disconnect from the server?', message: 'The remote folders close and the helper stops. You are asked first about unsaved files.',
-          details: [{ label: 'Host', value: status.label, mono: true }, { label: 'Remote folders', value: status.roots?.join(', ') || 'none', mono: true }],
-          confirmLabel: 'Disconnect', variant: 'danger',
-        }).then((ok) => { if (ok) void store.disconnect(id) })}>Disconnect</CodeStudioButton>
+        <CodeStudioButton small variant="danger" onClick={() => void requestRemoteDisconnect(id)}>Disconnect</CodeStudioButton>
       </div>
       {/* Reconnect reports ready before the folders are open again on the new helper: wait for it to finish. */}
       {status.state === 'ready' && !store.busy && session && <CodeStudioRemoteTools sessionId={session.id} host={status.label} trusted={session.project.authorization === 'tooling-permitted'} />}

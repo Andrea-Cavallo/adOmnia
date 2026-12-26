@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { AcceptHostKey, Browse, Connect, DeleteProfile, Disconnect, OpenFolder, Reconnect, SaveProfile } = vi.hoisted(() => ({ OpenFolder: vi.fn(), Connect: vi.fn(async () => ({ status: { connectionId: 'c1' } })), DeleteProfile: vi.fn(async () => undefined), SaveProfile: vi.fn(), AcceptHostKey: vi.fn(), Browse: vi.fn(async () => ({ path: '/home/dev', entries: [] })), Disconnect: vi.fn(async () => undefined), Reconnect: vi.fn(async () => ({ status: { label: 'dev@host' } })) }))
+const { listGoIDERuns, hasActiveGoIDERuns, stopGoIDERun } = vi.hoisted(() => ({ listGoIDERuns: vi.fn(async () => [] as unknown[]), hasActiveGoIDERuns: vi.fn(async () => false), stopGoIDERun: vi.fn(async (_id: string) => undefined as void) }))
+vi.mock('@/lib/code-studio-api', async (original) => ({ ...await original<object>(), listGoIDERuns, hasActiveGoIDERuns, stopGoIDERun }))
 vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ AcceptHostKey, Browse, Connect, DeleteProfile, Disconnect, OpenFolder, Reconnect, SaveProfile }))
 
 const resync = vi.hoisted(() => vi.fn(async (_id: string) => undefined))
 vi.mock('@/components/code-studio/codeStudioLspSync', () => ({ resyncCodeStudioSession: resync }))
 
 import { useCodeStudioStore } from './codeStudio'
+import { useIdeLanguageServersStore } from './ideLanguageServers'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 import { useRemoteSSHStore } from './codeStudioRemoteSSH'
 
@@ -33,6 +36,28 @@ describe('Remote SSH disconnect with unsaved files', () => {
     expect(saveDocument).not.toHaveBeenCalled()
     expect(closeActiveSession).toHaveBeenCalledWith(true)
     expect(Disconnect).toHaveBeenCalledWith('c1')
+  })
+
+  it('stops what still runs before it closes the folders: a folder with a running process does not close', async () => {
+    const calls: string[] = []
+    listGoIDERuns.mockResolvedValueOnce([{ id: 'r1', status: 'running' }, { id: 'r0', status: 'exited' }])
+    hasActiveGoIDERuns.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    stopGoIDERun.mockImplementationOnce(async (id: string) => { calls.push(`stop ${id}`) })
+    useCodeStudioStore.setState({ documents: [], closeActiveSession: async () => { calls.push('close'); return true } } as never)
+    await useRemoteSSHStore.getState().disconnect('c1')
+    expect(calls).toEqual(['stop r1', 'close'])
+    expect(Disconnect).toHaveBeenCalledWith('c1')
+  })
+
+  it('a slow folder listing does not replace a newer one: Open this folder opens what is shown', async () => {
+    let answerHome = (_listing: unknown) => {}
+    Browse.mockImplementationOnce(() => new Promise((resolve) => { answerHome = resolve }) as never).mockResolvedValueOnce({ path: '/srv/app', entries: [] } as never)
+    useRemoteSSHStore.setState({ connectionId: 'c1', listing: null })
+    const home = useRemoteSSHStore.getState().browse('')
+    await useRemoteSSHStore.getState().browse('/srv/app')
+    answerHome({ path: '/home/dev', entries: [] })
+    await home
+    expect(useRemoteSSHStore.getState().listing?.path).toBe('/srv/app')
   })
 
   it('reconnect clears the stale error and re-checks only the sessions of that connection', async () => {
@@ -62,6 +87,16 @@ describe('Remote SSH disconnect with unsaved files', () => {
     expect(resync).not.toHaveBeenCalled()
     await useRemoteSSHStore.getState().openFolder('/open')
     expect(resync).toHaveBeenCalledExactlyOnceWith('ssh~c1~s1')
+  })
+
+  it('reconnect restarts the language servers the lost helper was running, not the ones the user stopped', async () => {
+    Reconnect.mockResolvedValue({ status: { label: 'dev@host' } })
+    const restart = vi.fn(async () => undefined)
+    useCodeStudioLspStore.setState({ ensureStarted: vi.fn(async () => undefined) })
+    useIdeLanguageServersStore.setState({ restart, servers: { 'ssh~c1~s1': { python: { state: 'ready' }, rust: { state: 'stopped', userStopped: true }, java: { state: 'missing' }, typescript: { state: 'stopped' } } } })
+    useCodeStudioStore.setState({ sessions: [{ id: 'ssh~c1~s1' }] as never, handleFilesChanged: vi.fn(async () => undefined) })
+    await useRemoteSSHStore.getState().reconnect('c1')
+    expect(restart.mock.calls).toEqual([['ssh~c1~s1', 'python'], ['ssh~c1~s1', 'typescript']])
   })
 
   it('a host key asked during Reconnect reopens the folders once accepted', async () => {
