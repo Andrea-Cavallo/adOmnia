@@ -58,6 +58,9 @@ func TestSignErrors(t *testing.T) {
 		{"short key", nil, base64.StdEncoding.EncodeToString([]byte("short")), nil, "must be an Ed25519 private key"},
 		{"unknown platform", nil, key, []string{"adomnia-1.0.0-freebsd-amd64-update.zip"}, "unknown update platform"},
 		{"missing platform", nil, key, all[:2], "need all three platform update packages"},
+		// The GTK4 package does not stand in for the GTK3 one older clients read.
+		{"gtk4 is not linux", nil, key, []string{all[0], all[2], "adomnia-1.0.0-linux-amd64-gtk4-update.zip"}, "need all three platform update packages"},
+		{"gtk4 is extra", nil, key, append(append([]string{}, all...), "adomnia-1.0.0-linux-amd64-gtk4-update.zip"), "does not match the app publisher identity"},
 		// A random key is not the publisher key the app trusts: the manifest is built, then refused.
 		{"foreign key", nil, key, all, "does not match the app publisher identity"},
 	}

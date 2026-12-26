@@ -32,6 +32,9 @@ var PublicKey = defaultPublicKey
 const repositoryAPI = "https://api.github.com/repos/Andrea-Cavallo/adOmnia/releases?per_page=100"
 const maxPackageSize int64 = 512 << 20
 
+// LinuxGTK4OS is the manifest platform key of the GTK4/WebKitGTK 6.0 Linux build.
+const LinuxGTK4OS = "linux-gtk4"
+
 type Asset struct {
 	Name   string `json:"name"`
 	URL    string `json:"url"`
@@ -402,13 +405,7 @@ func (m *Manager) download(ctx context.Context, r release) error {
 	if normalizeVersion(manifest.Version) != normalizeVersion(r.Tag) {
 		return errors.New("update version mismatch")
 	}
-	var asset Asset
-	for _, a := range manifest.Assets {
-		if a.OS == runtime.GOOS && (a.Arch == runtime.GOARCH || runtime.GOOS == "darwin" && a.Arch == "universal") {
-			asset = a
-			break
-		}
-	}
+	asset := selectAsset(manifest.Assets, updateOS, runtime.GOARCH)
 	hashBytes, err := hex.DecodeString(asset.SHA256)
 	if err != nil || len(hashBytes) != 32 || asset.Size <= 0 || asset.Size > maxPackageSize || !allowedURL(asset.URL) {
 		return errors.New("No valid update package for this platform")
@@ -609,4 +606,17 @@ func cleanupCache(dir string) {
 		}
 		_ = os.RemoveAll(filepath.Join(dir, entry.Name()))
 	}
+}
+
+// selectAsset picks the package for this build. goos is the update platform
+// key, not always runtime.GOOS: the GTK4 Linux build asks for "linux-gtk4", so
+// it never replaces itself with the GTK3 binary, and older GTK3 clients, which
+// ask for "linux", never see the GTK4 package.
+func selectAsset(assets []Asset, goos, goarch string) Asset {
+	for _, a := range assets {
+		if a.OS == goos && (a.Arch == goarch || goos == "darwin" && a.Arch == "universal") {
+			return a
+		}
+	}
+	return Asset{}
 }

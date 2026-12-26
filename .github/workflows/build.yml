@@ -330,6 +330,70 @@ jobs:
             dist/*-linux-amd64-update.zip
           retention-days: 30
 
+  # GTK4/WebKitGTK 6.0 needs a recent base (24.04). The one Linux build that opens the
+  # native FluidUI windows (#421); the GTK3 tarball above stays the LTS default.
+  linux-gtk4:
+    name: Linux GTK4 tarball
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Linux native dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*google* /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            pkg-config
+
+      # Wails' default GTK4/WebKitGTK 6.0 backend.
+      - name: Install wails3
+        uses: ./.github/actions/go-tool
+        with:
+          package: github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+          binary: wails3
+
+      - name: Build Linux GTK4 tarball
+        env:
+          LINUX_VARIANT: gtk4
+        run: |
+          set -euo pipefail
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then VERSION="${GITHUB_SHA::7}"; fi
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          BUILD_DATE="${BUILD_DATE}" GIT_COMMIT="${GITHUB_SHA}" \
+            bash build/linux/package-native-tarballs.sh "${VERSION}"
+
+          zip -j "dist/adomnia-${VERSION}-linux-amd64-gtk4-update.zip" bin/adomnia
+          ls -lh dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: adomnia-linux-amd64-gtk4
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+            dist/*-linux-amd64-gtk4-update.zip
+          retention-days: 30
+
   macos:
     name: macOS dmg
     needs: changes
@@ -407,7 +471,7 @@ jobs:
     name: Bundle artifacts
     # Platform builds run in parallel with Checks to save its ~8 minutes of wall time;
     # nothing is bundled or published unless Checks passed too.
-    needs: [checks, windows, linux, macos]
+    needs: [checks, windows, linux, linux-gtk4, macos]
     # This is the only job that needs contents: write (it signs and publishes the release),
     # so it must never run on a pull_request: a write token on a PR branch, including a
     # same-repo one, is exactly the escalation the least-privilege rule prevents. The

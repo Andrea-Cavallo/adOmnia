@@ -3,6 +3,7 @@ package fluidlog
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -181,12 +182,27 @@ func (v *Viewer) Content() fluidui.Element {
 	return fluidui.FlexColumn(toolbar, fluidui.NewSeparator().ID("toolbar-rule"), list, statusBar).ID("log-viewer").Fill()
 }
 
+// rowHeight keeps the list dense, like the WebView Log Inspector.
+const rowHeight = 24
+
+// Level inks match the Log Inspector's semantic status colours.
+var levelInks = map[string]color.NRGBA{
+	"fatal": {R: 0xf8, G: 0x71, B: 0x71, A: 0xff},
+	"error": {R: 0xf8, G: 0x71, B: 0x71, A: 0xff},
+	"warn":  {R: 0xfb, G: 0xbf, B: 0x24, A: 0xff},
+	"info":  {R: 0x60, G: 0xa5, B: 0xfa, A: 0xff},
+}
+
 func rowElement(r Row) fluidui.Element {
+	level := fluidui.Text(levelLabel(r.Level)).ID("level").FontSize(12).Weight(600).Width(fluidui.Px(56))
+	if ink, ok := levelInks[r.Level]; ok {
+		level = level.Color(ink)
+	}
 	return fluidui.FlexRow(
 		fluidui.Text(r.Time).ID("time").Muted().FontSize(12).Width(fluidui.Px(170)),
-		fluidui.Text(levelLabel(r.Level)).ID("level").FontSize(12).Weight(600).Width(fluidui.Px(56)),
+		level,
 		fluidui.Text(firstLine(r.Text)).ID("text").FontSize(12).Truncate().Grow(1),
-	).Gap(8).Padding(2, 12)
+	).Gap(8).Padding(0, 12).Height(fluidui.Px(rowHeight))
 }
 
 func levelLabel(level string) string {

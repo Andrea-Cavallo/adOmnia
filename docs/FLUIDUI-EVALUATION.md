@@ -32,13 +32,16 @@ Tests: `go test -race ./internal/fluidlog ./internal/nativewindow`. They cover p
 
 ## 3. Findings
 
-### Linux: FluidUI needs GTK4, adOmnia ships GTK3
+### Linux: FluidUI needs GTK4, so there are now two Linux builds
 
-On Linux, FluidUI draws only in a GTK4 host. The adOmnia Linux build uses `-tags gtk3` (WebKitGTK 4.1) for older distributions. With that tag, Wails refuses a FluidUI window with `ErrUnsupportedPlatform`.
+On Linux, FluidUI draws only in a GTK4 host. The adOmnia LTS build uses `-tags gtk3` (WebKitGTK 4.1). With that tag, Wails refuses a FluidUI window with `ErrUnsupportedPlatform`.
 
-What we did: on `linux && gtk3`, `internal/nativewindow` does not link the toolkit at all. The button stays hidden there, and `OpenNativeLogViewer` returns a clear reason.
+What we did:
 
-Decision still open: offer a second Linux artifact built for GTK4 / WebKitGTK 6.0, for recent distributions.
+- **GTK3 build (LTS, default):** `internal/nativewindow` does not link the toolkit at all. The button stays hidden, and `OpenNativeLogViewer` returns a clear reason.
+- **New GTK4 build** `adomnia-<version>-linux-amd64-gtk4-webkitgtk-6.0.tar.gz`: built on ubuntu-24.04 in `build.yml` (tags) and `release.yml` (manual), with `LINUX_VARIANT=gtk4 build/linux/package-native-tarballs.sh`. The native window opens there.
+- **Updater:** the GTK4 package is listed in the signed manifest under the platform `linux-gtk4`. A GTK4 install never replaces itself with the GTK3 binary. Older GTK3 clients ask for `linux` and never see it. The manifest still requires the three original platforms.
+- **Verified locally:** the GTK4 tarball builds end to end. The binary links `libgtk-4` and `libwebkitgtk-6.0` and starts. The native Log Viewer draws off-screen under Xvfb with the software renderer (`llvmpipe`, verified by FluidUI), on a 50,000-record file.
 
 ### Binary size
 
@@ -47,6 +50,7 @@ Measured with `-ldflags "-s -w" -tags production`:
 | Platform | Before | After | Delta |
 |---|---|---|---|
 | Linux GTK3 | 99.1 MB | 99.1 MB | 0 (toolkit excluded) |
+| Linux GTK4 (full app, real frontend) | 330.1 MB (GTK3 equivalent) | 349.8 MB | +20 MB |
 | Windows amd64 | 100.8 MB | 120.8 MB | **+20 MB** |
 
 The +20 MB on Windows is the GPU renderer, fonts and widgets. It is the price of the experiment for a single-executable product. If the module does not earn it, the alternative is a `fluidui` build tag that keeps the toolkit out of release builds.
@@ -81,6 +85,6 @@ The engine is shared, so these numbers apply to both UIs. The comparison that ma
 
 1. **Manual check on Windows and macOS** with `ADOMNIA_FLUIDUI=1`: open a large log, scroll, filter, close the window (the index must be released).
 2. **UI measurements** (startup, RSS, CPU, fps) WebView vs native, on the same file.
-3. Decide on the **GTK4 Linux** artifact.
+3. Watch the first GTK4 tarball from CI on a real desktop (Ubuntu 24.04 / Fedora).
 4. **adOmnia theme:** a FluidUI skin with the graphite/anthracite palette from `globals.css` (Phase 3).
 5. Next module only if the numbers justify it: Dashboard or Kafka Monitor (Phase 4).

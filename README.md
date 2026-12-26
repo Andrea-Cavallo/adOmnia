@@ -188,6 +188,7 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 | `adomnia-<version>-windows-amd64.exe` | Portable: single executable, run from any writable folder |
 | `adomnia-<version>-macos-universal.dmg` | Drag the app to Applications |
 | `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz` | Requires GTK 3 and WebKitGTK 4.1 |
+| `adomnia-<version>-linux-amd64-gtk4-webkitgtk-6.0.tar.gz` | Recent distributions (GTK 4, WebKitGTK 6.0). Also opens the experimental native windows |
 
 ### Package managers
 

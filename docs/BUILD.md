@@ -127,9 +127,22 @@ bash build/linux/package-native-tarballs.sh 1.2.3
 
 The package is named `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz`.
 
+A second Linux package targets GTK4/WebKitGTK 6.0 (Ubuntu 24.04, Fedora 39 and
+later). It is the only Linux build that can open the experimental native FluidUI
+windows (`ADOMNIA_FLUIDUI=1`, issue #421):
+
+```bash
+sudo apt-get install build-essential libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+LINUX_VARIANT=gtk4 bash build/linux/package-native-tarballs.sh 1.2.3
+```
+
+It is named `adomnia-<version>-linux-amd64-gtk4-webkitgtk-6.0.tar.gz`. Its updater
+package (`-linux-amd64-gtk4-update.zip`) is listed in the manifest under the
+platform `linux-gtk4`, so each Linux build updates only with its own variant.
+
 ## CI releases
 
-The release workflows build Windows, Linux GTK3/WebKitGTK 4.1 and universal
+The release workflows build Windows, Linux GTK3/WebKitGTK 4.1, Linux GTK4/WebKitGTK 6.0 and universal
 macOS artifacts on their native runners. Cross-compiling macOS desktop builds
 from Windows or Linux is not supported because Wails needs Xcode and CGO.
 
