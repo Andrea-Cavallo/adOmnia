@@ -3,13 +3,23 @@ package adomniacli
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/agentcontrol"
 )
+
+// isolateUserConfig points os.UserConfigDir at a temporary folder: it reads
+// APPDATA on Windows, XDG_CONFIG_HOME on Linux and HOME on macOS.
+func isolateUserConfig(t *testing.T) string {
+	t.Helper()
+	base := t.TempDir()
+	for _, name := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+		t.Setenv(name, base)
+	}
+	return base
+}
 
 // The ai_* tools pilot the running desktop app, so they must keep the same
 // gates as the other app-lane tools: --write for mutating/executing tools and
@@ -61,7 +71,7 @@ func TestAIToolsNeedTheRunningApp(t *testing.T) {
 // and starts a bridge that echoes the operation and its arguments.
 func startFakeAppBridge(t *testing.T) *agentcontrol.Server {
 	t.Helper()
-	t.Setenv("APPDATA", t.TempDir())
+	isolateUserConfig(t)
 	directory, err := agentcontrol.Directory()
 	if err != nil {
 		t.Fatalf("bridge directory: %v", err)
@@ -139,15 +149,15 @@ func TestMCPToolsIncludeTheAITools(t *testing.T) {
 }
 
 // The discovery directory must stay the per-user one: the fake bridge test
-// relies on APPDATA redirection, and a regression here would make the CLI
+// relies on isolateUserConfig, and a regression here would make the CLI
 // probe the developer's real app during tests.
 func TestAIBridgeDirectoryFollowsUserConfigDir(t *testing.T) {
-	t.Setenv("APPDATA", t.TempDir())
+	base := isolateUserConfig(t)
 	directory, err := agentcontrol.Directory()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(directory, os.Getenv("APPDATA")) || filepath.Base(filepath.Dir(directory)) != "adOmnia" {
-		t.Errorf("directory = %s, want <APPDATA>/adOmnia/agent-control", directory)
+	if !strings.HasPrefix(directory, base) || filepath.Base(filepath.Dir(directory)) != "adOmnia" {
+		t.Errorf("directory = %s, want it under %s/adOmnia", directory, base)
 	}
 }
