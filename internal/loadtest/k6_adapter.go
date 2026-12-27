@@ -89,8 +89,10 @@ func mergeK6FlowInput(base, override FlowInput) FlowInput {
 type k6Adapter struct {
 	plan      k6.Plan
 	variables map[string]int
-	transport *Transport
-	insecure  bool
+	// secretNames maps each distinct secret to its generated variable name.
+	secretNames map[secretNameKey]string
+	transport   *Transport
+	insecure    bool
 }
 
 func newK6Adapter(input FlowInput, datasetMode string) (*k6Adapter, error) {
@@ -99,9 +101,10 @@ func newK6Adapter(input FlowInput, datasetMode string) (*k6Adapter, error) {
 			Requests: map[string]k6.Request{},
 			Data:     cloneK6Data(input.Dataset),
 		},
-		variables: map[string]int{},
-		transport: input.Transport,
-		insecure:  input.Transport != nil && input.Transport.SkipTLSVerify,
+		variables:   map[string]int{},
+		secretNames: map[secretNameKey]string{},
+		transport:   input.Transport,
+		insecure:    input.Transport != nil && input.Transport.SkipTLSVerify,
 	}
 	if err := validateK6Dataset(input.Dataset); err != nil {
 		return nil, err

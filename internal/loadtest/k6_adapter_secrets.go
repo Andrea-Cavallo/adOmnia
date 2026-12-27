@@ -1,10 +1,9 @@
 package loadtest
 
 import (
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	k6 "github.com/Andrea-Cavallo/adOmnia/internal/loadtest/k6"
@@ -141,12 +140,7 @@ func (b *k6Adapter) k6SecretReference(value string, linked bool) (string, error)
 	if err := validateK6LinkedMarkers(value); err != nil {
 		return "", err
 	}
-	digest := sha256.Sum256([]byte(fmt.Sprintf("%t\x00%s", linked, value)))
-	prefix := "ADOMNIA_LITERAL_"
-	if linked {
-		prefix = "ADOMNIA_LINKED_"
-	}
-	name := fmt.Sprintf("%s%X", prefix, digest[:8])
+	name := b.secretVariableName(value, linked)
 	variable := k6.Variable{Name: name, Value: value, Secret: true, Linked: linked}
 	if index, ok := b.variables[name]; ok {
 		existing := b.plan.Variables[index]
@@ -157,4 +151,26 @@ func (b *k6Adapter) k6SecretReference(value string, linked bool) (string, error)
 		b.setVariable(variable)
 	}
 	return "{{" + name + "}}", nil
+}
+
+// secretVariableName gives each distinct secret a sequential name. A name
+// derived from the value (a hash prefix) would let anyone who sees the
+// generated script test password guesses offline.
+func (b *k6Adapter) secretVariableName(value string, linked bool) string {
+	key := secretNameKey{value: value, linked: linked}
+	if name, ok := b.secretNames[key]; ok {
+		return name
+	}
+	prefix := "ADOMNIA_LITERAL_"
+	if linked {
+		prefix = "ADOMNIA_LINKED_"
+	}
+	name := prefix + strconv.Itoa(len(b.secretNames)+1)
+	b.secretNames[key] = name
+	return name
+}
+
+type secretNameKey struct {
+	value  string
+	linked bool
 }

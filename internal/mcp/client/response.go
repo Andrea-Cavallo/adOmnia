@@ -248,10 +248,7 @@ func validateStructuredContent(outputSchemaJSON string, structured any) []string
 	if len(failures) == 0 {
 		return nil
 	}
-	warnings := make([]string, 0, len(failures)+1)
-	warnings = append(warnings, "The server's structuredContent does not match the outputSchema it published:")
-	warnings = append(warnings, failures...)
-	return warnings
+	return append([]string{"The server's structuredContent does not match the outputSchema it published:"}, failures...)
 }
 
 func applyResult(out *MCPResponse, req HTTPRequest, raw json.RawMessage) {
