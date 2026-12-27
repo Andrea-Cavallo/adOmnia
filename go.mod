@@ -42,7 +42,7 @@ require (
 	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tidwall/gjson v1.21.3
-	github.com/tidwall/sjson v1.2.11
+	github.com/tidwall/sjson v1.2.12
 	github.com/twmb/avro v1.11.0
 	github.com/twmb/franz-go/pkg/sr v1.9.0
 	github.com/ulikunitz/xz v0.5.17
