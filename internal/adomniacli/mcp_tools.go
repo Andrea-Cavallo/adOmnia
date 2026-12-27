@@ -105,7 +105,7 @@ func mcpTools() []mcpTool {
 		}), network},
 	}
 	tools = append(append(append(tools, mcpLoadTestTools()...), mcpKafkaTools()...), mcpAppWorkspaceTools()...)
-	return append(append(append(append(tools, mcpWorkspaceTools()...), mcpFlowTools()...), mcpDiagramTools()...), mcpIDETools()...)
+	return append(append(append(append(append(tools, mcpWorkspaceTools()...), mcpFlowTools()...), mcpDiagramTools()...), mcpIDETools()...), mcpAITools()...)
 }
 
 func mcpKnownTool(name string) bool {
@@ -120,6 +120,9 @@ func mcpKnownTool(name string) bool {
 func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error) {
 	if strings.HasPrefix(name, "ide_") {
 		return s.callIDETool(name, raw)
+	}
+	if aiTool(name) {
+		return s.callAITool(name, raw)
 	}
 	var args struct {
 		Collection  string            `json:"collection"`
@@ -201,7 +204,12 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		if err != nil {
 			return "", err
 		}
-		return jsonText(executeCollection(collection, false, vars, sources, args.Folder))
+		return jsonText(executeCollection(collection, collectionRunOptions{
+			collectionRoot:  folder,
+			vars:            vars,
+			variableSources: sources,
+			folderFilter:    args.Folder,
+		}))
 	case "mock_start":
 		if len(args.Config) == 0 {
 			return "", fmt.Errorf("config is required")

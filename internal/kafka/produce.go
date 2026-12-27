@@ -1,6 +1,7 @@
 package kafka
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"math"
@@ -36,6 +37,14 @@ func kafkaProduceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(r.Context(), schemaRegistryTimeout)
+	defer cancel()
+	msg, err := newKafkaProducerMessage(ctx, req)
+	if err != nil {
+		httputil.JSONError(w, redactRegistryError(err, req.Config.SchemaRegistry), http.StatusBadRequest)
+		return
+	}
+
 	sc := newSaramaConfig(req.Config)
 	producer, err := sarama.NewSyncProducer(req.Config.Brokers, sc)
 	if err != nil {
@@ -44,23 +53,6 @@ func kafkaProduceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer producer.Close()
-
-	msg := &sarama.ProducerMessage{
-		Topic: req.Config.Topic,
-		Value: sarama.StringEncoder(req.Value),
-	}
-	if req.Key != "" {
-		msg.Key = sarama.StringEncoder(req.Key)
-	}
-	if req.Partition != nil {
-		msg.Partition = *req.Partition
-	}
-	for k, v := range req.Headers {
-		msg.Headers = append(msg.Headers, sarama.RecordHeader{
-			Key:   []byte(k),
-			Value: []byte(v),
-		})
-	}
 
 	partition, offset, err := producer.SendMessage(msg)
 	if err != nil {

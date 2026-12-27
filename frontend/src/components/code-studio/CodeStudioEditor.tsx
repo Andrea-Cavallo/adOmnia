@@ -1,6 +1,8 @@
+import { packageLenses } from './codeStudioRunTargets'
+import { runCodeStudioQuickCommand } from './codeStudioQuickActions'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor } from '@monaco-editor/react'
-import { AlertTriangle, GitCompare, RotateCcw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Hammer, Play, GitCompare, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { CodeStudioEditorTabActions } from './CodeStudioEditorTabActions'
@@ -38,6 +40,9 @@ interface CodeStudioEditorProps {
 }
 
 export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, onRunTarget }: CodeStudioEditorProps) {
+  const projectName = useCodeStudioStore(state => state.sessions.find(item => item.id === active?.document.sessionId)?.project.name)
+  const actions = useMemo(() => !active || active.document.readOnly ? [] : packageLenses(active.document.relativePath, active.buffer),
+    [active?.document.readOnly, active?.document.relativePath, active?.buffer])
   const host = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(false)
   const [docs, setDocs] = useState<boolean | null>(() => {
@@ -119,7 +124,15 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
       <CodeStudioServerNotice document={active} />
       {!previewTabShown && (
         <div className="code-studio-editor-breadcrumb-bar flex h-[26px] shrink-0 items-center justify-between gap-2 border-b border-border-1 bg-[var(--gs-island)] px-2.5 text-[11px] text-text-3">
-          <CodeStudioBreadcrumb documentId={active.document.id} relativePath={active.document.relativePath} readOnly={!!active.document.readOnly} cursor={cursorPos} />
+          <CodeStudioBreadcrumb projectName={projectName} documentId={active.document.id} relativePath={active.document.relativePath} readOnly={!!active.document.readOnly} cursor={cursorPos} />
+          {actions.length > 0 && <div className="gs-package-actions" role="group" aria-label="Package actions">
+            {actions.map(action => <button key={action.kind} type="button" title={action.tooltip}
+              onClick={() => void runCodeStudioQuickCommand(action.kind, 'package', active)}>
+              {action.kind === 'build' && <Hammer size={12} />}
+              {action.kind === 'test' && <Play size={11} fill="currentColor" />}
+              {action.title.replace(/^[⚒▶] /, '')}
+            </button>)}
+          </div>}
           <CodeStudioInspectionWidget document={active} inline />
         </div>
       )}

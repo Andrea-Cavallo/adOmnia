@@ -214,8 +214,14 @@ function rainbowBracketColors(light: boolean): monaco.editor.IColors {
 /** Temi di Code Studio: colori di adOmnia sullo sfondo delle isole, più le regole per i semantic tokens. */
 export function applyCodeStudioMonacoThemes(m: typeof monaco): void {
   applyAdomniaMonacoTheme(m)
+  const theme = typeof document === 'undefined' ? undefined : document.documentElement.dataset.theme
+  const matte: Record<string, string> = !theme || theme === 'builtin-dark' ? {
+    'editor.background': '#18181B', 'editor.foreground': '#D4D4D2', 'editor.lineHighlightBackground': '#1E1E21',
+    'editorGutter.background': '#18181B', 'editorIndentGuide.background1': '#28282D'
+  } : {}
   const anthracite = anthraciteActive()
-  m.editor.defineTheme(CODE_STUDIO_THEMES.dark, { base: 'vs-dark', inherit: true, rules: [...GO_SEMANTIC_RULES_DARK, ...codeStudioSyntaxRules(false), ...(anthracite ? ANTHRACITE_SYNTAX_RULES : [])], colors: { ...CODE_STUDIO_DARK_COLORS, ...liveSurface('dark', true), ...editorAccent('dark'), ...codeStudioGutterColors(false), ...rainbowBracketColors(false), ...(anthracite ? ANTHRACITE_EDITOR_COLORS : {}) } })
+  m.editor.defineTheme(CODE_STUDIO_THEMES.dark, { base: 'vs-dark', inherit: true, rules: [...GO_SEMANTIC_RULES_DARK, ...codeStudioSyntaxRules(false), ...(anthracite ? ANTHRACITE_SYNTAX_RULES : [])], colors: { ...CODE_STUDIO_DARK_COLORS, ...liveSurface('dark', true), ...editorAccent('dark'), ...codeStudioGutterColors(false), ...rainbowBracketColors(false),
+    ...matte, ...(anthracite ? ANTHRACITE_EDITOR_COLORS : {}) } })
   m.editor.defineTheme(CODE_STUDIO_THEMES.light, { base: 'vs', inherit: true, rules: [...GO_SEMANTIC_RULES_LIGHT, ...codeStudioSyntaxRules(true)], colors: { ...CODE_STUDIO_LIGHT_COLORS, ...liveSurface('light', true), ...editorAccent('light'), ...codeStudioGutterColors(true), ...rainbowBracketColors(true) } })
 }
 

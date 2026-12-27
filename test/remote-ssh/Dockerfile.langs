@@ -5,7 +5,7 @@
 # Dependencies are pre-warmed at build time (Maven plugins, npm packages, a Python environment) so a build or
 # a test run is offline and deterministic; only a tool install started from the app needs the network.
 # Debian 13: its JDK 21 is the oldest one JDT LS runs on.
-FROM debian:trixie-slim
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 ARG NODE_MAJOR=22
 ARG RUST_VERSION=1.92.0
@@ -33,6 +33,8 @@ RUN curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" -o /tmp/node.s
 
 COPY sshd_config /etc/ssh/sshd_config.d/fixture.conf
 COPY --chown=dev:dev seed-langs /home/dev
+# Locked with hashes: uv pip compile - --universal --python-version 3.13 --generate-hashes
+COPY requirements-pyapp.txt requirements-fastapiapp.txt /opt/
 COPY entrypoint-langs.sh /entrypoint-langs.sh
 RUN chmod 0755 /entrypoint-langs.sh
 
@@ -46,11 +48,11 @@ RUN mvn -q -B test && rm -rf target
 WORKDIR /home/dev/springapp
 RUN mvn -q -B test-compile && rm -rf target
 WORKDIR /home/dev/nodeapp
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 WORKDIR /home/dev/pyapp
-RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir pytest==8.4.2
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir --require-hashes -r /opt/requirements-pyapp.txt
 WORKDIR /home/dev/fastapiapp
-RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir fastapi==0.121.0 uvicorn==0.38.0
+RUN python3 -m venv .venv && .venv/bin/pip install --no-cache-dir --require-hashes -r /opt/requirements-fastapiapp.txt
 WORKDIR /home/dev
 RUN for project in javaapp springapp pyapp fastapiapp rustapp nodeapp; do \
       git -C "$project" init -q -b main \

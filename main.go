@@ -4,6 +4,10 @@
 package main
 
 import (
+	"maps"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
+	mcpclient "github.com/Andrea-Cavallo/adOmnia/internal/mcp/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
 	"github.com/Andrea-Cavallo/adOmnia/internal/pi"
 	"github.com/Andrea-Cavallo/adOmnia/internal/resources"
@@ -135,6 +139,28 @@ func main() {
 	agentTasks.configure(filepath.Join(dataDir(), "code-studio", "worktrees"), goIDE.service)
 	collabService := NewCollab(goIDE.sessionRoot)
 	loadTest := NewLoadTest()
+	secretsService := NewSecretsService()
+	secretPayloadResolver = secretsService.ResolvePayloadMarkers
+	mcpClient := NewMCPClient(mcpclient.ClientOptions{ResolveSession: func(sessionID string) (workspace.Session, error) {
+		sessions, err := goIDE.service.ListSessions()
+		if err != nil {
+			return workspace.Session{}, err
+		}
+		for _, session := range sessions {
+			if string(session.ID) == sessionID {
+				return session, nil
+			}
+		}
+		return workspace.Session{}, fmt.Errorf("Code Studio session %q is not open", sessionID)
+	}})
+	mcpClient.resolveSecret = secretsService.ResolveSecretMarkers
+	app.mcpClient = mcpClient
+	aiRequests := newWiredAIRequests(secretsService)
+	agentMode, err := newWiredAgentMode(aiRequests)
+	if err != nil {
+		log.Fatalf("agent mode wiring: %v", err)
+	}
+	app.agentMode = agentMode
 	remoteSSH := NewRemoteSSH()
 	remoteSSH.follow(devSession, devContext)
 
@@ -155,6 +181,7 @@ func main() {
 			application.NewService(aiEngine),
 			application.NewService(gitSync),
 			application.NewService(mcpServerGenerator),
+			application.NewService(mcpClient),
 			application.NewService(collectionFS),
 			application.NewService(oasLint),
 			application.NewService(securityIntel),
@@ -168,6 +195,9 @@ func main() {
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
+			application.NewService(secretsService),
+			application.NewService(aiRequests),
+			application.NewService(agentMode),
 			application.NewServiceWithOptions(remoteSSH, application.ServiceOptions{MarshalError: client.MarshalError}),
 		},
 		// Only one process may hold the bbolt lock. Additional launches focus
@@ -203,6 +233,7 @@ func main() {
 	goIDE.attachDesktop(desktopApp)
 	remoteSSH.attachDesktop(desktopApp)
 	goIDE.appOperations = agentAppOperations(desktopApp, loadTest)
+	maps.Copy(goIDE.appOperations, agentAIOperations(aiRequests, agentMode, desktopApp))
 	goIDE.startAgentControl()
 	devContext.attachDesktop(desktopApp)
 	devSession.attachDesktop(desktopApp)
@@ -213,6 +244,9 @@ func main() {
 	agentTasks.attachDesktop(desktopApp)
 	collabService.attachDesktop(desktopApp)
 	loadTest.attachDesktop(desktopApp)
+	if err := agentMode.attachDesktop(desktopApp); err != nil {
+		log.Printf("[app] agent mode attach error: %v", err)
+	}
 
 	winW, winH, winMinW, winMinH := windowfit.Size(desktopApp, 1400, 900, 900, 600)
 	mainWindow = desktopApp.Window.NewWithOptions(application.WebviewWindowOptions{

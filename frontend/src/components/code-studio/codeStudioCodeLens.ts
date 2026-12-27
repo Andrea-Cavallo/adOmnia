@@ -1,9 +1,8 @@
 import { monaco, type Monaco } from '@/lib/monacoRef'
-import { useCodeStudioStore, type GoIDEEditorDocument, type GoIDEQuickRunKind } from '@/stores/codeStudio'
-import { packageLenses } from './codeStudioRunTargets'
+import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { goModLenses, parseGoMod, type GoModLensAction } from './codeStudioGoMod'
-import { runGoModQuickAction, runCodeStudioQuickCommand } from './codeStudioQuickActions'
+import { runGoModQuickAction } from './codeStudioQuickActions'
 import { openGoModDependencySource } from './codeStudioDependencySource'
 import { findHttpRoutes } from './codeStudioHttpRoutes'
 import { openRouteInApiClient } from './codeStudioIntegrations'
@@ -19,7 +18,6 @@ const LANGUAGE = 'go'
 export const CONTEXT_ROUTE_LANGUAGES = ['java', 'python']
 const ENTITY_ROUTE_ACTION_COMMAND = 'codeStudio.entityRouteAction'
 const GO_MOD_COMMAND = 'codeStudio.goModAction'
-const PACKAGE_COMMAND = 'codeStudio.packageCommand'
 const HTTP_ROUTE_COMMAND = 'codeStudio.openHttpRoute'
 const ENTITY_COMMAND = 'codeStudio.openEntity'
 const HANDLER_COMMAND = 'codeStudio.handlerRequest'
@@ -56,16 +54,13 @@ function lensesFor(document: GoIDEEditorDocument, text: string): Monaco.language
       command: { id: GO_MOD_COMMAND, title: lens.title, tooltip: lens.tooltip, arguments: [id, lens.action, lens.modulePath ?? ''] },
     }))
   }
-  const packages = packageLenses(relativePath, text).map((lens) => ({
-    range: lensRange(lens.line),
-    command: { id: PACKAGE_COMMAND, title: lens.title, tooltip: lens.tooltip, arguments: [id, lens.kind] },
-  }))
-  if (relativePath.endsWith('_test.go')) return packages
+  // Package commands live in the breadcrumb so they don't displace source lines.
+  if (relativePath.endsWith('_test.go')) return []
   const routes = findHttpRoutes(text).flatMap((route) => [
     { range: lensRange(route.line), command: { id: HTTP_ROUTE_COMMAND, title: `Open ${route.method} ${route.path} in API Client`, tooltip: 'Creates a prefilled request in the adOmnia API client', arguments: [id, route.line] } },
     ...ROUTE_INLINE_ACTIONS.map((item) => ({ range: lensRange(route.line), command: { id: ROUTE_ACTION_COMMAND, title: item.title, tooltip: item.tooltip, arguments: [id, route.line, item.action] } })),
   ])
-  return [...packages, ...routes, ...entityLenses(document), ...handlerLenses(document)]
+  return [...routes, ...entityLenses(document), ...handlerLenses(document)]
 }
 
 /** Entità del Developer Context trovate in questo file (scansione su disco: le righe seguono l'ultimo salvataggio). */
@@ -153,10 +148,6 @@ export function registerCodeStudioCodeLens(): void {
     // View code apre il sorgente della dipendenza, non modifica il go.mod.
     if (action === 'viewcode') void openGoModDependencySource(document, modulePath)
     else void runGoModQuickAction(document, action, modulePath)
-  })
-  monaco.editor.registerCommand(PACKAGE_COMMAND, (_accessor, documentId: string, kind: GoIDEQuickRunKind) => {
-    const document = editableDocument(documentId)
-    if (document) void runCodeStudioQuickCommand(kind, 'package', document)
   })
   monaco.editor.registerCommand(HTTP_ROUTE_COMMAND, (_accessor, documentId: string, line: number) => {
     const document = useCodeStudioStore.getState().documents.find((item) => item.document.id === documentId)

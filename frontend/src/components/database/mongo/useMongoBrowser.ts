@@ -65,6 +65,8 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
   const [error, setError] = useState('')
   const [durationMs, setDurationMs] = useState<number | null>(null)
   const findSeq = useRef(0)
+  // Catalog requests can outlive a reconnect or a connection switch, even when database names match.
+  const catalogScope = useRef(0)
 
   const patchDb = (name: string, patch: Partial<MongoDbNode>) =>
     setDatabases((prev) => prev.map((db) => (db.name === name ? { ...db, ...patch } : db)))
@@ -76,15 +78,18 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
     }))
 
   const loadCollections = useCallback(async (db: string) => {
+    const scope = catalogScope.current
     patchDb(db, { loading: true, error: '' })
     try {
       const listed = await runMongo({ operation: 'listCollections', database: db })
+      if (scope !== catalogScope.current) return
       const names = extractNames(listed).sort((a, b) => a.localeCompare(b))
       // Tipo (view / timeseries) e capped dal backend, per i badge dell'albero.
       const meta = new Map((listed.rows ?? []).map((row) => [String(row.collection ?? ''), { kind: typeof row.type === 'string' ? row.type : undefined, capped: row.capped === true }]))
       patchDb(db, { collections: names.map((name) => ({ name, count: null, ...meta.get(name) })), loading: false })
       // ponytail: estimated counts for the first 50 collections only; lazy per-row counts if huge DBs need them.
       const counts = await Promise.allSettled(names.slice(0, COUNT_CAP).map((name) => runMongo({ operation: 'estimatedCount', database: db, collection: name })))
+      if (scope !== catalogScope.current) return
       setDatabases((prev) => prev.map((node) => node.name !== db ? node : {
         ...node,
         collections: names.map((name, i) => {
@@ -93,7 +98,7 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
         }),
       }))
     } catch (e) {
-      patchDb(db, { loading: false, error: errorText(e) })
+      if (scope === catalogScope.current) patchDb(db, { loading: false, error: errorText(e) })
     }
   }, [runMongo])
 
@@ -136,6 +141,7 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
   }, [page, query, runMongo, selected])
 
   const refreshDatabases = useCallback(async () => {
+    const scope = ++catalogScope.current
     setTreeLoading(true)
     setTreeError('')
     const preferred = connection.database.trim()
@@ -143,9 +149,11 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
     try {
       names = extractNames(await runMongo({ operation: 'listDatabases' }))
     } catch (e) {
+      if (scope !== catalogScope.current) return
       // Users scoped to one database often lack the listDatabases privilege.
       if (!preferred) { setTreeError(errorText(e)); setTreeLoading(false); return }
     }
+    if (scope !== catalogScope.current) return
     if (preferred && !names.includes(preferred)) names = [preferred, ...names]
     setDatabases(names.map((name) => ({ name, collections: null, loading: false, error: '' })))
     setTreeLoading(false)
@@ -165,7 +173,9 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
   useEffect(() => {
     findSeq.current += 1
     setDatabases([]); setExpanded([]); setSelected(null); setDocs([]); setTotal(null); setError(''); setLoading(false)
+    setQuery(EMPTY_MONGO_QUERY); setPage(0); setDurationMs(null)
     void refreshDatabases()
+    return () => { catalogScope.current += 1; findSeq.current += 1 }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection.id, reloadToken])
 
@@ -178,6 +188,9 @@ export function useMongoBrowser(connection: DbConnection, runMongo: RunMongo, re
   const selectCollection = (db: string, collection: string) => {
     const next = { db, collection }
     setSelected(next)
+    setDocs([])
+    setTotal(null)
+    setDurationMs(null)
     setQuery(EMPTY_MONGO_QUERY)
     setPage(0)
     void find(next, EMPTY_MONGO_QUERY, 0)

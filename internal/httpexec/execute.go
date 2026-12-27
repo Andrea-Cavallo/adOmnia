@@ -12,16 +12,17 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/browserrules"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 	"github.com/Andrea-Cavallo/adOmnia/internal/psd2"
 )
@@ -48,7 +49,7 @@ func getCookieJar(id string) http.CookieJar {
 	if existing, ok := cookieJars.Load(id); ok {
 		return existing.(http.CookieJar)
 	}
-	jar, _ := cookiejar.New(nil)
+	jar := newTrackedCookieJar()
 	actual, loaded := cookieJars.LoadOrStore(id, jar)
 	if !loaded {
 		count := 0
@@ -101,6 +102,16 @@ type HTTPExecRequest struct {
 	HostsMap             []HostMapEntry      `json:"hostsMap,omitempty"`
 	CookieJarID          string              `json:"cookieJarId,omitempty"`
 	PSD2                 *psd2.RequestConfig `json:"psd2,omitempty"`
+	// Browser emulation is opt-in: when every Browser* field is zero the send
+	// path is unchanged. Setting any of them makes the send enforce the
+	// browserrules origin/CORS/CSP/cookie rules like a browser fetch. The JSON
+	// names match browserrules.Request so the frontend contract stays aligned.
+	BrowserEmulation       bool   `json:"browserEmulation,omitzero"`
+	BrowserOrigin          string `json:"browserOrigin,omitempty"`
+	BrowserWithCredentials bool   `json:"browserWithCredentials,omitzero"`
+	BrowserEnforceCORS     bool   `json:"browserEnforceCORS,omitzero"`
+	BrowserEnforceCSP      bool   `json:"browserEnforceCSP,omitzero"`
+	BrowserCSP             string `json:"browserCSP,omitempty"`
 }
 
 // HTTPExecResponse is the result returned by ExecuteHTTP.
@@ -116,6 +127,12 @@ type HTTPExecResponse struct {
 	Error       *HTTPExecError    `json:"error,omitempty"`
 	// BodyTruncated is set when the batch aggregate budget dropped this body.
 	BodyTruncated bool `json:"bodyTruncated,omitempty"`
+	// Warnings carries browser-emulation warnings (SameSite cookie decisions,
+	// mixed content, Local Network Access). Empty when browser emulation is off.
+	Warnings []string `json:"warnings,omitempty"`
+	// BrowserHiddenHeaders lists the response headers page script could not read
+	// under the emulated CORS policy. Empty when browser emulation is off.
+	BrowserHiddenHeaders []string `json:"browserHiddenHeaders,omitempty"`
 }
 
 // HTTPExecError carries a stable code and a human-readable message.
@@ -129,7 +146,8 @@ type HTTPExecError struct {
 type hookTransform func(eventType, payloadJSON string) (string, error)
 
 // Execute executes an HTTP request via Go's net/http, bypassing browser
-// CORS/header/redirect/TLS restrictions.
+// CORS/header/redirect/TLS restrictions. Browser rules are opt-in: setting any
+// Browser* field on the request makes the send path enforce them like a fetch.
 func Execute(reqJSON string) string {
 	var req HTTPExecRequest
 	if err := json.Unmarshal([]byte(reqJSON), &req); err != nil {
@@ -260,11 +278,45 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 		httpReq.Header.Set(k, v)
 	}
 
+	browser, browserErr := newBrowserSend(&req, httpReq, client)
+	if browserErr != nil {
+		return HTTPExecResponse{Error: browserErr}, 0
+	}
+	if browser != nil {
+		client = browser.client
+		httpReq = browser.trackRemoteAddr(httpReq)
+		if browser.ctx.EnforceCORS && browserrules.NeedsCORSPreflight(httpReq) {
+			preflightStart := time.Now()
+			preflightResp, msg, err := browser.ensurePreflight(ctx, httpReq)
+			if err != nil {
+				elapsed := time.Since(preflightStart)
+				return HTTPExecResponse{Ms: elapsed.Milliseconds(), Error: &HTTPExecError{Code: "CORS_ERR", Message: "CORS preflight failed: " + err.Error()}}, elapsed
+			}
+			if msg != "" {
+				elapsed := time.Since(preflightStart)
+				resp := HTTPExecResponse{Ms: elapsed.Milliseconds(), Error: &HTTPExecError{Code: "CORS_ERR", Message: msg}}
+				if preflightResp != nil {
+					resp.Status = preflightResp.StatusCode
+					resp.StatusText = strings.TrimPrefix(preflightResp.Status, fmt.Sprintf("%d ", preflightResp.StatusCode))
+					resp.Headers = flattenHeaders(preflightResp.Header)
+				}
+				return resp, elapsed
+			}
+		}
+	}
+
 	start := time.Now()
 	httpResp, err := client.Do(httpReq)
 	elapsed := time.Since(start)
 
 	if err != nil {
+		if block, ok := errors.AsType[*browserBlockError](err); ok {
+			resp := HTTPExecResponse{Ms: elapsed.Milliseconds(), Error: &HTTPExecError{Code: block.code, Message: block.msg}}
+			if browser != nil {
+				resp.Warnings = browser.warnings.snapshot()
+			}
+			return resp, elapsed
+		}
 		code := "CONN_ERR"
 		switch ctx.Err() {
 		case context.DeadlineExceeded:
@@ -280,6 +332,20 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 	}
 	defer httpResp.Body.Close()
 
+	if browser != nil && browser.ctx.EnforceCORS {
+		if msg := browserrules.CheckCORSResponse(httpResp, browser.ctx); msg != "" {
+			resp := HTTPExecResponse{
+				Status:     httpResp.StatusCode,
+				StatusText: strings.TrimPrefix(httpResp.Status, fmt.Sprintf("%d ", httpResp.StatusCode)),
+				Headers:    flattenHeaders(httpResp.Header),
+				Ms:         elapsed.Milliseconds(),
+				Error:      &HTTPExecError{Code: "CORS_ERR", Message: msg},
+			}
+			browser.applyWarnings(&resp, httpResp, client)
+			return resp, elapsed
+		}
+	}
+
 	limited := io.LimitReader(httpResp.Body, 50<<20) // 50 MB response cap
 	bodyBytes, err := io.ReadAll(limited)
 	elapsed = time.Since(start)
@@ -288,17 +354,12 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 		return HTTPExecResponse{Ms: elapsed.Milliseconds(), Error: &HTTPExecError{Code: "READ_ERR", Message: err.Error()}}, elapsed
 	}
 
-	respHeaders := make(map[string]string, len(httpResp.Header))
-	for k, vs := range httpResp.Header {
-		respHeaders[k] = strings.Join(vs, ", ")
-	}
-
 	statusText := strings.TrimPrefix(httpResp.Status, fmt.Sprintf("%d ", httpResp.StatusCode))
 
 	resp := HTTPExecResponse{
 		Status:      httpResp.StatusCode,
 		StatusText:  statusText,
-		Headers:     respHeaders,
+		Headers:     flattenHeaders(httpResp.Header),
 		Body:        string(bodyBytes),
 		ContentType: httpResp.Header.Get("Content-Type"),
 		Ms:          elapsed.Milliseconds(),
@@ -307,7 +368,20 @@ func send(parent context.Context, client *http.Client, req HTTPExecRequest, with
 	if withBase64 {
 		resp.BodyBase64 = base64.StdEncoding.EncodeToString(bodyBytes)
 	}
+	if browser != nil {
+		browser.applyWarnings(&resp, httpResp, client)
+	}
 	return resp, elapsed
+}
+
+// flattenHeaders joins multi-value response headers the way the frontend
+// contract expects them.
+func flattenHeaders(header http.Header) map[string]string {
+	out := make(map[string]string, len(header))
+	for k, vs := range header {
+		out[k] = strings.Join(vs, ", ")
+	}
+	return out
 }
 
 // buildClient prepares the transport and client for req: PSD2 headers and QWAC, mTLS, hosts
@@ -353,20 +427,23 @@ func buildTransport(req *HTTPExecRequest) (*http.Transport, *HTTPExecError) {
 
 // newClient wraps transport with req's cookie jar and redirect rules.
 func newClient(transport *http.Transport, req *HTTPExecRequest) *http.Client {
-	client := &http.Client{Transport: transport, Jar: getCookieJar(req.CookieJarID)}
-	if !req.FollowRedirects {
-		client.CheckRedirect = func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		}
-		return client
-	}
+	return &http.Client{Transport: transport, Jar: getCookieJar(req.CookieJarID), CheckRedirect: checkRedirect(req, nil)}
+}
+
+// checkRedirect builds the redirect policy for req: the adOmnia credential
+// stripping plus, when browser is non-nil, the browser redirect rules (origin
+// taint, method replay, CORS/CSP re-checks and preflight on the hop).
+func checkRedirect(req *HTTPExecRequest, browser *browserSend) func(r *http.Request, via []*http.Request) error {
 	maxRedirects := req.MaxRedirects
 	if maxRedirects <= 0 {
 		maxRedirects = 10
 	}
 	// StripAuthOnRedirect defaults to true unless the caller explicitly opted out.
 	stripAuth := req.StripAuthOnRedirect == nil || *req.StripAuthOnRedirect
-	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+	return func(r *http.Request, via []*http.Request) error {
+		if !req.FollowRedirects {
+			return http.ErrUseLastResponse
+		}
 		if len(via) >= maxRedirects {
 			return http.ErrUseLastResponse
 		}
@@ -381,9 +458,11 @@ func newClient(transport *http.Transport, req *HTTPExecRequest) *http.Client {
 				r.Header.Del("Cookie")
 			}
 		}
+		if browser != nil {
+			return browser.followRedirect(r, via)
+		}
 		return nil
 	}
-	return client
 }
 
 func preparePSD2(req *HTTPExecRequest, tlsCfg *tls.Config) error {

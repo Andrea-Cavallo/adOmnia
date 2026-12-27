@@ -1,0 +1,36 @@
+name: API collection tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      collection-folder:
+        description: Exported adOmnia collection folder
+        required: true
+        type: string
+      environment:
+        description: Optional environment name
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      collection-folder:
+        required: true
+        type: string
+      environment:
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: ./github-action
+        with:
+          collection-folder: ${{ inputs.collection-folder }}
+          environment: ${{ inputs.environment }}
+          source-repository: ${{ github.repository }}
+          source-ref: ${{ github.sha }}

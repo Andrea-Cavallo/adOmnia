@@ -1,3 +1,4 @@
+import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { useEffect, useRef, useState } from 'react'
 import { Lock } from 'lucide-react'
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
@@ -8,6 +9,7 @@ import { symbolKey, breadcrumbSymbolPath, symbolSiblings, useCodeStudioSymbolsFo
 import { runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
 
 interface CodeStudioBreadcrumbProps {
+  projectName?: string
   documentId: string
   relativePath: string
   readOnly: boolean
@@ -18,7 +20,7 @@ interface CodeStudioBreadcrumbProps {
  * Percorso del file seguito dal simbolo che contiene il cursore (tipo › metodo), nella status bar:
  * il codice non perde una riga. Ogni simbolo apre l'elenco dei suoi fratelli.
  */
-export function CodeStudioBreadcrumb({ documentId, relativePath, readOnly, cursor }: CodeStudioBreadcrumbProps) {
+export function CodeStudioBreadcrumb({ projectName, documentId, relativePath, readOnly, cursor }: CodeStudioBreadcrumbProps) {
   const symbols = useCodeStudioSymbolsFor(documentId)
   const chain = breadcrumbSymbolPath(symbols, cursor.line, cursor.column)
   const nav = useRef<HTMLElement>(null)
@@ -41,7 +43,9 @@ export function CodeStudioBreadcrumb({ documentId, relativePath, readOnly, curso
   return (
     <nav ref={nav} aria-label="Breadcrumb" title={[...segments, ...chain.map(node => node.name)].join(' › ')} className="flex min-w-0 items-center overflow-x-auto whitespace-nowrap px-1.5 text-text-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {readOnly && <span className="mr-1.5 flex shrink-0 items-center gap-1 text-text-4" title="SDK and module cache sources open read-only"><Lock size={11} /> Read-only</span>}
+      {projectName && !readOnly && <span className="shrink-0">{projectName}<span className="px-2" aria-hidden>›</span></span>}
       {segments.slice(0, -1).map((segment, index) => <span key={index} className="flex shrink-0 items-center"><span className="px-1">{segment}</span><span className="px-1 text-text-4" aria-hidden="true">›</span></span>)}
+      <CodeStudioFileIcon name={segments[segments.length - 1] || relativePath} relativePath={relativePath} size={12} />
       <button type="button" title={`${relativePath} · Open file symbols`} onClick={() => void openFileSymbols()} className="shrink-0 rounded px-1 text-text-2 hover:bg-surface-3 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent">{segments[segments.length - 1] || relativePath}</button>
       {chain.map((node, index) => (
         <span key={`${node.name}:${node.range.startLine}`} className="flex shrink-0 items-center">

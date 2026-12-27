@@ -15,6 +15,7 @@ export {
     FlowInput,
     Gates,
     Graph,
+    K6RunResult,
     Manifest,
     Mapping,
     Node,

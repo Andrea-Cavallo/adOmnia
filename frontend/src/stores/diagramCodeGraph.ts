@@ -57,7 +57,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 /** Time the split takes to give the diagram pane its new width. */
 const SPLIT_SETTLE_MS = 250
 
-async function activeProject(): Promise<{ sessionId: string; workspaceId?: string; projectName?: string } | null> {
+/** The active Code Studio project, resolved fresh: switchers in other panels must not read a stale session. */
+export async function activeProject(): Promise<{ sessionId: string; workspaceId?: string; projectName?: string } | null> {
   const { useCodeStudioStore } = await import('@/stores/codeStudio')
   const state = useCodeStudioStore.getState()
   if (!state.initialized) await state.initialize()

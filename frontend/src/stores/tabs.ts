@@ -39,7 +39,7 @@ type PersistedTabsState = LegacyPersistedTabsState | CriticalPersistedTabsState
 
 export type ComposerSection = 'overview' | 'params' | 'headers' | 'auth' | 'cookies' | 'body' | 'scripts' | 'tests' | 'psd2'
 export type ResponseSection = 'body' | 'headers' | 'contract' | 'assertions'
-export type ResponseBodyView = 'pretty' | 'raw' | 'graph'
+export type ResponseBodyView = 'pretty' | 'raw'
 export type TabDropPosition = 'before' | 'after'
 
 export interface TabViewState {
@@ -49,7 +49,6 @@ export interface TabViewState {
   responseSection: ResponseSection
   responseBodyView: ResponseBodyView
   responseScrollTop: Partial<Record<ResponseSection, number>>
-  responseGraphExpanded: string[]
 }
 
 interface TabsState {
@@ -171,7 +170,6 @@ function defaultViewState(): TabViewState {
     responseSection: 'body',
     responseBodyView: 'pretty',
     responseScrollTop: {},
-    responseGraphExpanded: ['$'],
   }
 }
 

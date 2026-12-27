@@ -302,12 +302,13 @@ export interface RequestHistoryEntry {
  * alongside requests instead of replacing the whole main area.
  */
 /** `performance` is the Performance Lab of one API: its tab carries a copy of that request. */
-export type ToolTabId = 'jsonviewer' | 'apidocs' | 'performance'
+export type ToolTabId = 'jsonviewer' | 'apidocs' | 'performance' | 'ai'
 
 export const TOOL_TAB_LABELS: Record<ToolTabId, string> = {
   jsonviewer: 'JSON Studio',
   apidocs: 'API Docs',
   performance: 'Performance Lab',
+  ai: 'AI Studio',
 }
 
 export interface Tab {

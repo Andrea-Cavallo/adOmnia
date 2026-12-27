@@ -1,3 +1,4 @@
+import '@fontsource/jetbrains-mono/400.css'
 import { installSymbolOriginCopy } from './codeStudioSymbolOriginEditor'
 import { installInlineDiagnostics } from './codeStudioInlineDiagnostics'
 import { attachEditorMode } from './codeStudioEditorModes'
@@ -384,10 +385,10 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
         // can rasterize it differently from normal browser text on that layer.
         disableLayerHinting: true,
         fontSize,
-        lineHeight: Math.round(fontSize * 1.5),
+        lineHeight: Math.round(fontSize * 1.62),
         fontLigatures,
         stickyScroll: { enabled: stickyScroll, maxLineCount: 4 },
-        fontFamily: 'var(--skin-font-mono, var(--font-mono))',
+        fontFamily: '"JetBrains Mono", Consolas, monospace',
         // Panoramica a tutta altezza (fill), a blocchi leggibili (scala 2), con il riquadro della vista sempre visibile.
         minimap: { enabled: false },
         lineNumbers: projectEditor.lineNumbers ?? 'on',

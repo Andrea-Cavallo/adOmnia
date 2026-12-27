@@ -23,6 +23,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/oauth"
 	"github.com/Andrea-Cavallo/adOmnia/internal/otlp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/proxy"
+	"github.com/Andrea-Cavallo/adOmnia/internal/socketio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/sourcemap"
 	"github.com/Andrea-Cavallo/adOmnia/internal/sse"
 	"github.com/Andrea-Cavallo/adOmnia/internal/storage"
@@ -31,8 +32,22 @@ import (
 )
 
 var httpSidecar *http.Server
+var socketIOServer *socketio.Server
+
+func stopSocketIO() {
+	if socketIOServer == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := socketIOServer.Shutdown(ctx); err != nil {
+		log.Printf("[server] Socket.IO shutdown error: %v", err)
+	}
+	socketIOServer = nil
+}
 
 func Stop() {
+	stopSocketIO()
 	database.CloseAll()
 	// Live sources own processes and goroutines: closing the sidecar must not
 	// leave a kubectl or docker follow running.
@@ -81,8 +96,10 @@ func Start() int {
 	broker.SetDB(storage.DB())
 	broker.RegisterHandlers(mux)
 
-	// WebSocket Client
+	// WebSocket, Socket.IO and SSE clients
 	ws.RegisterHandlers(mux)
+	socketIOServer = socketio.NewServer(socketio.Config{})
+	socketIOServer.RegisterHandlers(mux)
 	sse.RegisterHandlers(mux)
 
 	// Mock server control

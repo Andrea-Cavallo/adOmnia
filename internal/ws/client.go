@@ -41,6 +41,7 @@ type WSEvent struct {
 type WSSession struct {
 	id         string
 	conn       *websocket.Conn
+	graphql    *graphqlWSClient // nil for raw WebSocket sessions; set before the session is published
 	mu         sync.Mutex
 	clients    []chan WSEvent
 	clientsMu  sync.Mutex
@@ -54,12 +55,24 @@ type WSConnectRequest struct {
 	URL          string            `json:"url"`
 	Headers      map[string]string `json:"headers"`
 	Subprotocols []string          `json:"subprotocols,omitempty"`
-	Auth         struct {
+	// GraphQL is additive: nil keeps the session a raw WebSocket. When set, the
+	// operation must be a subscription and the session speaks graphql-transport-ws
+	// or legacy graphql-ws.
+	GraphQL *WSGraphQLRequest `json:"graphql,omitempty"`
+	Auth    struct {
 		Type     string `json:"type"` // none | bearer | basic
 		Token    string `json:"token"`
 		Username string `json:"username"`
 		Password string `json:"password"`
 	} `json:"auth"`
+}
+
+// WSGraphQLRequest carries one GraphQL subscription on a connect request.
+type WSGraphQLRequest struct {
+	Operation         string `json:"operation"`
+	Variables         string `json:"variables,omitempty"`         // JSON object with the operation variables
+	OperationName     string `json:"operationName,omitempty"`     // selects the operation in a multi-operation document
+	ConnectionPayload string `json:"connectionPayload,omitempty"` // JSON object sent as the connection_init payload
 }
 
 type WSSendRequest struct {
@@ -133,11 +146,21 @@ func (s *WSSession) removeClient(ch chan WSEvent) {
 
 func (s *WSSession) closeConn() {
 	s.closeOnce.Do(func() {
+		// GraphQL sessions say goodbye at the protocol layer before the close
+		// frame: complete (graphql-transport-ws) or stop + connection_terminate
+		// (legacy graphql-ws). stop writes under s.mu itself, so it runs before
+		// the lock below is taken.
+		if s.graphql != nil {
+			s.graphql.stop()
+		}
 		s.mu.Lock()
-		s.conn.WriteMessage(websocket.CloseMessage,
+		defer s.mu.Unlock()
+		if s.conn == nil {
+			return
+		}
+		_ = s.conn.WriteMessage(websocket.CloseMessage, // best-effort goodbye
 			websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
-		s.conn.Close()
-		s.mu.Unlock()
+		_ = s.conn.Close()
 	})
 }
 
@@ -180,20 +203,35 @@ func WsShutdown() {
 // ── Read pump ────────────────────────────────────────────────────────────────
 
 func wsReadPump(sess *WSSession) {
+	terminal := false // a GraphQL completion already broadcast its own close event
 	defer func() {
 		wsSessions.Delete(sess.id)
-		sess.broadcast(WSEvent{
-			Type:      "close",
-			Direction: "system",
-			Content:   "connection closed",
-			Timestamp: time.Now().UnixMilli(),
-		})
+		if sess.graphql != nil {
+			sess.graphql.close()
+		}
+		if !terminal {
+			sess.broadcast(WSEvent{
+				Type:      "close",
+				Direction: "system",
+				Content:   "connection closed",
+				Timestamp: time.Now().UnixMilli(),
+			})
+		}
 		close(sess.done)
 	}()
 
 	for {
 		mt, data, err := sess.conn.ReadMessage()
 		if err != nil {
+			if sess.graphql != nil && sess.graphql.ackTimedOut() {
+				sess.broadcast(WSEvent{
+					Type:      "error",
+					Direction: "system",
+					Content:   "the server did not acknowledge the graphql connection within " + sess.graphql.ackTimeout.String() + "; check the url and the connection payload",
+					Timestamp: time.Now().UnixMilli(),
+				})
+				return
+			}
 			if !websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
 				sess.broadcast(WSEvent{
 					Type:      "error",
@@ -205,6 +243,30 @@ func wsReadPump(sess *WSSession) {
 			return
 		}
 		sess.touch()
+		if mt == websocket.TextMessage && sess.graphql != nil {
+			result := sess.graphql.receive(data)
+			if !result.done {
+				continue
+			}
+			if result.failed {
+				sess.broadcast(WSEvent{
+					Type:      "error",
+					Direction: "system",
+					Content:   result.message,
+					Timestamp: time.Now().UnixMilli(),
+				})
+			} else {
+				terminal = true
+				sess.broadcast(WSEvent{
+					Type:      "close",
+					Direction: "system",
+					Content:   result.message,
+					Timestamp: time.Now().UnixMilli(),
+				})
+			}
+			sess.closeConn()
+			return
+		}
 		// Control frames (ping/pong/close) are handled inside ReadMessage.
 		isBinary := mt == websocket.BinaryMessage
 		content := string(data)
@@ -261,7 +323,17 @@ func wsConnectHandler(w http.ResponseWriter, r *http.Request) {
 		headers.Set("Authorization", wsBasicAuth(req.Auth.Username, req.Auth.Password))
 	}
 
-	dialer, err := wsDialer(req.Subprotocols)
+	plan, err := planGraphQLConnect(req.GraphQL, headers, req.Subprotocols)
+	if err != nil {
+		httputil.JSONError(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	subprotocols := req.Subprotocols
+	if plan != nil {
+		subprotocols = plan.subprotocols
+	}
+
+	dialer, err := wsDialer(subprotocols)
 	if err != nil {
 		httputil.JSONError(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -286,6 +358,16 @@ func wsConnectHandler(w http.ResponseWriter, r *http.Request) {
 		createdAt: now,
 	}
 	sess.lastActive.Store(now)
+	if plan != nil {
+		sess.graphql = plan.newClient(conn, &sess.mu, conn.Subprotocol(), sess.broadcast)
+		// connection_init goes out before the session is published: a write
+		// failure fails the connect instead of leaking a half-open session.
+		if err := sess.graphql.start(graphqlAckTimeout); err != nil {
+			sess.closeConn()
+			httputil.JSONError(w, "could not start the graphql connection: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
 	wsSessions.Store(sessionID, sess)
 	ensureWSReaper()
 	go wsReadPump(sess)
@@ -321,16 +403,28 @@ func wsStreamHandler(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
+	writeEvent := func(ev WSEvent) {
+		data, _ := jsonutil.Marshal(ev)
+		fmt.Fprintf(w, "data: %s\n\n", data)
+		flusher.Flush()
+	}
 	for {
 		select {
 		case <-r.Context().Done():
 			return
 		case <-sess.done:
-			return
+			// The pump broadcasts its terminal event before closing done:
+			// drain what is still queued so the select above never drops it.
+			for {
+				select {
+				case ev := <-ch:
+					writeEvent(ev)
+				default:
+					return
+				}
+			}
 		case ev := <-ch:
-			data, _ := jsonutil.Marshal(ev)
-			fmt.Fprintf(w, "data: %s\n\n", data)
-			flusher.Flush()
+			writeEvent(ev)
 		}
 	}
 }

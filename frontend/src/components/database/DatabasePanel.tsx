@@ -160,7 +160,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
 
   const connectionsPane = useResizableSize({ storageKey: 'adomnia.database.connectionsWidth', defaultSize: 284, min: 260, maxRatio: 0.4 })
   const rightPane = useResizableSize({ storageKey: 'adomnia.database.sideWidth', defaultSize: 246, min: 210, maxRatio: 0.4 })
-  const editorPane = useResizableSize({ storageKey: 'adomnia.database.editorHeight', defaultSize: 320, min: 140, maxRatio: 0.7, axis: 'y' })
+  const editorPane = useResizableSize({ storageKey: 'adomnia.database.editorHeight', defaultSize: 360, min: 260, maxRatio: 0.7, axis: 'y' })
   const port = useServerPort()
   const vars = useResolvedVars()
 
@@ -272,6 +272,12 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     () => filterSavedQueries(saved, { family: queryFamily(active.driver), connectionId: active.id }),
     [saved, active.driver, active.id],
   )
+  const savedTabIds = useMemo(() => tabs.filter((tab) => {
+    const owner = connections.find((connection) => connection.id === (tab.connectionId || active.id))
+    return !!owner && saved.some((entry) => entry.query === tab.query
+      && entry.family === queryFamily(owner.driver)
+      && (entry.connectionId === null || entry.connectionId === owner.id))
+  }).map((tab) => tab.id), [tabs, saved, connections, active.id])
   const queryTables = useMemo(
     () => (isMongo || isRedis ? [] : [...new Set(sqlAliases(renderedQuery, completionSchema).values())]),
     [isMongo, isRedis, renderedQuery, completionSchema],
@@ -483,6 +489,9 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setSchemaDb('')
     setLogs([])
     setActiveId(id)
+    setSnippetRequest(null)
+    setConsoleTarget('')
+    setMessage('')
     if (connections.find((c) => c.id === id)?.autoConnect) { void saveQueue.current.then(() => api('/database/connect', { connectionId: id })).catch((e) => setError(String(e))) }
     setResult(null)
     setError('')
@@ -496,7 +505,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     if (id === activeId && !unbound) return
     switchContext(id)
     const existing = tabs.find(t => t.connectionId === id)
-    if (existing) { setActiveTabId(existing.id); setMongoView('raw'); return }
+    if (existing) { setActiveTabId(existing.id); return }
     const driver = connectionDrafts.current.find(c => c.id === id)?.driver
     const tab = blankTab(nextQueryName(tabs), driver === 'mongodb' ? MONGO_DEFAULT_QUERY : driver === 'redis' ? REDIS_DEFAULT_QUERY : '')
     tab.connectionId = id
@@ -629,16 +638,33 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setFocusToken((token) => token + 1)
   }
 
-  const closeTab = (id: string) => {
-    if (running || tabs.length <= 1) return
-    const idx = tabs.findIndex((t) => t.id === id)
-    const next = tabs.filter((t) => t.id !== id)
+  const closeTabs = async (ids: string[]) => {
+    if (running) return
+    const closing = new Set(ids)
+    const unsaved = tabs.filter((tab) => closing.has(tab.id) && tab.query.trim() && !savedTabIds.includes(tab.id))
+    if (ids.length > 1 && unsaved.length > 0 && !await confirm({
+      title: 'Close unsaved queries?',
+      message: `${unsaved.length} queries have not been saved in Query console. Use Save all queries to keep them before closing.`,
+      confirmLabel: 'Close without saving',
+      cancelLabel: 'Keep queries open',
+      variant: 'danger',
+    })) return
+    let next = tabs.filter((tab) => !closing.has(tab.id))
+    if (!next.length) next = [{ ...blankTab('Query 1', ''), connectionId: active.id }]
     setTabs(next)
-    if (activeTabId === id) selectTab(next[Math.max(0, idx - 1)].id)
-    setResult(null)
-    setError('')
-    setLogs([])
+    if (closing.has(activeTabId)) {
+      const idx = tabs.findIndex((tab) => tab.id === activeTabId)
+      const target = next[Math.min(Math.max(0, idx - 1), next.length - 1)]
+      if (target.connectionId && connections.some((connection) => connection.id === target.connectionId)) switchContext(target.connectionId)
+      setActiveTabId(target.id)
+      setResult(null)
+      setError('')
+      setLogs([])
+      setMongoView('raw')
+      setFocusToken((token) => token + 1)
+    }
   }
+  const closeTab = (id: string) => { void closeTabs([id]) }
 
   // ── backend ───────────────────────────────────────────────────────────────
   const api = async (path: string, body: unknown, signal?: AbortSignal, stream = false) => {
@@ -1087,11 +1113,29 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     void safeStoragePut(STORAGE_BUCKET, SAVED_QUERIES_KEY, JSON.stringify(next))
   }
 
-  const saveQuery = () => {
-    if (!query.trim() || visibleSaved.some((q) => q.query === query && !q.personal)) { setMessage('Query already saved'); return }
-    persistSaved(addSavedQuery(saved, createSavedQuery({ query, driver: active.driver, connectionId: active.id, name: activeTab?.name })))
-    setMessage('Query saved to favorites')
+  const saveTabs = async (ids: string[]) => {
+    let next = saved
+    let count = 0
+    for (const tab of tabs) {
+      if (!ids.includes(tab.id) || !tab.query.trim()) continue
+      const owner = connections.find((connection) => connection.id === (tab.connectionId || active.id))
+      if (!owner) { setError(`The connection for ${tab.name} is unavailable`); return }
+      if (savedTabIds.includes(tab.id)) continue
+      next = addSavedQuery(next, createSavedQuery({ query: tab.query, driver: owner.driver, connectionId: owner.id, name: tab.name }))
+      count++
+    }
+    if (!count) { setMessage('No unsaved queries'); return }
+    try {
+      await safeStoragePut(STORAGE_BUCKET, SAVED_QUERIES_KEY, JSON.stringify(next))
+      setSaved(next)
+      setMessage(`${count === 1 ? 'Query' : `${count} queries`} saved in Query console → Saved`)
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save queries')
+    }
   }
+  const saveQuery = () => { void saveTabs([activeTabId]) }
+  const saveAllQueries = () => { void saveTabs(tabs.map((tab) => tab.id)) }
 
   const exportSaved = () => {
     download('adomnia-saved-queries.json', exportSavedQueries(saved), 'application/json')
@@ -1165,6 +1209,16 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     const handle = (event: KeyboardEvent) => {
       if (!focused || !panelActive.current || !hydrated || palette || choosing || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
       const key = chord(event)
+      if (!documents && ['Mod+S', 'Mod+Shift+S', 'Mod+W', 'Mod+Shift+W'].includes(key)) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (running || event.repeat) return
+        if (key === 'Mod+S') saveQuery()
+        else if (key === 'Mod+Shift+S') saveAllQueries()
+        else if (key === 'Mod+W') closeTab(activeTabId)
+        else void closeTabs(tabs.map((tab) => tab.id))
+        return
+      }
       const action = (Object.keys(bindings) as DbAction[]).find(id => bindings[id] === key)
       if (!action || !actions[action]) return
       event.preventDefault()
@@ -1263,8 +1317,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       )}
       {adminOpen && reports[active.driver] && <Administration key={active.id} connection={active} environment={environment}
         close={() => setAdminOpen(false)}
-        execute={async (query, confirmed) => api('/database/query', {
-          ...await queryConnection(active), query, confirm: confirmed, limit: 500, timeoutMs,
+        execute={async (statement, confirmed) => api('/database/query', {
+          ...await queryConnection(active), query: statement, confirm: confirmed, limit: 500, timeoutMs,
         }) as Promise<DbResult>} />}
       <header className="db-bar">
         {reports[active.driver] && <button disabled={running || !hydrated} onClick={() => setAdminOpen(true)}>Administration</button>}
@@ -1351,13 +1405,14 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       <ResizeHandle label="Drag to resize schema explorer" onMouseDown={rightPane.startResize} />
       </>}
       {documents ? (
-        <MongoWorkspace connection={active} environment={environment} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
+        <MongoWorkspace key={active.id} connection={active} environment={environment} runMongo={runMongo} reloadToken={mongoReload} modeSwitch={mongoModeSwitch} />
       ) : (<>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!split && isMongo && <div className="@container flex h-9 items-center justify-end border-b border-border-1 bg-surface-1 px-3">{mongoModeSwitch}</div>}
-        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(150, layout === 'horizontal' ? size.height * 0.5 : Math.min(size.height * 0.55, size.height - 290))) }}>
+        <div className="flex min-h-0 flex-none" style={{ height: Math.min(editorPane.size, Math.max(260, layout === 'horizontal' ? size.height * 0.5 : Math.min(size.height * 0.6, size.height - 200))) }}>
         {consoleOpen && (
           <QueryConsole
+            key={active.id}
             driver={active.driver}
             targets={schemaItems.map((item) => item.name)}
             target={consoleTarget}
@@ -1384,7 +1439,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
             onClose={() => setConsoleOpen(false)}
           />
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>*]:flex-1">
+        <div key={active.id} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {aiAvailable && aiOpen && queryKind && (
           <AiQueryAssistant
             driver={queryKind}
@@ -1420,6 +1475,11 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           onSelectTab={selectTab}
           onAddTab={addTab}
           onCloseTab={closeTab}
+          onCloseOtherTabs={(id) => { void closeTabs(tabs.filter((tab) => tab.id !== id).map((tab) => tab.id)) }}
+          onCloseAllTabs={() => { void closeTabs(tabs.map((tab) => tab.id)) }}
+          onSaveAll={saveAllQueries}
+          onRenameTab={(id, name) => setTabs((current) => current.map((tab) => tab.id === id ? { ...tab, name } : tab))}
+          savedTabIds={savedTabIds}
           onChangeQuery={setQuery}
           onSetLimit={setLimit}
           onSetTimeout={setTimeoutMs}

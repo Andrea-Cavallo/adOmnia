@@ -38,14 +38,26 @@ type RunSummary struct {
 }
 
 type RequestResult struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Method   string `json:"method"`
-	URL      string `json:"url"`
-	Status   int    `json:"status,omitzero"`
-	Duration int64  `json:"durationMs,omitzero"`
-	Outcome  string `json:"outcome"`
-	Message  string `json:"message,omitempty"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Method    string `json:"method"`
+	URL       string `json:"url"`
+	Status    int    `json:"status,omitzero"`
+	Duration  int64  `json:"durationMs,omitzero"`
+	Outcome   string `json:"outcome"`
+	Message   string `json:"message,omitempty"`
+	ErrorCode string `json:"errorCode,omitempty"`
+	// File is the slash-separated source request path used by CI annotations.
+	File string `json:"file,omitempty"`
+}
+
+type collectionRunOptions struct {
+	collectionRoot  string
+	bail            bool
+	vars            map[string]string
+	variableSources map[string]string
+	folderFilter    string
+	markerHooks     headless.MarkerHooks
 }
 
 type envVarFlags map[string]string
@@ -94,7 +106,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "adomnia run: %v\n", err)
 		return 2
 	}
-	summary := executeCollection(collection, *bail, vars, variableSources, *folderFilter)
+	summary := executeCollection(collection, collectionRunOptions{
+		collectionRoot:  folder,
+		bail:            *bail,
+		vars:            vars,
+		variableSources: variableSources,
+		folderFilter:    *folderFilter,
+	})
 	rendered, err := renderSummary(summary, *reporter)
 	if err != nil {
 		fmt.Fprintf(stderr, "adomnia run: %v\n", err)
@@ -219,16 +237,16 @@ func (v envVarFlags) Set(value string) error {
 	return nil
 }
 
-func executeCollection(collection collectionfs.Collection, bail bool, vars map[string]string, variableSources map[string]string, folderFilter string) RunSummary {
+func executeCollection(collection collectionfs.Collection, options collectionRunOptions) RunSummary {
 	resolved, err := collectionresolve.ResolveRequests(collection)
-	summary := RunSummary{Collection: collection.Name, VariableSources: variableSources}
+	summary := RunSummary{Collection: collection.Name, VariableSources: options.variableSources}
 	if err != nil {
 		summary.Total = 1
 		summary.Failed = 1
 		summary.Results = append(summary.Results, RequestResult{Outcome: "failed", Message: err.Error()})
 		return summary
 	}
-	requests := filterRequests(resolved, folderFilter)
+	requests := filterRequests(resolved, options.folderFilter)
 	contractValidator, contractErr := oascontract.New(collection.OpenAPISpec)
 	if contractErr != nil {
 		summary.Total = 1
@@ -238,17 +256,23 @@ func executeCollection(collection collectionfs.Collection, bail bool, vars map[s
 	}
 	jarID := fmt.Sprintf("cli-%s-%d", collection.ID, time.Now().UnixNano())
 	defer httpexec.ClearCookieJar(jarID)
+	workingDirectory, workingDirectoryErr := os.Getwd()
+	if workingDirectoryErr != nil {
+		// Source paths are optional metadata; the collection-relative fallback still works.
+		workingDirectory = ""
+	}
 	summary.Total = len(requests)
 	for _, req := range requests {
-		effectiveVars := mergeRunVars(req.Vars, vars)
+		effectiveVars := mergeRunVars(req.Vars, options.vars)
 		resolvedVars, vaultErr := headless.ResolveVaultVars(effectiveVars)
 		var result RequestResult
 		if vaultErr != nil {
 			result = RequestResult{ID: req.Request.ID, Name: req.Request.Name, Method: strings.ToUpper(req.Request.Method), URL: req.Request.URL, Outcome: "failed", Message: vaultErr.Error()}
 		} else {
-			result = executeRequest(req.Request, resolvedVars, jarID, contractValidator)
-			maps.Copy(vars, resolvedVars)
+			result = executeRequest(req.Request, resolvedVars, jarID, contractValidator, options.markerHooks)
+			maps.Copy(options.vars, resolvedVars)
 		}
+		result.File = requestFileForReport(options.collectionRoot, req.SourcePath, workingDirectory)
 		summary.Results = append(summary.Results, result)
 		switch result.Outcome {
 		case "passed":
@@ -258,11 +282,45 @@ func executeCollection(collection collectionfs.Collection, bail bool, vars map[s
 		default:
 			summary.Skipped++
 		}
-		if bail && result.Outcome == "failed" {
+		if options.bail && result.Outcome == "failed" {
 			break
 		}
 	}
 	return summary
+}
+
+func requestFileForReport(collectionRoot, sourcePath, workingDirectory string) string {
+	if sourcePath == "" {
+		return ""
+	}
+	relativeSource := filepath.Clean(filepath.FromSlash(sourcePath))
+	if relativeSource == "." || filepath.IsAbs(relativeSource) {
+		return ""
+	}
+	root, err := filepath.Abs(collectionRoot)
+	if err != nil {
+		return ""
+	}
+	sourceFile := filepath.Join(root, relativeSource)
+	collectionRelative, ok := relativePathWithin(root, sourceFile)
+	if !ok {
+		return ""
+	}
+	if workingDirectory != "" {
+		if relative, ok := relativePathWithin(workingDirectory, sourceFile); ok {
+			return filepath.ToSlash(relative)
+		}
+	}
+	// Keep annotation paths relative when the collection is outside the working directory.
+	return filepath.ToSlash(collectionRelative)
+}
+
+func relativePathWithin(root, path string) (string, bool) {
+	relative, err := filepath.Rel(root, path)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(os.PathSeparator)) || filepath.IsAbs(relative) {
+		return "", false
+	}
+	return relative, true
 }
 
 func filterRequests(requests []collectionresolve.ResolvedRequest, folderFilter string) []collectionresolve.ResolvedRequest {
@@ -301,14 +359,20 @@ func normalizeFolderFilter(value string) string {
 	return strings.ToLower(strings.Trim(strings.ReplaceAll(value, "\\", "/"), "/ "))
 }
 
-func executeRequest(req requestcontract.Request, vars map[string]string, jarID string, contractValidator *oascontract.Validator) RequestResult {
+func executeRequest(req requestcontract.Request, vars map[string]string, jarID string, contractValidator *oascontract.Validator, markerHooks headless.MarkerHooks) RequestResult {
 	result := RequestResult{ID: req.ID, Name: req.Name, Method: strings.ToUpper(req.Method), URL: req.URL}
 	out := headless.Execute(context.Background(), req, vars, headless.Options{
-		JarID:    jarID,
-		Validate: func(resp httpexec.HTTPExecResponse) string { return contractValidator.Validate(req, resp) },
+		JarID:                 jarID,
+		ResolveRequestMarkers: markerHooks.ResolveRequest,
+		ResolvePayloadMarkers: markerHooks.ResolvePayload,
+		Redact:                markerHooks.Redact,
+		Validate:              func(resp httpexec.HTTPExecResponse) string { return contractValidator.Validate(req, resp) },
 	})
 	result.Duration = out.Latency.Milliseconds()
 	result.Status = out.Response.Status
+	if out.Response.Error != nil && out.Response.Error.Code == headless.SecretResolveErrorCode {
+		result.ErrorCode = out.Response.Error.Code
+	}
 	switch {
 	case out.Skipped != "":
 		result.Outcome, result.Message = "skipped", out.Skipped

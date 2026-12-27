@@ -47,6 +47,10 @@ var storeBuckets = []string{
 	"goide",              // Code Studio session metadata; project files remain on disk
 	"collab",             // encrypted collaboration recovery snapshots
 	"loadtest",           // load test run history: run:<key> summaries, result:<key> full reports
+	"secretproviders",    // external secret-manager provider configs (internal/secrets); credentials live in the OS keyring
+	"aiconnections",      // saved AI connection metadata; API keys live in the OS keyring
+	"airequests",         // saved AI requests; credentials remain in the OS keyring
+	"agentchats",         // agent-mode thread metadata and turns
 }
 
 const storagePutMaxBodyBytes = 100 * 1024 * 1024

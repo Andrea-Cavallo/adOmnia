@@ -4,13 +4,16 @@
  * the Diagram Studio store already loaded, so searching never re-scans the workspace.
  */
 import { useMemo, useRef, useState } from 'react'
-import { Boxes, Loader2, RefreshCw, Search, X } from 'lucide-react'
+import { Boxes, Loader2, Network, RefreshCw, Search, X } from 'lucide-react'
 import type { WorkspaceEntity } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/diagrams/models'
 import type { DiagramViewKind } from '@/lib/diagrams/model'
-import { useDiagramCodeGraph } from '@/stores/diagramCodeGraph'
+import { archifyAnalyze, archifyInstall, archifyInstallPlan, archifyResultHTML, archifyStatus } from '@/lib/archify-api'
+import { confirm } from '@/lib/confirmDialog'
+import { activeProject, useDiagramCodeGraph } from '@/stores/diagramCodeGraph'
 import { useDiagramStudio } from '@/stores/diagramStudio'
 import { useDiagramUi } from '@/stores/diagramStudioUi'
 import { cn } from '@/lib/utils'
+import { ArchifyDialog, type ArchifyView } from './ArchifyDialog'
 
 const VIEWS: ReadonlyArray<{ id: DiagramViewKind; label: string; hint: string }> = [
   { id: 'architecture', label: 'System Architecture', hint: 'Services, endpoints, topics, databases and external systems' },
@@ -56,8 +59,60 @@ export function DiagramWorkspaceBar() {
   const setView = useDiagramCodeGraph((state) => state.setView)
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const [archifyBusy, setArchifyBusy] = useState(false)
+  const [archifyView, setArchifyView] = useState<ArchifyView | null>(null)
   const generated = !!doc?.origin
   const project = projectName ?? 'the active Code Studio project'
+
+  /**
+   * Archify behind the scenes: the CLI analyses the active Code Studio project and the
+   * resulting interactive workbench opens in the in-app panel. If Archify is not installed
+   * yet, the pinned release download asks for explicit confirmation first.
+   */
+  const runArchify = async () => {
+    const active = await activeProject().catch(() => null)
+    if (!active) {
+      useDiagramStudio.setState({ notice: 'Open a project in Code Studio first: Archify analyses the active project.' })
+      return
+    }
+    setArchifyBusy(true)
+    try {
+      const status = await archifyStatus()
+      if (!status.nodeFound) {
+        useDiagramStudio.setState({ notice: 'Archify needs Node.js 18 or newer on the PATH to run the analysis.' })
+        return
+      }
+      if (!status.installed) {
+        const plan = await archifyInstallPlan()
+        const approved = await confirm({
+          title: 'Install Archify?',
+          message: plan.note,
+          details: [
+            { label: 'Download', value: plan.command, mono: true },
+            { label: 'Folder', value: plan.dir, mono: true },
+          ],
+          confirmLabel: 'Download Archify',
+        })
+        if (!approved) return
+        await archifyInstall()
+      } else if (status.managed && !status.current) {
+        // Installazione gestita ma non allineata alla release pinnata: si aggiorna solo su conferma.
+        const approved = await confirm({
+          title: 'Update Archify?',
+          message: `The managed Archify installation is ${status.version ?? 'an older release'}, adOmnia pins a newer one. Download the pinned release and replace the managed copy?`,
+          confirmLabel: 'Update Archify',
+        })
+        if (approved) await archifyInstall()
+      }
+      const result = await archifyAnalyze(active.sessionId)
+      const html = await archifyResultHTML(active.sessionId)
+      setArchifyView({ html, result, projectName: active.projectName ?? project, sessionId: active.sessionId })
+    } catch (cause) {
+      useDiagramStudio.setState({ notice: `Archify: ${cause instanceof Error ? cause.message : String(cause)}` })
+    } finally {
+      setArchifyBusy(false)
+    }
+  }
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -90,11 +145,18 @@ export function DiagramWorkspaceBar() {
   }
 
   return (
+    <>
     <div className="diagram-workspace-bar" role="toolbar" aria-label="Workspace analysis">
       <button type="button" className={cn('diagram-bar-button', 'diagram-generate')} disabled={status === 'analyzing'}
         title={`Analyse ${project}`}
         onClick={() => void generate()}>
         <Boxes size={13} /><span>Generate from Workspace</span>
+      </button>
+      <button type="button" className="diagram-bar-button" disabled={archifyBusy || status === 'analyzing'}
+        title={`Analyse ${project} with Archify: the interactive Code Analysis workbench (Atlas, 3D, dependency cycles, coupling)`}
+        onClick={() => void runArchify()}>
+        {archifyBusy ? <Loader2 size={13} className="animate-spin" /> : <Network size={13} />}
+        <span>{archifyBusy ? 'Archify…' : 'Archify'}</span>
       </button>
       {generated && (
         <>
@@ -129,5 +191,7 @@ export function DiagramWorkspaceBar() {
       <div className="diagram-bar-spacer" />
       <Status attached={generated} />
     </div>
+    {archifyView && <ArchifyDialog view={archifyView} onClose={() => setArchifyView(null)} />}
+    </>
   )
 }

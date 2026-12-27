@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as jsontext$0 from "../../../../../encoding/json/jsontext/models.js";
+
 export class Assertion {
     "enabled": boolean;
     "target": string;
@@ -91,6 +95,7 @@ export class Body {
     "raw": string;
     "form": KVRow[];
     "graphqlVariables": string;
+    "graphqlOperationName"?: string;
 
     /** Creates a new Body instance. */
     constructor($$source: Partial<Body> = {}) {
@@ -173,6 +178,48 @@ export class KVRow {
     }
 }
 
+/**
+ * MCPRequest is the additive saved-request contract for an MCP JSON-RPC call.
+ * HTTP calls use the enclosing request URL, headers and auth. Stdio calls name
+ * a trusted Code Studio session; the MCP runtime still verifies that session
+ * and its project authorization immediately before launching the process.
+ */
+export class MCPRequest {
+    "protocolVersion"?: string;
+    "method"?: string;
+    "name"?: string;
+    "arguments"?: string;
+    "cursor"?: string;
+    "inputResponses"?: string;
+    "requestState"?: string;
+    "inputSchema"?: string;
+    "outputSchema"?: string;
+    "transport"?: string;
+    "sessionId"?: string;
+    "command"?: string;
+    "args"?: string[];
+    "env"?: jsontext$0.Value;
+    "workingDirectory"?: string;
+
+    /** Creates a new MCPRequest instance. */
+    constructor($$source: Partial<MCPRequest> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPRequest {
+        const $$createField12_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("args" in $$parsedSource) {
+            $$parsedSource["args"] = $$createField12_0($$parsedSource["args"]);
+        }
+        return new MCPRequest($$parsedSource as Partial<MCPRequest>);
+    }
+}
+
 export class Request {
     "id": string;
     "name": string;
@@ -191,6 +238,9 @@ export class Request {
     "assertions": Assertion[];
     "scripts"?: Scripts;
     "_openapiPath"?: string;
+    "mcp"?: MCPRequest | null;
+    "graphqlSubscription"?: boolean;
+    "graphqlConnectionPayload"?: string;
 
     /** Creates a new Request instance. */
     constructor($$source: Partial<Request> = {}) {
@@ -247,11 +297,12 @@ export class Request {
         const $$createField5_0 = $$createType1;
         const $$createField6_0 = $$createType1;
         const $$createField7_0 = $$createType1;
-        const $$createField8_0 = $$createType3;
-        const $$createField10_0 = $$createType4;
-        const $$createField11_0 = $$createType5;
-        const $$createField14_0 = $$createType7;
-        const $$createField15_0 = $$createType8;
+        const $$createField8_0 = $$createType4;
+        const $$createField10_0 = $$createType5;
+        const $$createField11_0 = $$createType6;
+        const $$createField14_0 = $$createType8;
+        const $$createField15_0 = $$createType9;
+        const $$createField17_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("params" in $$parsedSource) {
             $$parsedSource["params"] = $$createField5_0($$parsedSource["params"]);
@@ -276,6 +327,9 @@ export class Request {
         }
         if ("scripts" in $$parsedSource) {
             $$parsedSource["scripts"] = $$createField15_0($$parsedSource["scripts"]);
+        }
+        if ("mcp" in $$parsedSource) {
+            $$parsedSource["mcp"] = $$createField17_0($$parsedSource["mcp"]);
         }
         return new Request($$parsedSource as Partial<Request>);
     }
@@ -304,10 +358,13 @@ export class Scripts {
 // Private type creation functions
 const $$createType0 = KVRow.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = Body.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = Auth.createFrom;
-const $$createType5 = InheritancePolicy.createFrom;
-const $$createType6 = Assertion.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = Scripts.createFrom;
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = Body.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = Auth.createFrom;
+const $$createType6 = InheritancePolicy.createFrom;
+const $$createType7 = Assertion.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = Scripts.createFrom;
+const $$createType10 = MCPRequest.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);

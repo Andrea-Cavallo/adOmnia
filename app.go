@@ -46,6 +46,8 @@ type App struct {
 	requestWindows *requestwindow.Manager
 	swaggerWindow  *swaggerwindow.Manager
 	panelWindows   *panelwindow.Manager
+	mcpClient      *MCPClient
+	agentMode      *AgentMode
 	startupStages  map[string]any
 	shutdownOnce   sync.Once
 }
@@ -447,6 +449,16 @@ func (a *App) shutdown(_ context.Context) {
 			log.Printf("[app] browser debug stop error: %v", err)
 		}
 	}
+	if a.mcpClient != nil {
+		if err := a.mcpClient.close(); err != nil {
+			log.Printf("[app] MCP client shutdown error: %v", err)
+		}
+	}
+	if a.agentMode != nil {
+		if err := a.agentMode.ServiceShutdown(); err != nil {
+			log.Printf("[app] agent mode shutdown error: %v", err)
+		}
+	}
 	ws.WsShutdown()
 	sse.SseShutdown()
 	sidecar.Stop()
@@ -465,8 +477,25 @@ func (a *App) shutdown(_ context.Context) {
 	log.Println("[app] shutdown complete")
 }
 
+// secretPayloadResolver, when set (main.go wires the SecretsService), resolves
+// {{adomniaRef:...}} secret markers in the outgoing payload before execution.
+var secretPayloadResolver func(payloadJSON string) (string, error)
+
 // ExecuteHTTP preserves the public Wails binding while execution lives in the HTTP module.
 func (a *App) ExecuteHTTP(reqJSON string) string {
+	if secretPayloadResolver != nil {
+		resolved, err := secretPayloadResolver(reqJSON)
+		if err != nil {
+			data, marshalErr := jsonutil.Marshal(httpexec.HTTPExecResponse{
+				Error: &httpexec.HTTPExecError{Code: "SECRET_RESOLVE_ERR", Message: err.Error()},
+			})
+			if marshalErr != nil {
+				return `{"error":{"code":"SECRET_RESOLVE_ERR","message":"secret resolution failed"}}`
+			}
+			return string(data)
+		}
+		reqJSON = resolved
+	}
 	if globalPluginManager != nil {
 		return httpexec.ExecuteWithHooks(reqJSON, globalPluginManager.ApplyEventJSON)
 	}

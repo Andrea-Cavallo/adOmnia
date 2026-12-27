@@ -253,6 +253,16 @@ textarea.diagram-input { height: auto; padding: 5px 7px; resize: vertical; line-
 .diagram-dialog-actions button.is-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-surface-0); }
 .diagram-dialog-actions button:disabled { opacity: .5; }
 
+/* ---- archify workbench panel (the Archify CLI output in a sandboxed iframe) */
+.diagram-dialog--archify { width: min(1280px, calc(100vw - 48px)); height: calc(100vh - 96px); max-height: none; gap: 8px; padding: 10px; }
+.diagram-archify-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.diagram-archify-bar h2 { flex-shrink: 0; }
+.diagram-archify-facts { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--color-text-3); }
+.diagram-archify-tool { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px solid var(--color-border-2); border-radius: 5px; font-size: 11px; color: var(--color-text-2); white-space: nowrap; }
+.diagram-archify-tool:hover { border-color: var(--color-border-3); color: var(--color-text-1); }
+.diagram-archify-frame { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--color-border-1); border-radius: 6px; background: #fff; }
+.diagram-archify-empty { padding: 24px; text-align: center; }
+
 /* ---- context menu fill swatches */
 .diagram-menu-swatches { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; }
 .diagram-menu .diagram-menu-swatches button { width: 18px; padding: 0; border: 1px solid var(--color-border-3); border-radius: 4px; }

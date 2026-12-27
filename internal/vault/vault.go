@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -355,6 +356,37 @@ func vaultDecryptHandler(w http.ResponseWriter, r *http.Request) {
 		"ok":        true,
 		"plaintext": plaintext,
 	})
+}
+
+// DecryptForServer decrypts one vault reference inside the Go process, for
+// server-side resolvers (AI requests, agent tools) that must never see the
+// plaintext leave Go. It applies the same credential-ref guard and
+// normalization as the /vault/decrypt HTTP handler and requires the vault to
+// be unlocked; it never accepts a passphrase.
+func DecryptForServer(ciphertext string) (string, error) {
+	if blockedCredentialRefForms(ciphertext) {
+		return "", errors.New("database credentials stay in Go: this reference cannot be decrypted here")
+	}
+	canonical, err := normalizeCiphertext(ciphertext)
+	if err != nil {
+		return "", errors.New("invalid ciphertext")
+	}
+	if canonical != ciphertext && blockedCredentialRefForms(canonical) {
+		return "", errors.New("database credentials stay in Go: this reference cannot be decrypted here")
+	}
+	vaultMu.RLock()
+	unlocked := vaultUnlocked
+	identity := vaultIdentity
+	vaultMu.RUnlock()
+	if !unlocked || identity == nil {
+		return "", errors.New("vault is locked")
+	}
+	plaintext, err := decryptWithIdentity(canonical, identity)
+	if err != nil {
+		return "", errors.New("decryption failed: corrupted data")
+	}
+	resetVaultTimer()
+	return plaintext, nil
 }
 
 // Export workspace encrypted with age passphrase

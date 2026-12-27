@@ -6,7 +6,7 @@ import { unitBadges } from '@/lib/code-studio/projectUnits'
 import { activeDirectoryOf, isActiveDirectoryTrail } from '@/lib/code-studio/activeDirectory'
 import { IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
-import { Eye, EyeOff, Loader2, Minus, Pin, Play, RefreshCw, Square } from 'lucide-react'
+import { ListFilter, Loader2, Play, Square } from 'lucide-react'
 import { CodeStudioExplorerToolbar } from './CodeStudioExplorerToolbar'
 import { CodeStudioProjectNavigation } from './CodeStudioProjectNavigation'
 import { CodeStudioFolderIcon } from './CodeStudioFolderIcon'
@@ -130,6 +130,13 @@ function ShowMoreRow({ hidden, depth, onShow }: { hidden: number; depth: number;
   )
 }
 
+function shortUnitLabel(label: string) {
+  if (/^TypeScript/i.test(label)) return 'TS'
+  if (/^JavaScript/i.test(label)) return 'JS'
+  if (label === 'Python') return 'PY'
+  return label
+}
+
 const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, activePath, activeDirectory, selectedPath, onContext, onKey, onMove, dropTarget, setDropTarget, marks, directoryMarks, unitLabels }: { sessionId: string; entry: GoIDEFileEntry; depth: number; activePath: string | null; activeDirectory: string | null; selectedPath: string | null; onContext: TreeContextHandler; onKey: TreeKeyHandler; onMove: TreeMoveHandler; dropTarget: string | null; setDropTarget: (path: string | null) => void; marks: TreeMarks; directoryMarks: Record<string, CodeStudioDirectoryMark>; unitLabels: Record<string, string> }) {
   const mark = marks.get(entry.relativePath)
   const directoryMark = entry.directory ? directoryMarks[entry.relativePath] : undefined
@@ -240,11 +247,11 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
           : <span className="w-3 shrink-0" />}
         {entry.directory
           ? <CodeStudioFolderIcon open={open} size={TREE_ICON_PX} />
-          : <CodeStudioFileIcon name={entry.name} relativePath={entry.relativePath} size={TREE_ICON_PX} />}
+          : <span className={entry.name.startsWith('.') ? 'gs-dotfile-icon' : 'shrink-0'}><CodeStudioFileIcon name={entry.name} relativePath={entry.relativePath} size={TREE_ICON_PX} /></span>}
         <span className={`min-w-0 flex-1 truncate ${isCompiledBinary && !selected ? 'opacity-55 text-text-4' : ''} ${mark?.vcs && !selected ? VCS_CLASS[mark.vcs] : ''} ${mark?.problem ? `underline decoration-wavy underline-offset-[3px] ${mark.problem === 'error' ? 'decoration-danger' : 'decoration-warning'}` : ''}`}>{displayName}</span>
         {/* La cartella che è una unità di build dichiara il suo linguaggio: in un monorepo misto le
             righe non si somigliano tutte (6.5). */}
-        {unitLanguage && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] leading-4 text-text-3" title={`Build unit: ${unitLanguage}`}>{unitLanguage}</span>}
+        {unitLanguage && <span className="gs-unit-language" title={`Build unit: ${unitLanguage}`}>{shortUnitLabel(unitLanguage)}</span>}
         {/* ▶ avvia l'unità con un click (la riga è già un <button>: niente button annidato). */}
         {(unitLanguage || composeFile) && <span role="button" tabIndex={-1} aria-label={composeFile ? `Start ${entry.name} services` : `Run ${entry.name}`} title={composeFile ? 'docker compose up' : `Run ${entry.name}`} onClick={(event) => { event.stopPropagation(); if (composeFile) runCompose(sessionId, entry.relativePath, 'up'); else runUnitFromTree(sessionId, entry.relativePath) }} className="code-studio-tree-unit-run grid h-5 w-5 shrink-0 place-items-center rounded text-success opacity-0 hover:bg-surface-3 group-hover:opacity-100 focus-visible:opacity-100"><Play size={11} fill="currentColor" /></span>}
         {/* ■ resta visibile mentre l'unità gira; sui file Compose compare anche al passaggio (lo stack può girare da terminale). */}
@@ -457,7 +464,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
     setMenu(null)
     runTreeAction(id, entry)
   }
-  const projectSummary = projectProfile(session.project, IDE_LANGUAGE_NAMES).summary
+  const projectSummary = projectProfile(session.project, { ...IDE_LANGUAGE_NAMES, typescript: 'TS / JS', python: 'PY' }, true).summary
   const hasJava = (session.project.units ?? []).some((unit) => unit.language === 'java')
   const hasPython = (session.project.units ?? []).some((unit) => unit.language === 'python')
   const menuEntries = useCodeStudioStore((state) => state.directoryEntries[session.id]?.[menu?.entry?.relativePath ?? ''])
@@ -466,40 +473,14 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
 
   return (
     <aside aria-label="Project files" className="code-studio-explorer flex h-full min-w-0 flex-col">
-      <CodeStudioProjectNavigation changes={vcsAvailable ? vcsStatus?.changes.length : undefined} onReview={onReview} onCommand={onCommand} onBookmarks={onBookmarks}>
-        <CodeStudioExplorerToolbar compact folder={creationFolder} hasJava={hasJava} onCreate={(action) => { setRootOpen(true); setPathRequest({ action, target: creationFolder }) }} onCollapse={() => { setCollapseEpoch((value) => value + 1); setRootOpen(false) }} />
+      <CodeStudioProjectNavigation project={session.project.name} reveal={activeDirectory === null ? undefined : revealActiveDirectory}
+        changes={vcsAvailable ? vcsStatus?.changes.length : undefined} onReview={onReview} onCommand={onCommand} onBookmarks={onBookmarks}
+        refreshing={refreshing} refresh={() => void refreshProject()} hide={() => updateLayout({ projectOpen: false })}>
+        <CodeStudioExplorerToolbar compact folder={creationFolder} hasJava={hasJava} onCreate={(action) => { setRootOpen(true); setPathRequest({ action, target: creationFolder }) }}
+          onCollapse={() => { setCollapseEpoch(value => value + 1); setRootOpen(false); setSelectedPath(''); setCreationFolder('') }} />
+        <button type="button" onClick={() => void toggleShowIgnored()} aria-pressed={showIgnored} aria-label="Show ignored folders"
+          title={showIgnored ? 'Hide ignored folders' : 'Show ignored folders (.git, vendor, node_modules, build output)'}><ListFilter size={15} /></button>
       </CodeStudioProjectNavigation>
-      <div className="code-studio-tool-header code-studio-explorer-actions">
-        <span className="code-studio-tool-title min-w-0 truncate">Project</span>
-        <span className="flex-1" />
-        <CodeStudioExplorerToolbar folder={creationFolder} hasJava={hasJava} onCreate={(action) => { setRootOpen(true); setPathRequest({ action, target: creationFolder }) }} onCollapse={() => { setCollapseEpoch((value) => value + 1); setRootOpen(false); setSelectedPath(''); setCreationFolder('') }} />
-        <span aria-hidden="true" className="mx-1.5 h-3.5 w-px shrink-0 bg-border-1" />
-        <div className="flex items-center gap-1">
-        <button type="button" onClick={() => void refreshProject()} disabled={refreshing} aria-label="Refresh project from disk" title="Refresh Project · re-read disk" className="code-studio-icon-button h-6 w-6 disabled:opacity-50">
-          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-        </button>
-        <button
-          type="button"
-          onClick={() => void toggleShowIgnored()}
-          aria-pressed={showIgnored}
-          aria-label="Show ignored folders"
-          title={showIgnored ? 'Hide ignored folders (.git, vendor, node_modules, build output)' : 'Show ignored folders (.git, vendor, node_modules, build output)'}
-          className={`code-studio-icon-button h-6 w-6 ${showIgnored ? 'is-active text-accent' : ''}`}
-        >
-          {showIgnored ? <Eye size={14} /> : <EyeOff size={14} />}
-        </button>
-        <button type="button" onClick={() => updateLayout({ projectOpen: false })} aria-label="Hide Project pane" title="Hide · Alt+1" className="code-studio-icon-button h-6 w-6"><Minus size={14} /></button>
-        </div>
-      </div>
-      {/* Always rendered: if it came and went with the active file, the rows would move between the two clicks of a double-click. */}
-      <div className="shrink-0 border-b border-border-1 bg-surface-1/50 px-2 py-1">
-        <button type="button" onClick={revealActiveDirectory} disabled={activeDirectory === null} title={activeDirectory === null ? 'No file of this project is active' : `Active directory: ${session.project.name}${activeDirectory ? `/${activeDirectory}` : ''}/${activePath ?? ''} · click to reveal the file`}
-          className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 text-left text-[10.5px] text-text-3 transition-colors enabled:hover:bg-surface-2 enabled:hover:text-text-1">
-          <Pin size={11} className={`shrink-0 ${activeDirectory === null ? 'text-text-4' : 'text-accent'}`} aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-2">{activeDirectory || session.project.name}</span>
-          {activePath && <span className="max-w-[50%] shrink-0 truncate pl-1.5 font-mono text-[10px] text-text-4">{activePath.split('/').pop()}</span>}
-        </button>
-      </div>
       <div ref={treeRef} onFocusCapture={(event) => {
         const row = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
         // Le righe delle dipendenze non sono cartelle del progetto: non spostano selezione e cartella di creazione.
@@ -540,7 +521,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         <CodeStudioLanguageLibraries key={`python:${session.id}`} session={session} language="python" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioLanguageLibraries key={`native:${session.id}`} session={session} language="native" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
       </div>
-      <div className="shrink-0 truncate border-t border-border-1 px-3 py-1.5 text-[10px] text-text-4" title={projectSummary}>{projectSummary}</div>
+      <div className="gs-project-summary" title={projectSummary}>{projectSummary}</div>
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, { ...menuContext, unitLanguage: menu.entry?.directory ? unitLabels[menu.entry.relativePath] : undefined })} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}
       <CodeStudioPathDialog sessionId={session.id} request={pathRequest} onClose={() => setPathRequest(null)} />
       {diffPath && <CodeStudioModal open size="full" tall title={`Diff · ${diffPath}`} onClose={() => setDiffPath(null)}>

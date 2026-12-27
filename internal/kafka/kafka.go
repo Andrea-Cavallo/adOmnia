@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/kafkaschema"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netroute"
 	"github.com/IBM/sarama"
 )
@@ -17,6 +18,8 @@ type KafkaBrokerConfig struct {
 	TLS      bool     `json:"tls"`
 	TLSFiles `json:",inline"`
 	ClientID string `json:"clientId,omitempty"`
+	// SchemaRegistry is optional and is resolved only from this request's config.
+	SchemaRegistry *SchemaRegistryConfig `json:"schemaRegistry,omitempty"`
 }
 
 type SASL struct {
@@ -32,6 +35,20 @@ type KafkaProduceRequest struct {
 	Value     string            `json:"value"`
 	Headers   map[string]string `json:"headers,omitempty"`
 	Partition *int32            `json:"partition,omitempty"`
+
+	// KeyBase64 and ValueBase64 are optional raw-byte alternatives to Key and Value.
+	KeyBase64     string              `json:"keyBase64,omitempty"`
+	ValueBase64   string              `json:"valueBase64,omitempty"`
+	HeadersBinary []KafkaBinaryHeader `json:"headersBinary,omitempty"`
+	KeyFormat     string              `json:"keyFormat,omitempty"`
+	Format        string              `json:"format,omitempty"`
+
+	SchemaSubject    string `json:"schemaSubject,omitempty"`
+	SchemaVersion    string `json:"schemaVersion,omitempty"`
+	SchemaMessage    string `json:"schemaMessage,omitempty"`
+	KeySchemaSubject string `json:"keySchemaSubject,omitempty"`
+	KeySchemaVersion string `json:"keySchemaVersion,omitempty"`
+	KeySchemaMessage string `json:"keySchemaMessage,omitempty"`
 }
 
 type KafkaConsumeRequest struct {
@@ -39,6 +56,16 @@ type KafkaConsumeRequest struct {
 	MaxWait   int               `json:"maxWait"`
 	MaxMsgs   int               `json:"maxMsgs"`
 	FromStart bool              `json:"fromStart"`
+	// Optional subject overrides; the default is <topic>-value and <topic>-key.
+	SchemaSubject    string `json:"schemaSubject,omitempty"`
+	KeySchemaSubject string `json:"keySchemaSubject,omitempty"`
+}
+
+// KafkaBinaryHeader preserves a header's original bytes. encoding/json represents
+// each []byte as base64, and the slice retains order, duplicate names, and binary keys.
+type KafkaBinaryHeader struct {
+	Key   []byte `json:"key"`
+	Value []byte `json:"value"`
 }
 
 type KafkaMessage struct {
@@ -50,6 +77,19 @@ type KafkaMessage struct {
 	Headers   map[string]string `json:"headers,omitempty"`
 	// Size is the record's payload in bytes: key + value + header keys and values.
 	Size int `json:"size"`
+
+	// Base64 fields always describe the original wire bytes, including when Key or
+	// Value contains decoded JSON. HeadersBinary is the lossless header sequence.
+	KeyBase64     string              `json:"keyBase64,omitempty"`
+	ValueBase64   string              `json:"valueBase64,omitempty"`
+	HeadersBinary []KafkaBinaryHeader `json:"headersBinary,omitempty"`
+	KeyEncoding   string              `json:"keyEncoding,omitempty"`
+	Encoding      string              `json:"encoding,omitempty"`
+	KeySchema     *kafkaschema.Info   `json:"keySchema,omitempty"`
+	ValueSchema   *kafkaschema.Info   `json:"valueSchema,omitempty"`
+	KeyIssue      string              `json:"keyIssue,omitempty"`
+	SchemaIssue   string              `json:"schemaIssue,omitempty"`
+	Validation    string              `json:"validation,omitempty"`
 }
 
 type KafkaAdminRequest struct {
@@ -94,6 +134,9 @@ type KafkaBrowseRequest struct {
 	ValueContains string            `json:"valueContains,omitempty"`
 	HeaderKey     string            `json:"headerKey,omitempty"`
 	HeaderValue   string            `json:"headerValue,omitempty"`
+	// Optional subject overrides used when a Confluent frame is decoded.
+	SchemaSubject    string `json:"schemaSubject,omitempty"`
+	KeySchemaSubject string `json:"keySchemaSubject,omitempty"`
 }
 
 func newSaramaConfig(cfg KafkaBrokerConfig) *sarama.Config {
@@ -164,4 +207,6 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/kafka/consumer-groups", kafkaConsumerGroupsHandler)
 	mux.HandleFunc("/kafka/reset-offset", kafkaResetOffsetHandler)
 	mux.HandleFunc("/kafka/browse", kafkaBrowseMessagesHandler)
+	mux.HandleFunc("/kafka/schema-subjects", kafkaSchemaSubjectsHandler)
+	mux.HandleFunc("/kafka/schema-describe", kafkaSchemaDescribeHandler)
 }

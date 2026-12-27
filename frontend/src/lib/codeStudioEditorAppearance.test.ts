@@ -14,7 +14,7 @@ function contrast(a: string, b: string) {
 describe('Code Studio editor readability', () => {
   for (const light of [false, true]) {
     it(`keeps syntax and line numbers readable on ${light ? 'light' : 'dark'} default surfaces`, () => {
-      const backgrounds = light ? ['FFFFFF', 'FAFBFC'] : ['000000', '11171D']
+      const backgrounds = light ? ['FFFFFF', 'FAFBFC'] : ['000000', '11171D', '18181B', '1E1E21']
       for (const background of backgrounds) {
         for (const rule of codeStudioSyntaxRules(light)) expect(contrast(rule.foreground!, background), rule.token).toBeGreaterThanOrEqual(4.5)
         expect(contrast(codeStudioGutterColors(light)['editorLineNumber.foreground'], background)).toBeGreaterThanOrEqual(4.5)

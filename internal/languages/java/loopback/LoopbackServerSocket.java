@@ -6,8 +6,7 @@ import java.net.ServerSocket;
 
 /**
  * Replaces ServerSocket in JavaDebugServer (see debugloopback.go): same constructor, loopback only.
- * Rebuild both classes, with jdimodel.jar taken from org.eclipse.jdt.debug_*.jar of JDT LS:
- * javac --release 11 -g:none -cp jdimodel.jar -d (dir) internal/languages/java/loopback/*.java
+ * adOmnia compiles both classes at the first use, with the compiler and the JDI model of JDT LS.
  */
 final class LoopbackServerSocket extends ServerSocket {
     LoopbackServerSocket(int port, int backlog) throws IOException {

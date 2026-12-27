@@ -148,7 +148,7 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 			return lsp.ServerSpec{}, fmt.Errorf("could not prepare the Eclipse web projects for JDT LS: %w", err)
 		}
 	}
-	debugger, err := loopbackDebugBundle(home)
+	debugger, err := loopbackDebugBundle(home, info.Binary)
 	if err != nil {
 		return lsp.ServerSpec{}, err
 	}

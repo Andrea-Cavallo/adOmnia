@@ -189,6 +189,50 @@ export function ApplyAgentReviewSelection(root: string, path: string, content: s
 }
 
 /**
+ * ArchifyAnalyze esegue l'analisi Archify sul progetto della sessione Code Studio e
+ * restituisce la receipt con il path del workbench HTML.
+ */
+export function ArchifyAnalyze(sessionID: string): $CancellablePromise<string> {
+    return $Call.ByID(3010839072, sessionID);
+}
+
+/**
+ * ArchifyInstall scarica la release pinnata di Archify; confirmed deve essere true.
+ */
+export function ArchifyInstall(confirmed: boolean): $CancellablePromise<string> {
+    return $Call.ByID(3567753575, confirmed);
+}
+
+/**
+ * ArchifyInstallPlan è il download da mostrare nella conferma.
+ */
+export function ArchifyInstallPlan(): $CancellablePromise<string> {
+    return $Call.ByID(2692132864);
+}
+
+/**
+ * ArchifyOpenResult apre il workbench HTML dell'ultima analisi nel browser predefinito.
+ */
+export function ArchifyOpenResult(sessionID: string): $CancellablePromise<void> {
+    return $Call.ByID(482180837, sessionID);
+}
+
+/**
+ * ArchifyResultHTML restituisce il workbench HTML dell'ultima analisi della sessione,
+ * per il pannello in-app di Diagram Studio.
+ */
+export function ArchifyResultHTML(sessionID: string): $CancellablePromise<string> {
+    return $Call.ByID(3667656624, sessionID);
+}
+
+/**
+ * ArchifyStatus dice se Archify e Node.js sono pronti e dove è installato.
+ */
+export function ArchifyStatus(): $CancellablePromise<string> {
+    return $Call.ByID(3015818918);
+}
+
+/**
  * ArchitectureDrift verifica le regole di .adomnia/architecture.json sul workspace graph.
  */
 export function ArchitectureDrift(sessionID: string): $CancellablePromise<graph$0.DriftReport> {

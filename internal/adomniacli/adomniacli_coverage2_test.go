@@ -519,7 +519,7 @@ func TestCov2CLIRunCommandErrorPaths(t *testing.T) {
 	}
 
 	// executeCollection reports an invalid OpenAPI contract as a failed summary.
-	summary := executeCollection(collectionfs.Collection{Name: "bad", OpenAPISpec: "{bad"}, false, nil, nil, "")
+	summary := executeCollection(collectionfs.Collection{Name: "bad", OpenAPISpec: "{bad"}, collectionRunOptions{})
 	if summary.Failed != 1 || len(summary.Results) != 1 || summary.Results[0].Outcome != "failed" {
 		t.Fatalf("bad contract summary = %+v", summary)
 	}

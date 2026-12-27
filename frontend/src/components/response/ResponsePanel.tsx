@@ -5,7 +5,7 @@ import type { ResponseData, ContractValidationResult, AssertionResult, ScriptRun
 import { cn } from '@/lib/utils'
 import { prettyJson } from '@/lib/prettyJson'
 import { readSpilledBody } from '@/lib/responseSpill'
-import { JsonGraph } from '@/components/ui/JsonGraph'
+import { JsonGraphModal } from '@/components/ui/JsonGraph'
 import { validateContract, exportContractReportMarkdown, exportContractReportHtml, exportContractReportJson } from '@/lib/contractValidator'
 import { evaluateAssertions } from '@/lib/assertionEngine'
 import { DiffModal, DiffPickerModal } from '@/components/response/DiffView'
@@ -495,10 +495,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const [tab, setTab] = useState<ResponseSection>(initialViewState.responseSection)
   const [view, setView] = useState<ResponseBodyView>(initialViewState.responseBodyView)
   const [beautifiedBody, setBeautifiedBody] = useState<string | null>(null)
-  // Lifted expansion state — survives graph↔pretty toggles and re-sends (P2-02)
-  const [graphExpanded, setGraphExpanded] = useState<Set<string>>(
-    () => new Set(initialViewState.responseGraphExpanded),
-  )
+  const [showGraph, setShowGraph] = useState(false)
   const [showFullscreen, setShowFullscreen] = useState(false)
   // Ctrl+wheel zoom for the response body — shares the editor font px with the request body.
   const [respFontPx, setRespFontPx] = useState(() => {
@@ -612,7 +609,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
-        if (tab === 'body' && view !== 'graph' && bodyRef.current?.contains(e.target as Node)) {
+        if (tab === 'body' && bodyRef.current?.contains(e.target as Node)) {
           e.preventDefault()
           setSearchOpen(true)
           searchRef.current?.focus()
@@ -910,21 +907,19 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
 
           {tab === 'body' && (
             <div className="api-body-tools flex items-center gap-1 ml-auto">
-              {view !== 'graph' && (
-                <button
-                  onClick={() => {
-                    setSearchOpen(!searchOpen)
-                    if (searchOpen) {
-                      setSearchInput('')
-                      setSearchQuery('')
-                    }
-                  }}
-                  className={cn('p-1 rounded hover:bg-surface-2', searchOpen ? 'text-accent' : 'text-text-4 hover:text-text-2')}
-                  title={tr('Find in response (Ctrl+F)')}
-                >
-                  <Search size={12} />
-                </button>
-              )}
+              <button
+                onClick={() => {
+                  setSearchOpen(!searchOpen)
+                  if (searchOpen) {
+                    setSearchInput('')
+                    setSearchQuery('')
+                  }
+                }}
+                className={cn('p-1 rounded hover:bg-surface-2', searchOpen ? 'text-accent' : 'text-text-4 hover:text-text-2')}
+                title={tr('Find in response (Ctrl+F)')}
+              >
+                <Search size={12} />
+              </button>
               {/* Action buttons */}
               <button
                 onClick={() => setShowFullscreen(true)}
@@ -934,22 +929,12 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
                 <Maximize2 size={12} />
               </button>
               <button
-                onClick={() => {
-                  if (!graphData) return
-                  const nextView = view === 'graph' ? 'pretty' : 'graph'
-                  setView(nextView)
-                  updateViewState(tabId, { responseBodyView: nextView })
-                  if (nextView === 'graph') {
-                    setSearchOpen(false)
-                    setSearchInput('')
-                    setSearchQuery('')
-                  }
-                }}
+                onClick={() => setShowGraph(true)}
                 disabled={!graphData}
-                className={cn('p-1 rounded hover:bg-surface-2 disabled:opacity-40', view === 'graph' ? 'text-accent' : 'text-text-4 hover:text-text-2')}
-                title={tr('Graph')}
+                className="p-1 text-text-4 hover:text-text-2 rounded hover:bg-surface-2 disabled:opacity-40"
+                title={tr('Open JSON graph')}
               >
-                <GitBranch size={14} />
+                <GitBranch size={12} />
               </button>
               <button
                 onClick={() => setShowDiffPicker(true)}
@@ -1020,7 +1005,7 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
         </div>
 
         {/* Find bar — shown only on the Body tab when open */}
-        {tab === 'body' && view !== 'graph' && searchOpen && (
+        {tab === 'body' && searchOpen && (
           <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border-1 bg-surface-2">
             <Search size={11} className="text-text-4 shrink-0" />
             <input
@@ -1097,47 +1082,35 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           className="flex-1 overflow-auto p-3"
         >
           {tab === 'body' && (
-            view === 'graph' && graphData ? (
-              <JsonGraph
-                json={displayBody}
-                className="h-full min-h-[260px]"
-                expandedPaths={graphExpanded}
-                onExpandedPathsChange={(next) => {
-                  setGraphExpanded(next)
-                  updateViewState(tabId, { responseGraphExpanded: Array.from(next) })
-                }}
-              />
-            ) : (
-              <>
-                {validationBadge === 'invalid' && view === 'pretty' && (
+            <>
+              {validationBadge === 'invalid' && view === 'pretty' && (
+                <div className="mb-2 flex items-center gap-2 rounded border border-warning/20 bg-warning/10 px-3 py-2 text-[11px] text-warning">
+                  <AlertTriangle size={12} />
+                  <span>{tr('Response is not valid JSON - showing raw body.')}</span>
+                </div>
+              )}
+              {tooLargeToRender ? (
+                <>
                   <div className="mb-2 flex items-center gap-2 rounded border border-warning/20 bg-warning/10 px-3 py-2 text-[11px] text-warning">
                     <AlertTriangle size={12} />
-                    <span>{tr('Response is not valid JSON - showing raw body.')}</span>
+                    <span>{tr('Response is {size} KB — syntax highlighting disabled for performance (limit {limit} KB, change it in Settings → Editor).', { size: Math.round(bodySizeKB), limit: responseMaxRenderSizeKB })}</span>
                   </div>
-                )}
-                {tooLargeToRender ? (
-                  <>
-                    <div className="mb-2 flex items-center gap-2 rounded border border-warning/20 bg-warning/10 px-3 py-2 text-[11px] text-warning">
-                      <AlertTriangle size={12} />
-                      <span>{tr('Response is {size} KB — syntax highlighting disabled for performance (limit {limit} KB, change it in Settings → Editor).', { size: Math.round(bodySizeKB), limit: responseMaxRenderSizeKB })}</span>
-                    </div>
-                    <pre className="text-xs font-mono whitespace-pre-wrap break-all text-text-2" style={{ fontSize: respFontPx }}>
-                      {prettyBody.slice(0, responseMaxRenderSizeKB * 1024)}
-                      {displayBody.length > responseMaxRenderSizeKB * 1024 && `\n${tr('… truncated')}`}
-                    </pre>
-                  </>
-                ) : (
-                  <pre className="api-payload text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
-                    <HighlightedResponseBody
-                      text={prettyBody}
-                      searchTerm={searchQuery}
-                      highlightJson={isJson && view === 'pretty' && validationBadge === 'valid'}
-                      changedLines={responseFlash ? changedLines : new Set()}
-                    />
+                  <pre className="text-xs font-mono whitespace-pre-wrap break-all text-text-2" style={{ fontSize: respFontPx }}>
+                    {prettyBody.slice(0, responseMaxRenderSizeKB * 1024)}
+                    {displayBody.length > responseMaxRenderSizeKB * 1024 && `\n${tr('… truncated')}`}
                   </pre>
-                )}
-              </>
-            )
+                </>
+              ) : (
+                <pre className="api-payload text-xs font-mono whitespace-pre-wrap break-all" style={{ fontSize: respFontPx }}>
+                  <HighlightedResponseBody
+                    text={prettyBody}
+                    searchTerm={searchQuery}
+                    highlightJson={isJson && view === 'pretty' && validationBadge === 'valid'}
+                    changedLines={responseFlash ? changedLines : new Set()}
+                  />
+                </pre>
+              )}
+            </>
           )}
           {tab === 'headers' && (
             <div className="flex flex-col gap-0.5">
@@ -1192,6 +1165,14 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
           value={saveVar.value}
           suggestedKey={saveVar.suggestedKey}
           onClose={() => setSaveVar(null)}
+        />
+      )}
+
+      {showGraph && graphData !== null && (
+        <JsonGraphModal
+          title={tr('Response Body JSON Graph')}
+          json={displayBody}
+          onClose={() => setShowGraph(false)}
         />
       )}
 
