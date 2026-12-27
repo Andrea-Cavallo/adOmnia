@@ -123,6 +123,7 @@ export const RU_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "issues": "проблем",
   "more": "ещё",
   "Request Body JSON Graph": "Граф JSON тела запроса",
+  "Response Body JSON Graph": "Граф JSON тела ответа",
   "Query": "Запрос",
   "Mutation": "Мутация",
   "Subscription": "Подписка",

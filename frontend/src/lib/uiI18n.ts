@@ -677,6 +677,7 @@ export const ITALIAN_UI_MESSAGES = {
   'issues': 'problemi',
   'more': 'altri',
   'Request Body JSON Graph': 'Grafo JSON del corpo della richiesta',
+  'Response Body JSON Graph': 'Grafo JSON del corpo della risposta',
   'Query': 'Query',
   'Mutation': 'Mutazione',
   'Subscription': 'Sottoscrizione',

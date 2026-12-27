@@ -123,6 +123,7 @@ export const ZH_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "issues": "个问题",
   "more": "更多",
   "Request Body JSON Graph": "请求体 JSON 图谱",
+  "Response Body JSON Graph": "响应体 JSON 图谱",
   "Query": "查询",
   "Mutation": "变更",
   "Subscription": "订阅",

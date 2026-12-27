@@ -123,6 +123,7 @@ export const JA_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "issues": "問題",
   "more": "その他",
   "Request Body JSON Graph": "リクエストボディの JSON グラフ",
+  "Response Body JSON Graph": "レスポンスボディの JSON グラフ",
   "Query": "クエリ",
   "Mutation": "ミューテーション",
   "Subscription": "サブスクリプション",
