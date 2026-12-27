@@ -196,7 +196,7 @@ func sourceHTTPClient(skipTLSVerification bool, options FetchOptions) (*http.Cli
 		}
 		clone := base.Clone()
 		if skipTLSVerification {
-			configureSourceTLS(clone)
+			configureSourceTLS(clone, skipTLSVerification)
 		}
 		if owned || useDefaultTransport {
 			if err := netpolicy.Apply(clone); err != nil {
@@ -210,14 +210,14 @@ func sourceHTTPClient(skipTLSVerification bool, options FetchOptions) (*http.Cli
 	return client, owned, nil
 }
 
-func configureSourceTLS(transport *http.Transport) {
+func configureSourceTLS(transport *http.Transport, skipVerification bool) {
 	if transport.TLSClientConfig == nil {
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	} else {
 		transport.TLSClientConfig = transport.TLSClientConfig.Clone()
 	}
 	// The fetch options are the explicit, per-fetch opt-in for this exception.
-	transport.TLSClientConfig.InsecureSkipVerify = true // #nosec G402 -- explicit FetchOptions.SkipTLSVerification opt-in
+	transport.TLSClientConfig.InsecureSkipVerify = skipVerification // #nosec G402 -- explicit FetchOptions.SkipTLSVerification opt-in
 }
 
 // sourcePolicyTransport keeps the raw transport available for idle-connection
