@@ -93,7 +93,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
       {/* Stile Islands: ogni pannello è un'isola; i separatori ridimensionabili sono lo spazio tra le isole. */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {error && <div role="alert" className="mb-1.5 flex shrink-0 items-center gap-2 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-[11px] text-danger"><span className="flex-1 whitespace-pre-wrap">{error}</span><button type="button" onClick={() => useStudioTools.setState({ error: null })} className="rounded px-1.5 hover:bg-danger/15">Dismiss</button></div>}
-        <div className="grid min-h-0 min-w-0 flex-1 gap-1.5 pb-1.5" style={gridStyle}>
+        <div className="gs-workspace-grid grid min-h-0 min-w-0 flex-1" style={gridStyle}>
           {/* Ogni cella della griglia contiene l'isola (assoluta, così resta ritagliata
               sui suoi angoli) e lo splitter come fratello: l'area di presa può
               sconfinare nel gap senza essere tagliata da overflow: hidden. */}

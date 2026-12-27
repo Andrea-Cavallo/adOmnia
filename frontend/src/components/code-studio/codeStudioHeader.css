@@ -19,7 +19,7 @@
 .code-studio-toolbar .code-studio-run-group .code-studio-widget { max-width: 130px; font-size: 12px; }
 .code-studio-toolbar .code-studio-run-group > button[aria-label] { width: 28px; height: 28px; border-radius: 3px; }
 .code-studio-toolbar .code-studio-run-group > button.code-studio-run-action { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 28px; gap: 5px; padding-inline: 6px; color: var(--color-text-1); }
-.code-studio-run-group:not(.is-running):not(.is-starting):not(.is-failed) .code-studio-run-label { display: none; }
+.code-studio-run-label { font-weight: 500; }
 .code-studio-toolbar .code-studio-run-group.is-running .code-studio-run-action { color: var(--color-success); opacity: 1; }
 .code-studio-toolbar .code-studio-run-group.is-failed .code-studio-run-action { color: var(--color-danger); }
 .code-studio-toolbar .code-studio-icon-button:disabled { opacity: .4; }

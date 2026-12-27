@@ -107,7 +107,19 @@ export function CodeStudioEditorTabs({ documents, activeId, onRequestClose, acti
   }
   // Keep keyboard navigation and resized editor groups centered on the selected file.
   useEffect(() => {
-    const reveal = () => listRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+    const reveal = () => {
+      const strip = listRef.current
+      const selected = strip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+      if (!strip || !selected) return
+      if (multiline) return selected.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+      const bounds = strip.getBoundingClientRect()
+      const tab = selected.getBoundingClientRect()
+      if (tab.left < bounds.left || tab.right > bounds.right) {
+        const first = Array.from(strip.querySelectorAll<HTMLElement>('[role="tab"]')).find(item =>
+          item.getBoundingClientRect().left >= tab.right - strip.clientWidth + 4)
+        strip.scrollLeft += (tab.left < bounds.left ? tab.left : (first ?? selected).getBoundingClientRect().left) - bounds.left - 4
+      }
+    }
     reveal()
     const list = listRef.current
     if (!list || typeof ResizeObserver === 'undefined') return

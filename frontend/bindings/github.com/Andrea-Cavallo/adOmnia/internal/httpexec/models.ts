@@ -39,6 +39,19 @@ export class HTTPExecRequest {
     "cookieJarId"?: string;
     "psd2"?: psd2$0.RequestConfig | null;
 
+    /**
+     * Browser emulation is opt-in: when every Browser* field is zero the send
+     * path is unchanged. Setting any of them makes the send enforce the
+     * browserrules origin/CORS/CSP/cookie rules like a browser fetch. The JSON
+     * names match browserrules.Request so the frontend contract stays aligned.
+     */
+    "browserEmulation"?: boolean;
+    "browserOrigin"?: string;
+    "browserWithCredentials"?: boolean;
+    "browserEnforceCORS"?: boolean;
+    "browserEnforceCSP"?: boolean;
+    "browserCSP"?: string;
+
     /** Creates a new HTTPExecRequest instance. */
     constructor($$source: Partial<HTTPExecRequest> = {}) {
         if (!("method" in $$source)) {

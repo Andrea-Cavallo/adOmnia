@@ -29,3 +29,4 @@ export const SettingsPanel        = lazy(() => import('./optionalPanels').then(m
 export const CollabPanel          = lazy(() => import('./optionalPanels').then(m => m.CollabPanel()))
 export const CodeStudioPanel        = lazy(panelLoaders.codestudio)
 export const KubePanel            = lazy(() => import('./optionalPanels').then(m => m.KubePanel()))
+export const AiStudioPanel        = lazy(() => import('./optionalPanels').then(m => m.AiStudioPanel()))

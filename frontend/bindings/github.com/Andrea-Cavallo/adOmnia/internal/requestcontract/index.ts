@@ -7,6 +7,7 @@ export {
     Body,
     InheritancePolicy,
     KVRow,
+    MCPRequest,
     Request,
     Scripts
 } from "./models.js";

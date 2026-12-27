@@ -109,6 +109,45 @@ func TestImportCollectionRoundTripsExportedFolder(t *testing.T) {
 	}
 }
 
+func TestImportCollectionTracksSourcePathWithoutChangingJSON(t *testing.T) {
+	raw := []byte(`{"id":"req-probe","name":"Probe","type":"request","method":"GET","url":"https://example.test"}`)
+	collection := Collection{
+		ID:   "col-source",
+		Name: "Source Paths",
+		Children: []Node{{
+			ID:   "folder-shared",
+			Name: "Shared",
+			Type: "folder",
+			Children: []Node{{
+				ID: "req-probe", Name: "Probe", Type: "request", Raw: raw,
+			}},
+		}},
+	}
+	root := filepath.Join(t.TempDir(), "collection")
+	if err := ExportCollection(root, collection, ExportOptions{}); err != nil {
+		t.Fatalf("export collection: %v", err)
+	}
+	imported, err := ImportCollection(root)
+	if err != nil {
+		t.Fatalf("import collection: %v", err)
+	}
+	if len(imported.Children) != 1 || len(imported.Children[0].Children) != 1 {
+		t.Fatalf("imported children = %#v", imported.Children)
+	}
+	request := imported.Children[0].Children[0]
+	const wantPath = "folders/001-shared/001-probe.request.json"
+	if request.SourcePath != wantPath {
+		t.Fatalf("SourcePath = %q, want %q", request.SourcePath, wantPath)
+	}
+	encoded, err := jsonutil.Marshal(imported)
+	if err != nil {
+		t.Fatalf("marshal imported collection: %v", err)
+	}
+	if bytes.Contains(encoded, []byte("sourcePath")) || bytes.Contains(encoded, []byte("SourcePath")) {
+		t.Fatalf("source metadata leaked into collection JSON: %s", encoded)
+	}
+}
+
 func TestInspectDriftDetectsManualFolderChange(t *testing.T) {
 	collection := loadFixtureCollection(t)
 	root := filepath.Join(t.TempDir(), "collection")

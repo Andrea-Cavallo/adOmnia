@@ -14,8 +14,10 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/bedrock v1.77.0
 	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.0
 	github.com/aymanbagabas/go-pty v0.2.3
+	github.com/bufbuild/protocompile v0.14.1
 	github.com/digitorus/pdf v0.3.0
 	github.com/digitorus/pdfsign v1.0.1
+	github.com/dlclark/regexp2/v2 v2.12.0
 	github.com/dop251/goja v0.0.0-20261102140139-622d10077b6c
 	github.com/dustin/go-humanize v1.1.0
 	github.com/eclipse/paho.mqtt.golang v1.5.2
@@ -35,11 +37,14 @@ require (
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/romshark/jscan v1.2.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tidwall/gjson v1.21.3
 	github.com/tidwall/sjson v1.2.11
+	github.com/twmb/avro v1.11.0
+	github.com/twmb/franz-go/pkg/sr v1.9.0
 	github.com/ulikunitz/xz v0.5.17
 	github.com/wI2L/jsondiff v0.7.2
 	github.com/wailsapp/wails/v3 v3.2.0
@@ -88,7 +93,6 @@ require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/digitorus/pkcs7 v0.0.0-20260914070511-d678ea5ea03f // indirect
 	github.com/digitorus/timestamp v0.0.0-20260914073129-b4b58b92aa51 // indirect
-	github.com/dlclark/regexp2/v2 v2.12.0 // indirect
 	github.com/eapache/go-resiliency v1.7.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect

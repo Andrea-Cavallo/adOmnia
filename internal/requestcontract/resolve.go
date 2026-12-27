@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/graphql"
 	"github.com/Andrea-Cavallo/adOmnia/internal/httpexec"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 )
@@ -26,10 +28,33 @@ type KVRow struct {
 }
 
 type Body struct {
-	Type             string  `json:"type"`
-	Raw              string  `json:"raw"`
-	Form             []KVRow `json:"form"`
-	GraphqlVariables string  `json:"graphqlVariables"`
+	Type                 string  `json:"type"`
+	Raw                  string  `json:"raw"`
+	Form                 []KVRow `json:"form"`
+	GraphqlVariables     string  `json:"graphqlVariables"`
+	GraphqlOperationName string  `json:"graphqlOperationName,omitempty"`
+}
+
+// MCPRequest is the additive saved-request contract for an MCP JSON-RPC call.
+// HTTP calls use the enclosing request URL, headers and auth. Stdio calls name
+// a trusted Code Studio session; the MCP runtime still verifies that session
+// and its project authorization immediately before launching the process.
+type MCPRequest struct {
+	ProtocolVersion  string         `json:"protocolVersion,omitempty"`
+	Method           string         `json:"method,omitempty"`
+	Name             string         `json:"name,omitempty"`
+	Arguments        string         `json:"arguments,omitempty"`
+	Cursor           string         `json:"cursor,omitempty"`
+	InputResponses   string         `json:"inputResponses,omitempty"`
+	RequestState     string         `json:"requestState,omitempty"`
+	InputSchema      string         `json:"inputSchema,omitempty"`
+	OutputSchema     string         `json:"outputSchema,omitempty"`
+	Transport        string         `json:"transport,omitempty"`
+	SessionID        string         `json:"sessionId,omitempty"`
+	Command          string         `json:"command,omitempty"`
+	Args             []string       `json:"args,omitempty"`
+	Env              jsontext.Value `json:"env,omitempty"`
+	WorkingDirectory string         `json:"workingDirectory,omitempty"`
 }
 
 type Auth struct {
@@ -79,23 +104,26 @@ type Assertion struct {
 }
 
 type Request struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Type          string            `json:"type"`
-	Method        string            `json:"method"`
-	URL           string            `json:"url"`
-	Params        []KVRow           `json:"params"`
-	PathParams    []KVRow           `json:"pathParams"`
-	Headers       []KVRow           `json:"headers"`
-	Bodies        []Body            `json:"bodies"`
-	ActiveBodyIdx int               `json:"activeBodyIdx"`
-	Auth          Auth              `json:"auth"`
-	Inheritance   InheritancePolicy `json:"inheritance,omitempty"`
-	Timeout       int               `json:"timeout"`
-	Follow        *bool             `json:"followRedirects"`
-	Assertions    []Assertion       `json:"assertions"`
-	Scripts       Scripts           `json:"scripts,omitempty"`
-	OpenAPIPath   string            `json:"_openapiPath,omitempty"`
+	ID                       string            `json:"id"`
+	Name                     string            `json:"name"`
+	Type                     string            `json:"type"`
+	Method                   string            `json:"method"`
+	URL                      string            `json:"url"`
+	Params                   []KVRow           `json:"params"`
+	PathParams               []KVRow           `json:"pathParams"`
+	Headers                  []KVRow           `json:"headers"`
+	Bodies                   []Body            `json:"bodies"`
+	ActiveBodyIdx            int               `json:"activeBodyIdx"`
+	Auth                     Auth              `json:"auth"`
+	Inheritance              InheritancePolicy `json:"inheritance,omitempty"`
+	Timeout                  int               `json:"timeout"`
+	Follow                   *bool             `json:"followRedirects"`
+	Assertions               []Assertion       `json:"assertions"`
+	Scripts                  Scripts           `json:"scripts,omitempty"`
+	OpenAPIPath              string            `json:"_openapiPath,omitempty"`
+	MCP                      *MCPRequest       `json:"mcp,omitempty"`
+	GraphQLSubscription      bool              `json:"graphqlSubscription,omitempty"`
+	GraphQLConnectionPayload string            `json:"graphqlConnectionPayload,omitempty"`
 }
 
 type Options struct {
@@ -272,16 +300,23 @@ func RequestBodyStringWithBase(req Request, vars map[string]string, allowedBaseD
 	case "graphql":
 		query := substVars(body.Raw, vars)
 		variables := substVars(body.GraphqlVariables, vars)
-		if unresolved(query) || unresolved(variables) {
+		operationName := substVars(body.GraphqlOperationName, vars)
+		if unresolved(query) || unresolved(variables) || unresolved(operationName) {
 			return "", "", "unresolved GraphQL variables"
 		}
 		payload := map[string]any{"query": query}
 		if strings.TrimSpace(variables) != "" {
 			payload["variables"] = jsonv1.RawMessage(variables)
 		}
+		if strings.TrimSpace(operationName) != "" {
+			payload["operationName"] = operationName
+		}
 		data, err := jsonutil.Marshal(payload)
 		if err != nil {
 			return "", "", err.Error()
+		}
+		if graphql.OperationKind(string(data)) == "subscription" {
+			return "", "", "GraphQL subscriptions require the WebSocket client"
 		}
 		if bytes.Contains(data, []byte("{{")) {
 			return "", "", "unresolved GraphQL variables"

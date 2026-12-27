@@ -60,7 +60,11 @@ func (s *mcpServer) collectionBenchmark(requested string, runs int, envName stri
 	totalFailed, totalRequests := 0, 0
 	for i := 0; i < runs; i++ {
 		start := time.Now()
-		summary := executeCollection(collection, false, cloneStringMap(vars), sources, "")
+		summary := executeCollection(collection, collectionRunOptions{
+			collectionRoot:  folder,
+			vars:            cloneStringMap(vars),
+			variableSources: sources,
+		})
 		elapsed := time.Since(start).Milliseconds()
 		durations = append(durations, elapsed)
 		details = append(details, benchRun{Run: i + 1, Passed: summary.Passed, Failed: summary.Failed, TotalMs: elapsed})

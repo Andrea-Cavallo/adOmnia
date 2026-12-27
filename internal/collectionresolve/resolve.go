@@ -14,6 +14,8 @@ type ResolvedRequest struct {
 	Request    requestcontract.Request
 	Vars       map[string]string
 	FolderPath []string
+	// SourcePath is the collection-relative request filename preserved from import.
+	SourcePath string
 }
 
 type scopeState struct {
@@ -70,6 +72,7 @@ func resolveNodes(nodes []collectionfs.Node, scope scopeState, folderPath []stri
 				Request:    resolved,
 				Vars:       variablesMap(scope.variables),
 				FolderPath: append([]string{}, folderPath...),
+				SourcePath: node.SourcePath,
 			})
 		}
 	}

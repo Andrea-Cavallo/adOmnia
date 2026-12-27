@@ -64,6 +64,93 @@ func TestRunReturnsFailureForAssertionMismatch(t *testing.T) {
 	}
 }
 
+func TestRunJSONReportIncludesFailedRequestSourceFile(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer server.Close()
+
+	root := exportTestCollection(t, server.URL, "200")
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"run", root, "--reporter", "json"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("Run code = %d, stdout = %s, stderr = %s", code, stdout.String(), stderr.String())
+	}
+	var summary RunSummary
+	if err := json.Unmarshal(stdout.Bytes(), &summary); err != nil {
+		t.Fatalf("decode summary: %v\n%s", err, stdout.String())
+	}
+	if len(summary.Results) != 1 || summary.Results[0].Outcome != "failed" {
+		t.Fatalf("summary = %#v", summary)
+	}
+	result := summary.Results[0]
+	const sourcePath = "folders/001-cli-probe.request.json"
+	if !strings.HasSuffix(result.File, sourcePath) {
+		t.Fatalf("File = %q, want suffix %q", result.File, sourcePath)
+	}
+	if filepath.IsAbs(filepath.FromSlash(result.File)) || strings.HasPrefix(result.File, "../") {
+		t.Fatalf("File must be relative and contained, got %q", result.File)
+	}
+	if !strings.Contains(stdout.String(), `"file":`) {
+		t.Fatalf("JSON report has no additive file field: %s", stdout.String())
+	}
+}
+
+func TestRequestFileForReportPaths(t *testing.T) {
+	workingDirectory := t.TempDir()
+	collectionRoot := filepath.Join(workingDirectory, "api", "collection")
+	outsideRoot := filepath.Join(t.TempDir(), "collection")
+	tests := []struct {
+		name             string
+		collectionRoot   string
+		sourcePath       string
+		workingDirectory string
+		want             string
+	}{
+		{
+			name: "workspace relative path includes the collection folder", collectionRoot: collectionRoot,
+			sourcePath: "folders/001-probe.request.json", workingDirectory: workingDirectory,
+			want: "api/collection/folders/001-probe.request.json",
+		},
+		{
+			name: "outside collection uses a collection relative fallback", collectionRoot: outsideRoot,
+			sourcePath: "folders/001-probe.request.json", workingDirectory: workingDirectory,
+			want: "folders/001-probe.request.json",
+		},
+		{
+			name: "missing working directory uses a clean collection relative path", collectionRoot: collectionRoot,
+			sourcePath: "folders/../folders/001-probe.request.json",
+			want:       "folders/001-probe.request.json",
+		},
+		{
+			name: "parent traversal is rejected", collectionRoot: collectionRoot,
+			sourcePath: "../outside.request.json", workingDirectory: workingDirectory,
+		},
+		{
+			name: "absolute source path is rejected", collectionRoot: collectionRoot,
+			sourcePath: filepath.Join(collectionRoot, "folders", "probe.request.json"), workingDirectory: workingDirectory,
+		},
+		{name: "empty source path stays omitted", collectionRoot: collectionRoot, workingDirectory: workingDirectory},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := requestFileForReport(test.collectionRoot, test.sourcePath, test.workingDirectory); got != test.want {
+				t.Fatalf("requestFileForReport() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestRenderSummaryJSONOmitsEmptyRequestFile(t *testing.T) {
+	data, err := renderSummary(RunSummary{Results: []RequestResult{{ID: "req", Outcome: "failed"}}}, "json")
+	if err != nil {
+		t.Fatalf("renderSummary: %v", err)
+	}
+	if bytes.Contains(data, []byte(`"file"`)) {
+		t.Fatalf("empty file field was not omitted: %s", data)
+	}
+}
+
 func TestRunSkipsUnresolvedVariables(t *testing.T) {
 	root := exportTestCollection(t, "{{baseUrl}}", "200")
 	var stdout, stderr bytes.Buffer

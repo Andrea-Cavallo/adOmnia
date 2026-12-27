@@ -11,6 +11,11 @@ describe('projectProfile', () => {
     expect(profile).toMatchObject({ hasGo: true, primaryLanguage: 'go', summary: '1 module · go.mod' })
   })
 
+  it('keeps the explorer footer compact for mixed projects', () => {
+    const units = [{ ...unit('go', 'module'), manifest: `${root}go.mod` }, unit('typescript', 'node', 'web'), unit('typescript', 'node', 'admin')]
+    expect(projectProfile({ rootPath: root, units }, { typescript: 'TS / JS' }, true).summary).toBe('1 module · go.mod · 2 TS / JS')
+  })
+
   it('describes a Node app without mentioning Go', () => {
     const profile = projectProfile({ rootPath: root, units: [unit('typescript', 'node')] }, names)
     expect(profile).toMatchObject({ hasGo: false, primaryLanguage: 'typescript', summary: '1 TypeScript / JavaScript app' })

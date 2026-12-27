@@ -34,6 +34,13 @@ func kafkaBrowseMessagesHandler(w http.ResponseWriter, r *http.Request) {
 		req.MaxWait = 5
 	}
 
+	decoder, cleanup, err := newSchemaDecoder(req.Config, req.Topic, req.SchemaSubject, req.KeySchemaSubject)
+	if err != nil {
+		httputil.JSONError(w, redactRegistryError(err, req.Config.SchemaRegistry), http.StatusBadRequest)
+		return
+	}
+	defer cleanup()
+
 	client, err := sarama.NewClient(req.Config.Brokers, newSaramaConfig(req.Config))
 	if err != nil {
 		httputil.JSONError(w, "connect failed: "+err.Error(), 502)
@@ -57,7 +64,7 @@ func kafkaBrowseMessagesHandler(w http.ResponseWriter, r *http.Request) {
 
 	waitCtx, cancelWait := context.WithTimeout(r.Context(), time.Duration(req.MaxWait)*time.Second)
 	defer cancelWait()
-	messages := browsePartitions(waitCtx, client, consumer, req, partitions)
+	messages := browsePartitionsWithDecoder(waitCtx, client, consumer, req, partitions, decoder)
 	sort.Slice(messages, func(i, j int) bool {
 		if messages[i].Partition == messages[j].Partition {
 			return messages[i].Offset < messages[j].Offset
@@ -73,6 +80,10 @@ func kafkaBrowseMessagesHandler(w http.ResponseWriter, r *http.Request) {
 // stops at its high-water mark, so records already in the topic come back right away; with
 // Tail it waits for new records until the deadline. Stops at MaxMsgs matches.
 func browsePartitions(ctx context.Context, client sarama.Client, consumer sarama.Consumer, req KafkaBrowseRequest, partitions []int32) []KafkaMessage {
+	return browsePartitionsWithDecoder(ctx, client, consumer, req, partitions, nil)
+}
+
+func browsePartitionsWithDecoder(ctx context.Context, client sarama.Client, consumer sarama.Consumer, req KafkaBrowseRequest, partitions []int32, decoder *schemaDecoder) []KafkaMessage {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var mu sync.Mutex
@@ -97,6 +108,9 @@ func browsePartitions(ctx context.Context, client sarama.Client, consumer sarama
 						return
 					}
 					candidate := kafkaMessageFromSarama(msg)
+					if decoder != nil && decoder.registry != nil {
+						candidate = decoder.decode(ctx, msg)
+					}
 					mu.Lock()
 					if kafkaMessageMatches(candidate, req) && len(messages) < req.MaxMsgs {
 						messages = append(messages, candidate)
@@ -135,21 +149,7 @@ func browseStartOffset(client sarama.Client, req KafkaBrowseRequest, partition i
 }
 
 func kafkaMessageFromSarama(msg *sarama.ConsumerMessage) KafkaMessage {
-	headers := make(map[string]string)
-	size := len(msg.Key) + len(msg.Value)
-	for _, hdr := range msg.Headers {
-		headers[string(hdr.Key)] = string(hdr.Value)
-		size += len(hdr.Key) + len(hdr.Value)
-	}
-	return KafkaMessage{
-		Key:       string(msg.Key),
-		Value:     string(msg.Value),
-		Partition: msg.Partition,
-		Offset:    msg.Offset,
-		Timestamp: msg.Timestamp.UTC().Format(time.RFC3339),
-		Headers:   headers,
-		Size:      size,
-	}
+	return newKafkaMessage(msg)
 }
 
 func kafkaMessageMatches(msg KafkaMessage, req KafkaBrowseRequest) bool {

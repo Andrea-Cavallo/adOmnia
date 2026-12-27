@@ -1,0 +1,89 @@
+name: adOmnia API tests
+description: Run an adOmnia collection and publish a job summary and failure annotations
+author: Andrea-Cavallo
+
+inputs:
+  collection-folder:
+    description: Collection folder exported by adOmnia, relative to the caller workspace
+    required: true
+  environment:
+    description: Optional environment name loaded from environments/<name>.json
+    required: false
+    default: ''
+  folder:
+    description: Optional folder name, id or slash path to run
+    required: false
+    default: ''
+  bail:
+    description: Stop at the first failed request
+    required: false
+    default: 'false'
+  source-repository:
+    description: Repository containing the adOmnia CLI source
+    required: false
+    default: Andrea-Cavallo/adOmnia
+  source-ref:
+    description: Git ref containing cmd/adomnia
+    required: false
+    default: main
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the collection workspace
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Check out the adOmnia CLI source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ${{ inputs.source-repository }}
+        ref: ${{ inputs.source-ref }}
+        path: ${{ runner.temp }}/adomnia-source
+        persist-credentials: false
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      with:
+        go-version-file: ${{ runner.temp }}/adomnia-source/go.mod
+        cache: false
+
+    - name: Build the headless CLI
+      shell: bash
+      working-directory: ${{ runner.temp }}/adomnia-source
+      run: go build -trimpath -o "${RUNNER_TEMP}/adomnia-cli" ./cmd/adomnia
+
+    - name: Run collection and publish report
+      shell: bash
+      env:
+        COLLECTION_FOLDER: ${{ inputs.collection-folder }}
+        ENVIRONMENT: ${{ inputs.environment }}
+        FOLDER: ${{ inputs.folder }}
+        BAIL: ${{ inputs.bail }}
+        REPORT_PATH: ${{ runner.temp }}/adomnia-report.json
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set +e
+        args=(run "${COLLECTION_FOLDER}" --reporter json --out "${REPORT_PATH}")
+        if [[ -n "${ENVIRONMENT}" ]]; then
+          args+=(--env "${ENVIRONMENT}")
+        fi
+        if [[ -n "${FOLDER}" ]]; then
+          args+=(--folder "${FOLDER}")
+        fi
+        if [[ "${BAIL}" == "true" ]]; then
+          args+=(--bail)
+        fi
+        "${RUNNER_TEMP}/adomnia-cli" "${args[@]}"
+        status=$?
+        set -e
+        if [[ -f "${REPORT_PATH}" ]]; then
+          node "${ACTION_PATH}/report.mjs" "${REPORT_PATH}"
+        else
+          echo "::error title=adOmnia report::the CLI did not produce a JSON report"
+          if [[ ${status} -eq 0 ]]; then
+            status=1
+          fi
+        fi
+        exit "${status}"

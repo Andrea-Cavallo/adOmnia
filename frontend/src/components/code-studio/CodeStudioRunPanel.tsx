@@ -7,7 +7,8 @@ import { CodeStudioExecutionDetails } from './CodeStudioExecutionDetails'
 import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
 import { consoleOutputLines } from './codeStudioConsolePresentation'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo, type ReactNode } from 'react'
-import type { CodeStudioCommandId } from './codeStudioCommands'
+import { projectHasGo } from '@/lib/code-studio/goProject'
+import { CODE_STUDIO_COMMANDS, commandShortcut, type CodeStudioCommandId } from './codeStudioCommands'
 import { SquareTerminal, Copy, ExternalLink, FileJson, Minus, RefreshCw, Search, Send, Square, X } from 'lucide-react'
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
 import { useCodeStudioStore, type GoIDEConsoleChunk } from '@/stores/codeStudio'
@@ -251,6 +252,9 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   const executions = useMemo(() => allExecutions.filter((execution) => execution.sessionId === sessionId), [allExecutions, sessionId])
   const activeRunId = useCodeStudioStore((state) => state.activeRunBySession[sessionId] ?? null)
   const runConfigs = useCodeStudioStore((state) => state.runConfigsBySession[sessionId])
+  const configId = useCodeStudioStore(state => state.activeConfigBySession[sessionId])
+  const config = runConfigs?.find(item => item.id === configId)
+  const runShortcut = commandShortcut(CODE_STUDIO_COMMANDS.find(item => item.id === 'run.run')!)
   const configByRun = useCodeStudioStore((state) => state.configByRun)
   const stopRun = useCodeStudioStore((state) => state.stopRun)
   const restartRun = useCodeStudioStore((state) => state.restartRun)
@@ -325,11 +329,21 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
 
   return (
     <section aria-label="Code Studio tool window" className="flex h-full min-h-0 flex-col">
-      <div className="code-studio-tool-header">
+      <div className="code-studio-tool-header gs-console-header">
         {!standalone && !fixedView && !logsOnly
-          ? <CodeStudioToolWindowMenu session={session} title={TOOL_WINDOW_TITLES[view]} />
+          ? <>
+              <div className="gs-console-tabs" role="group" aria-label="Console views">
+                {(['run', 'problems', 'terminal'] as const).map(id => (
+                  <button type="button" key={id} aria-pressed={view === id} onClick={() => showToolWindow(id)}>
+                    {TOOL_WINDOW_TITLES[id]}
+                    {id === 'problems' && problemCount > 0 && <span className={counts.errors || buildProblems.length ? 'text-danger' : 'text-warning'}>{problemCount}</span>}
+                  </button>
+                ))}
+              </div>
+              <CodeStudioToolWindowMenu session={session} title={TOOL_WINDOW_TITLES[view]} compact={view === 'run' || view === 'terminal' || view === 'problems'} />
+            </>
           : <span className="code-studio-tool-title pr-2">{logsOnly ? 'Service logs' : TOOL_WINDOW_TITLES[view]}</span>}
-        {view === 'problems' && <span className={`rounded-full px-1.5 text-[10.5px] font-semibold ${counts.errors || buildProblems.length ? 'bg-danger/15 text-danger' : counts.warnings ? 'bg-warning/15 text-warning' : 'bg-surface-3 text-text-3'}`}>{problemCount}</span>}
+        {(standalone || fixedView || logsOnly) && view === 'problems' && <span className={`rounded-full px-1.5 text-[10.5px] font-semibold ${counts.errors || buildProblems.length ? 'bg-danger/15 text-danger' : counts.warnings ? 'bg-warning/15 text-warning' : 'bg-surface-3 text-text-3'}`}>{problemCount}</span>}
         {view === 'tests' && failedTests > 0 && <span className="rounded-full bg-danger/15 px-1.5 text-[10.5px] font-semibold text-danger">{failedTests} failed</span>}
         {view === 'debug' && debugState !== 'none' && <span className={`flex items-center gap-1.5 text-[11px] ${debugState === 'stopped' ? 'text-warning' : 'text-success'}`}><span className={`h-1.5 w-1.5 rounded-full ${debugState === 'stopped' ? 'bg-warning' : 'bg-success'}`} />{debugState === 'stopped' ? 'Paused' : 'Debugging'}</span>}
         {view === 'run' && active && <>
@@ -353,7 +367,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
         </div>
       </div>
       {view === 'run' && !detached && <div className="flex min-h-0 flex-1">
-        <div className="flex w-11 shrink-0 flex-col items-center gap-0.5 pt-0.5" role="toolbar" aria-label="Run actions" aria-orientation="vertical">
+        {active && <div className="flex w-11 shrink-0 flex-col items-center gap-0.5 pt-0.5" role="toolbar" aria-label="Run actions" aria-orientation="vertical">
           <button type="button" onClick={() => active && void restartRun(active.id)} disabled={!active || active.kind === 'dependency' || active.kind === 'install'} aria-label="Rerun" title="Rerun" className="code-studio-icon-button h-7 w-7 text-success"><RefreshCw size={14} /></button>
           <button type="button" onClick={() => active && void stopRun(active.id)} disabled={active?.status !== 'running'} aria-label="Stop" title="Stop process tree" className="code-studio-icon-button h-7 w-7 text-danger"><Square size={11} fill="currentColor" /></button>
           <span className="my-1 h-px w-4 bg-border-1" aria-hidden="true" />
@@ -363,7 +377,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           {serverURL && <button type="button" onClick={() => void withReachableURL((url) => openInApiWorkspace(url, sessionTunnels(useRemotePortsStore.getState().tunnels, sessionId).find((tunnel) => tunnel.localPort === portOfURL(url))))} aria-label="Open in API Workspace" title={`Open a GET ${serverURL} request in the API Workspace`} className="code-studio-icon-button h-7 w-7"><Send size={13} /></button>}
           {serverURL && <button type="button" onClick={() => void withReachableURL(openExternal)} aria-label="Open in browser" title={`Open ${serverURL} in the browser`} className="code-studio-icon-button h-7 w-7"><ExternalLink size={13} /></button>}
           {serverURL && <button type="button" onClick={() => void withReachableURL((url) => { handOffOpenApiURL(url); useAppStore.getState().setActiveRail('apidocs') })} aria-label="API docs" title={`Import the OpenAPI document of ${serverURL} into API Docs`} className="code-studio-icon-button h-7 w-7"><FileJson size={13} /></button>}
-        </div>
+        </div>}
         <div className="flex min-w-0 flex-1 flex-col">
         {(executions.length > 1 || executions.some((execution) => execution.status !== 'running')) && (
           <div role="tablist" aria-label="Service logs" className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-1 px-2">
@@ -398,7 +412,12 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           inputRef.current?.focus({ preventScroll: true })
         }} className="min-h-0 flex-1 overflow-auto px-4 pb-6 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
           {active && !onlyLogs && <CodeStudioExecutionDetails key={active.id} execution={active} search={search} />}
-          {!active && <p className="font-sans text-text-4">Build or run the project, or press ▶ next to func main or a test, to open a real console.</p>}
+          {!active && <div className="gs-run-ready">
+            <div><span aria-hidden>$</span> {config?.name || (projectHasGo(session.project) ? 'go run .' : session.project.name)}<i aria-hidden /></div>
+            <p>{session.project.authorization === 'tooling-permitted'
+              ? <>Ready · press <button type="button" disabled={!onCommand} onClick={() => onCommand?.('run.run')}>▶ Run</button>{runShortcut && ` or ${runShortcut}`}</>
+              : 'Trust this project to run code'}</p>
+          </div>}
           {active && visibleLines.length === 0 && <p className="text-text-3">{search ? 'No output matches your search.' : active.status === 'running' ? 'Waiting for output…' : 'Process produced no output.'}</p>}
           {hiddenLines > 0 && (
             <button

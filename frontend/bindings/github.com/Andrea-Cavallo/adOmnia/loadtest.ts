@@ -18,6 +18,16 @@ import * as jsontext$0 from "../../../encoding/json/jsontext/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as loadtest$0 from "./internal/loadtest/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as k6$0 from "./internal/loadtest/k6/models.js";
+
+/**
+ * CloseK6 releases one k6 run and is safe alongside StopK6 and WaitK6.
+ */
+export function CloseK6(runID: string): $CancellablePromise<void> {
+    return $Call.ByID(1737022197, runID);
+}
 
 /**
  * Compare compares two saved runs (base → head); tolerance in percent, 0 = default 10%.
@@ -45,11 +55,30 @@ export function DeleteRun(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExportFlow generates a k6 script in memory from a Flow Stress plan.
+ */
+export function ExportFlow(plan: loadtest$0.Plan, input: loadtest$0.FlowInput, inlineSecrets: boolean): $CancellablePromise<k6$0.ExportResult> {
+    return $Call.ByID(2318431702, plan, input, inlineSecrets).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
+ * ExportScenario generates a k6 script in memory from a native scenario.
+ * Linked secrets stay external even when inlineSecrets is true.
+ */
+export function ExportScenario(scenario: loadtest$0.Scenario, input: loadtest$0.FlowInput, inlineSecrets: boolean): $CancellablePromise<k6$0.ExportResult> {
+    return $Call.ByID(2106520648, scenario, input, inlineSecrets).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * ImportRun adds a run made elsewhere (old Flow Stress history, a JSON report) to the history.
  */
 export function ImportRun(result: loadtest$0.Result): $CancellablePromise<loadtest$0.RunSummary> {
     return $Call.ByID(3921707182, result).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType2($result);
     });
 }
 
@@ -65,7 +94,7 @@ export function LoadSettings(name: string): $CancellablePromise<jsontext$0.Value
  */
 export function PlanScenarioFile(plan: loadtest$0.Plan): $CancellablePromise<loadtest$0.ScenarioFile> {
     return $Call.ByID(2778496331, plan).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -74,7 +103,7 @@ export function PlanScenarioFile(plan: loadtest$0.Plan): $CancellablePromise<loa
  */
 export function ReadScenarioFile(path: string): $CancellablePromise<loadtest$0.ScenarioFile> {
     return $Call.ByID(197679308, path).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType3($result);
     });
 }
 
@@ -90,12 +119,12 @@ export function Report(result: loadtest$0.Result, format: string): $CancellableP
  */
 export function Run(id: string): $CancellablePromise<loadtest$0.Result> {
     return $Call.ByID(3986253769, id).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType4($result);
     });
 }
 
 /**
- * Running returns the id of the run in progress, or "".
+ * Running returns the id of the run in progress on either engine, or "".
  */
 export function Running(): $CancellablePromise<string> {
     return $Call.ByID(1750255515);
@@ -106,7 +135,7 @@ export function Running(): $CancellablePromise<string> {
  */
 export function Runs(): $CancellablePromise<loadtest$0.RunSummary[]> {
     return $Call.ByID(3263056334).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -129,7 +158,7 @@ export function SaveSettings(name: string, config: jsontext$0.Value): $Cancellab
  */
 export function SavedSettings(): $CancellablePromise<string[]> {
     return $Call.ByID(1511714538).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -138,12 +167,12 @@ export function SavedSettings(): $CancellablePromise<string[]> {
  */
 export function ScenarioFiles(folder: string): $CancellablePromise<loadtest$0.ScenarioFileEntry[]> {
     return $Call.ByID(3542397217, folder).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
 /**
- * Start runs the scenario in the background and returns its run id.
+ * Start runs the scenario on the native engine in the background and returns its run id.
  */
 export function Start(scenario: loadtest$0.Scenario): $CancellablePromise<string> {
     return $Call.ByID(884954848, scenario);
@@ -157,6 +186,28 @@ export function StartFile(file: loadtest$0.ScenarioFile, input: loadtest$0.FlowI
 }
 
 /**
+ * StartK6 runs a scenario through a new k6 runner. Its lifetime is owned by
+ * the service, as with Start, and ends through StopK6 or ServiceShutdown.
+ */
+export function StartK6(scenario: loadtest$0.Scenario, input: loadtest$0.FlowInput): $CancellablePromise<string> {
+    return $Call.ByID(3072182277, scenario, input);
+}
+
+/**
+ * StartK6File runs a scenario file through a new k6 runner.
+ */
+export function StartK6File(file: loadtest$0.ScenarioFile, input: loadtest$0.FlowInput): $CancellablePromise<string> {
+    return $Call.ByID(1905529507, file, input);
+}
+
+/**
+ * StartK6Plan runs a Flow Stress plan through a new k6 runner.
+ */
+export function StartK6Plan(plan: loadtest$0.Plan, input: loadtest$0.FlowInput): $CancellablePromise<string> {
+    return $Call.ByID(1697069682, plan, input);
+}
+
+/**
  * StartPlan runs a Flow Builder stress plan — the same file `adomnia stress` runs in CI —
  * with the app's variables (vault resolved), dataset rows and transport settings.
  */
@@ -165,18 +216,54 @@ export function StartPlan(plan: loadtest$0.Plan, input: loadtest$0.FlowInput): $
 }
 
 /**
- * Stop ends the run with that id; its partial result arrives as aborted.
+ * Stop ends the run with that id on either engine; its partial result arrives as aborted.
  */
 export function Stop(runID: string): $CancellablePromise<void> {
     return $Call.ByID(291376164, runID);
 }
 
+/**
+ * StopK6 ends one k6 run and reports process-tree errors to Go callers.
+ */
+export function StopK6(runID: string): $CancellablePromise<void> {
+    return $Call.ByID(1381871825, runID);
+}
+
+/**
+ * ValidateFlow returns the user-correctable problems of a Flow Stress plan.
+ */
+export function ValidateFlow(plan: loadtest$0.Plan, input: loadtest$0.FlowInput): $CancellablePromise<string[]> {
+    return $Call.ByID(1171645350, plan, input).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * ValidateScenario returns the user-correctable problems of a native scenario.
+ */
+export function ValidateScenario(scenario: loadtest$0.Scenario, input: loadtest$0.FlowInput): $CancellablePromise<string[]> {
+    return $Call.ByID(2583731896, scenario, input).then(($result: any) => {
+        return $$createType6($result);
+    });
+}
+
+/**
+ * WaitK6 waits for one k6 run without cancelling it when the wait context expires.
+ */
+export function WaitK6(runID: string): $CancellablePromise<loadtest$0.K6RunResult> {
+    return $Call.ByID(3701261836, runID).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
 // Private type creation functions
 const $$createType0 = loadtest$0.Comparison.createFrom;
-const $$createType1 = loadtest$0.RunSummary.createFrom;
-const $$createType2 = loadtest$0.ScenarioFile.createFrom;
-const $$createType3 = loadtest$0.Result.createFrom;
-const $$createType4 = $Create.Array($$createType1);
-const $$createType5 = $Create.Array($Create.Any);
-const $$createType6 = loadtest$0.ScenarioFileEntry.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType1 = k6$0.ExportResult.createFrom;
+const $$createType2 = loadtest$0.RunSummary.createFrom;
+const $$createType3 = loadtest$0.ScenarioFile.createFrom;
+const $$createType4 = loadtest$0.Result.createFrom;
+const $$createType5 = $Create.Array($$createType2);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = loadtest$0.ScenarioFileEntry.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = loadtest$0.K6RunResult.createFrom;

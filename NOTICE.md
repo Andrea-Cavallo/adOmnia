@@ -51,6 +51,13 @@ adOmnia includes or depends on the following third-party software:
 - **Repository**: https://github.com/cloudflare/security-audit-skill
 - Not bundled: the Security Center downloads it on request, with its LICENSE, into `~/.agents/skills/security-audit`.
 
+### Archify
+- **License**: Apache License 2.0 (historical MIT grants remain in effect; the full MIT text travels in the bundled `LICENSE-MIT`)
+- **Copyright**: Copyright (c) 2026 tt-a1i (Archify); Copyright (c) 2025 Cocoon AI
+- **Repository**: https://github.com/tt-a1i/archify
+- Not bundled: Diagram Studio downloads the pinned release (v3.4.0, `archify.zip`, SHA-256 verified against the digest published on the GitHub release) only after explicit confirmation, into `~/.adomnia/archify`, with its `LICENSE`, `LICENSE-MIT`, `NOTICE` and `THIRD_PARTY_NOTICES.md` files. Archify originated from Cocoon-AI/architecture-diagram-generator (https://github.com/Cocoon-AI/architecture-diagram-generator); third-party components inside it keep their own licenses.
+- Used behind the *Archify* button in Diagram Studio: the Archify CLI (Node.js 18+) analyses the active Code Studio project and produces its interactive Code Analysis workbench (Atlas dependency star map, 3D module view, dependency cycles, coupling and complexity findings), shown in an in-app sandboxed panel or opened in the system browser. The analysis runs locally with Archify's update check disabled, the analyzed code is never executed, and the output stays in the project's `.adomnia/archify/` folder.
+
 ### Awesome Free AI APIs (data)
 - **License**: MIT (code) and CC BY 4.0 (data)
 - **Copyright**: Copyright (c) RitOnchain and contributors

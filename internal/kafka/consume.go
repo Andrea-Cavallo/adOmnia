@@ -48,6 +48,13 @@ func kafkaConsumeHandler(w http.ResponseWriter, r *http.Request) {
 		maxMsgs = 10
 	}
 
+	decoder, cleanup, err := newSchemaDecoder(req.Config, req.Config.Topic, req.SchemaSubject, req.KeySchemaSubject)
+	if err != nil {
+		httputil.JSONError(w, redactRegistryError(err, req.Config.SchemaRegistry), http.StatusBadRequest)
+		return
+	}
+	defer cleanup()
+
 	sc := newSaramaConfig(req.Config)
 	if req.FromStart {
 		sc.Consumer.Offsets.Initial = sarama.OffsetOldest
@@ -74,22 +81,28 @@ func kafkaConsumeHandler(w http.ResponseWriter, r *http.Request) {
 		maxMsgs:  maxMsgs,
 		messages: make([]KafkaMessage, 0, maxMsgs),
 		done:     make(chan struct{}),
+		ctx:      ctx,
+		decoder:  decoder,
 	}
 
-	go func() {
+	var consumeWG sync.WaitGroup
+	consumeWG.Go(func() {
 		_ = group.Consume(ctx, []string{req.Config.Topic}, handler)
-	}()
+	})
 
 	select {
 	case <-handler.done:
+		cancel()
 	case <-ctx.Done():
 	}
+	consumeWG.Wait()
+	messages := handler.getMessages()
 
 	w.Header().Set("Content-Type", "application/json")
 	jsonutil.MarshalWrite(w, map[string]any{
 		"ok":       true,
-		"messages": handler.getMessages(),
-		"count":    len(handler.getMessages()),
+		"messages": messages,
+		"count":    len(messages),
 	})
 }
 
@@ -99,6 +112,8 @@ type consumerGroupHandler struct {
 	messages []KafkaMessage
 	done     chan struct{}
 	closed   bool
+	ctx      context.Context
+	decoder  *schemaDecoder
 }
 
 func (h *consumerGroupHandler) Setup(_ sarama.ConsumerGroupSession) error { return nil }
@@ -107,6 +122,10 @@ func (h *consumerGroupHandler) Cleanup(_ sarama.ConsumerGroupSession) error { re
 
 func (h *consumerGroupHandler) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
 	for msg := range claim.Messages() {
+		candidate := kafkaMessageFromSarama(msg)
+		if h.decoder != nil && h.decoder.registry != nil {
+			candidate = h.decoder.decode(h.ctx, msg)
+		}
 		h.mu.Lock()
 		if len(h.messages) >= h.maxMsgs {
 			// Check-and-set inside the critical section: two claim goroutines must
@@ -119,7 +138,7 @@ func (h *consumerGroupHandler) ConsumeClaim(session sarama.ConsumerGroupSession,
 			return nil
 		}
 
-		h.messages = append(h.messages, kafkaMessageFromSarama(msg))
+		h.messages = append(h.messages, candidate)
 		h.mu.Unlock()
 		session.MarkMessage(msg, "")
 	}
@@ -129,5 +148,7 @@ func (h *consumerGroupHandler) ConsumeClaim(session sarama.ConsumerGroupSession,
 func (h *consumerGroupHandler) getMessages() []KafkaMessage {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.messages
+	messages := make([]KafkaMessage, len(h.messages))
+	copy(messages, h.messages)
+	return messages
 }

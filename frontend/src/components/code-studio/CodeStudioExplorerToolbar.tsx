@@ -29,7 +29,7 @@ export function CodeStudioExplorerToolbar({ folder, hasJava, onCreate, onCollaps
       {!compact && <button type="button" aria-label="New file" title={`New file in ${target}`} onClick={() => onCreate('newFile')} className={`${button} code-studio-create-direct`}><FilePlus2 size={ICON_SIZE} /></button>}
       {!compact && <button type="button" aria-label="New folder" title={`New folder in ${target}`} onClick={() => onCreate('newFolder')} className={`${button} code-studio-create-direct`}><FolderPlus size={ICON_SIZE} /></button>}
       <button type="button" aria-label="New" title={`New file or folder in ${target}`} aria-haspopup="menu" aria-expanded={!!menu} onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ x: rect.left, y: rect.bottom + 4 }) }} className={`${button} ${menu ? 'is-active' : ''}`}><Plus size={ICON_SIZE} /></button>
-      {!compact && <button type="button" aria-label="Collapse all folders" title="Collapse all folders" onClick={onCollapse} className={button}><ChevronsDownUp size={ICON_SIZE} /></button>}
+      <button type="button" aria-label="Collapse all folders" title="Collapse all folders" onClick={onCollapse} className={button}><ChevronsDownUp size={ICON_SIZE} /></button>
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={hasJava ? [...BASE_ITEMS, ...JAVA_ITEMS] : BASE_ITEMS} onSelect={(id) => { setMenu(null); onCreate(id as CodeStudioPathAction) }} onClose={() => setMenu(null)} />}
     </div>
   )

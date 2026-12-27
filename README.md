@@ -334,3 +334,5 @@ If adOmnia helps your workflow, consider starring the repository or choosing **W
 [Report an issue](https://github.com/Andrea-Cavallo/adOmnia/issues) with your version, operating system, and reproduction steps. Remove credentials and private data from screenshots and exports. Follow the [contribution guidelines](CONTRIBUTING.md) before opening a pull request.
 
 [MIT license](LICENSE) · Copyright © 2026 Andrea Cavallo · [Third-party notices](NOTICE.md)
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)

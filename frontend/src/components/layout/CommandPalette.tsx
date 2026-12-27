@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ElementType, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowRight, CornerDownLeft, Play, Search, Server, Settings2, SquarePlus } from 'lucide-react'
+import { AiStudioIcon } from '@/components/ai/AiStudioIcon'
 import type { Collection, RequestItem, TreeNode } from '@/lib/types'
 import { COMMAND_PALETTE_PANELS, COMMAND_PALETTE_DEEP_LINKS, fuzzyScore } from '@/lib/commandPalette'
 import { isFeatureVisible } from '@/lib/featureRegistry'
@@ -71,6 +72,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const tabs = useTabsStore((s) => s.tabs)
   const openTab = useTabsStore((s) => s.openTab)
   const newTab = useTabsStore((s) => s.newTab)
+  const openToolTab = useTabsStore((s) => s.openToolTab)
   const setActiveRail = useAppStore((s) => s.setActiveRail)
   const featureFlags = useSettingsStore((s) => s.settings.features)
   const goSessionId = useCodeStudioStore((s) => s.activeSessionId)
@@ -137,6 +139,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         id: 'action:settings', title: tr('Open Settings'), subtitle: tr('Configure adOmnia'),
         group: tr('Actions'), keywords: 'preferences appearance configuration impostazioni configura', icon: Settings2,
         run: () => setActiveRail('settings'),
+      },
+      {
+        id: 'action:ai-studio', title: tr('Open AI Studio'), subtitle: tr('Saved AI requests, agent chat and AI stress tests'),
+        group: tr('Actions'), keywords: 'ai requests agent chat stress test llm openai anthropic intelligenza artificiale',
+        icon: AiStudioIcon,
+        run: () => { setActiveRail('collections'); openToolTab('ai'); onClose() },
       },
     ]
     const panels = COMMAND_PALETTE_PANELS

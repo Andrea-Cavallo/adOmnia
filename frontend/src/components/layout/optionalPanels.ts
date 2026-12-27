@@ -25,3 +25,4 @@ export const database = () => import('@/components/database/DatabasePanel').then
 export const codestudio = () => import('@/components/code-studio/CodeStudioPanel').then(m => ({ default: m.CodeStudioPanel }))
 export const history = () => import('@/components/history/RequestHistoryPanel').then(m => ({ default: m.RequestHistoryPanel }))
 export const workspace = () => import('@/components/layout/MainArea')
+export const AiStudioPanel = () => import('@/components/ai/AiStudioPanel').then(m => ({ default: m.AiStudioPanel }))

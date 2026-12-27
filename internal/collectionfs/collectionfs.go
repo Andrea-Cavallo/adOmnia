@@ -47,6 +47,9 @@ type Node struct {
 	PostScript string                     `json:"postScript,omitempty"`
 	Children   []Node                     `json:"children,omitempty"`
 	Raw        jsonv1.RawMessage          `json:"-"`
+	// SourcePath is the slash-separated request filename relative to the imported collection root.
+	// It is runtime metadata and is never included in collection JSON.
+	SourcePath string `json:"-"`
 }
 
 func (n *Node) UnmarshalJSON(data []byte) error {
@@ -289,7 +292,7 @@ func ImportCollection(root string) (Collection, error) {
 	if err := readJSON(filepath.Join(root, "collection.json"), &meta); err != nil {
 		return Collection{}, err
 	}
-	children, err := readNodes(filepath.Join(root, "folders"))
+	children, err := readNodes(root, filepath.Join(root, "folders"))
 	if err != nil {
 		return Collection{}, err
 	}
@@ -404,7 +407,7 @@ type sequencedNode struct {
 	node Node
 }
 
-func readNodes(dir string) ([]Node, error) {
+func readNodes(root, dir string) ([]Node, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -431,7 +434,7 @@ func readNodes(dir string) ([]Node, error) {
 			if err := readJSON(filepath.Join(path, "folder.json"), &meta); err != nil {
 				return nil, err
 			}
-			children, err := readNodes(path)
+			children, err := readNodes(root, path)
 			if err != nil {
 				return nil, err
 			}
@@ -459,6 +462,11 @@ func readNodes(dir string) ([]Node, error) {
 		if err != nil {
 			return nil, err
 		}
+		relativePath, err := filepath.Rel(root, path)
+		if err != nil {
+			return nil, fmt.Errorf("resolve request source %s: %w", path, err)
+		}
+		node.SourcePath = filepath.ToSlash(relativePath)
 		items = append(items, sequencedNode{seq: seq, name: name, node: node})
 	}
 	sort.SliceStable(items, func(i, j int) bool {

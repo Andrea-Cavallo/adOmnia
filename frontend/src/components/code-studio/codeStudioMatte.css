@@ -1,0 +1,104 @@
+/* Code Studio chrome. Keep semantic colors and file-type icons independent. */
+.code-studio-root, .hub-side[data-studio] {
+  --studio-signal: #FACC15;
+  --studio-line: var(--color-border-1);
+  --studio-editor: var(--gs-island);
+  --studio-panel: var(--color-surface-1);
+  --studio-quiet: var(--color-text-3);
+}
+html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) :is(.code-studio-root, .hub-side[data-studio]) {
+  --gs-ground: #131315;
+  --gs-island: #151517;
+  --studio-editor: #18181b;
+  --studio-panel: #141416;
+  --studio-line: #232326;
+  --studio-quiet: #96969f;
+  --color-text-1: #ebebec;
+  --color-text-2: #bcbcc2;
+  --color-text-3: #96969f;
+  --color-text-4: #82828d;
+  --color-border-1: var(--studio-line);
+  --color-surface-2: #242428;
+  --color-surface-3: #303035;
+  --color-accent: #d7d7de;
+  --color-on-accent: #17171a;
+}
+.hub-side[data-studio] { --hub-bg: var(--gs-ground, var(--color-surface-0)); --hub-ink: var(--color-text-1); --hub-muted: var(--studio-quiet); --hub-line: var(--studio-line); }
+.hub-side[data-studio]:not([data-expanded]) .hub-tree-head[aria-current] { position: relative; background: var(--color-surface-2); }
+.hub-side[data-studio]:not([data-expanded]) .hub-tree-head[aria-current]::after {
+  position: absolute; left: -6px; top: calc(50% - 9px); width: 3px; height: 18px; border-radius: 0 2px 2px 0; opacity: 1; background: var(--studio-signal);
+}
+.code-studio-root .gs-workspace-grid { gap: 1px; background: var(--studio-line); }
+.code-studio-root .code-studio-island { border: 0; border-radius: 0; box-shadow: none; }
+.code-studio-root .code-studio-island-editor { background: var(--studio-editor); }
+.code-studio-root :is(.code-studio-toolbar, .code-studio-editor-tabbar) { --code-studio-icon-color: var(--studio-quiet); --code-studio-icon-color-hover: var(--color-text-1); }
+.code-studio-root .code-studio-toolbar .code-studio-search-control { color: var(--studio-quiet); }
+.code-studio-root .code-studio-toolbar .code-studio-run-group:not(.is-running):not(.is-starting):not(.is-failed) .code-studio-run-action { color: var(--color-text-1); }
+.code-studio-root .code-studio-run-action .lucide-play { color: var(--studio-signal); }
+.code-studio-root .code-studio-header-center > button + * { border-left: 1px solid var(--studio-line); padding-left: 9px; color: var(--studio-quiet); }
+.code-studio-root .code-studio-toolbar .code-studio-run-group > .code-studio-widget { width: auto; min-width: 24px; max-width: 120px; }
+@media (max-width: 1250px) {
+  .code-studio-toolbar .code-studio-run-group .code-studio-widget > span { display: none; }
+}
+
+/* A single explorer heading and quiet unit metadata. */
+.code-studio-explorer .code-studio-project-navigation { height: 40px; padding: 0 9px; gap: 1px; color: var(--studio-quiet); }
+.code-studio-project-navigation > [aria-current] { font-size: 13px; }
+.code-studio-project-navigation > button.gs-project-name { min-width: 0; flex: 1; gap: 8px; padding: 0 3px; font: 11px var(--font-mono); }
+.code-studio-project-navigation > button:not(.gs-project-name) { padding-inline: 4px; }
+.code-studio-project-navigation > button[aria-pressed=true] { color: var(--color-text-1); background: var(--color-surface-2); }
+.code-studio-project-navigation > [role=toolbar] { gap: 0; padding: 0; }
+.code-studio-project-navigation > [role=toolbar] button { width: 23px; }
+.code-studio-root .code-studio-explorer :is(.code-studio-tree-row, .code-studio-tree-root) { height: 25px; border-radius: 3px; font-size: 12.5px; }
+.code-studio-root .code-studio-explorer .code-studio-tree-active-directory { box-shadow: none; background: transparent; }
+.code-studio-explorer .code-studio-tree-row:not(:hover):not(:focus-within) :is(.code-studio-tree-unit-run, .code-studio-tree-unit-stop.opacity-0) { display: none; }
+.gs-dotfile-icon { opacity: .56; flex: none; }
+.gs-unit-language { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; font: 10.5px var(--font-mono); color: var(--studio-quiet); }
+.gs-project-summary { flex: none; padding: 9px 14px; border-top: 1px solid var(--studio-line); font: 10.5px/1.5 var(--font-mono); overflow-wrap: anywhere; color: var(--studio-quiet); }
+@container (max-width: 235px) {
+  .code-studio-project-navigation > button.gs-project-name { display: none; }
+}
+
+/* Tabs touch the breadcrumb, with a single active edge. */
+.code-studio-root .code-studio-editor-tabbar { background: var(--gs-island); border: none; }
+.code-studio-root .code-studio-editor-tabbar:not(.code-studio-editor-tabbar--multiline) { height: 36px; }
+.code-studio-root .code-studio-editor-tablist { align-items: flex-end; padding: 0 4px; mask-image: none; scroll-snap-type: x proximity; }
+.code-studio-root .code-studio-editor-tablist .code-studio-tab {
+  align-self: flex-end; height: 32px; border: 0; border-radius: 7px 7px 0 0; scroll-snap-align: start; color: var(--studio-quiet);
+}
+.code-studio-root .code-studio-editor-tablist .code-studio-tab[aria-selected=true] { background: var(--studio-editor); color: var(--color-text-1); }
+.code-studio-root .code-studio-editor-tablist .code-studio-tab[aria-selected=true]::after { top: 0; bottom: auto; left: 10px; right: 10px; height: 2px; background: var(--studio-signal); }
+.code-studio-root .code-studio-editor-breadcrumb-bar { height: 30px; background: var(--studio-editor); border: none; font-size: 12px; }
+.gs-package-actions { display: flex; margin-left: auto; align-items: center; flex: none; color: var(--studio-quiet); }
+.gs-package-actions button { display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+.gs-package-actions button + button::before { content: '·'; margin-right: 4px; color: var(--color-text-4); }
+.gs-package-actions button:hover, .gs-run-ready button:hover { color: var(--color-text-1); }
+.code-studio-root .monaco-editor .line-numbers { font-variant-numeric: tabular-nums; }
+
+/* Text controls and a restrained idle console. */
+.gs-console-header { overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.gs-console-tabs { display: flex; gap: 16px; height: 100%; }
+.gs-console-tabs button { display: flex; align-items: center; gap: 6px; color: var(--studio-quiet); border-bottom: 1px solid transparent; }
+.gs-console-tabs button[aria-pressed=true] { color: var(--color-text-1); border-bottom-color: var(--color-text-2); }
+.code-studio-root .code-studio-island-run { background: var(--studio-panel); }
+.gs-console-header :is(button[title='Wrap long output lines'], button[aria-label='Tool position'], label:has(input[aria-label='Filter console output'])),
+.code-studio-root .code-studio-status-details:not([open]) > summary, .code-studio-root .gs-status-select {
+  background: transparent; border: 0; box-shadow: none; color: var(--studio-quiet);
+}
+.gs-console-header button[title='Wrap long output lines'][aria-pressed=true] { color: var(--color-text-1); }
+.gs-console-header button[aria-label='Tool position'] { min-width: 0; width: auto; }
+.gs-console-header label:has(input[aria-label='Filter console output']) { width: clamp(95px, 12vw, 170px); }
+.gs-run-ready { color: var(--color-text-2); font: 13px/1.75 'JetBrains Mono', monospace; }
+.gs-run-ready div > span, .gs-run-ready p { color: var(--studio-quiet); }
+.gs-run-ready i { display: inline-block; margin-left: 6px; width: 7px; height: 15px; vertical-align: middle; background: currentColor; opacity: .55; }
+.gs-run-ready p { padding-left: 17px; font-size: 11.5px; }
+.gs-run-ready p::before { content: '●'; margin-right: 7px; font-size: 8px; }
+.code-studio-island-run:has(.gs-run-ready)::after {
+  content: ''; pointer-events: none; position: absolute; inset: auto 0 0 auto; width: 32%; height: 78%;
+  background: radial-gradient(circle, var(--studio-quiet) .8px, transparent 1px) 0 0 / 8px 8px;
+  opacity: .14; mask-image: radial-gradient(ellipse at bottom right, black, transparent 72%);
+}
+.code-studio-root .code-studio-statusbar { height: 27px; background: var(--gs-ground); color: var(--studio-quiet); border-color: var(--studio-line); }
+.code-studio-root :is(.gs-status-group, .gs-document-status) { border: none; gap: 7px; }
+.code-studio-root .code-studio-statusbar :is(.gs-status-select, .code-studio-status-details > summary):hover { background: var(--color-surface-2); color: var(--color-text-1); }
+.code-studio-root .code-studio-statusbar:is([data-layout=small], [data-layout=compact]) :is(.gs-status-group, .gs-document-status) { gap: 1px; }

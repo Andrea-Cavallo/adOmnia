@@ -75,7 +75,7 @@ export function AppSidebar() {
   ]
 
   return (
-    <aside className="hub-side" data-app-rail data-expanded={expanded || undefined} style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
+    <aside className="hub-side" data-app-rail data-studio={activeRail === 'codestudio' || undefined} data-expanded={expanded || undefined} style={{ '--hub-signal': validAccent(signal) ? signal : DEFAULT_SIGNAL_COLOR } as CSSProperties}>
       <button type="button" className="hub-brand" aria-label={t('Primary navigation')} aria-expanded={expanded} title={t('adOmnia')} onClick={() => setExpanded(value => !value)} />
       <HubBranchedMenu sections={sections} label={t('Primary navigation')} collapsed={!expanded} onExpand={() => setExpanded(true)} />
       <nav className="hub-nav hub-nav-foot" aria-label={t('Settings')}>

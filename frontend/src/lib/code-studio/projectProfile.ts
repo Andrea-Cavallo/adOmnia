@@ -26,16 +26,16 @@ function goSummary(project: Project): string {
 }
 
 /** `names` mappa l'id del linguaggio al nome mostrato (le contribuzioni UI); senza voce vale l'id. */
-export function projectProfile(project: Project, names: Readonly<Record<string, string>> = {}): ProjectProfile {
+export function projectProfile(project: Project, names: Readonly<Record<string, string>> = {}, compact = false): ProjectProfile {
   const units = project.units ?? []
   const hasGo = units.some((unit) => unit.language === GO_LANGUAGE_ID)
   const counts = new Map<string, number>()
   for (const unit of units) {
     if (unit.language === GO_LANGUAGE_ID) continue
-    const label = `${names[unit.language] ?? unit.language} ${UNIT_NOUNS[unit.kind ?? ''] ?? 'project'}`
+    const label = compact ? (names[unit.language] ?? unit.language) : `${names[unit.language] ?? unit.language} ${UNIT_NOUNS[unit.kind ?? ''] ?? 'project'}`
     counts.set(label, (counts.get(label) ?? 0) + 1)
   }
-  const others = [...counts].map(([label, count]) => plural(count, label))
+  const others = [...counts].map(([label, count]) => compact ? `${count} ${label}` : plural(count, label))
   const parts = [...(hasGo || others.length === 0 ? [goSummary(project)] : []), ...others]
   return { hasGo, primaryLanguage: units[0]?.language ?? null, summary: parts.join(' · ') }
 }

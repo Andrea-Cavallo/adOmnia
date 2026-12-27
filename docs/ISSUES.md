@@ -43,6 +43,24 @@ The reproducible steps for every row live in
 
 ## New This Cycle
 
+### API workspace — backend without UI (P1, audited 2026-12-27)
+
+AI Studio (connections, requests, agent mode, stress) is wired end to end; only
+renaming an agent thread has no control. These capabilities work in Go but
+nothing in `frontend/src` calls them:
+
+| Capability | Backend entry point | Missing |
+|---|---|---|
+| Secret providers (`{{adomniaRef:...}}`) | `SecretsService` (registered, resolves on send) | Provider settings, credentials, trust, marker picker |
+| MCP client requests | `MCPClient` (registered) | MCP request type, send and cancel |
+| OpenAPI/AsyncAPI sync | `OASSync` (**not registered in `main.go`**; the CLI uses the package) | Registration, drift view, pinned snapshots |
+| Cookie sync | `CookieSyncService` (**not registered in `main.go`**) | Registration, desktop hooks, pairing prompt, domains |
+| k6 run and export | `LoadTest.StartK6*`, `Export*`, `Validate*` | Engine choice and export in the load test drawer, `configureK6` call |
+| Socket.IO client | sidecar routes (`internal/socketio`) | Client panel |
+| GraphQL over WebSocket | `graphql` field of the WebSocket connect request | Operation, variables and connection payload in the composer |
+| Kafka Schema Registry | `schemaRegistry` and `schemaSubject` fields | Registry settings, subject and version in produce and browse |
+| HTTP browser emulation | `browser*` fields of `ExecuteHTTP` | Request options, warnings and hidden headers in the response |
+
 ### Code Studio Remote SSH workspace — implemented (issue #420, 2026-12-24)
 
 A folder that lives only on a Linux server (amd64 or arm64) opens in Code Studio from Windows over the system OpenSSH client: host key confirmed against `known_hosts`, a helper copied over SSH and checked against its digest, then editing, search, terminals, run/test, Git, gopls and Delve all running on the server, with no mount, sync or local fallback. Remote loopback ports can be forwarded and opened in the API Workspace. Covered by fixture tests against real sshd containers (amd64, arm64 under emulation) and a WSL2 VM, plus an in-app acceptance from a PC without Go, gopls, Delve or Git. Guides: [REMOTE-SSH.md](REMOTE-SSH.md), [REMOTE-SSH-REFERENCE.md](REMOTE-SSH-REFERENCE.md). Open: languages other than Go in a remote session (in progress, separate work), a real Raspberry Pi board, a real LAN/WAN and packet loss.

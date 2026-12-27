@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "adOmnia Cookie Sync",
+  "version": "1.0.0",
+  "description": "Pushes browser cookies for the domains you allowlist in adOmnia into adOmnia's cookie jar.",
+  "permissions": [
+    "cookies",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "*://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "type": "module"
+  },
+  "action": {
+    "default_title": "adOmnia Cookie Sync",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "cookie-sync@adomnia-dev.com",
+      "strict_min_version": "128.0"
+    }
+  }
+}

@@ -123,6 +123,22 @@ func TestResolveEffectiveRequestCanDisableAuthAndHeadersInheritance(t *testing.T
 	}
 }
 
+func TestResolveEffectiveRequestPreservesSourcePath(t *testing.T) {
+	node := requestNode(t, "req", requestcontract.Request{
+		ID: "req", Name: "Probe", Type: "request", Method: "GET", URL: "https://example.test",
+	})
+	node.SourcePath = "folders/001-shared/001-probe.request.json"
+	resolved, ok, err := ResolveEffectiveRequest(collectionfs.Collection{
+		Children: []collectionfs.Node{node},
+	}, "req")
+	if err != nil || !ok {
+		t.Fatalf("resolve: ok=%v err=%v", ok, err)
+	}
+	if resolved.SourcePath != node.SourcePath {
+		t.Fatalf("SourcePath = %q, want %q", resolved.SourcePath, node.SourcePath)
+	}
+}
+
 func requestNode(t *testing.T, id string, req requestcontract.Request) collectionfs.Node {
 	t.Helper()
 	raw, err := jsonutil.Marshal(req)

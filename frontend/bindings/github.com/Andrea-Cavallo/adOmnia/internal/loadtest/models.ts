@@ -13,6 +13,9 @@ import * as grpc$0 from "../grpc/models.js";
 import * as httpexec$0 from "../httpexec/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as k6$0 from "./k6/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as requestcontract$0 from "../requestcontract/models.js";
 
 /**
@@ -575,6 +578,48 @@ export class Graph {
 }
 
 /**
+ * K6RunResult contains the native adOmnia report, the k6 execution details and the history
+ * entry when saving was enabled. Wait returns immutable data shared by concurrent callers.
+ */
+export class K6RunResult {
+    "native": Result;
+    "details": k6$0.LoadRunResult;
+    "saved"?: RunSummary | null;
+
+    /** Creates a new K6RunResult instance. */
+    constructor($$source: Partial<K6RunResult> = {}) {
+        if (!("native" in $$source)) {
+            this["native"] = (new Result());
+        }
+        if (!("details" in $$source)) {
+            this["details"] = (new k6$0.LoadRunResult());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new K6RunResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): K6RunResult {
+        const $$createField0_0 = $$createType14;
+        const $$createField1_0 = $$createType15;
+        const $$createField2_0 = $$createType17;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("native" in $$parsedSource) {
+            $$parsedSource["native"] = $$createField0_0($$parsedSource["native"]);
+        }
+        if ("details" in $$parsedSource) {
+            $$parsedSource["details"] = $$createField1_0($$parsedSource["details"]);
+        }
+        if ("saved" in $$parsedSource) {
+            $$parsedSource["saved"] = $$createField2_0($$parsedSource["saved"]);
+        }
+        return new K6RunResult($$parsedSource as Partial<K6RunResult>);
+    }
+}
+
+/**
  * Manifest is the conditions a run was made in: two runs with the same ScenarioHash tested
  * the same thing, and the rest says whether they can be compared.
  */
@@ -722,7 +767,7 @@ export class Node {
      * Creates a new Node instance from a string or object.
      */
     static createFrom($$source: any = {}): Node {
-        const $$createField3_0 = $$createType14;
+        const $$createField3_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField3_0($$parsedSource["config"]);
@@ -750,9 +795,9 @@ export class NodeConfig {
      * Creates a new NodeConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): NodeConfig {
-        const $$createField0_0 = $$createType16;
-        const $$createField4_0 = $$createType18;
-        const $$createField5_0 = $$createType20;
+        const $$createField0_0 = $$createType20;
+        const $$createField4_0 = $$createType22;
+        const $$createField5_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("request" in $$parsedSource) {
             $$parsedSource["request"] = $$createField0_0($$parsedSource["request"]);
@@ -803,7 +848,7 @@ export class Plan {
      */
     static createFrom($$source: any = {}): Plan {
         const $$createField3_0 = $$createType5;
-        const $$createField4_0 = $$createType21;
+        const $$createField4_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("graph" in $$parsedSource) {
             $$parsedSource["graph"] = $$createField3_0($$parsedSource["graph"]);
@@ -974,15 +1019,15 @@ export class Result {
      * Creates a new Result instance from a string or object.
      */
     static createFrom($$source: any = {}): Result {
-        const $$createField6_0 = $$createType23;
-        const $$createField30_0 = $$createType24;
-        const $$createField31_0 = $$createType26;
-        const $$createField32_0 = $$createType28;
-        const $$createField33_0 = $$createType30;
-        const $$createField34_0 = $$createType32;
+        const $$createField6_0 = $$createType27;
+        const $$createField30_0 = $$createType28;
+        const $$createField31_0 = $$createType30;
+        const $$createField32_0 = $$createType32;
+        const $$createField33_0 = $$createType34;
+        const $$createField34_0 = $$createType36;
         const $$createField35_0 = $$createType4;
-        const $$createField36_0 = $$createType34;
-        const $$createField38_0 = $$createType36;
+        const $$createField36_0 = $$createType38;
+        const $$createField38_0 = $$createType40;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("manifest" in $$parsedSource) {
             $$parsedSource["manifest"] = $$createField6_0($$parsedSource["manifest"]);
@@ -1118,11 +1163,11 @@ export class Scenario {
      * Creates a new Scenario instance from a string or object.
      */
     static createFrom($$source: any = {}): Scenario {
-        const $$createField1_0 = $$createType38;
-        const $$createField2_0 = $$createType40;
-        const $$createField3_0 = $$createType42;
-        const $$createField4_0 = $$createType43;
-        const $$createField5_0 = $$createType45;
+        const $$createField1_0 = $$createType42;
+        const $$createField2_0 = $$createType44;
+        const $$createField3_0 = $$createType46;
+        const $$createField4_0 = $$createType47;
+        const $$createField5_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("request" in $$parsedSource) {
             $$parsedSource["request"] = $$createField1_0($$parsedSource["request"]);
@@ -1180,10 +1225,10 @@ export class ScenarioFile {
      * Creates a new ScenarioFile instance from a string or object.
      */
     static createFrom($$source: any = {}): ScenarioFile {
-        const $$createField3_0 = $$createType46;
-        const $$createField4_0 = $$createType43;
-        const $$createField5_0 = $$createType45;
-        const $$createField6_0 = $$createType48;
+        const $$createField3_0 = $$createType50;
+        const $$createField4_0 = $$createType47;
+        const $$createField5_0 = $$createType49;
+        const $$createField6_0 = $$createType52;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target" in $$parsedSource) {
             $$parsedSource["target"] = $$createField3_0($$parsedSource["target"]);
@@ -1263,9 +1308,9 @@ export class ScenarioTarget {
      * Creates a new ScenarioTarget instance from a string or object.
      */
     static createFrom($$source: any = {}): ScenarioTarget {
-        const $$createField1_0 = $$createType16;
-        const $$createField2_0 = $$createType49;
-        const $$createField3_0 = $$createType42;
+        const $$createField1_0 = $$createType20;
+        const $$createField2_0 = $$createType53;
+        const $$createField3_0 = $$createType46;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("request" in $$parsedSource) {
             $$parsedSource["request"] = $$createField1_0($$parsedSource["request"]);
@@ -1428,7 +1473,7 @@ export class StepResult {
      * Creates a new StepResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StepResult {
-        const $$createField12_0 = $$createType50;
+        const $$createField12_0 = $$createType54;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("statusCodes" in $$parsedSource) {
             $$parsedSource["statusCodes"] = $$createField12_0($$parsedSource["statusCodes"]);
@@ -1485,7 +1530,7 @@ export class StressConfig {
      * Creates a new StressConfig instance from a string or object.
      */
     static createFrom($$source: any = {}): StressConfig {
-        const $$createField8_0 = $$createType52;
+        const $$createField8_0 = $$createType56;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stages" in $$parsedSource) {
             $$parsedSource["stages"] = $$createField8_0($$parsedSource["stages"]);
@@ -1607,7 +1652,7 @@ export class Transport {
      * Creates a new Transport instance from a string or object.
      */
     static createFrom($$source: any = {}): Transport {
-        const $$createField3_0 = $$createType54;
+        const $$createField3_0 = $$createType58;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hostsMap" in $$parsedSource) {
             $$parsedSource["hostsMap"] = $$createField3_0($$parsedSource["hostsMap"]);
@@ -1685,7 +1730,7 @@ export class Workload {
      * Creates a new Workload instance from a string or object.
      */
     static createFrom($$source: any = {}): Workload {
-        const $$createField4_0 = $$createType56;
+        const $$createField4_0 = $$createType60;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stages" in $$parsedSource) {
             $$parsedSource["stages"] = $$createField4_0($$parsedSource["stages"]);
@@ -1709,46 +1754,50 @@ const $$createType10 = Node.createFrom;
 const $$createType11 = $Create.Array($$createType10);
 const $$createType12 = Edge.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = NodeConfig.createFrom;
-const $$createType15 = requestcontract$0.Request.createFrom;
-const $$createType16 = $Create.Nullable($$createType15);
-const $$createType17 = Mapping.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = Condition.createFrom;
+const $$createType14 = Result.createFrom;
+const $$createType15 = k6$0.LoadRunResult.createFrom;
+const $$createType16 = RunSummary.createFrom;
+const $$createType17 = $Create.Nullable($$createType16);
+const $$createType18 = NodeConfig.createFrom;
+const $$createType19 = requestcontract$0.Request.createFrom;
 const $$createType20 = $Create.Nullable($$createType19);
-const $$createType21 = StressConfig.createFrom;
-const $$createType22 = Manifest.createFrom;
-const $$createType23 = $Create.Nullable($$createType22);
-const $$createType24 = $Create.Map($Create.Any, $Create.Any);
-const $$createType25 = ErrorGroup.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = StepResult.createFrom;
-const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = Bin.createFrom;
+const $$createType21 = Mapping.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = Condition.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = StressConfig.createFrom;
+const $$createType26 = Manifest.createFrom;
+const $$createType27 = $Create.Nullable($$createType26);
+const $$createType28 = $Create.Map($Create.Any, $Create.Any);
+const $$createType29 = ErrorGroup.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = Apdex.createFrom;
-const $$createType32 = $Create.Nullable($$createType31);
-const $$createType33 = TimelinePoint.createFrom;
+const $$createType31 = StepResult.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = Bin.createFrom;
 const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = Bucket.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = httpexec$0.HTTPExecRequest.createFrom;
-const $$createType38 = $Create.Nullable($$createType37);
-const $$createType39 = Flow.createFrom;
-const $$createType40 = $Create.Nullable($$createType39);
-const $$createType41 = grpc$0.CallRequest.createFrom;
+const $$createType35 = Apdex.createFrom;
+const $$createType36 = $Create.Nullable($$createType35);
+const $$createType37 = TimelinePoint.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = Bucket.createFrom;
+const $$createType40 = $Create.Array($$createType39);
+const $$createType41 = httpexec$0.HTTPExecRequest.createFrom;
 const $$createType42 = $Create.Nullable($$createType41);
-const $$createType43 = Workload.createFrom;
-const $$createType44 = Gates.createFrom;
-const $$createType45 = $Create.Nullable($$createType44);
-const $$createType46 = ScenarioTarget.createFrom;
-const $$createType47 = DataRef.createFrom;
-const $$createType48 = $Create.Nullable($$createType47);
-const $$createType49 = $Create.Nullable($$createType5);
-const $$createType50 = $Create.Map($Create.Any, $Create.Any);
-const $$createType51 = StressStage.createFrom;
-const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = httpexec$0.HostMapEntry.createFrom;
-const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = Stage.createFrom;
+const $$createType43 = Flow.createFrom;
+const $$createType44 = $Create.Nullable($$createType43);
+const $$createType45 = grpc$0.CallRequest.createFrom;
+const $$createType46 = $Create.Nullable($$createType45);
+const $$createType47 = Workload.createFrom;
+const $$createType48 = Gates.createFrom;
+const $$createType49 = $Create.Nullable($$createType48);
+const $$createType50 = ScenarioTarget.createFrom;
+const $$createType51 = DataRef.createFrom;
+const $$createType52 = $Create.Nullable($$createType51);
+const $$createType53 = $Create.Nullable($$createType5);
+const $$createType54 = $Create.Map($Create.Any, $Create.Any);
+const $$createType55 = StressStage.createFrom;
 const $$createType56 = $Create.Array($$createType55);
+const $$createType57 = httpexec$0.HostMapEntry.createFrom;
+const $$createType58 = $Create.Array($$createType57);
+const $$createType59 = Stage.createFrom;
+const $$createType60 = $Create.Array($$createType59);

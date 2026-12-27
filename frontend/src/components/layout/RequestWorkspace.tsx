@@ -60,7 +60,7 @@ import { ActiveRequestBar } from './ActiveRequestBar'
 import { PanelSkeleton } from './mainAreaChrome'
 import { ProtocolModuleEmpty, inProtocolModule, openModuleTab } from './protocolModuleEmpty'
 import { COMPOSER_HEIGHT_KEY, COMPOSER_WIDTH_KEY, COMPOSER_WIDTH_MIN, clampComposerHeight, clampComposerWidth, loadComposerHeight, loadComposerWidth, loadRequestResponseLayout, type RequestResponseLayout } from './requestWorkspaceLayout'
-import { JsonViewerPanel, ApiDocsPanel, WelcomePanel } from './lazyPanels'
+import { JsonViewerPanel, ApiDocsPanel, WelcomePanel, AiStudioPanel } from './lazyPanels'
 
 type PendingClose =
   | { kind: 'single'; tabId: string }
@@ -109,7 +109,7 @@ export function ToolTabPane({ tab }: { tab: Tab }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       <Suspense fallback={<PanelSkeleton />}>
-        {tab.tool === 'jsonviewer' ? <JsonViewerPanel /> : <ApiDocsPanel />}
+        {tab.tool === 'jsonviewer' ? <JsonViewerPanel /> : tab.tool === 'ai' ? <AiStudioPanel /> : <ApiDocsPanel />}
       </Suspense>
     </div>
   )

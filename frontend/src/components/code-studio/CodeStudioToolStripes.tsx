@@ -89,7 +89,7 @@ function useToolWindowBadges(sessionId: string): Partial<Record<GoIDEToolWindow,
 }
 
 /** The tool selector belongs to the open panel and follows its selected view. */
-export function CodeStudioToolWindowMenu({ session, title }: { session: GoIDESession; title: string }) {
+export function CodeStudioToolWindowMenu({ session, title, compact = false }: { session: GoIDESession; title: string; compact?: boolean }) {
   const bottomOpen = useCodeStudioStore((state) => state.layout.bottomOpen)
   const toolWindow = useCodeStudioLspStore((state) => state.toolWindow)
   const badges = useToolWindowBadges(session.id)
@@ -103,8 +103,8 @@ export function CodeStudioToolWindowMenu({ session, title }: { session: GoIDESes
       const rect = event.currentTarget.getBoundingClientRect()
       setMenu(menu ? null : { x: rect.left, y: rect.bottom + 4 })
     }}>
-      {Icon && <Icon size={14} aria-hidden="true" />}
-      <span>{title}</span>
+      {!compact && Icon && <Icon size={14} aria-hidden="true" />}
+      {!compact && <span>{title}</span>}
       {badges[toolWindow] && <span className={`code-studio-tool-status ${BADGE_CLASS[badges[toolWindow]!]}`} aria-hidden="true" />}
       <ChevronDown size={12} aria-hidden="true" />
     </button>
