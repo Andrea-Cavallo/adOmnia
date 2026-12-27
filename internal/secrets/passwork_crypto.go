@@ -83,7 +83,7 @@ func passworkKeyAndIV(passphrase string, salt []byte) (material [48]byte, err er
 		if offset == 0 {
 			block = input[md5.Size:]
 		}
-		digest := md5.Sum(block)
+		digest := md5.Sum(block) // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5 -- OpenSSL EVP_BytesToKey, fixed by the Passwork export format
 		copy(material[offset:], digest[:])
 		copy(input, digest[:])
 	}
