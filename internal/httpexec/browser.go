@@ -416,7 +416,7 @@ func (bs *browserSend) ensurePreflight(ctx context.Context, actualReq *http.Requ
 // actual request: no cookie jar, no redirects, same transport (proxy, TLS and
 // hosts map included).
 func (bs *browserSend) runPreflight(ctx context.Context, actualReq *http.Request, requestHeaders []string) (*http.Response, string, error) {
-	preflightReq, err := http.NewRequestWithContext(ctx, http.MethodOptions, actualReq.URL.String(), nil)
+	preflightReq, err := http.NewRequestWithContext(ctx, http.MethodOptions, actualReq.URL.String(), nil) // #nosec G704 -- API client: the user chooses the target URL
 	if err != nil {
 		return nil, "", err
 	}
@@ -436,7 +436,7 @@ func (bs *browserSend) runPreflight(ctx context.Context, actualReq *http.Request
 	preflightClient.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	resp, err := preflightClient.Do(preflightReq)
+	resp, err := preflightClient.Do(preflightReq) // #nosec G704 -- same user-chosen URL as the actual request
 	if err != nil {
 		return nil, "", err
 	}

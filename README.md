@@ -263,7 +263,7 @@ Collections stay linked to your running services: send a request and see the res
 
 ### Database Studio
 
-One studio for SQL and NoSQL (PostgreSQL, MySQL/MariaDB, MongoDB, Redis) with a visual MongoDB filter builder, typed result tables, query explanations, `EXPLAIN`/`ANALYZE`, and **Export / To code**.
+One studio for SQL and NoSQL (PostgreSQL, MySQL/MariaDB, MongoDB, Redis) with a visual MongoDB filter builder, typed result tables, query explanations, `EXPLAIN`/`ANALYZE`, and **Export / To code**. Query tabs show the query name and connection separately, with visible close buttons, **Close all**, and a menu for saving all queries or closing the others. **Ctrl/Cmd+S** saves the current query in Query console → Saved; **Ctrl/Cmd+Shift+S** saves all open queries.
 
 <p align="center">
   <img src="assets/screenshots/database-studio-mongodb.png" alt="Database Studio on MongoDB: the logistics.shipments collection with a filter builder and typed document columns" width="100%">

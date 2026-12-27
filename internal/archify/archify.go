@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
+	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 const (
@@ -289,7 +290,7 @@ func nodeVersion() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	output, err := exec.Command(path, "--version").Output()
+	output, err := procutil.Command(path, "--version").Output()
 	if err != nil {
 		return "", err
 	}

@@ -93,7 +93,7 @@ func appendOpenAPIChanges(output *strings.Builder, title, mark string, changes [
 
 func emitOpenAPIReport(report []byte, path string, stdout io.Writer) error {
 	if path != "" {
-		return os.WriteFile(path, report, 0o644)
+		return os.WriteFile(path, report, 0o644) // #nosec G703 -- report path chosen by the CLI user
 	}
 	written, err := stdout.Write(report)
 	if err == nil && written != len(report) {

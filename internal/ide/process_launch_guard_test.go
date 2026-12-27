@@ -14,6 +14,7 @@ import (
 // Files in this list launch an application the user must see. Hiding these via
 // procutil would suppress the browser, file manager, editor or desktop window.
 var visibleProcessLaunchers = map[string]bool{
+	"internal/archify/run.go":         true, // OpenResult: the default browser
 	"internal/browser/browser.go":     true,
 	"internal/browser/discover.go":    true,
 	"internal/devlog/files.go":        true,

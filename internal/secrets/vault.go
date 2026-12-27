@@ -43,7 +43,7 @@ type vaultResponse struct {
 func newVaultProvider(config Config, credentials Credentials, env Environment) (*vaultProvider, error) {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if config.SkipTLSVerify {
-		tlsConfig.InsecureSkipVerify = true
+		tlsConfig.InsecureSkipVerify = true // #nosec G402 -- explicit per-provider opt-in (SkipTLSVerify) for self-signed Vault servers
 	}
 	if config.CACert != "" {
 		path, err := expandHome(config.CACert, env)

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 const maxToolOutputBytes = 1 << 20
@@ -32,13 +34,12 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func systemRun(ctx context.Context, path string, args []string, env []string) ([]byte, []byte, error) {
-	cmd := exec.CommandContext(ctx, path, args...)
+	cmd := procutil.CommandContext(ctx, path, args...)
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdin = nil
 	var stdout, stderr limitedBuffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	hideWindow(cmd)
 	err := cmd.Run()
 	return stdout.Bytes(), stderr.Bytes(), err
 }
@@ -72,9 +73,8 @@ func (p *spawnedProcess) Close() error {
 }
 
 func systemSpawn(ctx context.Context, path string, args []string) (io.ReadWriteCloser, error) {
-	cmd := exec.Command(path, args...)
+	cmd := procutil.Command(path, args...)
 	cmd.Stderr = io.Discard
-	hideWindow(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

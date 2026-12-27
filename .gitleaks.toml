@@ -10,6 +10,8 @@ description = "Fake keys used as fixtures by the secret redaction and scanner te
 paths = [
   '''(^|/)internal/airedact/redact_test\.go$''',
   '''(^|/)internal/collab/redact_test\.go$''',
+  '''(^|/)internal/ai/connections/(connections|security)_test\.go$''',
+  '''(^|/)internal/secrets/(providers_cli_aws|providers_more|passwork)_test\.go$''',
   '''(^|/)internal/ide/security/security_test\.go$''',
   '''(^|/)frontend/src/lib/aiRedaction\.test\.ts$''',
   '''(^|/)frontend/src/lib/loginspector/chainToFlow\.test\.ts$''',

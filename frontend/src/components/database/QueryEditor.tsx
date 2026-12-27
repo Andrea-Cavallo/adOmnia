@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ScrollText, AlignLeft, ChevronDown, FilePlus2, Play, Save, Square, Terminal, X, Zap, CheckCircle2, AlertCircle, Plus, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { QueryTabs } from './QueryTabs'
+import { ScrollText, AlignLeft, ChevronDown, FilePlus2, Play, Save, Square, Zap, CheckCircle2, AlertCircle, Gauge, LayoutTemplate, Sparkles } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   caretPosition, highlightedJson, highlightedSql, jsonValidity,
@@ -56,6 +57,11 @@ interface QueryEditorProps {
   onSelectTab: (id: string) => void
   onAddTab: () => void
   onCloseTab: (id: string) => void
+  onCloseOtherTabs?: (id: string) => void
+  onCloseAllTabs?: () => void
+  onSaveAll?: () => void
+  onRenameTab?: (id: string, name: string) => void
+  savedTabIds?: readonly string[]
   onChangeQuery: (q: string) => void
   onSetLimit: (n: number) => void
   onSetTimeout: (ms: number) => void
@@ -137,26 +143,22 @@ export function QueryEditor(props: QueryEditorProps) {
   const isJson = isMongo || !!props.isRedis || !!props.isElastic
   const { driver, interpretation, jsonContext, columnTypes, completionContext, snippetRequest, consoleOpen, onToggleConsole, onRunScript } = props
 
-  const tabsRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const strip = tabsRef.current
-    if (!strip) return
-    const reveal = () => {
-      const tab = strip.querySelector('[aria-selected="true"]')?.parentElement
-      if (!tab) return
-      const bounds = strip.getBoundingClientRect()
-      const rect = tab.getBoundingClientRect()
-      if (rect.left < bounds.left) strip.scrollLeft += rect.left - bounds.left
-      else if (rect.right > bounds.right) strip.scrollLeft += rect.right - bounds.right
-    }
-    reveal()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(reveal)
-    observer.observe(strip)
-    return () => observer.disconnect()
-  }, [activeTabId, tabs.length])
-
   const taRef = useRef<HTMLTextAreaElement>(null)
+  const highlightRef = useRef<HTMLPreElement>(null)
+  const gutterRef = useRef<HTMLDivElement>(null)
+  const syncScroll = (el: HTMLTextAreaElement) => {
+    if (highlightRef.current) highlightRef.current.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`
+    if (gutterRef.current) gutterRef.current.style.transform = `translateY(${-el.scrollTop}px)`
+  }
+  useLayoutEffect(() => {
+    if (!taRef.current) return
+    taRef.current.scrollTop = 0
+    taRef.current.scrollLeft = 0
+    syncScroll(taRef.current)
+  }, [activeTabId])
+  useLayoutEffect(() => {
+    if (taRef.current) syncScroll(taRef.current)
+  }, [query])
   const escaped = useRef(false)
   const session = useRef<SnippetSession | null>(null)
   const [caret, setCaret] = useState({ line: 1, col: 1 })
@@ -272,60 +274,12 @@ export function QueryEditor(props: QueryEditorProps) {
   })()
 
   return (
-    <div className="flex min-h-0 flex-col border-b border-border-1 bg-surface-1">
-      {/* ── tab bar + primary actions ─────────────────────────────────── */}
+    <div className="db-query-editor isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-b border-border-1 bg-surface-1">
+      <QueryTabs tabs={tabs} activeTabId={activeTabId} connectionNames={props.connectionNames}
+        savedTabIds={props.savedTabIds} disabled={running} onSelect={onSelectTab} onAdd={onAddTab}
+        onClose={onCloseTab} onMove={props.onMoveTab} onCloseOthers={props.onCloseOtherTabs}
+        onCloseAll={props.onCloseAllTabs} onSaveAll={props.onSaveAll} onRename={props.onRenameTab} />
       <div className="db-query-bar flex flex-none flex-wrap items-center gap-1 border-b border-border-1 px-2 py-1">
-        <div ref={tabsRef} role="tablist" aria-label="Query tabs" className="db-query-tabs flex min-w-0 items-center gap-1 overflow-x-auto">
-          {tabs.map((tab) => {
-            const isActive = tab.id === activeTabId
-            return (
-              <div
-                key={tab.id}
-                draggable={!!props.onMoveTab}
-                onDragStart={e => e.dataTransfer.setData('application/x-adomnia-query', tab.id)}
-                onDragOver={e => { if (e.dataTransfer.types.includes('application/x-adomnia-query')) e.preventDefault() }}
-                onDrop={e => {
-                  const from = e.dataTransfer.getData('application/x-adomnia-query')
-                  if (from) { e.preventDefault(); e.stopPropagation(); props.onMoveTab?.(from, tab.id) }
-                }}
-                className={cn(
-                  'group flex h-8 max-w-full shrink-0 items-center gap-2 rounded-md border px-3 text-[12px] transition-colors focus-within:ring-2 focus-within:ring-accent',
-                  isActive
-                    ? 'border-accent/60 bg-accent/10 text-text-1 shadow-[inset_0_-2px_0_var(--color-accent)]'
-                    : 'border-transparent text-text-3 hover:bg-surface-2 hover:text-text-2'
-                )}
-              >
-                <button type="button" role="tab" aria-selected={isActive}
-                  onKeyDown={e => {
-                    if (!e.altKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
-                    const target = tabs[tabs.indexOf(tab) + (e.key === 'ArrowLeft' ? -1 : 1)]
-                    if (target) { e.preventDefault(); props.onMoveTab?.(tab.id, target.id) }
-                  }}
-                  title={[tab.connectionId && props.connectionNames?.[tab.connectionId], tab.name, 'Alt + ← / → to reorder'].filter(Boolean).join(' · ')} onClick={() => onSelectTab(tab.id)} className="flex min-w-0 items-center gap-2 outline-none">
-                  <Terminal size={12} className={isActive ? 'text-accent' : 'text-text-4'} />
-                  <span className="flex min-w-0 max-w-[190px] items-center gap-1">
-                    {tab.connectionId && props.connectionNames?.[tab.connectionId] && <span className="db-tab-connection max-w-[55%] truncate text-text-3">{props.connectionNames[tab.connectionId]}</span>}
-                    <span className="truncate">{tab.name}</span>
-                  </span>
-                  {isActive && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
-                </button>
-                {tabs.length > 1 && (
-                  <button
-                    aria-label={`Close ${tab.name}`}
-                    onClick={(e) => { e.stopPropagation(); onCloseTab(tab.id) }}
-                    className="grid h-4 w-4 shrink-0 place-items-center rounded text-text-4 opacity-0 hover:bg-surface-4 hover:text-text-1 group-hover:opacity-100 group-focus-within:opacity-100"
-                  >
-                    <X size={11} />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          <button aria-label="Add query tab" title="Add query tab" onClick={onAddTab} className="grid h-7 w-7 flex-none place-items-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text-1">
-            <Plus size={14} />
-          </button>
-        </div>
-
         <div className="db-query-actions flex min-w-0 flex-wrap items-center gap-1">
           {props.connectionNames && Object.keys(props.connectionNames).length > 1 && (
             <select
@@ -422,20 +376,23 @@ export function QueryEditor(props: QueryEditorProps) {
       </div>
 
       {/* ── editor ────────────────────────────────────────────────────── */}
-      <div className="flex min-h-[200px] flex-1 overflow-hidden bg-surface-0">
+      <div className="db-query-viewport flex min-h-0 flex-1 overflow-hidden bg-surface-0">
         <div
-          className="flex-none select-none border-r border-border-1 bg-surface-1 pt-3 text-right"
+          className="flex-none select-none overflow-hidden border-r border-border-1 bg-surface-1 text-right"
           style={{ width: 46, fontFamily: 'var(--font-mono, ui-monospace)', fontSize: 12.5, lineHeight: '21px' }}
         >
-          {Array.from({ length: lineCount }, (_, i) => (
-            <div key={i} className="pr-3 text-text-4">{i + 1}</div>
-          ))}
+          <div ref={gutterRef} className="pt-3">
+            {Array.from({ length: lineCount }, (_, i) => (
+              <div key={i} className="pr-3 text-text-4">{i + 1}</div>
+            ))}
+          </div>
         </div>
-        <div className="relative flex-1 overflow-auto">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
           <pre
+            ref={highlightRef}
             aria-hidden
-            className="pointer-events-none absolute inset-0 overflow-visible whitespace-pre px-3 py-3 font-mono text-[12.5px]"
-            style={{ tabSize: 2, lineHeight: '21px' }}
+            className="pointer-events-none absolute left-0 top-0 m-0 min-h-full min-w-full whitespace-pre border-0 px-3 py-3 font-mono text-[12.5px]"
+            style={{ tabSize: 2, lineHeight: '21px', width: 'max-content' }}
           >
             {isJson ? highlightedJson(query) : highlightedSql(query)}
             {'\n'}
@@ -447,12 +404,16 @@ export function QueryEditor(props: QueryEditorProps) {
             onKeyUp={updateCaret}
             onClick={() => { updateCaret(); setCompletion(null); session.current = null }}
             onBlur={() => setCompletion(null)}
-            onScroll={() => setCompletion((c) => c && { ...c })}
+            onScroll={(event) => {
+              syncScroll(event.currentTarget)
+              setCompletion((c) => c && { ...c })
+            }}
+            wrap="off"
             spellCheck={false}
             aria-label="Database query editor"
             aria-description="Tab indents. Press Escape, then Tab to leave the editor."
             placeholder={props.isElastic ? 'Enter an Elasticsearch request: {"method":"POST","path":"/index/_search","body":{…}}' : props.isRedis ? 'Enter a Redis JSON command...' : isMongo ? 'Enter a MongoDB JSON operation...' : 'Enter a SQL query...'}
-            className="absolute inset-0 h-full w-full resize-none bg-transparent px-3 py-3 font-mono text-[12.5px] text-transparent caret-accent outline-none placeholder:text-text-4"
+            className="absolute inset-0 m-0 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent px-3 py-3 font-mono text-[12.5px] text-transparent caret-accent outline-none placeholder:text-text-4"
             style={{ tabSize: 2, lineHeight: '21px' }}
             aria-autocomplete="list"
             aria-expanded={!!completion}
@@ -571,7 +532,8 @@ export function QueryEditor(props: QueryEditorProps) {
         ) : (
           <span className="flex items-center gap-1.5 text-text-4"><CheckCircle2 size={12} /> Ready</span>
         )}
-        <span className="ml-auto text-text-4">Ln {caret.line}, Col {caret.col}</span>
+        <span className="ml-auto text-text-4" title="Save keeps this query in Query console → Saved even after its tab is closed.">{props.savedTabIds?.includes(activeTabId) ? 'Saved in query console' : 'Draft'}</span>
+        <span className="text-text-4">Ln {caret.line}, Col {caret.col}</span>
         <span className="rounded border border-border-2 bg-surface-2 px-1.5 py-px text-[10px] font-medium text-text-3">{isJson ? 'JSON' : 'SQL'}</span>
       </div>
     </div>
