@@ -2,6 +2,7 @@ package loadtest
 
 import (
 	"errors"
+	"math"
 
 	k6 "github.com/Andrea-Cavallo/adOmnia/internal/loadtest/k6"
 )
@@ -35,7 +36,7 @@ func (c *K6Coordinator) observeLine(record *k6RunRecord, line string) {
 }
 
 func k6NativeProgressIterations(value int64) (int, bool) {
-	if value < 0 || uint64(value) > uint64(^uint(0)>>1) {
+	if value < 0 || value > math.MaxInt {
 		return 0, false
 	}
 	return int(value), true
