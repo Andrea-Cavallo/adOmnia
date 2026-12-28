@@ -14,7 +14,10 @@ import (
 func writeRunScript(directory string, commands [][]string) (executable string, arguments []string, err error) {
 	name, content := "run.sh", shellScript(commands)
 	if runtime.GOOS == "windows" {
-		name, content = "run.cmd", batchScript(commands)
+		if content, err = batchScript(commands); err != nil {
+			return "", nil, err
+		}
+		name = "run.cmd"
 	}
 	script := filepath.Join(directory, name)
 	if err := os.WriteFile(script, []byte(content), 0o600); err != nil {
@@ -42,12 +45,19 @@ func shellScript(commands [][]string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-func batchScript(commands [][]string) string {
+// unsafeBatchCharacters cannot be quoted safely for cmd.exe: a double quote
+// ends the quoted word, and a line break ends the command.
+const unsafeBatchCharacters = "\"\r\n"
+
+func batchScript(commands [][]string) (string, error) {
 	lines := []string{"@echo off"}
 	body := make([]string, 0, len(commands))
 	for _, command := range commands {
 		quoted := make([]string, len(command))
 		for i, word := range command {
+			if strings.ContainsAny(word, unsafeBatchCharacters) {
+				return "", fmt.Errorf("a command argument contains a double quote or a line break, which Windows cannot run safely: %q", word)
+			}
 			quoted[i] = `"` + strings.ReplaceAll(word, "%", "%%") + `"`
 		}
 		line := strings.Join(quoted, " ")
@@ -60,5 +70,5 @@ func batchScript(commands [][]string) string {
 	if strings.ContainsFunc(strings.Join(body, ""), func(r rune) bool { return r > 127 }) {
 		lines = append(lines, "chcp 65001 >nul") // the paths below are UTF-8
 	}
-	return strings.Join(append(lines, body...), "\r\n") + "\r\n"
+	return strings.Join(append(lines, body...), "\r\n") + "\r\n", nil
 }

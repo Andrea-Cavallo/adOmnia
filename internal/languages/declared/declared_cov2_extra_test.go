@@ -862,3 +862,15 @@ func TestCov2DetectUnitsEdges(t *testing.T) {
 		t.Fatal("maxUnits must stop the walk")
 	}
 }
+
+func TestBatchScriptRefusesQuotesAndLineBreaks(t *testing.T) {
+	for _, word := range []string{`a" & calc & "`, "a\r\nb"} {
+		if _, err := batchScript([][]string{{"tool.exe", word}}); err == nil {
+			t.Fatalf("batchScript accepted %q", word)
+		}
+	}
+	got, err := batchScript([][]string{{"tool.exe", "50%"}})
+	if err != nil || !strings.Contains(got, `"tool.exe" "50%%"`) {
+		t.Fatalf("batchScript = %q, %v", got, err)
+	}
+}

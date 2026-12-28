@@ -34,7 +34,7 @@ func TestLooseCrateBuildsAGhostManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`name = "fibonacci"`, "[workspace]", "fibonacci.rs'"} {
+	for _, want := range []string{`name = "fibonacci"`, "[workspace]", `fibonacci.rs"`} {
 		if !strings.Contains(string(content), want) {
 			t.Fatalf("manifest misses %q:\n%s", want, content)
 		}
@@ -61,5 +61,12 @@ func TestLooseCrateRejectsEscapesAndBadNames(t *testing.T) {
 	}
 	if got := looseBinName("p/1st try.rs"); got != "s_1st_try" {
 		t.Fatalf("looseBinName = %q", got)
+	}
+}
+
+func TestTOMLStringCannotAddKeys(t *testing.T) {
+	got := tomlString(`C:/it's "x"\n.rs`)
+	if got != `"C:/it's \"x\"\\n.rs"` {
+		t.Fatalf("tomlString = %s", got)
 	}
 }
