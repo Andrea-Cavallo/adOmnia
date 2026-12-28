@@ -10,7 +10,7 @@ interface NativeDebugConfiguration {
 }
 
 /** Languages whose `executable` run configurations debug with CodeLLDB (`internal/languages/declared`). */
-export const NATIVE_DEBUG_LANGUAGES: readonly string[] = ['cpp', 'objective-c', 'zig', 'swift']
+export const NATIVE_DEBUG_LANGUAGES: readonly string[] = ['cpp', 'objective-c', 'zig', 'swift', 'blood']
 
 /** Script languages whose `script` run configurations debug with a DAP adapter on PATH (php-debug-adapter, dart debug_adapter). */
 export const SCRIPT_DEBUG_LANGUAGES: readonly string[] = ['php', 'dart']

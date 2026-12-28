@@ -40,6 +40,7 @@ uses and for the reasons a language has no Debug row.
 <!-- capability-matrix:start -->
 | Language | ID | Project detection | Documents | Language server | Run | Tests | Debug | Declarations | Usages |
 |---|---|---|---|---|---|---|---|---|---|
+| Blood | `blood` | yes | yes | yes | yes | yes | yes | — | — |
 | C# | `csharp` | yes | yes | yes | yes | yes | yes | — | — |
 | C/C++ | `cpp` | yes | yes | yes | yes | yes | yes | — | — |
 | CMake | `cmake` | — | yes | yes | — | — | — | — | — |

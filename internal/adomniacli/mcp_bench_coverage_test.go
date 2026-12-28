@@ -267,7 +267,7 @@ func TestStressRunRejectsBadPlans(t *testing.T) {
 		{"wrong version", raw(`{"format":"adomnia-flow-stress-plan","version":2}`), "invalid or unsupported stress plan"},
 		{"no nodes", raw(`{"format":"adomnia-flow-stress-plan","version":1,"config":{"vus":1,"mode":"iterations","iterations":1}}`), "flow has no nodes"},
 	}
-	s := &mcpServer{}
+	s := &mcpServer{allowWrite: true}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := s.stressRun(tc.path); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -282,7 +282,7 @@ func TestStressRunExecutesPlan(t *testing.T) {
 	defer server.Close()
 	path := writeStressPlan(t, server.URL, 1000)
 
-	text, err := (&mcpServer{}).stressRun(path)
+	text, err := (&mcpServer{allowWrite: true}).stressRun(path)
 	if err != nil {
 		t.Fatalf("stress run: %v", err)
 	}
@@ -436,7 +436,7 @@ func TestPerformanceReportWithBenchmarkAndStress(t *testing.T) {
 func TestPerformanceReportSectionErrors(t *testing.T) {
 	useStartupProbe(t, `{"startupMs":100}`, nil)
 
-	text, err := (&mcpServer{}).performanceReport(perfReportParams{
+	text, err := (&mcpServer{allowWrite: true}).performanceReport(perfReportParams{
 		Collection: filepath.Join(t.TempDir(), "missing"),
 		Plan:       filepath.Join(t.TempDir(), "missing.stress.json"),
 	})

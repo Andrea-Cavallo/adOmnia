@@ -27,6 +27,7 @@ func TestEveryDetectedUnitHasAStart(t *testing.T) {
 		"dart":    {"pubspec.yaml": "name: demo\n", "bin/demo.dart": "void main() {}"},
 		"swift":   {"Package.swift": "// swift-tools-version:5.9", "Sources/demo/main.swift": ""},
 		"zig":     {"build.zig": "", "src/main.zig": ""},
+		"blood":   {"package.blood": "Package { name: \"demo\", entry: \"demo.main\" }", "main.blood": ""},
 		"elixir":  {"mix.exs": "defmodule Demo.MixProject do end", "lib/demo.ex": ""},
 		"scala":   {"build.sbt": "name := \"demo\"", "src/main/scala/Main.scala": ""},
 		"haskell": {"stack.yaml": "resolver: lts-22.0", "demo.cabal": "name: demo", "app/Main.hs": ""},

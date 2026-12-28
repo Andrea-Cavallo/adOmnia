@@ -42,7 +42,7 @@ func TestCapabilitiesFollowTheRow(t *testing.T) {
 // Every row whose runner understands the ecosystem's output must advertise Tests: the host uses
 // the capability to show the Test view and to route Run > Tests.
 func TestEveryDeclaredTestRunnerAdvertisesTheCapability(t *testing.T) {
-	for _, id := range []string{"dart", "ruby", "perl", "elixir", "lua", "zig", "haskell", "scala", "cpp", "php", "swift"} {
+	for _, id := range []string{"dart", "ruby", "perl", "elixir", "lua", "zig", "haskell", "scala", "cpp", "php", "swift", "blood"} {
 		if capabilities := language.CapabilitiesOf(rowAdapter(t, id)); !capabilities.Tests {
 			t.Errorf("%s does not advertise Tests", id)
 		}

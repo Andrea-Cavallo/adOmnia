@@ -41,6 +41,7 @@ func (a adapter) Suggest(_ context.Context, _ string, unit project.Unit) []run.S
 var projectCommands = map[string][]string{
 	"package.swift": {"swift", "run"},
 	"build.zig":     {"zig", "build", "run"},
+	"package.blood": {"blood", "run"},
 	"build.sbt":     {"sbt", "run"},
 	"rebar.config":  {"rebar3", "shell"},
 	"project.clj":   {"lein", "run"},

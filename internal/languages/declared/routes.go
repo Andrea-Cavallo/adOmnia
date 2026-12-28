@@ -14,7 +14,7 @@ type Endpoint struct {
 	Path      string // as written by the framework, prefixes applied; {id} / :id params
 	Line      int    // 1-based
 	Handler   string // controller action or method, when the source names it
-	Language  string // row id: csharp, php, ruby, elixir, swift
+	Language  string // row id: csharp, php, ruby, elixir, swift, blood
 	Framework string
 }
 
@@ -36,6 +36,8 @@ func EndpointsInFile(rel string, data []byte) []Endpoint {
 		return phoenixEndpoints(text)
 	case ".swift":
 		return vaporEndpoints(text)
+	case ".blood":
+		return bloodEndpoints(rel, text)
 	}
 	return nil
 }

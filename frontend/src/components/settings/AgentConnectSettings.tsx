@@ -22,7 +22,7 @@ function loadAgentConnect(write: boolean): Promise<AgentConnectInfo> {
 
 /** Settings → Agents: connect Claude, Cursor, VS Code or Codex to this adOmnia through `adomnia mcp`. */
 export function AgentConnectSettings() {
-  const [write, setWrite] = useState(true)
+  const [write, setWrite] = useState(false)
   const [info, setInfo] = useState<AgentConnectInfo | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')

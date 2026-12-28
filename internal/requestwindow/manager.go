@@ -2,6 +2,7 @@
 package requestwindow
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -72,7 +73,6 @@ func (m *Manager) Detach(tabID, snapshot, title string) error {
 
 	m.mu.Lock()
 	if group, ok := m.windows[tabID]; ok {
-		m.sessions[tabID] = Session{TabID: tabID, Snapshot: snapshot}
 		m.mu.Unlock()
 		for _, window := range group.panes {
 			window.Restore()
@@ -86,7 +86,14 @@ func (m *Manager) Detach(tabID, snapshot, title string) error {
 	if strings.TrimSpace(title) == "" {
 		title = "API Request · adOmnia"
 	}
-	winW, winH, winMinW, winMinH := windowfit.Size(m.app, 1180, 800, 720, 520)
+	width, height := 1180, 800
+	var options struct {
+		Compact bool `json:"compact"`
+	}
+	if json.Unmarshal([]byte(snapshot), &options) == nil && options.Compact {
+		width, height = 900, 680
+	}
+	winW, winH, winMinW, winMinH := windowfit.Size(m.app, width, height, 720, 520)
 	window := m.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "request-" + tabID,
 		Title:     title + " · adOmnia",
@@ -231,7 +238,9 @@ func (m *Manager) attach(tabID string, closeWindow bool) {
 
 	if mainWindow != nil {
 		mainWindow.EmitEvent(eventAttached, session)
-		mainWindow.Restore()
+		if mainWindow.IsMinimised() {
+			mainWindow.Restore()
+		}
 		mainWindow.Focus()
 	}
 	if closeWindow {

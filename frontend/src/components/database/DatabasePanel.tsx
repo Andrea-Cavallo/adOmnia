@@ -480,8 +480,11 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     else if (driver !== 'mongodb' && query.trim().startsWith('{')) setQuery(SQL_DEFAULT_QUERY)
   }
 
+  /** Where each connection was left: coming back finds the same tab and its last result, not an empty page. */
+  const leftAt = useRef(new Map<string, { tabId: string; result: DbResult | null; resultQuery: string }>())
   const switchContext = (id: string) => {
     if (id === activeId) return
+    if (activeTab?.connectionId === activeId) leftAt.current.set(activeId, { tabId: activeTab.id, result, resultQuery })
     schemaVersion.current++
     setSchemaLoading(false)
     setNamespaces([])
@@ -504,6 +507,15 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     if (running) return
     if (id === activeId && !unbound) return
     switchContext(id)
+    const left = leftAt.current.get(id)
+    const lastTab = tabs.find(t => t.id === left?.tabId && t.connectionId === id)
+    if (left && lastTab) {
+      setActiveTabId(lastTab.id)
+      setResult(left.result)
+      setResultQuery(left.resultQuery)
+      setResultSetIndex(0)
+      return
+    }
     const existing = tabs.find(t => t.connectionId === id)
     if (existing) { setActiveTabId(existing.id); return }
     const driver = connectionDrafts.current.find(c => c.id === id)?.driver
@@ -511,6 +523,13 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     tab.connectionId = id
     setTabs(current => [...current, tab])
     setActiveTabId(tab.id)
+  }
+
+  /** Picking a database (sidebar, Open Anything) opens its home view: for MongoDB the Explorer, even after a query tab. */
+  const openConnection = (id: string) => {
+    if (running) return
+    setMongoView('documents')
+    selectConnection(id)
   }
 
   const [choosing, setChoosing] = useState(false)
@@ -584,7 +603,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     void api('/database/disconnect', { connectionId: id }).catch(() => undefined)
     clearDatabaseConnectionSecrets(id)
     schemaCache.invalidate(id)
-    if (activeId === id) selectConnection(next[0].id)
+    if (activeId === id) openConnection(next[0].id)
+    leftAt.current.delete(id)
     setPreferences(current => {
       const updated = { ...current }
       delete updated[id]
@@ -1239,7 +1259,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       setLogs([])
       setError('')
     } })),
-    ...connections.map(c => ({ label: c.name, group: DRIVER_META[c.driver].short + ' · ' + environmentOf(c, preferences[c.id]), icon: <DbDriverIcon driver={c.driver} size={15} />, run: () => selectConnection(c.id) })),
+    ...connections.map(c => ({ label: c.name, group: DRIVER_META[c.driver].short + ' · ' + environmentOf(c, preferences[c.id]), icon: <DbDriverIcon driver={c.driver} size={15} />, run: () => openConnection(c.id) })),
     ...tabs.map(t => ({ label: t.name, group: 'Tab · ' + (connections.find(c => c.id === t.connectionId)?.name ?? 'Unassigned'), run: () => selectTab(t.id) })),
     ...schemaItems.map(item => ({ label: item.name, group: isMongo ? 'Collection' : isRedis ? 'Key' : item.kind ? KIND_LABELS[item.kind] ?? 'Object' : item.view ? 'View' : 'Table', icon: <Table2 size={14} />, run: () => openObject(item.name, item.kind) })),
   ] : []
@@ -1354,7 +1374,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
         connections={connections}
         active={active}
         running={running}
-        onSelect={selectConnection}
+        onSelect={openConnection}
         onDelete={deleteConnection}
         onRename={(id, name) => { void persistConnections(connectionDrafts.current.map((connection) => connection.id === id ? { ...connection, name } : connection)) }}
         onUpdate={updateActive}

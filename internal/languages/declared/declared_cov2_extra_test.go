@@ -214,24 +214,11 @@ func TestCov2NativeRunDebugAndResolveProgram(t *testing.T) {
 		t.Fatal("buildrun without source must fail")
 	}
 	spec, err = runner.CommandSpec(run.Request{Kind: KindBuildRun, Root: root, WorkingDirectory: root, LanguageOptions: []byte(`{"source":"src/main.cpp"}`)})
-	if err != nil || spec.Executable != "/bin/make" {
+	if err != nil || scriptOf(spec) == "" {
 		t.Fatalf("buildrun spec = %+v %v", spec, err)
-	}
-	if len(spec.Arguments) != 3 || spec.Arguments[0] != "-f" {
-		t.Fatalf("buildrun args = %v", spec.Arguments)
 	}
 	if spec.DisplayCommand == "" || !strings.Contains(spec.DisplayCommand, "clang++") {
 		t.Fatalf("display = %q", spec.DisplayCommand)
-	}
-	// Compiler missing, make missing.
-	lookPath = func(name string) (string, error) {
-		if name == "make" {
-			return "", errors.New("no make")
-		}
-		return "/bin/" + name, nil
-	}
-	if _, err := runner.CommandSpec(run.Request{Kind: KindBuildRun, Root: root, WorkingDirectory: root, LanguageOptions: []byte(`{"source":"src/main.cpp"}`)}); err == nil || !strings.Contains(err.Error(), "make is not on PATH") {
-		t.Fatalf("no make error = %v", err)
 	}
 	lookPath = func(string) (string, error) { return "", errors.New("missing") }
 	if _, err := runner.CommandSpec(run.Request{Kind: KindBuildRun, Root: root, WorkingDirectory: root, LanguageOptions: []byte(`{"source":"src/main.cpp"}`)}); err == nil || !strings.Contains(err.Error(), "clang++") {
@@ -839,8 +826,8 @@ func TestCov2PinnedServerHelpersAndBuildRun(t *testing.T) {
 	if sources, err := buildRunSources(filepath.Join(single, "main.c")); err != nil || len(sources) != 1 {
 		t.Fatalf("single C = %v %v", sources, err)
 	}
-	if got := makePath("/a b/$x/it's"); !strings.Contains(got, "$$") || !strings.Contains(got, `'\''`) {
-		t.Fatalf("makePath = %q", got)
+	if got := shellScript([][]string{{"/a b/$x/it's"}}); !strings.Contains(got, `exec '/a b/$x/it'\''s'`) {
+		t.Fatalf("shellScript = %q", got)
 	}
 	// Build-run with missing source / outside.
 	lookPath = func(name string) (string, error) { return "/bin/" + name, nil }

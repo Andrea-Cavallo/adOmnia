@@ -182,6 +182,9 @@ func (s *Service) InstallProvidedLanguageServer(sessionID, languageID string, co
 	return s.runInstallPlan(session, plan)
 }
 
+// installRunKind è il tipo delle esecuzioni che installano un tool.
+const installRunKind = "install"
+
 // runInstallPlan esegue un'installazione già confermata, nella console Run e senza shell dell'utente.
 func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Execution, error) {
 	if plan.Prepare != nil {
@@ -190,7 +193,7 @@ func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Ex
 		}
 	}
 	return s.processes.Start(CommandSpec{
-		SessionID: session.ID, Kind: "install", Executable: plan.Executable, Arguments: plan.Arguments,
+		SessionID: session.ID, Kind: installRunKind, Executable: plan.Executable, Arguments: plan.Arguments,
 		WorkingDirectory: plan.Directory, Environment: environmentWith(nil), DisplayCommand: plan.Command,
 	})
 }

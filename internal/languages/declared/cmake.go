@@ -206,12 +206,12 @@ func executableTarget(text, directory, source string) string {
 	return ""
 }
 
-// writeCMakeRunMakefile writes the Makefile that configures and builds one target and then runs it.
+// writeCMakeRunScript writes the script that configures and builds one target and then runs it.
 // The build folder is kept in the user's cache, so the next Play only compiles what changed.
-func writeCMakeRunMakefile(cmake, projectRoot, target string) (output, makefile string, err error) {
+func writeCMakeRunScript(cmake, projectRoot, target string) (output, executable string, arguments []string, err error) {
 	base, err := clangdCacheDirectory(projectRoot, "")
 	if err != nil {
-		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
+		return "", "", nil, fmt.Errorf("could not prepare the build folder: %w", err)
 	}
 	build := filepath.Join(base, "run")
 	name := target
@@ -222,23 +222,15 @@ func writeCMakeRunMakefile(cmake, projectRoot, target string) (output, makefile 
 	// The generator expression stops multi-config generators from appending Debug/ or Release/.
 	configure := append(cmakeConfigureArguments(projectRoot, build),
 		"-DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$<1:"+filepath.ToSlash(filepath.Join(build, "bin"))+">", "--log-level=WARNING")
-	// Private, unpredictable folder: see writeBuildRunMakefile.
+	// Private, unpredictable folder: see writeBuildRunScript.
 	directory, err := os.MkdirTemp("", "adomnia-build-")
 	if err != nil {
-		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
+		return "", "", nil, fmt.Errorf("could not prepare the build folder: %w", err)
 	}
-	makefile, err = writeMakefile(directory, []string{
-		recipe(cmake, configure...),
-		recipe(cmake, "--build", build, "--target", target),
-		recipe(output),
+	executable, arguments, err = writeRunScript(directory, [][]string{
+		append([]string{cmake}, configure...),
+		{cmake, "--build", build, "--target", target},
+		{output},
 	})
-	return output, makefile, err
-}
-
-func recipe(executable string, arguments ...string) string {
-	parts := []string{makePath(executable)}
-	for _, argument := range arguments {
-		parts = append(parts, makePath(argument))
-	}
-	return strings.Join(parts, " ")
+	return output, executable, arguments, err
 }

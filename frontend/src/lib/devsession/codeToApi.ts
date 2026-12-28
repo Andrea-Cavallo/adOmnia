@@ -52,11 +52,6 @@ export async function openLinkedRequest(goSessionId: string, route: DevEntity): 
   return useTabsStore.getState().activeTabId
 }
 
-/** A request prepared from the current buffer when the project has no `route` entity for it. */
-export async function openRouteDraft(goSessionId: string, route: DevEntity): Promise<string | null> {
-  return openLinkedRequest(goSessionId, route)
-}
-
 /** Delivers a command to the API workspace once it is mounted and showing the tab. */
 function dispatchToWorkspace(eventName: string): void {
   const deadline = performance.now() + 5000
@@ -90,12 +85,24 @@ export async function runHandlerAction(goSessionId: string, route: DevEntity, ac
   }
   const tabId = await openLinkedRequest(goSessionId, route)
   if (!tabId) return
-  // The code and the request stay visible together: the link is the source of truth
-  // for which endpoint and handler the two panes are showing.
+  useApiCodeLinkStore.getState().setLink(linkFromRoute(goSessionId, route, tabId))
+  if (action === 'open') {
+    try {
+      const { detachApiTab } = await import('@/lib/requestWindow')
+      await detachApiTab(tabId, true)
+    } catch {
+      showEntityNotice('Could not open the API window. The request is available in Collections.')
+    }
+    return
+  }
+  // Send and debug still need a mounted request workspace.
+  if (useTabsStore.getState().detachedTabIds[tabId]) {
+    const { AttachRequestToMainWindow } = await import('@/wailsjs/go/main/App')
+    await AttachRequestToMainWindow(tabId)
+  }
   const { enterApiCodeSplit } = await import('@/lib/api-code-link/actions')
   enterApiCodeSplit()
   useAppStore.getState().keepPanel('codestudio')
-  useApiCodeLinkStore.getState().setLink(linkFromRoute(goSessionId, route, tabId))
   if (action === 'send') dispatchToWorkspace('adomnia:send-active-request')
   if (action === 'debug') dispatchToWorkspace('adomnia:debug-active-request')
 }

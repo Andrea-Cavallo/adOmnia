@@ -183,7 +183,7 @@ import { runRustCommand } from './codeStudioRustCommands'
 import { runDeclaredDebuggerCommand } from './codeStudioDeclaredDebuggerCommands'
 import { runWebCommand } from './codeStudioWebCommands'
 import { confirm } from '@/lib/confirmDialog'
-import { errorActions } from './codeStudioErrorGuidance'
+import { errorActions, offerMissingTool } from './codeStudioErrorGuidance'
 import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
@@ -294,6 +294,7 @@ export function CodeStudioPanel() {
 
   useEffect(() => { void store.initialize() }, [store.initialize])
   useEffect(() => { startStudioToolOwner() }, [])
+  useEffect(() => { if (store.error && store.activeSessionId) offerMissingTool(store.activeSessionId, store.error) }, [store.error, store.activeSessionId])
   useEffect(() => { try { localStorage.setItem(CODE_STUDIO_USED_KEY, '1') } catch { /* storage non disponibile: niente warm-up */ } }, [])
   useEffect(() => { void useCodeStudioWindowsStore.getState().load() }, [])
 

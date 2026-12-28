@@ -23,7 +23,7 @@ const ENTITY_COMMAND = 'codeStudio.openEntity'
 const HANDLER_COMMAND = 'codeStudio.handlerRequest'
 const ROUTE_ACTION_COMMAND = 'codeStudio.routeAction'
 const HANDLER_ACTIONS: Array<{ action: HandlerAction; title: (route: DevEntity) => string; tooltip: string }> = [
-  { action: 'open', title: (route) => `⇄ ${route.label}`, tooltip: 'Open the linked request in the API workspace' },
+  { action: 'open', title: (route) => `⇄ ${route.label}`, tooltip: 'Open the linked request in a separate API window' },
   { action: 'send', title: () => 'Run', tooltip: 'Send the linked request to the running service' },
   { action: 'debug', title: () => 'Debug request', tooltip: 'Run the service under Delve, send the request and stop at breakpoints' },
   { action: 'last', title: () => 'Last response', tooltip: 'Show the last response of this route' },

@@ -252,6 +252,20 @@ func (d *DockerLab) QuarkusDevServices() ([]ContainerStatus, error) {
 	return parseLabContainers(out, true), nil
 }
 
+// Containers lists every container of the machine, running or not. Read-only.
+func (d *DockerLab) Containers() ([]ContainerStatus, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := procutil.CommandContext(ctx, "docker", "ps", "-a", "--format", "{{json .}}").Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker ps failed (is Docker running?): %w", err)
+	}
+	return parseLabContainers(out, false), nil
+}
+
+// IsLab reports whether projectName is a Compose project created by the Docker Lab.
+func IsLab(projectName string) bool { return labProjectPattern.MatchString(projectName) }
+
 func (d *DockerLab) LabLogs(projectName string, lines int) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

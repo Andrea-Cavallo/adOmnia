@@ -16,6 +16,7 @@ import * as DevSession from "./devsession.js";
 import * as DockerLab from "./dockerlab.js";
 import * as GitSync from "./gitsync.js";
 import * as GoIDE from "./goide.js";
+import * as HubAgent from "./hubagent.js";
 import * as LoadTest from "./loadtest.js";
 import * as MCPClient from "./mcpclient.js";
 import * as MCPServerGenerator from "./mcpservergenerator.js";
@@ -45,6 +46,7 @@ export {
     DockerLab,
     GitSync,
     GoIDE,
+    HubAgent,
     LoadTest,
     MCPClient,
     MCPServerGenerator,

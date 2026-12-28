@@ -15,7 +15,7 @@ import (
 func TestOnlyNativeRowsAskTheHostForLLDB(t *testing.T) {
 	for _, adapter := range Languages() {
 		lldb, uses := adapter.(language.NativeLLDBDebugger)
-		native := adapter.ID() == "cpp" || adapter.ID() == "objective-c" || adapter.ID() == "zig" || adapter.ID() == "swift"
+		native := adapter.ID() == "cpp" || adapter.ID() == "objective-c" || adapter.ID() == "zig" || adapter.ID() == "swift" || adapter.ID() == "blood"
 		if uses != native || (uses && !lldb.UsesLLDB()) {
 			t.Fatalf("%s: NativeLLDBDebugger = %v, want %v", adapter.ID(), uses, native)
 		}
@@ -43,7 +43,7 @@ func TestNativeExecutableRunsAndDebugsOnlyInsideTheProject(t *testing.T) {
 		capabilities := language.CapabilitiesOf(l)
 		_, scripted := l.(scriptAdapter)
 		_, dotnet := l.(dotnetAdapter)
-		native := l.ID() == "cpp" || l.ID() == "objective-c" || l.ID() == "zig" || l.ID() == "swift"
+		native := l.ID() == "cpp" || l.ID() == "objective-c" || l.ID() == "zig" || l.ID() == "swift" || l.ID() == "blood"
 		debugs := native || dotnet || l.ID() == "php" || l.ID() == "dart"
 		if capabilities.Run != (native || scripted || dotnet) || capabilities.Debug != debugs {
 			t.Fatalf("%s: %+v", l.ID(), capabilities)

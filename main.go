@@ -6,6 +6,7 @@ package main
 import (
 	"maps"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/systemtool"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
 	mcpclient "github.com/Andrea-Cavallo/adOmnia/internal/mcp/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
@@ -96,6 +97,7 @@ func main() {
 		}
 		return
 	}
+	systemtool.RefreshPath() // a launcher may start adOmnia without the user's part of PATH
 	if isCLICommand(os.Args) {
 		os.Exit(adomniacli.Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
@@ -195,6 +197,7 @@ func main() {
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
+			application.NewService(NewHubAgent(goIDE)),
 			application.NewService(secretsService),
 			application.NewService(aiRequests),
 			application.NewService(agentMode),

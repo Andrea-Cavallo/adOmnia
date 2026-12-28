@@ -61,6 +61,7 @@ func invalidParams(format string, args ...any) *mcpError {
 func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defaultFolder := ""
 	workspace := ""
+	readOnly := false
 	allowWrite := os.Getenv("ADOMNIA_MCP_WRITE") == "1"
 	positional := []string{}
 	for index := 1; index < len(args); index++ {
@@ -68,6 +69,8 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		switch {
 		case argument == "--write":
 			allowWrite = true
+		case argument == "--read-only":
+			readOnly = true // wins over --write and over an inherited ADOMNIA_MCP_WRITE
 		case argument == "--workspace" && index+1 < len(args):
 			index++
 			workspace = args[index]
@@ -85,7 +88,7 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if workspace == "" {
 		workspace = defaultFolder
 	}
-	server := &mcpServer{defaultFolder: defaultFolder, workspace: workspace, allowWrite: allowWrite, mux: http.NewServeMux(), osgiReports: map[string]*eclipsepde.ExplorerReport{}, runtimes: map[string]*osgiRuntimeProcess{}, flowIndexes: map[string]*flowintel.Index{}}
+	server := &mcpServer{defaultFolder: defaultFolder, workspace: workspace, allowWrite: allowWrite && !readOnly, mux: http.NewServeMux(), osgiReports: map[string]*eclipsepde.ExplorerReport{}, runtimes: map[string]*osgiRuntimeProcess{}, flowIndexes: map[string]*flowintel.Index{}}
 	defer server.stopAllRuntimes()
 	mock.RegisterHandlers(server.mux)
 	kafka.RegisterHandlers(server.mux)

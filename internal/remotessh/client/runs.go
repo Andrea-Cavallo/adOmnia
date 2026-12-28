@@ -29,7 +29,7 @@ func (s *remoteSession) noteStarted(desktopID, method string, result any) {
 		"StartJavaDebug", "StartPythonDebug", "StartRustDebug", "StartWebDebug", "StartJavaMain",
 		"InstallProvidedLanguageServer", "InstallDebugger", "InstallTestRunner", "InstallRustDebugger", "InstallWebDebugger",
 		"InstallJavaDecompiler", "CreatePythonEnvironment", "InstallPythonDependencies", "InstallPythonTool",
-		"InstallWebDependencies", "InstallRust", "InstallRustToolchain", "InstallRustComponent":
+		"InstallWebDependencies", "InstallSystemTool", "InstallRust", "InstallRustToolchain", "InstallRustComponent":
 		key = "id"
 	case "StartTests":
 		key = "runId"

@@ -1206,6 +1206,8 @@ The Home Hub (2026-10-24) has its own sidebar (Home, Code Studio, API Client, Da
 
 For the v1 release surface, the Home Hub has no games (the arcade and the knight game were removed from the product). LaTeX, standalone PDF, Kubernetes and Plugins remain implemented but are omitted from primary discovery; Live Collaboration is opt-in beta. PDF imports and opening a PDF from a Code Studio project retain the complete editor, forms, annotations and signing. See `mds/V1-RELEASE-SCOPE-TODO.md` for the stable scope and acceptance gates.
 
+The Hub's **Agent terminal** (2026-12-28) runs any of 46 agent CLIs already installed (Claude Code, Codex, OpenCode, Pi, Milk, Copilot, Gemini…) in a real PTY. Those that allow it are connected to `adomnia mcp` for that session only; for the others the Hub shows the entry to add once: read-only by default, Write with confirmation, the exact command on display, prompts built from the last request, project and environment, and reattach when you come back to the Hub. Guide: [MCP.md](MCP.md).
+
 ### API workspace typography
 
 API collections, request tabs, controls, and response guidance use locally bundled Geist Sans. URLs, HTTP methods, payloads, and technical details use Geist Mono. Palette colors remain theme-driven, and custom skins retain their explicit typography overrides.
@@ -1267,4 +1269,3 @@ Shared context includes live unsaved source, optional selection, project rules, 
 ### Rust IDE adapter (2026-10-23, supported since 2026-11-01)
 
 Rust is a supported Code Studio language, at the same level as Go, Java and Python. Automated tests run against real cargo, rust-analyzer and CodeLLDB; the desktop checks RS-M1…RS-M10 remain open, like the other languages' app checks. Detection reads `Cargo.toml` statically (packages and virtual workspaces, `build.rs`/proc-macros never executed, `target/` excluded); the toolchain per project comes from `rust-toolchain.toml`, a saved choice or the PATH and is installed only after you confirm the exact `rustup` command. Run covers `bin`/`example`/`bench`/`build`/`check`/`clippy` with features, profile and target; build errors land in Problems with clickable `file:line:col` and the console shows rustc's own text. rust-analyzer (one server per Cargo unit, its own build folder) powers editing, `rustfmt` formats on save, `cargo test` fills the Test tree with a structured tree and rerun, and CodeLLDB (pinned release, SHA-256 verified) debugs binaries and examples with a `rust_panic` breakpoint. axum/actix/rocket routes, `utoipa` OpenAPI, sqlx/diesel/sea-orm databases, tonic gRPC, WebSocket/SSE, broker topics, env vars and Cargo modules reach the Developer Context like Go/Java/Python, and a running `cargo run` becomes a Live Session.
-

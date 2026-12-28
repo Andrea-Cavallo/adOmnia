@@ -28,7 +28,7 @@ func mcpAppWorkspaceTools() []mcpTool {
 		"app_import_workspace", "Import a workspace into the open app",
 		"Load a .adomnia workspace file (inside the MCP workspace) into the open adOmnia app: its collections, environments and flows. " +
 			"Collections and flows with the same id or name are replaced, the others kept. Environments are merged by name; " +
-			"with replaceEnvironments=true they replace ALL environments of the app (the old ones are deleted). Requires --write and the app open.",
+			"with replaceEnvironments=true they replace ALL environments of the app (the old ones are deleted) after the user confirms it in the app. Requires --write and the app open.",
 		map[string]any{"type": "object", "properties": map[string]any{
 			"file":                map[string]any{"type": "string", "description": "Path of the .adomnia file, relative to the MCP workspace or absolute inside it."},
 			"replaceEnvironments": map[string]any{"type": "boolean", "description": "Replace every environment of the app with the file's ones (deletes the old environments)."},

@@ -1,3 +1,4 @@
+import { listenForRequestWindows } from '@/lib/requestWindow'
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { AppSidebar } from '@/components/layout/AppSidebar'
@@ -46,6 +47,7 @@ const ApiCodeLinkHost = React.lazy(() => import('@/components/api-code-link/ApiC
 const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/DroppedDocumentReader'))
 
 function App() {
+  useEffect(listenForRequestWindows, [])
   const { commandPaletteOpen, setCommandPaletteOpen, firstStableFrame } = useAppInit()
   const [helpOpen, setHelpOpen] = useState(false)
   const { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument, handlers } = useFileDrop()

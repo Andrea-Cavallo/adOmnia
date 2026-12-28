@@ -135,3 +135,31 @@ func (s *Service) ListTerminals(sessionID string) ([]TerminalSession, error) {
 func (s *Service) HasActiveTerminals(sessionID string) bool {
 	return s.terminal.HasActiveSession(SessionID(sessionID))
 }
+
+// HubTerminalSession owns the agent terminals of the Hub: they belong to no Code Studio project and
+// survive closing one.
+const HubTerminalSession SessionID = "hub"
+
+// AuthorizedProjectRoot is the folder of an open project whose tools the user has authorized.
+func (s *Service) AuthorizedProjectRoot(sessionID string) (string, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return "", err
+	}
+	if session.Project.Authorization != AuthorizationPermitted {
+		return "", fmt.Errorf("authorize the tools of %s in Code Studio before starting an agent in it", session.Project.Name)
+	}
+	return session.Project.RealPath, nil
+}
+
+// OpenHubTerminal starts a Hub agent. The caller resolves executable and folder (internal/hubagent
+// allowlist, AuthorizedProjectRoot): neither ever comes from the UI.
+func (s *Service) OpenHubTerminal(request TerminalRequest, environment []string) (TerminalSession, error) {
+	request.SessionID = HubTerminalSession
+	return s.terminal.Open(request, environment)
+}
+
+// ListHubTerminals lists the Hub's agent terminals, exited ones included until they are closed.
+func (s *Service) ListHubTerminals() []TerminalSession {
+	return s.terminal.List(HubTerminalSession)
+}

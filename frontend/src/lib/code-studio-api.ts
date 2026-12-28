@@ -955,6 +955,16 @@ export async function installRust(sessionId: string, confirmed: boolean): Promis
   return GoIDEBindings.InstallRust(sessionId, confirmed)
 }
 
+/** Comando esatto che installerebbe un tool di sistema che una Run non ha trovato (g++, cmake, php…). */
+export async function previewSystemToolInstall(sessionId: string, tool: string): Promise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewSystemToolInstall(sessionId, tool)
+}
+
+/** Installa un tool di sistema con winget o brew: solo su conferma. */
+export async function installSystemTool(sessionId: string, tool: string, confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.InstallSystemTool(sessionId, tool, confirmed)
+}
+
 /** Comando esatto che installerebbe un canale rustup. */
 export async function previewRustToolchainInstall(sessionId: string, channel: string): Promise<ServerInstallPreview> {
   return GoIDEBindings.PreviewRustToolchainInstall(sessionId, channel)

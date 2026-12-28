@@ -10,12 +10,12 @@ package declared
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/systemtool"
 )
 
 // server is one language server command; the first one found on PATH wins.
@@ -59,9 +59,9 @@ type definition struct {
 	build bool
 }
 
-// lookPath is replaced in tests. exec.LookPath honours PATHEXT, so npm's .cmd shims are found on Windows.
+// lookPath is replaced in tests. It honours PATHEXT, so npm's .cmd shims are found on Windows.
 var (
-	defaultLookPath = exec.LookPath
+	defaultLookPath = systemtool.LookPath
 	lookPath        = defaultLookPath
 )
 

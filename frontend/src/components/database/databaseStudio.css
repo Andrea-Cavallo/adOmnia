@@ -127,9 +127,6 @@
 .db-object-group summary { padding: 5px 3px; cursor: pointer; color: var(--color-text-2); font-weight: 600; }
 .db-object-group summary span { margin-left: 5px; font-size: 11px; font-weight: 400; color: var(--color-text-3); }
 .db-object-group > div { margin-left: 6px; border-left: 1px solid var(--db-line); }
-.db-studio .dbc-item:has(.dbc-menu) { flex-wrap: wrap; }
-.db-studio .dbc-menu { position: relative; inset: auto; width: 100%; margin-bottom: 4px; box-shadow: none; }
-.db-studio .dbc-menu button:not(:last-child) { color: var(--color-text-2); }
 .db-studio .dbc-item-more:focus-visible, .db-studio .dbc-item-more[aria-expanded=true] { opacity: 1; }
 .db-query-status {
   display: flex; align-items: center; gap: 6px; flex: none;

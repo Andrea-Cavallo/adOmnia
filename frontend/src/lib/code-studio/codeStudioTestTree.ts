@@ -237,6 +237,12 @@ export function rustDebugRequestForNode(run: GoIDETestRun, result: GoIDETestResu
   return { sessionId: run.request.sessionId, test: result.name, workingDirectory: run.request.workingDirectory }
 }
 
+/** Blood takes one full test name, not a -run regex: with several failures the suite runs again (passed tests are cached). */
+function bloodRerunFailedRequest(run: GoIDETestRun): GoIDETestRunRequest | null {
+  const failed = run.results.filter((result) => result.name && isFailed(result))
+  return failed.length === 0 ? null : { ...run.request, run: failed.length === 1 ? failed[0].name : '' }
+}
+
 /**
  * Rerun failed: solo i package con fallimenti e solo i test di primo livello falliti.
  * Un package che non compila si riesegue per intero; null se non c'è nulla da rieseguire.
@@ -245,6 +251,7 @@ export function rerunFailedRequest(run: GoIDETestRun): GoIDETestRunRequest | nul
   if (isPythonTestRun(run)) return pythonRerunFailedRequest(run)
   if (isJavaTestRun(run)) return javaRerunFailedRequest(run)
   if (isRustTestRun(run)) return rustRerunFailedRequest(run)
+  if (run.request.language === 'blood') return bloodRerunFailedRequest(run)
   const directories = packageDirectories(run)
   const packages = new Set<string>()
   const tests = new Set<string>()

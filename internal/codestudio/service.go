@@ -13,6 +13,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/preview"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/systemtool"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/terminal"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
@@ -160,6 +161,9 @@ func NewService(store Store, eventSink func(EventEnvelope)) *Service {
 	service.processes.SetEventSink(func(eventType string, execution Execution, payload any) {
 		if eventType == "run.finished" {
 			service.supervisor.Finish(execution.ID)
+			if execution.Kind == installRunKind {
+				systemtool.RefreshPath() // the new tool is usable at once, without restarting adOmnia
+			}
 		}
 		service.tapServiceOutput(eventType, execution.SessionID, payload)
 		service.emit(eventType, execution.SessionID, string(execution.ID), payload)

@@ -41,6 +41,7 @@ const RUNNERS: ReadonlyArray<{ language: string; kind: string; packages: string[
   { language: 'fsharp', kind: 'project', packages: [], name: 'dotnet test' },
   { language: 'php', kind: 'project', packages: [], name: 'PHPUnit' },
   { language: 'swift', kind: 'project', packages: [], name: 'swift test' },
+  { language: 'blood', kind: 'project', packages: [], name: 'blood test' },
 ]
 
 /** Unità del progetto che hanno un test runner strutturato, nell'ordine in cui il backend le ha rilevate. */

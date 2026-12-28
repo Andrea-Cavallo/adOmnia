@@ -1,3 +1,4 @@
+import { HubToolMark } from './HubToolMark'
 import { useRef, useState } from 'react'
 import { Download, Upload } from 'lucide-react'
 // Caricato al click: connessioni DB e broker non entrano nel bundle di avvio dell'Hub.
@@ -42,14 +43,18 @@ export function HubTeamWorkspace({ italian }: HubTeamWorkspaceProps) {
   }
 
   return (
-    <section className="hub-team" aria-label="Team workspace">
-      <div>
-        <strong>{italian ? 'Workspace di team' : 'Team workspace'}</strong>
-        <small>{italian ? 'API, environment, connessioni database e Kafka/broker in un file da passare ai colleghi.' : 'APIs, environments, database and Kafka/broker connections in one file to hand to a colleague.'}</small>
+    <section className="hub-team" aria-labelledby="hub-team-title">
+      <HubToolMark tool="team" />
+      <div className="hub-tool-copy">
+        <strong id="hub-team-title">Team Workspace</strong>
+        <small>{italian ? 'Condividi API, ambienti e connessioni a database e broker in un file ' : 'Share APIs, environments and database and broker connections in one '}
+          <code>.adomnia</code>{italian ? '.' : ' file.'}</small>
         {status && <small role="status" data-error={status.error || undefined}>{status.text}</small>}
       </div>
-      <button type="button" disabled={busy} onClick={() => void exportFile()}><Download size={15} />{italian ? 'Esporta' : 'Export'}</button>
-      <button type="button" disabled={busy} onClick={() => input.current?.click()}><Upload size={15} />{italian ? 'Importa' : 'Import'}</button>
+      <div className="hub-team-actions">
+        <button type="button" disabled={busy} onClick={() => void exportFile()}><Download size={15} />{italian ? 'Esporta' : 'Export'}</button>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()}><Upload size={15} />{italian ? 'Importa' : 'Import'}</button>
+      </div>
       <input ref={input} type="file" accept=".adomnia,.json,application/json" hidden onChange={(event) => void importFile(event.target.files?.[0])} />
     </section>
   )

@@ -1,10 +1,11 @@
 import { Browser } from '@wailsio/runtime'
-import { installRust, previewRustInstall } from '@/lib/code-studio-api'
+import { installRust, installSystemTool, previewRustInstall, previewSystemToolInstall } from '@/lib/code-studio-api'
 import { confirm } from '@/lib/confirmDialog'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { studioToast } from '@/stores/codeStudioToast'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { openRustToolchainDialog } from './CodeStudioRustToolchain'
+import { runVisibleInstall } from './codeStudioVisibleInstall'
 
 /** Un passo che il banner d'errore propone: l'IDE guida verso la soluzione invece di limitarsi a riportare. */
 export interface ErrorAction {
@@ -27,11 +28,60 @@ const RULES: ReadonlyArray<{ match: RegExp; actions: (sessionId: string) => Erro
   },
 ]
 
+/** Frasi del backend che nominano un tool di sistema assente, e il comando da installare. */
+const MISSING_TOOLS: ReadonlyArray<{ match: RegExp; tool?: string }> = [
+  { match: /(?:^|[\s:])([\w+.-]+) is not on PATH/ },
+  { match: /Node\.js was not found|\bnode was not found|npm is needed/i, tool: 'node' },
+  { match: /no Python interpreter was found|Python 3 is required/i, tool: 'python' },
+]
+
+/** Il tool di sistema che manca secondo il messaggio, o null se l'errore è un altro. */
+export function missingTool(message: string): string | null {
+  for (const { match, tool } of MISSING_TOOLS) {
+    const found = match.exec(message)
+    if (found) return tool ?? found[1]
+  }
+  return null
+}
+
+/** Conferma, installa nella console Run e fa ripartire l'avvio che era fallito. */
+export function installMissingTool(sessionId: string, tool: string): Promise<void> {
+  const { error, failedRun } = useCodeStudioStore.getState()
+  const retry = failedRun && failedRun.message === error ? failedRun.retry : null
+  return runVisibleInstall(sessionId, {
+    preview: () => previewSystemToolInstall(sessionId, tool),
+    install: () => installSystemTool(sessionId, tool, true),
+    confirmLabel: retry ? 'Install and run' : 'Install',
+    done: retry ? `${tool} is ready: starting your program.` : `${tool} is ready.`,
+    onDone: () => {
+      const store = useCodeStudioStore.getState()
+      if (store.error === error) store.clearError()
+      if (retry && store.activeSessionId === sessionId) void retry()
+    },
+  })
+}
+
+const offered = new Set<string>()
+
+/**
+ * Un Play fallito per un tool assente apre da solo la proposta d'installazione. Una volta sola per
+ * progetto e tool: se dopo l'installazione manca ancora, resta il pulsante nel banner, non un ciclo di dialoghi.
+ */
+export function offerMissingTool(sessionId: string, message: string): void {
+  const tool = missingTool(message)
+  const key = `${sessionId}:${tool}`
+  if (!tool || offered.has(key) || useCodeStudioStore.getState().failedRun?.message !== message) return
+  offered.add(key)
+  void installMissingTool(sessionId, tool)
+}
+
 const URL_PATTERN = /https:\/\/[^\s)'"]+/g
 
 /** Azioni per un messaggio d'errore: quelle delle regole, poi un "Open <sito>" per ogni link citato. */
 export function errorActions(message: string, sessionId: string | null): ErrorAction[] {
   const actions = sessionId ? RULES.filter((rule) => rule.match.test(message)).flatMap((rule) => rule.actions(sessionId)) : []
+  const tool = sessionId ? missingTool(message) : null
+  if (sessionId && tool) actions.push({ label: `Install ${tool}…`, primary: true, run: () => installMissingTool(sessionId, tool) })
   const urls = [...new Set(message.match(URL_PATTERN) ?? [])].map((url) => url.replace(/[.,;:]+$/, ''))
   for (const url of urls) actions.push({ label: `Open ${new URL(url).host}`, run: () => void Browser.OpenURL(url) })
   return actions

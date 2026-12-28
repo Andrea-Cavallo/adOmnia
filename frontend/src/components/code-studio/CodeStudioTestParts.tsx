@@ -22,7 +22,7 @@ const OUTPUT_LOCATION = /^(\s+)([\w.\-/]+\.go):(\d+)(:.*)$/
 
 // Languages whose runner has a reliable single-test filter in the backend. Go's -run is a regex,
 // Dart/RSpec/busted take a name/pattern; the rest answer with an explicit "not supported" error.
-const RERUN_LANGUAGES = new Set(['go', 'dart', 'ruby', 'lua', 'elixir', 'scala', 'haskell'])
+const RERUN_LANGUAGES = new Set(['go', 'dart', 'ruby', 'lua', 'elixir', 'scala', 'haskell', 'blood'])
 
 /** ExUnit filters by location, so a passed test without a failure line has no single-test target. */
 function canRerun(result: GoIDETestResult, language: string): boolean {

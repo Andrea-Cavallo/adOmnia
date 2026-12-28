@@ -32,7 +32,7 @@ func mcpLoadTestTools() []mcpTool {
 	write := map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
 	readOnly := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
 	return []mcpTool{
-		{"loadtest_prepare", "Prepare load tests for a collection", "Write one load test scenario file per HTTP request of the collection (or of one folder, or of the given request ids) to <collection>/.adomnia/loadtests/<request name>.loadtest.json. Requests keep their {{variables}} and auth settings, never resolved secrets; the files show up in the app's Load test drawer and run with stress_run or `adomnia stress`. Default workload: 10 virtual users for 30 s; default gates: p95 under 1000 ms and under 1% errors.", map[string]any{"type": "object", "properties": map[string]any{
+		{"loadtest_prepare", "Prepare load tests for a collection", "Requires --write. Write one load test scenario file per HTTP request of the collection (or of one folder, or of the given request ids) to <collection>/.adomnia/loadtests/<request name>.loadtest.json. Requests keep their {{variables}} and auth settings, never resolved secrets; the files show up in the app's Load test drawer and run with stress_run or `adomnia stress`. Default workload: 10 virtual users for 30 s; default gates: p95 under 1000 ms and under 1% errors.", map[string]any{"type": "object", "properties": map[string]any{
 			"collection": collection,
 			"folder":     str("Only requests under this folder name or slash path."),
 			"ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Only these request ids (from collection_list_requests)."},
@@ -256,6 +256,10 @@ func (s *mcpServer) stressRunTool(raw jsonv1.RawMessage) (string, error) {
 
 // stressRun runs a plan and returns only the CLI result (the performance report reads it).
 func (s *mcpServer) stressRun(planPath string) (string, error) {
+	// performance_report reaches the load engine without passing by the stress_run gate.
+	if err := s.requireWrite(); err != nil {
+		return "", err
+	}
 	reply, err := s.runStress(stressRunArgs{Plan: planPath})
 	if err != nil {
 		return "", err

@@ -14,10 +14,6 @@ import (
 )
 
 func TestRealBuildRunConsoleDoesNotEchoRecipes(t *testing.T) {
-	makeBinary, err := exec.LookPath("make")
-	if err != nil {
-		t.Skip("GNU make unavailable")
-	}
 	compiler, err := exec.LookPath("clang++")
 	if err != nil {
 		compiler, err = exec.LookPath("g++")
@@ -25,19 +21,22 @@ func TestRealBuildRunConsoleDoesNotEchoRecipes(t *testing.T) {
 	if err != nil {
 		t.Skip("C++ compiler unavailable")
 	}
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "100% è & (x)")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	source := filepath.Join(root, "hello.cpp")
 	if err := os.WriteFile(source, []byte("#include <cstdio>\nint main() { puts(\"repeat\"); puts(\"repeat\"); }\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	output, makefile, err := writeBuildRunMakefile(root, source, compiler, []string{source})
+	output, executable, arguments, err := writeBuildRunScript(source, compiler, []string{source})
 	if err != nil {
 		t.Fatal(err)
 	}
 	run := func() (string, string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		command := procutil.CommandContext(ctx, makeBinary, "-f", makefile, "run")
+		command := procutil.CommandContext(ctx, executable, arguments...)
 		command.Dir = root
 		var stdout, stderr bytes.Buffer
 		command.Stdout, command.Stderr = &stdout, &stderr

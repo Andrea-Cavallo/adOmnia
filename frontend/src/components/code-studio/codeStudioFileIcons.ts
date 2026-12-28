@@ -25,7 +25,7 @@ const EXTENSIONS: Record<string, BrandIconSlug> = {
   sqlite: 'sqlite', db: 'sqlite', dockerfile: 'docker',
   kt: 'kotlin', kts: 'kotlin', php: 'php', rb: 'ruby', cs: 'dotnet', csproj: 'dotnet', fs: 'dotnet', sln: 'dotnet',
   cpp: 'cplusplus', cc: 'cplusplus', cxx: 'cplusplus', hpp: 'cplusplus', c: 'c', h: 'c', swift: 'swift', dart: 'dart', scala: 'scala',
-  ex: 'elixir', exs: 'elixir', hs: 'haskell', lua: 'lua', zig: 'zig',
+  ex: 'elixir', exs: 'elixir', hs: 'haskell', lua: 'lua', zig: 'zig', blood: 'blood',
   nix: 'nixos', tex: 'latex', ltx: 'latex', ml: 'ocaml', mll: 'ocaml', mly: 'ocaml',
   erl: 'erlang', hrl: 'erlang', groovy: 'apachegroovy', gradle: 'apachegroovy', cmake: 'cmake',
   vue: 'vuedotjs', svelte: 'svelte',

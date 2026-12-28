@@ -53,12 +53,12 @@ func mcpKafkaTools() []mcpTool {
 	maps.Copy(loadProps, message)
 	return append([]mcpTool{
 		{"kafka_topics", "List Kafka topics", "List the topics of a Kafka cluster.", with(nil), readOnly},
-		{"kafka_produce", "Produce a Kafka message", "Send one record to a topic, with key, headers and a JSON or text payload, as the Kafka panel does. Returns partition and offset.", produce, network},
+		{"kafka_produce", "Produce a Kafka message", "Requires --write. Send one record to a topic, with key, headers and a JSON or text payload, as the Kafka panel does. Returns partition and offset.", produce, network},
 		{"kafka_browse", "Read Kafka messages", "Read the records of a topic from the oldest (or, with follow, only the ones that arrive in the next seconds), filtered by key, value or header; use it to check what was produced.", with(map[string]any{
 			"topic": str("Topic name."), "maxMsgs": integer("Records to return (1–500, default 50)."), "partition": integer("Only this partition."), "follow": map[string]any{"type": "boolean", "description": "Skip what is already in the topic and wait up to maxWait seconds for new records."}, "maxWait": integer("Seconds to wait for records (1–30, default 5)."),
 			"keyContains": str("Only records whose key contains this."), "valueContains": str("Only records whose value contains this."), "headerKey": str("Only records with this header."), "headerValue": str("…with this header value."),
 		}, "topic"), readOnly},
-		{"kafka_load_test", "Load test a Kafka topic", "Produce many records with N parallel producers and return successes, failures, p50/p95/p99 send latency, throughput and per-second timeline.", with(loadProps, "topic", "value"), network},
+		{"kafka_load_test", "Load test a Kafka topic", "Requires --write. Produce many records with N parallel producers and return successes, failures, p50/p95/p99 send latency, throughput and per-second timeline.", with(loadProps, "topic", "value"), network},
 	}, mcpBrokerTools(connection)...)
 }
 

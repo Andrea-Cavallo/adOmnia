@@ -15,7 +15,7 @@ var languageToolMethods = []string{
 	"PreviewRustDebuggerInstall", "InstallRustDebugger", "PreviewWebDebuggerInstall", "InstallWebDebugger",
 	"PreviewJavaDecompilerInstall", "InstallJavaDecompiler", "DecompileJavaJar",
 	"CreatePythonEnvironment", "InstallPythonDependencies", "InstallPythonTool", "InstallWebDependencies",
-	"PreviewRustInstall", "InstallRust", "PreviewRustToolchainInstall", "InstallRustToolchain",
+	"PreviewSystemToolInstall", "InstallSystemTool", "PreviewRustInstall", "InstallRust", "PreviewRustToolchainInstall", "InstallRustToolchain",
 	"PreviewRustComponentInstall", "InstallRustComponent",
 	// What the pickers and run forms of each language read, and the choice they save in the project.
 	"JavaJDKs", "SetJavaJDK", "JavaMainClasses", "StartJavaMain", "JavaDependencyTree",
