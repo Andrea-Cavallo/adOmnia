@@ -49,6 +49,10 @@ func shellScript(commands [][]string) string {
 // ends the quoted word, and a line break ends the command.
 const unsafeBatchCharacters = "\"\r\n"
 
+// batchWordEscaper doubles % (no variable expansion) and drops any double
+// quote left: batchScript refuses them first, this only backs that check up.
+var batchWordEscaper = strings.NewReplacer("%", "%%", `"`, "")
+
 func batchScript(commands [][]string) (string, error) {
 	lines := []string{"@echo off"}
 	body := make([]string, 0, len(commands))
@@ -58,7 +62,7 @@ func batchScript(commands [][]string) (string, error) {
 			if strings.ContainsAny(word, unsafeBatchCharacters) {
 				return "", fmt.Errorf("a command argument contains a double quote or a line break, which Windows cannot run safely: %q", word)
 			}
-			quoted[i] = `"` + strings.ReplaceAll(word, "%", "%%") + `"`
+			quoted[i] = `"` + batchWordEscaper.Replace(word) + `"`
 		}
 		line := strings.Join(quoted, " ")
 		if extension := strings.ToLower(filepath.Ext(command[0])); extension == ".cmd" || extension == ".bat" {
