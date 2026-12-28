@@ -243,7 +243,7 @@ func milkPrimaryAgent() string {
 		}
 		root = filepath.Join(home, ".milk")
 	}
-	data, err := os.ReadFile(filepath.Join(root, "config.json"))
+	data, err := os.ReadFile(filepath.Join(root, "config.json")) // #nosec G304 G703 -- Milk's own config folder, chosen by the local user
 	if err != nil {
 		return unknown
 	}
