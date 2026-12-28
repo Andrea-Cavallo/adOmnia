@@ -1,6 +1,7 @@
 import './kafkaStudio.css'
 import { KafkaLoadDashboard, type KafkaLoadResult, type ProducerPlan } from './KafkaLoadDashboard'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSessionViewState } from '@/lib/sessionViewState'
 import { formatBytes } from '@/components/database/mongo/ui'
 import { Activity, AlertTriangle, CheckCircle2, Database, Layers, Gauge, HardDrive, ListTree, Lock, Pencil, Plus, Radio, RefreshCcw, Search, Send, Settings, Split, Timer, Trash2, Upload, Users } from 'lucide-react'
 import { useServerPort, serverUrl, sidecarFetch } from '@/lib/useServerPort'
@@ -109,13 +110,13 @@ export function KafkaPanel({
   const [producerPlan, setProducerPlan] = useState<ProducerPlan>({ concurrency: 8, messages: 1000, timed: false, duration: 15, ramp: 1000 })
   const [loadResult, setLoadResult] = useState<KafkaLoadResult | null>(null)
   const [maxWait, setMaxWait] = useState(5)
-  const [maxMsgs, setMaxMsgs] = useState(25)
-  const [fromStart, setFromStart] = useState(false)
+  const [maxMsgs, setMaxMsgs] = useSessionViewState('kafka.maxMsgs', 25)
+  const [fromStart, setFromStart] = useSessionViewState('kafka.fromStart', false)
 
   const [overview, setOverview] = useState<ClusterOverview | null>(null)
   const [topicsResult, setTopicsResult] = useState<KafkaResult | null>(null)
   const [topicDetail, setTopicDetail] = useState<TopicDetail | null>(null)
-  const [topicFilter, setTopicFilter] = useState('')
+  const [topicFilter, setTopicFilter] = useSessionViewState('kafka.topicFilter', '')
   const [newTopic, setNewTopic] = useState('')
   const [newPartitions, setNewPartitions] = useState(3)
   const [newReplication, setNewReplication] = useState(1)
@@ -125,14 +126,14 @@ export function KafkaPanel({
   const [selectedGroup, setSelectedGroup] = useState('')
   const [resetMode, setResetMode] = useState('latest')
   const [resetOffset, setResetOffset] = useState(0)
-  const [browsePartition, setBrowsePartition] = useState('')
-  const [browseOffset, setBrowseOffset] = useState('')
-  const [browseTimestamp, setBrowseTimestamp] = useState('')
+  const [browsePartition, setBrowsePartition] = useSessionViewState('kafka.browsePartition', '')
+  const [browseOffset, setBrowseOffset] = useSessionViewState('kafka.browseOffset', '')
+  const [browseTimestamp, setBrowseTimestamp] = useSessionViewState('kafka.browseTimestamp', '')
   const [tail, setTail] = useState(false)
-  const [keyFilter, setKeyFilter] = useState('')
-  const [valueFilter, setValueFilter] = useState('')
-  const [headerKeyFilter, setHeaderKeyFilter] = useState('')
-  const [headerValueFilter, setHeaderValueFilter] = useState('')
+  const [keyFilter, setKeyFilter] = useSessionViewState('kafka.keyFilter', '')
+  const [valueFilter, setValueFilter] = useSessionViewState('kafka.valueFilter', '')
+  const [headerKeyFilter, setHeaderKeyFilter] = useSessionViewState('kafka.headerKeyFilter', '')
+  const [headerValueFilter, setHeaderValueFilter] = useSessionViewState('kafka.headerValueFilter', '')
   const [browseResult, setBrowseResult] = useState<KafkaResult | null>(null)
   const [actionResult, setActionResult] = useState<unknown>(null)
   const [loading, setLoading] = useState('')

@@ -21,6 +21,9 @@ import (
 
 const MaxMessage = 2 * 1024 * 1024
 
+// maxReply bounds what the app answers: a load test result carries the log of its requests.
+const maxReply = 64 * 1024 * 1024
+
 type Request struct {
 	Project   string         `json:"project"`
 	Operation string         `json:"operation"`
@@ -147,13 +150,13 @@ func Call(ctx context.Context, directory string, request Request) (any, error) {
 			last = err
 			continue
 		}
-		body, readErr := io.ReadAll(io.LimitReader(response.Body, MaxMessage+1))
+		body, readErr := io.ReadAll(io.LimitReader(response.Body, maxReply+1))
 		response.Body.Close()
 		cancel()
 		if readErr != nil {
 			return nil, readErr
 		}
-		if len(body) > MaxMessage {
+		if len(body) > maxReply {
 			return nil, errors.New("IDE response exceeds limit")
 		}
 		if response.StatusCode != http.StatusOK {
@@ -189,11 +192,11 @@ func Call(ctx context.Context, directory string, request Request) (any, error) {
 			return nil, err
 		}
 		defer response.Body.Close()
-		body, err := io.ReadAll(io.LimitReader(response.Body, MaxMessage+1))
+		body, err := io.ReadAll(io.LimitReader(response.Body, maxReply+1))
 		if err != nil {
 			return nil, err
 		}
-		if len(body) > MaxMessage {
+		if len(body) > maxReply {
 			return nil, errors.New("IDE response exceeds limit")
 		}
 		if response.StatusCode != http.StatusOK {

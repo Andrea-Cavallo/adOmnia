@@ -3,6 +3,7 @@ package eclipsepde
 import (
 	"bufio"
 	"context"
+	"io"
 	"net"
 	"strings"
 	"testing"
@@ -208,5 +209,64 @@ func TestRuntimeInactiveDiagnosticIsOnlyForEagerBundles(t *testing.T) {
 	}
 	if !strings.Contains(diagnostics[0].Cause, "start level 4") {
 		t.Fatalf("cause = %q", diagnostics[0].Cause)
+	}
+}
+
+// The real console shows no prompt until the client names its terminal.
+func TestDialConsoleNegotiatesTheTerminalType(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		expect := func(want string) bool {
+			got := make([]byte, len(want))
+			_, err := io.ReadFull(conn, got)
+			return err == nil && string(got) == want
+		}
+		_, _ = conn.Write([]byte("\xff\xfb\x01\xff\xfd\x1f" + telnetDoTerminal))
+		if !expect(telnetWillTerminal) {
+			return
+		}
+		_, _ = conn.Write([]byte(telnetSendTerminal))
+		if expect(telnetTerminalIs) {
+			_, _ = conn.Write([]byte("Welcome\r\n\r\ng! "))
+			_, _ = conn.Read(make([]byte, 1))
+		}
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	console, err := DialConsole(ctx, listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = console.Close()
+}
+
+// Output copied from Equinox 3.9: arrays in the properties, provider and consumers on their own lines.
+func TestParseServicesEquinoxLayout(t *testing.T) {
+	services := ParseServices(`{com.acme.core.api.Service}={osgi.command.function=[cd, ls], service.id=26}
+  "Registered by bundle:" com.acme.core_1.0.0 [1]
+  "Bundles using service"
+    com.acme.ui_1.0.0 [2]
+{java.lang.ClassLoader}={service.id=5}
+  "Registered by bundle:" org.eclipse.osgi_3.9.1 [0]
+  "No bundles using service."
+`)
+	if len(services) != 2 {
+		t.Fatalf("services = %+v", services)
+	}
+	core := services[0]
+	if core.BundleID != "1" || core.ServiceID != "26" || core.Properties["osgi.command.function"] != "[cd, ls]" || len(core.Consumers) != 1 || !strings.HasPrefix(core.Consumers[0], "com.acme.ui") {
+		t.Fatalf("service = %+v", core)
+	}
+	if loader := services[1]; loader.BundleID != "0" || len(loader.Consumers) != 0 {
+		t.Fatalf("service = %+v", loader)
 	}
 }

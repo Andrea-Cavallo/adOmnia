@@ -1,4 +1,5 @@
-import { terminalAppearance } from '@/lib/code-studio/terminalAppearance'
+import { terminalFlow } from './terminalResize'
+import { terminalAppearance, terminalPlatform } from '@/lib/code-studio/terminalAppearance'
 import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -46,7 +47,8 @@ export function terminalHandle(terminalId: string | null): CodeStudioTerminalHan
 export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink, onCommand, onFind, onFocus }: CodeStudioTerminalViewProps) {
   const host = useRef<HTMLDivElement | null>(null)
   const terminal = useRef<Terminal | null>(null)
-  const fit = useRef<FitAddon | null>(null)
+  /** Fits the view and the shell to the panel; false while it cannot be measured. */
+  const refitView = useRef<(() => boolean) | null>(null)
   const appearance = useSettingsStore(state => state.settings.appearance.terminal)
   const options = terminalAppearance(appearance)
   const accentColor = useSettingsStore(state => state.settings.appearance.accentColor)
@@ -68,6 +70,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
       scrollback: options.scrollback,
       theme: codeStudioTerminalTheme(theme, accentColor, options.preset),
       allowProposedApi: true,
+      ...terminalPlatform(),
     })
     const fitAddon = new FitAddon()
     const searchAddon = new SearchAddon()
@@ -75,7 +78,6 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
     instance.loadAddon(searchAddon)
     instance.open(host.current)
     terminal.current = instance
-    fit.current = fitAddon
 
     let linkHighlight: { dispose: () => void } | undefined
     const clearLinkHighlight = () => { linkHighlight?.dispose(); linkHighlight = undefined }
@@ -134,14 +136,16 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
 
     // Un pannello nascosto misura 0×0: adattarsi a quella misura restringerebbe la shell a poche colonne.
     const measurable = () => !!host.current && host.current.clientWidth > 0 && host.current.clientHeight > 0
+    const flow = terminalFlow(instance, (cols, rows) => { void resizeGoIDETerminal(terminalId, cols, rows).catch(() => undefined) }, 'windowsPty' in terminalPlatform())
+    let unsubscribe: (() => void) | null = null
+    let followed = false // hidden while showing the latest output: a hidden view loses its scroll position
     const sendResize = () => {
       if (!measurable()) return false
-      try {
-        fitAddon.fit()
-      } catch {
-        return false
-      }
-      void resizeGoIDETerminal(terminalId, instance.cols, instance.rows).catch(() => undefined)
+      const size = fitAddon.proposeDimensions()
+      if (!size || Number.isNaN(size.cols) || Number.isNaN(size.rows)) return false
+      // Before the first output there is nothing to keep, and the history must be laid out at the real size.
+      if (!unsubscribe) instance.resize(size.cols, size.rows)
+      flow.resize(size.cols, size.rows)
       // Tornando visibile con le stesse dimensioni xterm non ridisegna da solo.
       instance.refresh(0, instance.rows - 1)
       return true
@@ -159,15 +163,23 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
 
     // La cronologia arriva dal bus e si riproduce solo quando la vista ha una misura reale,
     // così il testo non viene impaginato a due colonne mentre il pannello è nascosto.
-    let unsubscribe: (() => void) | null = null
     const attachWhenMeasurable = () => {
-      if (!sendResize() || unsubscribe) return
-      unsubscribe = attachTerminal(terminalId, (data) => instance.write(data), () => {
+      if (!sendResize()) {
+        followed ||= instance.buffer.active.viewportY === instance.buffer.active.baseY
+        return
+      }
+      if (followed) instance.write('', () => instance.scrollToBottom())
+      followed = false
+      if (unsubscribe) return
+      let history = true // old redraws in it must not be taken for the one of the resize just sent
+      unsubscribe = attachTerminal(terminalId, (data) => { if (history) instance.write(data); else flow.write(data) }, () => {
         instance.writeln('\r\n\x1b[90m[process exited]\x1b[0m')
         callbacks.current.onExit(terminalId)
       })
+      history = false
     }
     attachWhenMeasurable()
+    refitView.current = sendResize
 
     const observer = new ResizeObserver(attachWhenMeasurable)
     observer.observe(host.current)
@@ -183,6 +195,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
 
     return () => {
       disposed = true
+      flow.dispose()
       observer.disconnect()
       unsubscribe?.()
       inputHandler.dispose()
@@ -193,7 +206,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
       // xterm accoda in open() un timer sul viewport: smontare nello stesso tick lo farebbe girare su un'istanza già distrutta.
       setTimeout(() => instance.dispose(), 0)
       terminal.current = null
-      fit.current = null
+      refitView.current = null
     }
     // terminalId identifica univocamente il PTY: cambiarlo significa un altro terminale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,11 +226,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
     instance.options.scrollback = next.scrollback
     let disposed = false
     const refit = () => {
-      if (disposed || !host.current?.clientWidth || !host.current?.clientHeight) return
-      try {
-        fit.current?.fit()
-        void resizeGoIDETerminal(terminalId, instance.cols, instance.rows).catch(() => undefined)
-      } catch { /* hidden or not measurable */ }
+      if (!disposed) refitView.current?.()
     }
     refit()
     void document.fonts.load(`${next.fontSize}px ${next.fontFamily || terminalFontFamily()}`).then(refit).catch(() => undefined)
@@ -225,15 +234,10 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
   }, [theme, accentColor, appearance, terminalId])
 
   useEffect(() => {
-    if (!active || !terminal.current || !fit.current) return
+    if (!active || !terminal.current) return
     // Il pannello nascosto ha dimensioni nulle: si rimisura solo quando è visibile (poi ci pensa il ResizeObserver).
     if (!host.current || host.current.clientWidth === 0) return
-    try {
-      fit.current.fit()
-      void resizeGoIDETerminal(terminalId, terminal.current.cols, terminal.current.rows).catch(() => undefined)
-    } catch {
-      /* il contenitore non è ancora misurabile */
-    }
+    refitView.current?.()
     terminal.current.focus()
   }, [active, terminalId])
 

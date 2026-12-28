@@ -28,6 +28,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Diagram Studio](DIAGRAM-STUDIO.md) | Shapes, connectors, layout, export, file format |
 | [Live Preview](LIVE-PREVIEW.md) | Run a web project next to the code |
 | [Design Mode](DESIGN-MODE.md) | Edit a React preview visually |
+| [Agent Workspace](AGENT-WORKSPACE.md) | Several coding agents on one project: sessions, permissions, following operations, with a complete example. |
 | [MCP server](MCP.md) | Connect Claude, Cursor, VS Code, Codex, and other agents |
 | [Agent IDE control](AGENT-IDE-CONTROL.md) | Let an agent drive Code Studio and review its edits |
 | [Vault and local credentials](VAULT.md) | How secrets are stored, unlocked, and locked |

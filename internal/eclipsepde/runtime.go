@@ -2,6 +2,7 @@ package eclipsepde
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -24,6 +25,34 @@ var consolePrompts = []string{"osgi> ", "g! ", "-> "}
 type Console struct {
 	conn   net.Conn
 	reader *bufio.Reader
+
+	offeredTerminal, sentTerminal bool
+}
+
+// Telnet terminal-type negotiation (RFC 1091).
+const (
+	telnetDoTerminal   = "\xff\xfd\x18"
+	telnetWillTerminal = "\xff\xfb\x18"
+	telnetSendTerminal = "\xff\xfa\x18\x01\xff\xf0"
+	telnetTerminalIs   = "\xff\xfa\x18\x00XTERM\xff\xf0"
+)
+
+// negotiateTerminal answers the terminal-type request: Equinox starts the shell, and so shows a
+// prompt, only after the client named its terminal.
+func (c *Console) negotiateTerminal(raw []byte) error {
+	if !c.offeredTerminal && bytes.Contains(raw, []byte(telnetDoTerminal)) {
+		c.offeredTerminal = true
+		if _, err := c.conn.Write([]byte(telnetWillTerminal)); err != nil {
+			return err
+		}
+	}
+	if !c.sentTerminal && bytes.Contains(raw, []byte(telnetSendTerminal)) {
+		c.sentTerminal = true
+		if _, err := c.conn.Write([]byte(telnetTerminalIs)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DialConsole connects to the console and consumes its banner up to the first prompt.
@@ -73,6 +102,9 @@ func (c *Console) readUntilPrompt(ctx context.Context) (string, error) {
 		count, err := c.reader.Read(buffer)
 		if count > 0 {
 			raw = append(raw, buffer[:count]...)
+			if err := c.negotiateTerminal(raw); err != nil {
+				return cleanConsoleOutput(raw), err
+			}
 			clean := cleanConsoleOutput(raw)
 			if line, ok := trailingPromptLine(clean); ok {
 				return line, nil
@@ -291,7 +323,7 @@ func splitNameVersion(value string) (string, string) {
 }
 
 // ParseServices reads the output of the console `services` command: one service per
-// "{interface}={properties}" block, plus the "Used by" consumers the console lists.
+// "{interface}={properties}" block, then who registered it and the bundles using it.
 func ParseServices(output string) []RuntimeService {
 	var services []RuntimeService
 	var current *RuntimeService
@@ -311,7 +343,7 @@ func ParseServices(output string) []RuntimeService {
 			rest = strings.TrimPrefix(rest, "=")
 			rest = strings.TrimPrefix(rest, "{")
 			rest = strings.TrimSuffix(rest, "}")
-			for entry := range strings.SplitSeq(rest, ",") {
+			for _, entry := range servicePropertyEntries(rest) {
 				key, value, found := strings.Cut(entry, "=")
 				if !found {
 					continue
@@ -330,7 +362,18 @@ func ParseServices(output string) []RuntimeService {
 			usedBy = strings.Contains(trimmed, "Used by")
 			continue
 		}
-		if strings.HasPrefix(trimmed, "Used by") {
+		if provider, ok := strings.CutPrefix(trimmed, `"Registered by bundle:"`); ok {
+			if match := bundleIDPattern.FindStringSubmatch(provider); current != nil && match != nil {
+				current.BundleID = match[1]
+			}
+			usedBy = false
+			continue
+		}
+		if strings.HasPrefix(trimmed, `"No bundles using service`) {
+			usedBy = false
+			continue
+		}
+		if strings.HasPrefix(trimmed, "Used by") || strings.HasPrefix(trimmed, `"Bundles using service`) {
 			usedBy = current != nil
 			continue
 		}
@@ -350,9 +393,25 @@ func ParseServices(output string) []RuntimeService {
 	return services
 }
 
+var bundleIDPattern = regexp.MustCompile(`\[(\d+)\]\s*$`)
+
+// servicePropertyEntries splits "a=1, b=[x, y], c=2" on the commas outside brackets.
+func servicePropertyEntries(text string) []string {
+	depth := 0
+	return strings.FieldsFunc(text, func(r rune) bool {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth = max(0, depth-1)
+		}
+		return r == ',' && depth == 0
+	})
+}
+
 var startLevelPattern = regexp.MustCompile(`(?i)start\s*level[^0-9]*([0-9]+)`)
 
-// ParseStartLevel reads the framework start level from the `startlevel` command output.
+// ParseStartLevel reads the framework start level from the `sl` command output.
 func ParseStartLevel(output string) int {
 	if match := startLevelPattern.FindStringSubmatch(output); len(match) == 2 {
 		if value, err := strconv.Atoi(match[1]); err == nil {

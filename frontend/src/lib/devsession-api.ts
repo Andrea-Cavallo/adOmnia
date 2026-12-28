@@ -21,6 +21,7 @@ export interface LiveSession {
   goSessionId: string
   service: string
   projectRoot: string
+  workingDirectory?: string
   kind: 'run' | 'debug'
   resourceId: string
   title: string

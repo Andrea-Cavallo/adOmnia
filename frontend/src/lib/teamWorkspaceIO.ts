@@ -5,7 +5,7 @@ import { useCollectionsStore } from '@/stores/collections'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { buildTeamWorkspace, mergeTeamConnections, parseTeamWorkspace } from '@/lib/teamWorkspace'
 
-async function savedDatabaseConnections(): Promise<DbConnection[]> {
+export async function savedDatabaseConnections(): Promise<DbConnection[]> {
   const raw = await safeStorageGet(STORAGE_BUCKET, CONNECTIONS_KEY)
   if (!raw) return []
   const parsed = JSON.parse(raw) as unknown

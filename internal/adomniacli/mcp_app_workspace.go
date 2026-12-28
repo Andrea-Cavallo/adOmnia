@@ -131,6 +131,9 @@ func (s *mcpServer) appWorkspacePayload(args appWorkspaceArgs) (map[string]any, 
 		if name, _ := collection["name"].(string); strings.TrimSpace(name) == "" {
 			return nil, fmt.Errorf("collection %d has no name", index+1)
 		}
+		if err := checkAppTree(collection); err != nil {
+			return nil, err
+		}
 	}
 	return map[string]any{
 		"collections":         file.Collections,
@@ -139,6 +142,38 @@ func (s *mcpServer) appWorkspacePayload(args appWorkspaceArgs) (map[string]any, 
 		"flows":               file.Flows,
 		"replaceEnvironments": args.ReplaceEnvironments,
 	}, nil
+}
+
+// checkAppTree refuses a tree the app could not show: the import is applied in the renderer, after the
+// reply, so a wrong shape would be lost while the agent reads a success.
+func checkAppTree(parent map[string]any) error {
+	name, _ := parent["name"].(string)
+	children, ok := parent["children"].([]any)
+	if !ok {
+		return fmt.Errorf(`%q needs a "children" array of folders {"type":"folder","name","children"} and requests {"type":"request","name","method","url"}`, name)
+	}
+	for index, item := range children {
+		node, _ := item.(map[string]any)
+		label, _ := node["name"].(string)
+		id, _ := node["id"].(string)
+		if strings.TrimSpace(label) == "" || strings.TrimSpace(id) == "" {
+			return fmt.Errorf("item %d of %q needs an id and a name", index+1, name)
+		}
+		switch node["type"] {
+		case "folder":
+			if err := checkAppTree(node); err != nil {
+				return err
+			}
+		case "request":
+			method, _ := node["method"].(string)
+			if _, hasURL := node["url"].(string); !hasURL || method == "" {
+				return fmt.Errorf("request %q needs a method and a url", label)
+			}
+		default:
+			return fmt.Errorf(`%q needs "type": "folder" or "request"`, label)
+		}
+	}
+	return nil
 }
 
 // normalizeAppEnvironments returns environments in the app format ({id, name, variables: [{id, key,

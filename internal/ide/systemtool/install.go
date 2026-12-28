@@ -40,6 +40,8 @@ var packages = map[string]pkg{
 	"zig":     {"Zig", "zig.zig", "zig", ""},
 	"swift":   {"Swift", "Swift.Toolchain", "", ""},
 	"sbt":     {"sbt", "sbt.sbt", "sbt", ""},
+	"claude":  {"Claude Code", "Anthropic.ClaudeCode", "claude-code", ""},
+	"codex":   {"Codex CLI", "OpenAI.Codex", "codex", ""},
 	"stack":   {"Haskell Stack", "commercialhaskell.stack", "haskell-stack", "haskell-stack"},
 }
 

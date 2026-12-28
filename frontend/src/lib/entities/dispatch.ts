@@ -5,6 +5,8 @@ import { showEntityNotice } from './notice'
 import type { EntityRef } from './types'
 
 export const ENTITY_HANDOFF_EVENT = 'adomnia:entity-handoff'
+/** A query an agent ran, shown on its own connection and never executed. */
+export const DATABASE_ACTIVITY_INTENT = 'agent-query'
 /** A WebSocket entity handed to the API workspace, which opens it as a connection tab. */
 export const WEBSOCKET_HANDOFF_INTENT = 'open-websocket'
 

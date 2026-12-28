@@ -27,8 +27,32 @@ type aiScopeArgs struct {
 	WorkspaceID string `json:"workspaceId,omitempty"`
 }
 
+// scope fills what the caller left out with the values AI Studio itself uses:
+// a thread created with the defaults must be found with the defaults.
 func (a aiScopeArgs) scope() agentmode.ThreadScope {
-	return agentmode.ThreadScope{Workspace: strings.TrimSpace(a.Workspace), WorkspaceID: strings.TrimSpace(a.WorkspaceID)}
+	scope := agentmode.ThreadScope{Workspace: strings.TrimSpace(a.Workspace), WorkspaceID: strings.TrimSpace(a.WorkspaceID)}
+	if scope.Workspace == "" {
+		scope.Workspace = "api"
+	}
+	if scope.WorkspaceID == "" {
+		scope.WorkspaceID = loadCollectionsIndex().ActiveWorkspaceID
+	}
+	return scope
+}
+
+func (a aiScopeArgs) thread(chatID string) agentmode.ThreadRef {
+	scope := a.scope()
+	return agentmode.ThreadRef{ThreadID: strings.TrimSpace(chatID), Workspace: scope.Workspace, WorkspaceID: scope.WorkspaceID}
+}
+
+func loadCollectionsIndex() collectionsstore.Index {
+	var index collectionsstore.Index
+	if raw, err := storage.Get(collectionsstore.Bucket, collectionsstore.IndexKey); err == nil && len(raw) > 0 {
+		if json.Unmarshal(raw, &index) != nil {
+			return collectionsstore.Index{}
+		}
+	}
+	return index
 }
 
 type aiIDArgs struct {
@@ -230,13 +254,14 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		return agent.ListThreads(args.scope())
 	})
 	operations["ai_agent_thread_create"] = agentcontrol.Typed(func(_ context.Context, _ string, args aiThreadCreateArgs) (any, error) {
-		if strings.TrimSpace(args.WorkspaceID) == "" || strings.TrimSpace(args.Collection) == "" {
+		scope := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.scope()
+		if scope.WorkspaceID == "" || strings.TrimSpace(args.Collection) == "" {
 			return nil, errors.New("workspaceId and collection are required (see ai_context)")
 		}
 		thread := agentmode.Thread{
 			ID:             newAIThreadID(),
-			Workspace:      strings.TrimSpace(args.Workspace),
-			WorkspaceID:    strings.TrimSpace(args.WorkspaceID),
+			Workspace:      scope.Workspace,
+			WorkspaceID:    scope.WorkspaceID,
 			Title:          strings.TrimSpace(args.Title),
 			Collection:     strings.TrimSpace(args.Collection),
 			Environment:    strings.TrimSpace(args.Environment),
@@ -251,9 +276,6 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		if thread.Title == "" {
 			thread.Title = "MCP agent thread"
 		}
-		if thread.Workspace == "" {
-			thread.Workspace = "api"
-		}
 		created, err := agent.CreateThread(thread)
 		if err != nil {
 			return nil, err
@@ -264,7 +286,7 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		return created, nil
 	})
 	operations["ai_agent_thread_delete"] = agentcontrol.Typed(func(_ context.Context, _ string, args aiThreadRefArgs) (any, error) {
-		ref := agentmode.ThreadRef{ThreadID: strings.TrimSpace(args.ChatID), Workspace: strings.TrimSpace(args.Workspace), WorkspaceID: strings.TrimSpace(args.WorkspaceID)}
+		ref := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.thread(args.ChatID)
 		if ref.ThreadID == "" {
 			return nil, errors.New("chatId is required")
 		}
@@ -274,7 +296,7 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		return map[string]any{"deleted": ref.ThreadID}, nil
 	})
 	operations["ai_agent_turns"] = agentcontrol.Typed(func(_ context.Context, _ string, args aiThreadRefArgs) (any, error) {
-		ref := agentmode.ThreadRef{ThreadID: strings.TrimSpace(args.ChatID), Workspace: strings.TrimSpace(args.Workspace), WorkspaceID: strings.TrimSpace(args.WorkspaceID)}
+		ref := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.thread(args.ChatID)
 		if ref.ThreadID == "" {
 			return nil, errors.New("chatId is required")
 		}
@@ -284,7 +306,11 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		if strings.TrimSpace(args.ChatID) == "" || strings.TrimSpace(args.Prompt) == "" {
 			return nil, errors.New("chatId and prompt are required")
 		}
-		ref := agentmode.ThreadRef{ThreadID: strings.TrimSpace(args.ChatID), Workspace: strings.TrimSpace(args.Workspace), WorkspaceID: strings.TrimSpace(args.WorkspaceID)}
+		ref := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.thread(args.ChatID)
+		// The turn is asynchronous: an unknown thread would fail where the caller cannot see it.
+		if _, err := agent.GetThread(ref); err != nil {
+			return nil, err
+		}
 		handle, err := agent.StartTurn(agentmode.TurnRequest{
 			Ref: ref, Prompt: args.Prompt, SystemPrompt: args.SystemPrompt, MaxSteps: args.MaxSteps,
 		})
@@ -294,7 +320,7 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		return handle, nil
 	})
 	operations["ai_agent_turn_cancel"] = agentcontrol.Typed(func(_ context.Context, _ string, args aiThreadRefArgs) (any, error) {
-		ref := agentmode.ThreadRef{ThreadID: strings.TrimSpace(args.ChatID), Workspace: strings.TrimSpace(args.Workspace), WorkspaceID: strings.TrimSpace(args.WorkspaceID)}
+		ref := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.thread(args.ChatID)
 		if ref.ThreadID == "" {
 			return nil, errors.New("chatId is required")
 		}
@@ -304,7 +330,7 @@ func agentAIOperations(ai *AIRequests, agent *AgentMode, desktop *application.Ap
 		return agent.PendingApprovals(args.scope())
 	})
 	operations["ai_agent_approval_resolve"] = agentcontrol.Typed(func(_ context.Context, _ string, args aiApprovalResolveArgs) (any, error) {
-		ref := agentmode.ThreadRef{ThreadID: strings.TrimSpace(args.ChatID), Workspace: strings.TrimSpace(args.Workspace), WorkspaceID: strings.TrimSpace(args.WorkspaceID)}
+		ref := aiScopeArgs{Workspace: args.Workspace, WorkspaceID: args.WorkspaceID}.thread(args.ChatID)
 		if ref.ThreadID == "" || strings.TrimSpace(args.TurnID) == "" || strings.TrimSpace(args.ToolUseID) == "" {
 			return nil, errors.New("chatId, turnId and toolUseId are required")
 		}
@@ -334,18 +360,15 @@ func buildAIContext(ai *AIRequests) (any, error) {
 		"environments": []any{},
 		"collections":  []any{},
 	}
-	if raw, err := storage.Get(collectionsstore.Bucket, collectionsstore.IndexKey); err == nil && len(raw) > 0 {
-		var index collectionsstore.Index
-		if json.Unmarshal(raw, &index) == nil {
-			workspaces := make([]any, 0, len(index.Workspaces))
-			for _, workspace := range index.Workspaces {
-				workspaces = append(workspaces, map[string]any{"id": workspace.ID, "name": workspace.Name, "active": workspace.ID == index.ActiveWorkspaceID})
-			}
-			context["workspaces"] = workspaces
-			context["activeWorkspaceId"] = index.ActiveWorkspaceID
-			if payload, err := collectionsstore.LoadWorkspacePayload(index.ActiveWorkspaceID); err == nil {
-				context["collections"] = listDesktopCollections(payload.CollectionsJSON)
-			}
+	if index := loadCollectionsIndex(); len(index.Workspaces) > 0 {
+		workspaces := make([]any, 0, len(index.Workspaces))
+		for _, workspace := range index.Workspaces {
+			workspaces = append(workspaces, map[string]any{"id": workspace.ID, "name": workspace.Name, "active": workspace.ID == index.ActiveWorkspaceID})
+		}
+		context["workspaces"] = workspaces
+		context["activeWorkspaceId"] = index.ActiveWorkspaceID
+		if payload, err := collectionsstore.LoadWorkspacePayload(index.ActiveWorkspaceID); err == nil {
+			context["collections"] = listDesktopCollections(payload.CollectionsJSON)
 		}
 	}
 	if file, err := loadDesktopEnvironments(); err == nil {

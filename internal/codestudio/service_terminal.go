@@ -163,3 +163,18 @@ func (s *Service) OpenHubTerminal(request TerminalRequest, environment []string)
 func (s *Service) ListHubTerminals() []TerminalSession {
 	return s.terminal.List(HubTerminalSession)
 }
+
+// agentTerminalOwner keeps the terminals of an Agent Workspace session apart from projects and from the Hub.
+func agentTerminalOwner(sessionID string) SessionID { return SessionID("agentspace:" + sessionID) }
+
+// OpenAgentTerminal starts an agent of an Agent Workspace session. As for OpenHubTerminal, the caller has
+// resolved the executable and checked the folder.
+func (s *Service) OpenAgentTerminal(sessionID string, request TerminalRequest, environment []string) (TerminalSession, error) {
+	request.SessionID = agentTerminalOwner(sessionID)
+	return s.terminal.Open(request, environment)
+}
+
+// ListAgentTerminals lists the agents of an Agent Workspace session, exited ones included.
+func (s *Service) ListAgentTerminals(sessionID string) []TerminalSession {
+	return s.terminal.List(agentTerminalOwner(sessionID))
+}

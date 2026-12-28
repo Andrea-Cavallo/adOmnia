@@ -16,7 +16,7 @@ import (
 // sources (and .adomnia/flows.json) does not change. The file lives in the adOmnia data folder,
 // never in the project.
 
-const flowCacheVersion = 1
+const flowCacheVersion = 2
 
 type flowCache struct {
 	Version   int        `json:"version"`

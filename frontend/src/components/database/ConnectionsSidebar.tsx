@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useSessionViewState } from '@/lib/sessionViewState'
 import { EnvironmentBadge, environmentStyle } from '../environment/EnvironmentBadge'
 import { environments, environmentOf, safeModeOf, type DbPreference } from './dbNavigation'
 import { ConnectionSecurity } from './ConnectionSecurity'
@@ -75,7 +76,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
     setPasswordDraft(''); setDsnDraft(''); setEditingPassword(false); setEditingDsn(false)
   }
   const status = statuses[active.id]
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSessionViewState('database.connectionSearch', '')
   // Settings stay folded: the sidebar shows connections and engines first, details on demand.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [showPassword, setShowPassword] = useState(false)

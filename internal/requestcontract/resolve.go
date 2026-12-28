@@ -323,7 +323,7 @@ func RequestBodyStringWithBase(req Request, vars map[string]string, allowedBaseD
 		}
 		return string(data), "application/json", ""
 	default:
-		return "", "", fmt.Sprintf("body type %q is not supported by headless run", body.Type)
+		return "", "", fmt.Sprintf("body type %q is not supported by headless run (use raw, urlencoded, formdata or graphql)", body.Type)
 	}
 }
 

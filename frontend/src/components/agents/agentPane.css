@@ -1,0 +1,65 @@
+.agent-bar {
+  container-type: inline-size;
+  flex: none;
+  background: var(--color-surface-1);
+  border-bottom: 1px solid var(--color-border-1);
+  color: var(--color-text-1);
+  font-size: 12px;
+}
+.agent-bar-inner, .agent-identity > div, .agent-options, .agent-actions, .agent-bar button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.agent-bar-inner { padding: 8px 12px; flex-wrap: wrap; gap: 6px 12px; }
+.agent-identity { flex: 1 1 175px; min-width: 0; overflow: hidden; }
+.agent-identity strong, .agent-identity small, .agent-identity button span, .agent-options button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.agent-identity strong { font-size: 13px; font-weight: 600; max-width: 55%; flex-shrink: 0; }
+.agent-identity [role=status] { font-size: 11px; white-space: nowrap; }
+.agent-identity small, .agent-identity button { color: var(--color-text-3); font: 11px/1.5 var(--font-mono); }
+.agent-identity button { max-width: 100%; margin-top: 2px; }
+.agent-identity button span { direction: rtl; text-align: left; }
+.agent-bar button svg { flex: none; }
+.agent-bar button:disabled { opacity: .48; }
+.agent-bar button:focus-visible { outline: 1px solid var(--color-accent); outline-offset: 2px; }
+.agent-identity button:hover { color: var(--color-text-1); }
+.agent-options, .agent-actions { gap: 3px; max-width: 100%; }
+.agent-actions { margin-left: auto; }
+.agent-actions button, .agent-options button {
+  justify-content: center;
+  height: 30px;
+  min-width: 30px;
+  border-radius: 6px;
+  color: var(--color-text-2);
+}
+.agent-options button { padding: 0 7px; gap: 5px; max-width: 200px; min-width: 46px; }
+.agent-options button svg:last-child { color: var(--color-text-3); }
+.agent-options button[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.agent-actions > span { width: 1px; height: 15px; background: var(--color-border-2); margin: 0 5px; }
+.agent-actions button:enabled:hover, .agent-options button:enabled:hover, .agent-options button[aria-expanded=true] {
+  background: var(--color-surface-3);
+  color: var(--color-text-1);
+}
+.agent-actions .agent-stop, .agent-actions .agent-start { padding: 0 12px; font-weight: 600; margin-right: 3px; }
+.agent-actions .agent-stop { color: var(--color-text-1); background: color-mix(in srgb, var(--color-error) 12%, transparent); }
+.agent-stop svg { color: var(--color-error); }
+.agent-actions .agent-stop:enabled:hover { background: color-mix(in srgb, var(--color-error) 23%, transparent); }
+.agent-actions .agent-start { color: var(--color-surface-0); background: var(--color-text-1); }
+.agent-actions .agent-start:enabled:hover { color: var(--color-surface-0); background: var(--color-text-2); }
+@container (max-width: 740px) {
+  .agent-bar-inner { padding: 6px 8px; gap: 4px; }
+  .agent-options { order: 2; flex-basis: 100%; }
+  .agent-bar-inner > button { order: 3; }
+  .agent-identity { flex-basis: 130px; }
+  .agent-identity small { display: none; }
+}
+@container (max-width: 380px) {
+  .agent-identity { flex-basis: 100%; }
+  .agent-actions { margin-left: 0; }
+  .agent-identity strong { flex-shrink: 1; }
+  .agent-options button { padding: 0 4px; }
+}

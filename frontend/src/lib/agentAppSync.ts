@@ -2,6 +2,9 @@
 // or saved, a load test it started, which the Performance Lab follows live, and a workspace it imported.
 import { Events } from '@wailsio/runtime'
 import { saveLastBrokerConnection, upsertBrokerConnectionProfile } from '@/lib/brokerConnections'
+import type { RailItem } from '@/lib/navigation'
+import { isWorkspaceRail } from '@/lib/protocolModules'
+import { flushPendingSaves } from '@/lib/storeSave'
 import { blankRequest, type Collection, type Environment, type HttpMethod, type RequestItem, type TreeNode } from '@/lib/types'
 
 /** DOM events: Broker Studio reloads its profiles, applies a draft, the Performance Lab follows a run. */
@@ -107,6 +110,7 @@ async function applyCollectionsUpsert({ collection: name, request }: Collections
     // A fresh id: the agent's one may already belong to a request of another collection.
     store.addRequest(target.id, null, { ...blank, ...incoming, id: blank.id, type: 'request' })
   }
+  await flushPendingSaves()
   useAppStore.getState().setActiveRail('collections')
 }
 
@@ -144,6 +148,8 @@ async function applyWorkspaceImport(payload: AgentWorkspaceImport): Promise<void
     const incoming = normalizeFlowDefinitions(payload.flows)
     await saveFlowDefinitions(mergeByIdOrName(await loadFlowDefinitions(), incoming))
   }
+  // The agent reads the result back from disk: do not leave it to the autosave delay.
+  await flushPendingSaves()
   useAppStore.getState().setActiveRail('collections')
 }
 
@@ -160,14 +166,39 @@ async function followAgentRun(started: AgentRunStarted): Promise<void> {
   document.dispatchEvent(new CustomEvent(LOADTEST_AGENT_RUN, { detail: started.runId }))
 }
 
-/** Starts listening; returns the disposer. */
-export function startAgentAppSync(): () => void {
-  const offs = [
-    Events.On('broker:agent-draft', (event) => { void applyBrokerDraft(event.data as BrokerAgentDraft) }),
-    Events.On('loadtest:agent-started', (event) => { void followAgentRun(event.data as AgentRunStarted) }),
-    Events.On('database:agent-draft', (event) => { void applyDatabaseDraft(event.data as DatabaseAgentDraft) }),
-    Events.On('collections:agent-upsert', (event) => { void applyCollectionsUpsert(event.data as CollectionsAgentUpsert) }),
-    Events.On('workspace:agent-import', (event) => { void applyWorkspaceImport(event.data as AgentWorkspaceImport) }),
-  ]
+async function openView(view: string): Promise<void> {
+  const [{ useAppStore }, { normalizeRailItem }] = await Promise.all([import('@/stores/app'), import('@/lib/navigation')])
+  const rail = normalizeRailItem(view)
+  if (rail) useAppStore.getState().setActiveRail(rail)
+}
+
+/** Which module shows each event, and so which window must apply it. */
+const AGENT_EVENTS: { name: string; owner: RailItem; apply: (data: unknown) => Promise<void> }[] = [
+  { name: 'broker:agent-draft', owner: 'broker', apply: (data) => applyBrokerDraft(data as BrokerAgentDraft) },
+  { name: 'loadtest:agent-started', owner: 'collections', apply: (data) => followAgentRun(data as AgentRunStarted) },
+  { name: 'database:agent-draft', owner: 'database', apply: (data) => applyDatabaseDraft(data as DatabaseAgentDraft) },
+  { name: 'collections:agent-upsert', owner: 'collections', apply: (data) => applyCollectionsUpsert(data as CollectionsAgentUpsert) },
+  { name: 'workspace:agent-import', owner: 'collections', apply: (data) => applyWorkspaceImport(data as AgentWorkspaceImport) },
+]
+
+const sameModule = (a: RailItem, b: RailItem): boolean => a === b || (isWorkspaceRail(a) && isWorkspaceRail(b))
+
+/** The main window leaves an event to the module's own window, when it has one, and brings that window forward. */
+async function applyInMainWindow(event: (typeof AGENT_EVENTS)[number], data: unknown): Promise<void> {
+  const [{ usePanelWindowsStore }, { focusPanelWindow }] = await Promise.all([import('@/stores/panelWindows'), import('@/lib/panel-windows-api')])
+  const detached = usePanelWindowsStore.getState().detached.find((rail) => sameModule(rail, event.owner))
+  if (detached) await focusPanelWindow(detached)
+  else await event.apply(data)
+}
+
+/** Starts listening; `ownRail` is the module of a detached window. Returns the disposer. */
+export function startAgentAppSync(ownRail?: RailItem): () => void {
+  const offs = ownRail
+    ? AGENT_EVENTS.filter((event) => sameModule(event.owner, ownRail))
+      .map((event) => Events.On(event.name, (message) => { void event.apply(message.data) }))
+    : [
+        Events.On('app:agent-open-view', (event) => { void openView(String(event.data)) }),
+        ...AGENT_EVENTS.map((event) => Events.On(event.name, (message) => { void applyInMainWindow(event, message.data) })),
+      ]
   return () => offs.forEach((off) => off())
 }

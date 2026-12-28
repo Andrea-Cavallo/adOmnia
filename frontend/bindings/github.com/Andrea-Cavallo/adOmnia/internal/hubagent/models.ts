@@ -10,6 +10,46 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as terminal$0 from "../ide/terminal/models.js";
 
 /**
+ * Abilities says what the Agent Workspace may offer for a CLI.
+ */
+export class Abilities {
+    "profiles": Profile[];
+    "model": boolean;
+    "local": boolean;
+    "resumes": boolean;
+
+    /** Creates a new Abilities instance. */
+    constructor($$source: Partial<Abilities> = {}) {
+        if (!("profiles" in $$source)) {
+            this["profiles"] = [];
+        }
+        if (!("model" in $$source)) {
+            this["model"] = false;
+        }
+        if (!("local" in $$source)) {
+            this["local"] = false;
+        }
+        if (!("resumes" in $$source)) {
+            this["resumes"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Abilities instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Abilities {
+        const $$createField0_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("profiles" in $$parsedSource) {
+            $$parsedSource["profiles"] = $$createField0_0($$parsedSource["profiles"]);
+        }
+        return new Abilities($$parsedSource as Partial<Abilities>);
+    }
+}
+
+/**
  * Agent is one CLI of the allowlist; Path is empty when it is not installed.
  */
 export class Agent {
@@ -118,6 +158,37 @@ export class Plan {
 }
 
 /**
+ * Profile is what an agent may do in its folder. Only a CLI with an entry in controls can be held to one.
+ */
+export enum Profile {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * ProfileRead lets the agent read; edits and commands are off.
+     */
+    ProfileRead = "read",
+
+    /**
+     * ProfileWrite lets it edit files in its folder; every command asks first.
+     */
+    ProfileWrite = "write",
+
+    /**
+     * ProfileFull runs edits and commands without asking.
+     */
+    ProfileFull = "full",
+
+    /**
+     * ProfileOwn leaves files and shell to the CLI's own configuration, because adOmnia cannot enforce
+     * them there. The adOmnia tools stay read-only.
+     */
+    ProfileOwn = "own",
+};
+
+/**
  * Request starts an agent. SessionID is an open Code Studio project, empty for adOmnia's own agent
  * folder. The type lives here, not in the root package: the root models load at startup.
  */
@@ -181,8 +252,8 @@ export class Session {
      * Creates a new Session instance from a string or object.
      */
     static createFrom($$source: any = {}): Session {
-        const $$createField0_0 = $$createType0;
-        const $$createField1_0 = $$createType1;
+        const $$createField0_0 = $$createType1;
+        const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("terminal" in $$parsedSource) {
             $$parsedSource["terminal"] = $$createField0_0($$parsedSource["terminal"]);
@@ -195,5 +266,6 @@ export class Session {
 }
 
 // Private type creation functions
-const $$createType0 = terminal$0.TerminalSession.createFrom;
-const $$createType1 = Plan.createFrom;
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = terminal$0.TerminalSession.createFrom;
+const $$createType2 = Plan.createFrom;

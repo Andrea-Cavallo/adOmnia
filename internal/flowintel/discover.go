@@ -1,6 +1,7 @@
 package flowintel
 
 import (
+	"cmp"
 	"encoding/xml"
 	"fmt"
 	"io/fs"
@@ -233,12 +234,6 @@ func flowRelevantFile(rel string) bool {
 }
 
 func applyDeclared(builder *graph.Builder, config Config, methods map[string]javaMethod, byName map[string][]string, discovery *Discovery) {
-	addFlowNode := func(id, kind, label, file string, line int) {
-		if id == "" {
-			return
-		}
-		builder.Node(graph.Node{ID: "flow:" + id, Kind: kind, Label: label, File: file, Line: line})
-	}
 	resolveMethod := func(reference string) string {
 		reference = strings.TrimSpace(reference)
 		if reference == "" {
@@ -263,13 +258,16 @@ func applyDeclared(builder *graph.Builder, config Config, methods map[string]jav
 		}
 		return ""
 	}
+	// Declarations first: a reference to a flow declared later must not fix its name and kind.
 	for _, flow := range config.Flows {
 		kind := graph.KindFlow
 		if flow.Kind == "subflow" {
 			kind = graph.KindSubflow
 		}
+		builder.Node(graph.Node{ID: "flow:" + flow.ID, Kind: kind, Label: cmp.Or(flow.Name, flow.ID), File: flow.File, Line: flow.Line, Attrs: map[string]string{"declared": "true"}})
+	}
+	for _, flow := range config.Flows {
 		flowID := "flow:" + flow.ID
-		builder.Node(graph.Node{ID: flowID, Kind: kind, Label: flow.Name, File: flow.File, Line: flow.Line, Attrs: map[string]string{"declared": "true"}})
 		if method := resolveMethod(flow.Method); method != "" {
 			builder.EdgeWithConfidence(flowID, method, graph.EdgeInvokes, "declared method", graph.ConfidenceDeclared)
 		} else if flow.Method != "" {
@@ -303,7 +301,6 @@ func applyDeclared(builder *graph.Builder, config Config, methods map[string]jav
 			builder.Node(graph.Node{ID: externalID, Kind: graph.KindExternal, Label: external.Name, Attrs: map[string]string{"type": external.Kind, "detail": external.Detail}})
 			builder.EdgeWithConfidence(flowID, externalID, graph.EdgeCallsExt, external.Detail, graph.ConfidenceDeclared)
 		}
-		addFlowNode(flow.ID, kind, flow.Name, flow.File, flow.Line)
 	}
 }
 
@@ -417,7 +414,7 @@ func applyOSGi(builder *graph.Builder, root string, discovery *Discovery) {
 	}
 	typeNodes := make([]graph.Node, 0)
 	for _, node := range builderNodes(builder) {
-		if node.Kind == graph.KindType && node.File != "" {
+		if isJavaType(node) && node.File != "" {
 			typeNodes = append(typeNodes, node)
 		}
 	}
@@ -463,7 +460,7 @@ func applyOSGi(builder *graph.Builder, root string, discovery *Discovery) {
 	// group a trace by bundle without walking the contains edges again.
 	bundleOfType := map[string]string{}
 	for _, node := range builderNodes(builder) {
-		if node.Kind == graph.KindType && node.Attrs["bundle"] != "" {
+		if isJavaType(node) && node.Attrs["bundle"] != "" {
 			bundleOfType[node.ID] = node.Attrs["bundle"]
 		}
 	}
@@ -520,6 +517,9 @@ func applyExtensions(builder *graph.Builder, ws *eclipsepde.Workspace) {
 }
 
 // builderNodes reads the nodes accumulated so far (the Builder has no accessor).
+// isJavaType matches every parsed type: its kind is class, interface, enum… and not KindType.
+func isJavaType(node graph.Node) bool { return strings.HasPrefix(node.ID, "type:") }
+
 func builderNodes(builder *graph.Builder) []graph.Node { return builder.Graph().Nodes }
 
 func flowKindOfAnnotation(annotation string) string {

@@ -631,6 +631,8 @@ export const RU_NAVIGATION_MESSAGES: Record<string, string> = {
   "Focused Tools": "Точечные инструменты",
   "Workspace": "Рабочая область",
   "Versioning": "Контроль версий",
+  "Agent Workspace": "Рабочее пространство агентов",
+  "Agents": "Агенты",
   "Collaboration": "Совместная работа",
   "Development": "Разработка",
   "Customize": "Персонализация",

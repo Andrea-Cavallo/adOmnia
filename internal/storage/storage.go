@@ -51,6 +51,7 @@ var storeBuckets = []string{
 	"aiconnections",      // saved AI connection metadata; API keys live in the OS keyring
 	"airequests",         // saved AI requests; credentials remain in the OS keyring
 	"agentchats",         // agent-mode thread metadata and turns
+	"agentspace",         // Agent Workspace projects, named sessions and the folders chosen by the user
 }
 
 const storagePutMaxBodyBytes = 100 * 1024 * 1024

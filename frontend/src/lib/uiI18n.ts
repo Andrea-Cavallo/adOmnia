@@ -1183,6 +1183,8 @@ export const ITALIAN_NAVIGATION_MESSAGES: Record<string, string> = {
   'Focused Tools': 'Strumenti mirati',
   'Workspace': 'Area di lavoro',
   'Versioning': 'Controllo versione',
+  'Agent Workspace': 'Spazio agenti',
+  'Agents': 'Agenti',
   'Collaboration': 'Collaborazione',
   'Development': 'Sviluppo',
   'Customize': 'Personalizza',

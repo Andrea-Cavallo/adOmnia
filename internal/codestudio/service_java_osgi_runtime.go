@@ -250,7 +250,7 @@ func (s *Service) captureJavaOsgiRuntime(session Session, runtime *osgiRuntime) 
 	}
 	runtime.mu.Unlock()
 
-	if output, err := runtime.ask("startlevel"); err == nil {
+	if output, err := runtime.ask("sl"); err == nil {
 		snapshot.FrameworkStartLevel = eclipsepde.ParseStartLevel(output)
 	} else {
 		snapshot.Problems = append(snapshot.Problems, "startlevel: "+err.Error())

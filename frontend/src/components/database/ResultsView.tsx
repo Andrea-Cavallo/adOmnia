@@ -1,5 +1,6 @@
 import { useRowSelection, RowDetails, type Selection } from './DatabaseTools'
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useSessionViewState } from '@/lib/sessionViewState'
 import { Check, ChevronLeft, ChevronRight, Columns3, Copy, Download, ListTree, Maximize2, Minimize2, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { detectCellType, inferColumnKind, highlightedJson, type DbResult } from './dbShared'
@@ -50,7 +51,7 @@ export function ResultsView({ result, isMongo, error, logs, limit, onExportJson,
   const [mode, setMode] = useState<ResultsMode>('table')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSessionViewState('database.resultSearch', '')
   const [exportMenu, setExportMenu] = useState(false)
   const [columnsMenu, setColumnsMenu] = useState(false)
   const [hiddenColumns, setHiddenColumns] = useState<string[]>([])

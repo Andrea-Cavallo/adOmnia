@@ -84,7 +84,7 @@ func TestCovCLIRuntimeCaptureSnapshot(t *testing.T) {
 		switch command {
 		case "ss":
 			return covCLIConsoleStates(), false
-		case "startlevel":
+		case "sl":
 			return "FrameworkStartLevel: 6\n", false
 		case "services":
 			return "{com.acme.core.api.Service}={service.id=42, service.bundleid=1}\n", false
@@ -281,7 +281,7 @@ func TestCovCLIRuntimeWithFakeConsoleForStartSnapshot(t *testing.T) {
 		switch command {
 		case "ss":
 			return covCLIConsoleStates(), false
-		case "startlevel":
+		case "sl":
 			return "FrameworkStartLevel: 6\n", false
 		default:
 			return "", false

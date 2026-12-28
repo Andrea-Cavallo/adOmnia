@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -25,7 +26,9 @@ const (
 	EventDatabaseAgentDraft = "database:agent-draft"
 	// EventCollectionsAgentUpsert creates or replaces one request in the app's collections.
 	EventCollectionsAgentUpsert = "collections:agent-upsert"
-	maxAgentRunResults          = 20
+	// EventAgentOpenView shows a module, by its name in agentcontrol.AppViews.
+	EventAgentOpenView = "app:agent-open-view"
+	maxAgentRunResults = 20
 )
 
 // agentRunResults remembers the last finished runs, oldest dropped first.
@@ -60,6 +63,10 @@ func (r *agentRunResults) get(id string) (loadtest.Finished, bool) {
 
 type agentLoadTestStart struct {
 	Scenario loadtest.Scenario `json:"scenario"`
+}
+
+type agentOpenView struct {
+	View string `json:"view"`
 }
 
 type agentRunRef struct {
@@ -143,6 +150,13 @@ func (u collectionsAgentUpsert) validate() error {
 
 func agentAppOperations(desktop *application.App, lt *LoadTest) map[string]agentcontrol.Operation {
 	return map[string]agentcontrol.Operation{
+		"open_view": agentcontrol.Typed(func(_ context.Context, _ string, args agentOpenView) (any, error) {
+			if !slices.Contains(agentcontrol.AppViews, args.View) {
+				return nil, errors.New("unknown view")
+			}
+			desktop.Event.Emit(EventAgentOpenView, args.View)
+			return map[string]any{"shown": args.View}, nil
+		}),
 		"loadtest_start": agentcontrol.Typed(func(_ context.Context, _ string, args agentLoadTestStart) (any, error) {
 			id, err := lt.manager.Start(args.Scenario)
 			if err != nil {

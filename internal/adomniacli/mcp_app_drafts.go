@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/docker"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/agentcontrol"
 )
 
 // Tools that change what the open app shows (Database Studio, API collections) through the app lane:
@@ -35,6 +36,9 @@ func mcpAppDraftTools() []mcpTool {
 			"host": str("Server host (default 127.0.0.1)."), "port": map[string]any{"type": "integer", "description": "Server port."},
 			"database": str("Database name."), "user": str("User name."),
 		}, "required": []string{"name", "driver", "port"}}, write},
+		{"app_open_view", "Show a module of the open app", "Show one module of the open adOmnia app to the user. It only changes what is on screen: no request, query or connection is started.", map[string]any{"type": "object", "properties": map[string]any{
+			"view": map[string]any{"type": "string", "enum": agentcontrol.AppViews, "description": "Module to show."},
+		}, "required": []string{"view"}}, map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}},
 		{"app_upsert_request", "Create or update a request in the open app", "Create a request in a collection of the open adOmnia app, or replace the one with the same id (or name and method); a missing collection is created. The user sees it at once in API Core. For a collection folder on disk use collection_upsert_request. Requires --write and the app open.", map[string]any{"type": "object", "properties": map[string]any{
 			"collection": str("Collection name in the app."),
 			"request":    map[string]any{"type": "object", "description": "adOmnia request: name, method and url are required; params, headers, bodies, auth and scripts as in collection_get_request. Use {{variables}}, never literal secrets."},
@@ -43,7 +47,7 @@ func mcpAppDraftTools() []mcpTool {
 }
 
 func appDraftTool(name string) bool {
-	return name == "database_prepare" || name == "app_upsert_request"
+	return name == "app_open_view" || name == "database_prepare" || name == "app_upsert_request"
 }
 
 func (s *mcpServer) callAppDraftTool(name string, raw jsonv1.RawMessage) (string, error) {
@@ -52,6 +56,9 @@ func (s *mcpServer) callAppDraftTool(name string, raw jsonv1.RawMessage) (string
 		return "", fmt.Errorf("invalid arguments: %w", err)
 	}
 	operation := "collections_upsert"
+	if name == "app_open_view" {
+		operation = "open_view"
+	}
 	if name == "database_prepare" {
 		operation = "database_draft"
 		if driver, _ := args["driver"].(string); !slices.Contains(databaseDrivers, driver) {

@@ -77,7 +77,8 @@ import {
   serializeDatabaseConnections,
   sealDatabaseConnection,
 } from './dbSecrets'
-import { useEntityHandoff } from '@/lib/entities/dispatch'
+import { DATABASE_ACTIVITY_INTENT, useEntityHandoff } from '@/lib/entities/dispatch'
+import { useSessionViewState } from '@/lib/sessionViewState'
 import { showEntityNotice } from '@/lib/entities/notice'
 
 function useSharedDatabase() {
@@ -210,7 +211,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
   const [schemaDb, setSchemaDb] = useState('')
   const [schemaLoading, setSchemaLoading] = useState(false)
   const [schemaError, setSchemaError] = useState('')
-  const [schemaSearch, setSchemaSearch] = useState('')
+  const [schemaSearch, setSchemaSearch] = useSessionViewState('database.schemaSearch', '')
   const [createObjectOpen, setCreateObjectOpen] = useState(false)
   const [createObjectName, setCreateObjectName] = useState('')
   const [createObjectError, setCreateObjectError] = useState('')
@@ -583,6 +584,17 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       showEntityNotice(known
         ? `Query from ${ref.label} on "${known.name}". Review it, then run it.`
         : `Query from ${ref.label}. Pick the service's connection, then run it.`, back)
+      return true
+    }
+    if (intent === DATABASE_ACTIVITY_INTENT && typeof payload.sql === 'string') {
+      const owner = connections.find((c) => c.id === payload.connectionId) ?? active
+      // The tab already showing this query is brought back instead of adding a copy.
+      const shown = tabs.find((t) => t.query === payload.sql && t.connectionId === owner.id)
+      const tab = shown ?? { ...blankTab(ref.label, payload.sql), connectionId: owner.id }
+      if (!shown) setTabs((current) => [...current, tab])
+      if (owner.id !== active.id) switchContext(owner.id)
+      setActiveTabId(tab.id)
+      showEntityNotice(`Query of ${ref.label} on "${owner.name}". It was not run again.`)
       return true
     }
     if (intent === 'query') {

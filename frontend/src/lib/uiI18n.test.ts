@@ -173,7 +173,7 @@ describe('stable UI localization', () => {
 
   it('keeps Workspace rail focused on Collaboration after project Git moves into Code Studio', () => {
     const workspace = RAIL_CATEGORIES.find((category) => category.key === 'workspace')
-    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['collab'])
+    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['agents', 'collab'])
     expect(workspace?.groups.some((group) => group.title === 'Customize')).toBe(false)
   })
 

@@ -66,7 +66,7 @@ export interface AppSettings {
     jsonColors?: JsonColors
     profiles?: AppearanceProfile[]
     accentColor?: string
-    /** Second custom color: the Hub's signal (markers, active item, activity bars). Absent = theme red. */
+    /** Second custom color: the Hub's signal (markers, active item, activity bars). Absent = the default green. */
     signalColor?: string
     accentColorPreset: string
     sidebarCollapsed: boolean

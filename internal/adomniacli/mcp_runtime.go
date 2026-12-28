@@ -321,7 +321,7 @@ func (s *mcpServer) captureRuntime(runtime *osgiRuntimeProcess) (*eclipsepde.Run
 		snapshot.StartupMs = runtime.firstState.Sub(runtime.startedAt).Milliseconds()
 	}
 	runtime.mu.Unlock()
-	if output, err := runtime.ask("startlevel"); err == nil {
+	if output, err := runtime.ask("sl"); err == nil {
 		snapshot.FrameworkStartLevel = eclipsepde.ParseStartLevel(output)
 	} else {
 		snapshot.Problems = append(snapshot.Problems, "startlevel: "+err.Error())

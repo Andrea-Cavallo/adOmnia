@@ -96,6 +96,7 @@ func (s *mcpServer) workspaceReadFile(args mcpWorkspaceArgs) (string, error) {
 	if !utf8.Valid(data) {
 		return "", fmt.Errorf("%s is not UTF-8 text (binary file)", args.Path)
 	}
+	s.rememberFile(path, data)
 	return jsonText(map[string]any{
 		"path": filepath.ToSlash(args.Path), "bytes": len(data), "sha256": sha256Bytes(data),
 		"content": string(data),
@@ -118,10 +119,20 @@ func (s *mcpServer) workspaceWriteFile(args mcpWorkspaceArgs) (string, error) {
 	if len(data) > mcpMaxFileBytes {
 		return "", fmt.Errorf("the content is larger than %d bytes", mcpMaxFileBytes)
 	}
+	// Every agent has its own server process: the comparison below is what catches another agent's write.
+	// ponytail: a write landing between comparison and rename is missed; a lock file would close that gap.
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
 	created := false
+	changes := ""
 	if existing, err := os.ReadFile(path); err == nil {
+		if utf8.Valid(existing) {
+			changes = differingBlock(string(existing), args.Content)
+		}
 		if expected := strings.TrimSpace(args.ExpectedSHA256); expected != "" && !strings.EqualFold(expected, sha256Bytes(existing)) {
 			return "", fmt.Errorf("the file changed meanwhile (current sha256 %s)", sha256Bytes(existing))
+		} else if seen := s.readFiles[path]; expected == "" && seen != "" && seen != sha256Bytes(existing) {
+			return "", fileConflict(args.Path, existing, data)
 		}
 	} else if !os.IsNotExist(err) {
 		return "", err
@@ -135,10 +146,11 @@ func (s *mcpServer) workspaceWriteFile(args mcpWorkspaceArgs) (string, error) {
 	if err := writeFileAtomic(path, data, createDirs); err != nil {
 		return "", err
 	}
+	s.setSeen(path, data)
 	s.invalidateWorkspace(root)
 	s.invalidateFlow(root)
 	return jsonText(map[string]any{
-		"path": filepath.ToSlash(args.Path), "bytes": len(data), "sha256": sha256Bytes(data), "created": created,
+		"path": filepath.ToSlash(args.Path), "bytes": len(data), "sha256": sha256Bytes(data), "created": created, "changes": changes,
 	})
 }
 

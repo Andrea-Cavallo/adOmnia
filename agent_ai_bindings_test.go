@@ -59,19 +59,8 @@ func callAIOperation(t *testing.T, directory, operation string, args map[string]
 	return decoded
 }
 
-func TestAIBridgeContextAndConnections(t *testing.T) {
-	seedMainTestWorkspace(t)
-	provider := fakeOpenAIProvider(t)
-	ai := newWiredAIRequests(nil)
-	agent, err := newWiredAgentMode(ai)
-	if err != nil {
-		t.Fatalf("agent mode: %v", err)
-	}
-	// attachDesktop wires the emitter to Wails in production; the bridge test
-	// uses a no-op emitter so turns can run without a desktop application.
-	agent.service.SetEventEmitter(func(event string, payload any) {})
-	directory, _ := startAIBridge(t, ai, agent)
-
+func assertAIContext(t *testing.T, directory string) {
+	t.Helper()
 	ctx := callAIOperation(t, directory, "ai_context", map[string]any{})
 	if ctx["activeWorkspaceId"] != "ws-1" {
 		t.Errorf("activeWorkspaceId = %v, want ws-1", ctx["activeWorkspaceId"])
@@ -88,6 +77,22 @@ func TestAIBridgeContextAndConnections(t *testing.T) {
 	if len(collections) != 2 {
 		t.Errorf("collections = %v, want 2 (API + Sockets)", collections)
 	}
+}
+
+func TestAIBridgeContextAndConnections(t *testing.T) {
+	seedMainTestWorkspace(t)
+	provider := fakeOpenAIProvider(t)
+	ai := newWiredAIRequests(nil)
+	agent, err := newWiredAgentMode(ai)
+	if err != nil {
+		t.Fatalf("agent mode: %v", err)
+	}
+	// attachDesktop wires the emitter to Wails in production; the bridge test
+	// uses a no-op emitter so turns can run without a desktop application.
+	agent.service.SetEventEmitter(func(event string, payload any) {})
+	directory, _ := startAIBridge(t, ai, agent)
+
+	assertAIContext(t, directory)
 
 	// Save a local connection (no keyring involved) through the bridge. Save
 	// replies with the bare connections array, so read it with a raw call.
@@ -249,6 +254,18 @@ func TestAIBridgeContextAndConnections(t *testing.T) {
 	}
 	if len(threadsRaw.([]any)) != 1 {
 		t.Errorf("ai_agent_threads = %d, want 1", len(threadsRaw.([]any)))
+	}
+	// "workspace" is optional everywhere: the default finds what was created in "api".
+	threadsRaw, err = agentcontrol.Call(context.Background(), directory, agentcontrol.Request{
+		Operation: "ai_agent_threads", Arguments: map[string]any{"workspaceId": "ws-1"},
+	})
+	if err != nil || len(threadsRaw.([]any)) != 1 {
+		t.Errorf("ai_agent_threads without workspace = %v, %v", threadsRaw, err)
+	}
+	if _, err := agentcontrol.Call(context.Background(), directory, agentcontrol.Request{
+		Operation: "ai_agent_turn_start", Arguments: map[string]any{"chatId": "missing", "workspaceId": "ws-1", "prompt": "hi"},
+	}); err == nil {
+		t.Error("a turn on an unknown thread must fail at once, not in the background")
 	}
 	if _, err := agentcontrol.Call(context.Background(), directory, agentcontrol.Request{
 		Operation: "ai_agent_thread_delete",

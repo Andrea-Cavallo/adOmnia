@@ -175,7 +175,7 @@ func (m *Manager) startSession(goSessionID, kind, resourceID, title, dir string,
 		return
 	}
 	session := &Session{
-		ID: sessionKey(kind, resourceID), GoSessionID: goSessionID, Service: service, ProjectRoot: root,
+		ID: sessionKey(kind, resourceID), GoSessionID: goSessionID, Service: service, ProjectRoot: root, WorkingDirectory: dir,
 		Kind: kind, ResourceID: resourceID, Title: title, PID: pid, State: state, StartedAt: m.now(),
 	}
 	m.addSessionLocked(session)

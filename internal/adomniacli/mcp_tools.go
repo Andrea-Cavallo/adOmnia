@@ -65,7 +65,7 @@ func mcpTools() []mcpTool {
 			"env":        str("Environment name loaded from environments/<name>.json."),
 			"vars":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Variable overrides."},
 		}), network},
-		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints:[...]} in adOmnia's mock format.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
+		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints: [{method, path: \"/users/:id\", responses: [{status, headers, body, isActive: true, delayMs}]}]}.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
 		{"mock_status", "Mock server status", "Report whether the mock server is running and on which port.", object(map[string]any{}), readOnly},
 		{"mock_hits", "Mock hits", "Return the requests the mock server received (use it to verify what the code under development sent).", object(map[string]any{}), readOnly},
 		{"mock_clear_hits", "Clear mock hits", "Forget the recorded mock hits.", object(map[string]any{}), local},
@@ -235,6 +235,9 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	case "mock_start":
 		if len(args.Config) == 0 {
 			return "", fmt.Errorf("config is required")
+		}
+		if err := checkMockConfig(args.Config); err != nil {
+			return "", err
 		}
 		return s.mock(http.MethodPost, "/mock/start", args.Config)
 	case "mock_status":
@@ -442,4 +445,31 @@ func maskSecrets(value any) any {
 		return out
 	}
 	return value
+}
+
+// checkMockConfig refuses endpoints that could only answer 404: a status or body written on the endpoint
+// itself would be lost without a word.
+func checkMockConfig(raw jsonv1.RawMessage) error {
+	var config struct {
+		Endpoints []struct {
+			Method    string `json:"method"`
+			Path      string `json:"path"`
+			Responses []struct {
+				IsActive bool `json:"isActive"`
+			} `json:"responses"`
+		} `json:"endpoints"`
+	}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return fmt.Errorf("invalid mock config: %w", err)
+	}
+	for _, endpoint := range config.Endpoints {
+		active := false
+		for _, response := range endpoint.Responses {
+			active = active || response.IsActive
+		}
+		if !active {
+			return fmt.Errorf(`endpoint %s %s has no active response: use responses: [{"status": 200, "body": "…", "isActive": true}]`, endpoint.Method, endpoint.Path)
+		}
+	}
+	return nil
 }

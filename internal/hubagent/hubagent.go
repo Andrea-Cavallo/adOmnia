@@ -66,6 +66,16 @@ func Detect() []Agent {
 	return agents
 }
 
+// Locate returns the executable of agentID, empty when it is unknown or not installed.
+func Locate(agentID string) string {
+	for _, agent := range specs {
+		if agent.id == agentID {
+			return agent.find()
+		}
+	}
+	return ""
+}
+
 // launch is what wiring an agent needs: the MCP server command and adOmnia's folder for session files.
 type launch struct {
 	server []string
@@ -88,7 +98,8 @@ func NewPlan(agentID, adomnia, workspace, folder string, write bool) (Plan, erro
 	return Plan{}, fmt.Errorf("unknown agent %q", agentID)
 }
 
-func (a spec) plan(executable, adomnia, workspace, folder string, write bool) (Plan, error) {
+// plan connects the agent to `adomnia mcp`; extra are more arguments for that server.
+func (a spec) plan(executable, adomnia, workspace, folder string, write bool, extra ...string) (Plan, error) {
 	access := "--read-only"
 	if write {
 		access = "--write"
@@ -96,12 +107,12 @@ func (a spec) plan(executable, adomnia, workspace, folder string, write bool) (P
 	plan := Plan{Agent: a.id, Name: a.name, Workspace: workspace, Write: write, Executable: executable, Arguments: slices.Clone(a.arguments), Environment: map[string]string{}}
 	if a.wire != nil {
 		plan.Connected = true
-		if err := a.wire(&plan, launch{server: []string{adomnia, "mcp", "--workspace", workspace, access}, folder: folder}); err != nil {
+		if err := a.wire(&plan, launch{server: append([]string{adomnia, "mcp", "--workspace", workspace, access}, extra...), folder: folder}); err != nil {
 			return Plan{}, err
 		}
 	} else {
 		// Without --workspace: this text stays in the agent's configuration for every project.
-		config, err := a.setup([]string{adomnia, "mcp", access})
+		config, err := a.setup(append([]string{adomnia, "mcp", access}, extra...))
 		if err != nil {
 			return Plan{}, err
 		}

@@ -12,7 +12,7 @@
   --hub-surface-hover: color-mix(in srgb, var(--hub-ink) 10%, var(--hub-bg));
   --hub-accent: var(--color-accent);
   /* Second custom color (Custom > Signal color); set inline from settings. */
-  --hub-signal: #ED121C;
+  --hub-signal: #22C55E;
   --hub-mono: 'Geist Mono', var(--font-mono);
   --hub-dots: Doto, var(--font-mono);
   --hub-rail: 64px;

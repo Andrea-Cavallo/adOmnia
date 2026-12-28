@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -121,6 +122,13 @@ func (s *mcpServer) collectionUpsertRequest(requested, folderPath string, raw js
 	var request requestcontract.Request
 	if err := json.Unmarshal(raw, &request); err != nil {
 		return "", fmt.Errorf("invalid request: %w", err)
+	}
+	// It would be lost without a word.
+	var misplaced struct {
+		Body any `json:"body"`
+	}
+	if err := json.Unmarshal(raw, &misplaced); err != nil || misplaced.Body != nil {
+		return "", errors.New(`request.body does not exist: use bodies, such as [{"type": "raw", "raw": "{\"id\": 1}"}]`)
 	}
 	request.ID = strings.TrimSpace(request.ID)
 	request.Method = strings.ToUpper(strings.TrimSpace(request.Method))

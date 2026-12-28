@@ -60,10 +60,10 @@ Bundle-Version: 1.0.0
 1	ACTIVE      com.acme.core_1.0.0
 2	INSTALLED   com.acme.broken_1.0.0`
 	listener := fakeConsole(t, map[string]string{
-		"ss":         states,
-		"startlevel": "StartLevel: 4",
-		"services":   "{com.acme.core.api.Service}={service.id=42, service.bundleid=1, service.scope=bundle}",
-		"diag 2":     `Missing Constraint: Require-Bundle: com.acme.core; bundle-version="[2.0.0,3.0.0)"`,
+		"ss":       states,
+		"sl":       "StartLevel: 4",
+		"services": "{com.acme.core.api.Service}={service.id=42, service.bundleid=1, service.scope=bundle}",
+		"diag 2":   `Missing Constraint: Require-Bundle: com.acme.core; bundle-version="[2.0.0,3.0.0)"`,
 	})
 
 	service := NewService(&memoryStore{}, nil)

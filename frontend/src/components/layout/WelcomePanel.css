@@ -127,7 +127,7 @@
 .hub-live + .hub-sync { margin-left: 0; }
 .hub-sync svg { width: 16px; height: 16px; }
 .hub-sync[data-ok=true] svg { color: var(--color-success); }
-.hub-sync[data-ok=false] svg { color: var(--hub-signal); }
+.hub-sync[data-ok=false] svg { color: var(--color-error); }
 
 /* Metrics: big numbers, small captions, no dividers. */
 .hub-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; align-items: start; }

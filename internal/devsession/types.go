@@ -51,10 +51,11 @@ type Pause struct {
 
 // Session is one running Go service owned by a gO project.
 type Session struct {
-	ID          string `json:"id"`
-	GoSessionID string `json:"goSessionId"`
-	Service     string `json:"service"`
-	ProjectRoot string `json:"projectRoot"`
+	ID               string `json:"id"`
+	GoSessionID      string `json:"goSessionId"`
+	Service          string `json:"service"`
+	ProjectRoot      string `json:"projectRoot"`
+	WorkingDirectory string `json:"workingDirectory,omitempty"`
 	// Kind is "run" (go run / binary) or "debug" (Delve).
 	Kind string `json:"kind"`
 	// ResourceID is the gO run id or debug id.

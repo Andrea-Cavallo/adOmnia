@@ -15,6 +15,7 @@ const DetachedCodeStudioWindow = React.lazy(() =>
     default: module.DetachedCodeStudioWindow,
   })),
 )
+const AgentWindow = React.lazy(() => import('./components/agents/AgentWindow').then((module) => ({ default: module.AgentWindow })))
 const DetachedStudioToolWindow = React.lazy(() =>
   import('./components/code-studio/DetachedStudioToolWindow').then((module) => ({ default: module.DetachedStudioToolWindow })),
 )
@@ -124,6 +125,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <Suspense fallback={<div className="h-screen w-screen bg-surface-0" />}>
       {new URLSearchParams(window.location.search).get('window') === 'studio-tool'
         ? <DetachedStudioToolWindow />
+        : new URLSearchParams(window.location.search).get('window') === 'agent'
+        ? <AgentWindow />
         : new URLSearchParams(window.location.search).get('window') === 'api-request'
         ? <DetachedRequestWindow />
         : new URLSearchParams(window.location.search).get('window') === 'swagger-editor'

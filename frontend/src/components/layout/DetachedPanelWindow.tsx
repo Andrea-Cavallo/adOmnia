@@ -8,6 +8,7 @@ import { TitlebarWindowControls, useWindowTitlebar } from '@/components/layout/T
 import { useAppInit } from '@/hooks/useAppInit'
 import { useAppearance } from '@/hooks/useAppearance'
 import { useWorkspaceHydration } from '@/hooks/useWorkspaceHydration'
+import { startAgentAppSync } from '@/lib/agentAppSync'
 import type { RailItem } from '@/lib/navigation'
 import { closeAfterSavingOnRequest, closePanelWindow } from '@/lib/panel-windows-api'
 import { startModuleActionListener, useModuleEpoch } from '@/lib/moduleRouting'
@@ -40,6 +41,8 @@ export function DetachedPanelWindow({ rail }: { rail: RailItem }) {
   const showSidebar = isWorkspaceRail(rail) && hydrated && !sidebarCollapsed
   // Links from the code (Code Studio, other windows) reach this module here.
   useEffect(() => { startModuleActionListener() }, [])
+  // What an agent prepares for this module must show here, not in the main window.
+  useEffect(() => startAgentAppSync(rail), [rail])
   // Closing (X, Bring back, or quitting adOmnia) first writes the edits still queued here.
   useEffect(() => closeAfterSavingOnRequest(rail), [rail])
 
