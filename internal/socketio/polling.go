@@ -24,7 +24,11 @@ func pollingHandshake(s *session, transport *http.Transport) (OpenData, *Handsha
 
 	requestCtx, cancel := context.WithTimeout(s.ctx, s.handshakeTimeout())
 	defer cancel()
-	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, pollingURL.String(), nil)
+	target := pollingURL.String()
+	if !targetURLPattern.MatchString(target) {
+		return OpenData{}, nil, errInvalidTargetURL
+	}
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, target, nil)
 	if err != nil {
 		return OpenData{}, nil, errors.New(s.redactor.text(err.Error()))
 	}

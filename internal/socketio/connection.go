@@ -95,7 +95,11 @@ func (m *Manager) openConnection(s *session) (*connection, *Handshake, error) {
 
 	dialCtx, cancel := context.WithTimeout(s.ctx, s.handshakeTimeout())
 	defer cancel()
-	socket, response, err := dialer.DialContext(dialCtx, wsURL.String(), s.headers)
+	target := wsURL.String()
+	if !targetURLPattern.MatchString(target) {
+		return nil, s.handshake(wsURL, nil), errInvalidTargetURL
+	}
+	socket, response, err := dialer.DialContext(dialCtx, target, s.headers)
 	if err != nil {
 		handshake := s.handshake(wsURL, response)
 		if response != nil && response.Body != nil {
