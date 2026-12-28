@@ -78,7 +78,7 @@ var definitions = []definition{
 		manifests: []string{"build.zig"},
 		test:      &tester{command: "zig", args: []string{"build", "test"}, parser: newZigParser}},
 	{id: "blood", name: "Blood", editor: "blood", extensions: same("blood", ".blood"),
-		servers: one("blood", "lsp"), hint: "install Blood from https://blood-lang.org: the language server is part of `blood`", native: true,
+		servers: one("blood", "lsp"), hint: "run `curl -fsSL https://blood-lang.org/install.sh | sh` (Windows: install.ps1 from github.com/anomalyco/blood); the language server is `blood lsp`, found in ~/.blood/bin", native: true,
 		manifests: []string{"package.blood"},
 		test:      &tester{command: "blood", args: []string{"--json", "test"}, parser: newBloodParser, rerun: rerunBlood}},
 	{id: "perl", name: "Perl", editor: "perl", extensions: same("perl", ".pl", ".pm"),
