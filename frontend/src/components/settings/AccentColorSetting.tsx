@@ -3,12 +3,12 @@ import { useSettingsStore } from '@/stores/settings'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { validAccent } from '@/lib/accentPalette'
 
-/** Default Hub signal red, used while no signal color is chosen. */
-export const DEFAULT_SIGNAL_COLOR = '#ED121C'
+/** Default Hub signal green, used while no signal color is chosen. */
+export const DEFAULT_SIGNAL_COLOR = '#22C55E'
 
 const PRESETS = {
   accentColor: ['#7DD3FC', '#34D399', '#A78BFA', '#F472B6', '#FB923C', '#FACC15'],
-  signalColor: [DEFAULT_SIGNAL_COLOR, '#F97316', '#FACC15', '#22C55E', '#3B82F6', '#D946EF'],
+  signalColor: [DEFAULT_SIGNAL_COLOR, '#ED121C', '#F97316', '#FACC15', '#3B82F6', '#D946EF'],
 }
 
 const COPY = {

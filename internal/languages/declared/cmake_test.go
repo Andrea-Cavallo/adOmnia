@@ -125,7 +125,7 @@ func TestCMakeCompilersSkipsMSVC(t *testing.T) {
 }
 
 func TestRealCMakeBuildRun(t *testing.T) {
-	needTools(t, "cmake", "ninja", "make", "c++")
+	needTools(t, "cmake", "ninja", "c++")
 	root, unit := writeBilling(t)
 	cache := t.TempDir()
 	for _, name := range []string{"LocalAppData", "XDG_CACHE_HOME", "HOME"} {

@@ -40,7 +40,7 @@ func interesting(rel string) bool {
 		return false
 	}
 	switch path.Ext(base) {
-	case ".go", ".java", ".py", ".rs", ".cs", ".php", ".rb", ".ex", ".swift", ".proto", ".wsdl", ".yaml", ".yml", ".json", ".sql":
+	case ".go", ".java", ".py", ".rs", ".cs", ".php", ".rb", ".ex", ".swift", ".blood", ".proto", ".wsdl", ".yaml", ".yml", ".json", ".sql":
 		return true
 	}
 	return false
@@ -91,7 +91,7 @@ func detectFile(rel string, data []byte, env map[string]string, hints AdapterHin
 	case strings.HasSuffix(base, ".rs"):
 		out = append(out, detectRustFile(rel, data)...)
 	case strings.HasSuffix(base, ".cs"), strings.HasSuffix(base, ".php"), strings.HasSuffix(base, ".rb"),
-		strings.HasSuffix(base, ".ex"), strings.HasSuffix(base, ".swift"):
+		strings.HasSuffix(base, ".ex"), strings.HasSuffix(base, ".swift"), strings.HasSuffix(base, ".blood"):
 		out = append(out, detectDeclaredFile(rel, data)...)
 	case base == "config.toml":
 		add(detectCargoConfig(rel, data), nil)

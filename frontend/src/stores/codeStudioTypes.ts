@@ -149,6 +149,8 @@ export interface GoIDEState {
   /** Hide All Tool Windows: chiude Project, Structure e il pannello in basso; di nuovo li ripristina com'erano. */
   toggleEditorMaximized: () => void
   clearError: () => void
+  /** Ultimo avvio fallito prima di partire; vale finché `message` è ancora l'errore mostrato. */
+  failedRun: { message: string; retry: () => Promise<void> } | null
 }
 
 export interface GoIDESessionViewExtension {

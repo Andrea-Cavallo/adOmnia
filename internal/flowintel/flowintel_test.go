@@ -3,6 +3,7 @@ package flowintel
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -183,6 +184,24 @@ func TestImpactUpstreamAndExplain(t *testing.T) {
 	}
 	if len(explanation.Incoming) == 0 {
 		t.Fatalf("no incoming edges: %+v", explanation)
+	}
+	// A class is reached through its methods, and its bundle is part of the impact.
+	impact, err = index.Impact("com.acme.payments.Ledger", 5)
+	if err != nil || len(impact.Flows) == 0 || !slices.Contains(impact.Bundles, "com.acme.payments") {
+		t.Fatalf("class impact = %+v, %v", impact, err)
+	}
+}
+
+func TestDeclaredFlowKeepsItsNameWhenReferencedFirst(t *testing.T) {
+	root := t.TempDir()
+	writeFlowFile(t, root, ConfigFile, `{"version":1,"flows":[{"id":"pay","name":"Payment","subflows":["auth"]},{"id":"auth","name":"Authorize","kind":"subflow"}]}`)
+	discovery, err := Discover(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	explanation, err := NewIndex(discovery).Explain("pay")
+	if err != nil || len(explanation.Outgoing) != 1 || !strings.HasPrefix(explanation.Outgoing[0].Why, "Payment flows-to Authorize") {
+		t.Fatalf("explanation = %+v, %v", explanation, err)
 	}
 }
 

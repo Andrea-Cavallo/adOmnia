@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -271,15 +270,15 @@ func contextDescriptor(webapp string, classes []string, major int) string {
 	var builder strings.Builder
 	builder.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	builder.WriteString(`<!-- Written by adOmnia for this run: the project is published in place. -->` + "\n")
-	builder.WriteString(`<Context docBase="` + html.EscapeString(webapp) + `" reloadable="true">` + "\n")
+	builder.WriteString(`<Context docBase="` + xmlAttribute(webapp) + `" reloadable="true">` + "\n")
 	switch {
 	case len(classes) == 0:
 	case major > 0 && major < 8:
-		builder.WriteString(`  <Loader className="org.apache.catalina.loader.VirtualWebappLoader" virtualClasspath="` + html.EscapeString(strings.Join(classes, ";")) + `"/>` + "\n")
+		builder.WriteString(`  <Loader className="org.apache.catalina.loader.VirtualWebappLoader" virtualClasspath="` + xmlAttribute(strings.Join(classes, ";")) + `"/>` + "\n")
 	default:
 		builder.WriteString("  <Resources>\n")
 		for _, folder := range classes {
-			builder.WriteString(`    <PreResources className="org.apache.catalina.webresources.DirResourceSet" base="` + html.EscapeString(folder) + `" webAppMount="/WEB-INF/classes"/>` + "\n")
+			builder.WriteString(`    <PreResources className="org.apache.catalina.webresources.DirResourceSet" base="` + xmlAttribute(folder) + `" webAppMount="/WEB-INF/classes"/>` + "\n")
 		}
 		builder.WriteString("  </Resources>\n")
 	}

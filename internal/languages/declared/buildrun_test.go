@@ -39,8 +39,13 @@ func fakeToolchain(t *testing.T, tools ...string) {
 	}
 }
 
+// scriptOf is the generated script a spec runs: cmd.exe starts it directly, sh takes it as argument.
+func scriptOf(spec run.CommandSpec) string {
+	return append([]string{spec.Executable}, spec.Arguments...)[len(spec.Arguments)]
+}
+
 func TestBuildRunCompilesLegacyCAndRunsIt(t *testing.T) {
-	fakeToolchain(t, "clang", "make")
+	fakeToolchain(t, "clang")
 	root := t.TempDir()
 	writeProjectFile(t, root, "hello.c", "main() { return 0; }\n")
 
@@ -51,29 +56,20 @@ func TestBuildRunCompilesLegacyCAndRunsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if spec.Executable != "/usr/bin/make" || len(spec.Arguments) != 3 || spec.Arguments[0] != "-f" || spec.Arguments[2] != "run" {
-		t.Fatalf("make command = %+v", spec)
-	}
 	if !strings.Contains(spec.DisplayCommand, "/usr/bin/clang") || !strings.Contains(spec.DisplayCommand, "&&") {
 		t.Fatalf("display command = %q", spec.DisplayCommand)
 	}
-	content, err := os.ReadFile(spec.Arguments[1])
+	content, err := os.ReadFile(scriptOf(spec))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(content), "-Wno-implicit-int") {
 		t.Fatalf("legacy C needs -Wno-implicit-int:\n%s", content)
 	}
-	if strings.Count(string(content), "\n\t") != 2 {
-		t.Fatalf("make must compile and then run:\n%s", content)
-	}
-	if strings.Count(string(content), "\n\t@") != 2 {
-		t.Fatalf("generated recipes must not echo commands already shown in execution details:\n%s", content)
-	}
 }
 
 func TestBuildRunGathersTheFolderSourcesOfACppProgram(t *testing.T) {
-	fakeToolchain(t, "g++", "make")
+	fakeToolchain(t, "g++")
 	root := t.TempDir()
 	writeProjectFile(t, root, "main.cpp", "int main() { return 0; }\n")
 	writeProjectFile(t, root, "stock.cpp", "int stock() { return 1; }\n")
@@ -86,7 +82,7 @@ func TestBuildRunGathersTheFolderSourcesOfACppProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content, err := os.ReadFile(spec.Arguments[1])
+	content, err := os.ReadFile(scriptOf(spec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +95,7 @@ func TestBuildRunGathersTheFolderSourcesOfACppProgram(t *testing.T) {
 }
 
 func TestBuildRunKeepsSeparateProgramsApart(t *testing.T) {
-	fakeToolchain(t, "g++", "make")
+	fakeToolchain(t, "g++")
 	root := t.TempDir()
 	writeProjectFile(t, root, "one.cpp", "int main() { return 0; }\n")
 	writeProjectFile(t, root, "two.cpp", "int main() { return 1; }\n")
@@ -111,21 +107,21 @@ func TestBuildRunKeepsSeparateProgramsApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	content, _ := os.ReadFile(spec.Arguments[1])
+	content, _ := os.ReadFile(scriptOf(spec))
 	if strings.Contains(string(content), "two.cpp") {
 		t.Fatalf("two programs in one folder must not be compiled together:\n%s", content)
 	}
 }
 
-func TestBuildRunNeedsMakeAndASource(t *testing.T) {
-	fakeToolchain(t, "clang")
+func TestBuildRunNeedsACompilerAndASource(t *testing.T) {
+	fakeToolchain(t)
 	root := t.TempDir()
 	writeProjectFile(t, root, "hello.c", "main() { return 0; }\n")
 	adapter := nativeAdapterFor(t, "cpp")
 
 	if _, err := adapter.CommandSpec(run.Request{Kind: KindBuildRun, Root: root, WorkingDirectory: root,
-		LanguageOptions: []byte(`{"source":"hello.c"}`)}); err == nil || !strings.Contains(err.Error(), "make") {
-		t.Fatalf("missing make must be explained: %v", err)
+		LanguageOptions: []byte(`{"source":"hello.c"}`)}); err == nil || !strings.HasPrefix(err.Error(), "clang is not on PATH") {
+		t.Fatalf("missing compiler must be explained: %v", err)
 	}
 	if _, err := adapter.CommandSpec(run.Request{Kind: KindBuildRun, Root: root, WorkingDirectory: root,
 		LanguageOptions: []byte(`{}`)}); err == nil {

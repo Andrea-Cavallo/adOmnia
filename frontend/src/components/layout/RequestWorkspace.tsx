@@ -15,7 +15,7 @@ import { openDroppedRequests } from '@/components/collections/useTreeInteraction
 import { LoadTestDrawer } from '@/components/loadtest/LoadTestDrawer'
 import { executeRequest } from '@/lib/executeRequest'
 import { uid, type EnvVariable, type RequestItem, type Tab } from '@/lib/types'
-import type { TabViewState } from '@/stores/tabs'
+
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
 import { cn } from '@/lib/utils'
@@ -27,8 +27,8 @@ import { appendMockEndpoints, createMockEndpointFromRequest } from '@/lib/mockEn
 import { DropToast } from '@/components/layout/DropToast'
 import type { DropFeedback } from '@/hooks/useFileDrop'
 import { useUiTranslation } from '@/lib/uiI18n'
-import { DetachRequest } from '@/wailsjs/go/main/App'
-import { EventsOn } from '@/wailsjs/runtime/runtime'
+import { detachApiTab } from '@/lib/requestWindow'
+
 import { useWorkspaceHydration } from '@/hooks/useWorkspaceHydration'
 import { useFlowRecorderStore } from '@/stores/flowRecorder'
 import { createRecordedFlowDefinition, saveFlowDefinitions } from '@/lib/flowStorage'
@@ -79,17 +79,6 @@ export type RequestWorkspaceProps = {
    * so each one must know its own module instead of reading the active rail.
    */
   rail?: RailItem
-}
-
-export type RequestWindowSession = {
-  tabId: string
-  snapshot: string
-}
-
-export type RequestWindowSnapshot = {
-  tab: Tab
-  viewState?: TabViewState
-  environmentId?: string | null
 }
 
 /** Renders a rail tool inside the tab workspace instead of the request UI. */
@@ -152,8 +141,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const markClean = useTabsStore((s) => s.markClean)
   const updateViewState = useTabsStore((s) => s.updateViewState)
   const detachedTabIds = useTabsStore((s) => s.detachedTabIds)
-  const setDetached = useTabsStore((s) => s.setDetached)
-  const replaceTabSnapshot = useTabsStore((s) => s.replaceTabSnapshot)
   const updateCollectionRequest = useCollectionsStore((s) => s.updateRequest)
   const deleteCollectionNode = useCollectionsStore((s) => s.deleteNode)
   const collections = useCollectionsStore((s) => s.collections)
@@ -202,7 +189,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   const environments = useEnvironmentsStore((s) => s.environments)
   const activeEnvId = useEnvironmentsStore((s) => s.activeEnvId)
-  const setActiveEnv = useEnvironmentsStore((s) => s.setActiveEnv)
   const updateVariables = useEnvironmentsStore((s) => s.updateVariables)
   const getResolvedVars = useEnvironmentsStore((s) => s.getResolvedVars)
   const setActiveRail = useAppStore((s) => s.setActiveRail)
@@ -258,47 +244,13 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const detachTab = useCallback(async (tabId: string) => {
     const tab = useTabsStore.getState().tabs.find((candidate) => candidate.id === tabId)
     if (!tab || detachedTabIds[tabId]) return
-    const snapshot = JSON.stringify({
-      tab,
-      viewState: useTabsStore.getState().getViewState(tabId),
-      environmentId: useEnvironmentsStore.getState().activeEnvId,
-    })
-    await DetachRequest(tabId, snapshot, tab.request.name || tab.request.url || tr('API Request'))
-    setDetached(tabId, true)
+    await detachApiTab(tabId, false, tr('API Request'))
     if (useTabsStore.getState().activeTabId === tabId) {
       const nextTab = moduleTabs.find((candidate) => candidate.id !== tabId && !detachedTabIds[candidate.id])
       if (nextTab) setActiveTab(nextTab.id)
     }
-  }, [detachedTabIds, moduleTabs, setActiveTab, setDetached, tr])
+  }, [detachedTabIds, moduleTabs, setActiveTab, tr])
 
-  // The main window remains the coordinator while a native request window is
-  // open. It receives fresh snapshots and restores the same tab on attach or
-  // native close, without creating a second request model.
-  useEffect(() => {
-    if (standaloneTabId) return
-    const applySnapshot = (value: unknown, restoreToMain: boolean) => {
-      const session = value as RequestWindowSession
-      if (!session?.tabId || typeof session.snapshot !== 'string') return
-      try {
-        const snapshot = JSON.parse(session.snapshot) as RequestWindowSnapshot
-        if (!snapshot?.tab?.id) return
-        replaceTabSnapshot(snapshot.tab, snapshot.viewState)
-        if (restoreToMain) {
-          if ('environmentId' in snapshot) setActiveEnv(snapshot.environmentId ?? null)
-          setDetached(session.tabId, false)
-          setActiveTab(session.tabId)
-        }
-      } catch {
-        // An invalid detached snapshot must not disturb the main workspace.
-      }
-    }
-    const offUpdated = EventsOn('request-window:updated', (value) => applySnapshot(value, false))
-    const offAttached = EventsOn('request-window:attached', (value) => applySnapshot(value, true))
-    return () => {
-      offUpdated()
-      offAttached()
-    }
-  }, [replaceTabSnapshot, setActiveEnv, setActiveTab, setDetached, standaloneTabId])
   const [paramIssues, setParamIssues] = useState<RequestParamIssue[]>([])
   const [deleteRequestTarget, setDeleteRequestTarget] = useState<{
     requestId: string

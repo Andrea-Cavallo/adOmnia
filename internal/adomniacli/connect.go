@@ -42,5 +42,15 @@ func AgentConfigs(executable string, write bool) []AgentConfig {
 		{ID: "cursor", Client: "Cursor / Windsurf / Cline", Where: "~/.cursor/mcp.json (or the client's MCP settings).", Kind: "file", Text: jsonConfig("mcpServers")},
 		{ID: "vscode", Client: "VS Code (Copilot agent)", Where: ".vscode/mcp.json in the workspace, or the user mcp.json.", Kind: "file", Text: jsonConfig("servers")},
 		{ID: "codex", Client: "Codex CLI", Where: "~/.codex/config.toml", Kind: "file", Text: fmt.Sprintf("[mcp_servers.adomnia]\ncommand = '%s'\nargs = [%s]\n", executable, strings.Join(quoted, ", "))},
+		{ID: "opencode", Client: "OpenCode", Where: "~/.config/opencode/opencode.json (merge with what is there).", Kind: "file", Text: OpenCodeConfig(append([]string{executable}, args...))},
 	}
+}
+
+// OpenCodeConfig is the OpenCode configuration that starts command as the adomnia MCP server.
+func OpenCodeConfig(command []string) string {
+	data, err := json.Marshal(map[string]any{"mcp": map[string]any{"adomnia": map[string]any{"type": "local", "command": command, "enabled": true}}}, json.Deterministic(true), jsontext.WithIndent("  "))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }

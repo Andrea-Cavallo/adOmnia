@@ -76,6 +76,7 @@ export const FEATURE_REGISTRY: FeatureDef[] = [
 
   { id: 'collab', title: 'Live Collaboration', group: 'Workspace', keywords: 'collaboration share invite lan team pair live session collection request environment', maturity: 'advanced' },
   { id: 'codestudio', title: 'Code Studio', group: 'Workspace', keywords: 'code studio ide editor project module workspace development run debug test go golang java python rust node typescript', maturity: 'core', railLabel: 'Code Studio' },
+  { id: 'agents', title: 'Agent Workspace', group: 'Workspace', keywords: 'agents agent ai claude codex opencode local model ollama session project terminal parallel mcp', maturity: 'core', railLabel: 'Agents' },
   { id: 'workspace', title: 'Workspace Settings', group: 'Workspace', keywords: 'workspace import export settings local file', maturity: 'advanced' },
   { id: 'themes', title: 'Themes', group: 'Workspace', keywords: 'theme skin appearance colors design', maturity: 'advanced' },
   { id: 'templates', title: 'Templates', group: 'Workspace', keywords: 'templates snippets reusable workspace', maturity: 'advanced' },
@@ -136,6 +137,7 @@ export const RAIL_CATEGORIES: FeatureRailCategory[] = [
   {
     key: 'workspace', label: 'Workspace', code: 'WORK',
     groups: [
+      { title: 'Agents', items: [{ id: 'agents' }] },
       { title: 'Collaboration', items: ['collab'].map((id) => ({ id: id as RailItem })) },
     ],
   },

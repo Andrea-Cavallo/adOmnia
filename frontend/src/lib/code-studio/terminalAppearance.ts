@@ -23,3 +23,9 @@ export function terminalAppearance(value?: Partial<TerminalAppearance> | null): 
     cursorStyle: value?.cursorStyle === 'block' || value?.cursorStyle === 'underline' ? value.cursorStyle : 'bar',
     cursorBlink: typeof value?.cursorBlink === 'boolean' ? value.cursorBlink : d.cursorBlink }
 }
+
+/** On Windows ConPTY redraws its own screen after a resize: without this, rows brought back from the
+ *  scrollback by a taller terminal are overwritten and lost. 21376 is the first build that reflows lines. */
+export function terminalPlatform(platform = typeof navigator === 'undefined' ? '' : navigator.platform): { windowsPty?: { backend: 'conpty'; buildNumber: number } } {
+  return /win/i.test(platform) ? { windowsPty: { backend: 'conpty', buildNumber: 21376 } } : {}
+}

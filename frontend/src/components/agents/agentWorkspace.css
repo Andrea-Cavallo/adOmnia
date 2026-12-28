@@ -1,0 +1,72 @@
+.aw-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  container-type: inline-size;
+  color: var(--color-text-1);
+  --aw-wash: color-mix(in srgb, currentColor 6%, transparent);
+}
+.aw-side, .aw-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.aw-side {
+  width: clamp(196px, 16.5cqw, 244px);
+  flex: none;
+  padding: 8px;
+  background: var(--color-surface-1);
+  border-right: 1px solid var(--color-border-1);
+  font-size: 13px;
+}
+.aw-head, .aw-head button, .aw-meta, .aw-search, .aw-resume, .aw-toolbar { display: flex; align-items: center; gap: 7px; }
+.aw-head { padding: 1px 5px 4px; }
+.aw-head strong { font-weight: 600; letter-spacing: -.02em; }
+.aw-head span { font: 11px var(--font-mono); color: var(--color-text-3); }
+.aw-head button { margin-left: auto; font-size: 12px; padding: 4px; border-radius: 6px; }
+.aw-head button:hover { background: var(--aw-wash); }
+.aw-search { padding: 5px; color: var(--color-text-3); border-bottom: 1px solid var(--color-border-1); margin-bottom: 6px; }
+.aw-search input { min-width: 0; width: 100%; color: var(--color-text-1); background: transparent; font-size: 12px; }
+.aw-search:focus-within { border-color: var(--color-accent); }
+.aw-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.aw-history { flex: 0 1 auto; max-height: 36%; }
+.aw-sessions { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--color-border-1); }
+.aw-list button, .aw-resume { padding: 5px 7px; border-radius: 5px; text-align: left; }
+.aw-list button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.aw-list button:hover, .aw-sessions button:hover, .aw-resume { background: var(--aw-wash, var(--color-surface-2)); }
+.aw-list button[aria-current=true] { background: color-mix(in srgb, var(--color-text-1) 10%, transparent); }
+.aw-meta, .aw-list small, .aw-list p { color: var(--color-text-3); font-size: 11.5px; }
+.aw-meta time { margin-left: auto; white-space: nowrap; }
+.aw-folder + .aw-folder { margin-top: 4px; }
+.aw-list .aw-folder-head, .aw-list .aw-agent { align-items: center; gap: 6px; height: 30px; padding: 0 5px; }
+.aw-list .aw-folder-head { grid-template-columns: 12px 14px minmax(0, 1fr) auto; color: var(--color-text-2); font-size: 12px; }
+.aw-folder-head[aria-expanded=true] svg:first-child { transform: rotate(90deg); }
+.aw-folder-head span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.aw-list .aw-agent { grid-template-columns: 20px minmax(0, 1fr) auto; padding-inline: 18px 9px; }
+.aw-agent b { border-radius: 4px; background: var(--aw-wash); font: 600 10px/18px var(--font-mono); color: var(--color-text-2); text-align: center; }
+.aw-agent .aw-state { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--color-text-4); }
+.aw-state::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.aw-agent .aw-state[data-live=true], .aw-agent .aw-state[data-state=completed] { color: var(--color-success); }
+.aw-agent .aw-state[data-state=waiting] { color: var(--color-warning); }
+.aw-agent .aw-state[data-state=error] { color: var(--color-error); }
+.aw-list p { padding: 12px; }
+.aw-list strong, .aw-meta, .aw-list small, .aw-toolbar > strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.aw-list strong { font-size: 12px; font-weight: 500; }
+.aw-list button:focus-visible { outline: 1px solid var(--color-accent); outline-offset: -2px; }
+.aw-main { flex: 1; }
+.aw-toolbar { flex-wrap: wrap; padding: 7px 12px; border-bottom: 1px solid var(--color-border-1); font-size: 12px; }
+.aw-toolbar > strong { max-width: 32ch; }
+.aw-toolbar > button[title]:has(.lucide-folder-open) { max-width: 16ch; }
+.aw-toolbar > button { flex-shrink: 0; }
+.aw-terminals[data-single=false] { padding: 8px; }
+.aw-terminals[data-single=true] > div > section { border: none; border-radius: 0; }
+@container (max-width: 800px) {
+  .aw-toolbar > button:has(.lucide-folder-open) span { display: none; }
+  .aw-side { width: 186px; }
+  .aw-head { flex-wrap: wrap; }
+}
+@container (max-width: 580px) {
+  .aw-shell > .aw-side { width: 154px; }
+  .aw-list button { padding: 8px 5px; }
+  .aw-agent .aw-state { font-size: 0; gap: 0; }
+}
+
+.aw-icon, .aw-toolbar > button[aria-pressed] { display: grid; place-items: center; width: 28px; height: 28px; color: var(--color-text-2); border-radius: 5px; }
+.aw-icon:hover, .aw-toolbar > button[aria-pressed]:hover { color: var(--color-text-1); background: var(--aw-wash); }

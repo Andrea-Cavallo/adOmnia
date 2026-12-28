@@ -98,7 +98,7 @@ func (s *Service) StartDebug(request DebugRequest) (DebugSessionInfo, error) {
 		return s.debug.Start(debugLaunch{session: session, request: request, binary: delve.Binary, moduleDir: session.Project.RealPath, environment: os.Environ()})
 	case "debug", "test":
 	default:
-		return DebugSessionInfo{}, fmt.Errorf("unsupported debug mode")
+		return DebugSessionInfo{}, fmt.Errorf("unsupported debug mode %q: use debug, test, attach or remote", request.Mode)
 	}
 	moduleDir, err := s.documents.resolveDirectory(session.Project, request.WorkingDirectory)
 	if err != nil {

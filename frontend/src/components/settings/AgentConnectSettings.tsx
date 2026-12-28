@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Call } from '@wailsio/runtime'
 import { Check, Copy, Plug } from 'lucide-react'
+import { openMcpSetup } from '@/lib/mcp-setup-api'
+import { Button } from '@/components/ui/button'
 import { SectionHeader, SettingsCard } from './SettingsLayout'
 
 interface AgentConfig {
@@ -22,7 +24,7 @@ function loadAgentConnect(write: boolean): Promise<AgentConnectInfo> {
 
 /** Settings → Agents: connect Claude, Cursor, VS Code or Codex to this adOmnia through `adomnia mcp`. */
 export function AgentConnectSettings() {
-  const [write, setWrite] = useState(true)
+  const [write, setWrite] = useState(false)
   const [info, setInfo] = useState<AgentConnectInfo | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
@@ -47,6 +49,10 @@ export function AgentConnectSettings() {
         title="Agents (MCP)"
         subtitle="Connect Claude or another agent to adOmnia. The agent runs this executable as an MCP server (adomnia mcp): it reads and edits collections, runs tests and load tests, drives the mock server, prepares Kafka connections in Broker Studio and controls Code Studio. With adOmnia open, what it does appears here live."
       />
+      <div className="mb-3 flex items-center gap-3">
+        <Button size="sm" onClick={openMcpSetup}>Set up MCP…</Button>
+        <span className="text-[11px] text-text-3">Finds your clients, adds adOmnia to the ones you choose and checks the connection. The texts below are for a setup by hand.</span>
+      </div>
       <SettingsCard>
         <label className="flex items-start gap-3 px-1 py-3 text-xs text-text-2">
           <input type="checkbox" checked={write} onChange={(event) => setWrite(event.target.checked)} className="mt-0.5 accent-accent" />

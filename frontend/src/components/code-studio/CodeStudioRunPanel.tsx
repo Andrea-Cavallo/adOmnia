@@ -5,7 +5,7 @@ import { CodeStudioProgramInput } from './CodeStudioProgramInput'
 import { CodeStudioConsoleRow } from './CodeStudioConsoleRow'
 import { CodeStudioExecutionDetails } from './CodeStudioExecutionDetails'
 import { CodeStudioQuarkusDevBar } from './CodeStudioQuarkusDevBar'
-import { consoleOutputLines } from './codeStudioConsolePresentation'
+import { ConsoleNoMatches, consoleMatches, consoleRedrawKey, markConsoleText, searchConsoleLines, type ConsoleMatch } from './codeStudioConsoleSearch'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, memo, type ReactNode } from 'react'
 import { projectHasGo } from '@/lib/code-studio/goProject'
 import { CODE_STUDIO_COMMANDS, commandShortcut, type CodeStudioCommandId } from './codeStudioCommands'
@@ -20,7 +20,7 @@ import { openExternal } from '@/lib/openExternal'
 import { handOffOpenApiURL } from '@/lib/moduleHandoff'
 import { useAppStore } from '@/stores/app'
 import { resolveConsolePath } from './codeStudioConsolePaths'
-import { consoleServerURL, dockerRedrawKey, parseConsoleLines, type ConsoleParsedLine } from './codeStudioConsoleLines'
+import { consoleServerURL, parseConsoleLines, type ConsoleParsedLine } from './codeStudioConsoleLines'
 import { CONSOLE_WINDOW, CONSOLE_WINDOW_STEP, MAX_RENDERED_LINES, consoleVisibleStart } from './codeStudioConsoleWindow'
 import { consoleHeaderWidth, consoleLogLevel, consoleSegments, type ConsoleLogLevel, type ConsoleSegmentKind } from './codeStudioLogLevels'
 import { CodeStudioProblems, type CodeStudioBuildProblem } from './CodeStudioProblems'
@@ -70,7 +70,7 @@ type ParsedLine = ConsoleParsedLine
 const EMPTY_CHUNKS: GoIDEConsoleChunk[] = []
 const EMPTY_LINES: ParsedLine[] = []
 
-function renderAnsi(raw: string) {
+function renderAnsi(raw: string, matches: ConsoleMatch[]) {
   const segments: Array<{ text: string; className: string }> = []
   const expression = /\x1b\[([0-9;]*)m/g
   let index = 0
@@ -91,7 +91,12 @@ function renderAnsi(raw: string) {
     index = offset + match[0].length
   }
   if (index < raw.length) segments.push({ text: raw.slice(index), className })
-  return segments.map((segment, segmentIndex) => <span key={segmentIndex} className={segment.className}>{segment.text}</span>)
+  let offset = 0
+  return segments.map((segment, segmentIndex) => {
+    const start = offset
+    offset += segment.text.length
+    return <span key={segmentIndex} className={segment.className}>{markConsoleText(segment.text, start, matches)}</span>
+  })
 }
 
 const LEVEL_TEXT: Record<ConsoleLogLevel, string> = {
@@ -142,23 +147,27 @@ function sourceClass(name: string): string {
 // ponytail: oltre 48 colonne l'intestazione è troppo larga, le righe a capo ripartono da sinistra.
 const MAX_HANGING_INDENT = 48
 
-function renderConsoleLine(line: ParsedLine, level: ConsoleLogLevel | null): { content: ReactNode; indent: number } {
-  if (line.raw !== line.text) return { content: renderAnsi(line.raw), indent: 0 }
+function renderConsoleLine(line: ParsedLine, level: ConsoleLogLevel | null, matches: ConsoleMatch[]): { content: ReactNode; indent: number } {
+  if (line.raw !== line.text) return { content: renderAnsi(line.raw, matches), indent: 0 }
   const segments = consoleSegments(line.text)
   const header = consoleHeaderWidth(segments)
+  let offset = 0
   const content = segments.map((segment, index) => {
+    const start = offset
+    offset += segment.text.length
     const className = segment.kind === 'level' && level ? LEVEL_TOKEN[level]
       : segment.kind === 'source' ? sourceClass(segment.text.split('|')[0].trim())
       : SEGMENT_CLASS[segment.kind]
-    return <span key={index} className={className}>{segment.text}</span>
+    return <span key={index} className={className}>{markConsoleText(segment.text, start, matches)}</span>
   })
   return { content, indent: header <= MAX_HANGING_INDENT ? header : 0 }
 }
 
 /** Memoizzata: un aggiornamento disegna solo le righe nuove, non le mille già a schermo. */
-const ConsoleLine = memo(function ConsoleLine({ line, wrap, workingDirectory, openLocation }: Readonly<{ line: ParsedLine; wrap: boolean; workingDirectory: string; openLocation: (path: string, line: number, column?: number) => unknown }>) {
+const ConsoleLine = memo(function ConsoleLine({ line, query, wrap, workingDirectory, openLocation }: Readonly<{ line: ParsedLine; query: string; wrap: boolean; workingDirectory: string; openLocation: (path: string, line: number, column?: number) => unknown }>) {
   const level = line.stream === 'system' ? null : consoleLogLevel(line.text)
-  const { content, indent } = line.stream === 'system' ? { content: renderAnsi(line.raw), indent: 0 } : renderConsoleLine(line, level)
+  const matches = consoleMatches(line.text, query)
+  const { content, indent } = line.stream === 'system' ? { content: renderAnsi(line.raw, matches), indent: 0 } : renderConsoleLine(line, level, matches)
   return <CodeStudioConsoleRow line={line} wrap={wrap} indent={indent} className={consoleLineClass(line, level)} onNavigate={line.path && line.line ? () => void openLocation(resolveConsolePath(line.path!, workingDirectory), line.line!, line.column) : undefined}>{content}</CodeStudioConsoleRow>
 })
 
@@ -282,7 +291,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   // PY-7.3: l'URL locale dichiarato dal server avviato si apre solo su azione esplicita.
   // Con la console nascosta l'analisi aspetta: riparte incrementale da dove era arrivata.
   const consoleInUse = visible && (view === 'run' || view === 'problems')
-  const redrawKey = active?.kind === 'docker-compose' || active?.kind === 'docker-run' ? dockerRedrawKey : undefined
+  const redrawKey = consoleRedrawKey(active?.kind)
   const serverURL = useMemo(() => consoleInUse ? consoleServerURL(chunks, redrawKey) : undefined, [chunks, consoleInUse, redrawKey])
   // Una nuova esecuzione porta in primo piano la finestra Run; i test hanno la loro finestra.
   const seenRunId = useRef(activeRunId)
@@ -304,12 +313,15 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
   // "Service logs" vive dentro Run: la barra in alto sceglie il servizio e può nascondere le righe di sistema.
   const [serviceLogs, setServiceLogs] = useToolView(sessionId, tool, 'serviceLogs', false)
   const onlyLogs = logsOnly || serviceLogs
-  const matchingLines = useMemo(() => consoleOutputLines(lines).filter((line) => (!onlyLogs || line.stream !== 'system') && (!search || line.text.toLowerCase().includes(search.toLowerCase()))), [lines, onlyLogs, search])
+  // Uno spazio finale, invisibile nella casella, non deve far sparire i risultati.
+  const query = search.trim()
+  const matchingLines = useMemo(() => searchConsoleLines(lines, query, onlyLogs), [lines, onlyLogs, query])
+  const otherRuns = useMemo(() => executions.filter((execution) => execution.id !== active?.id), [executions, active?.id])
   // Output intenso: si disegna solo la coda, con "mostra precedenti" a richiesta; Copy e la
   // ricerca lavorano comunque su tutto il buffer (4 MB). Con la ricerca attiva la finestra
   // si apre al cap per non nascondere i match vecchi.
   const [consoleWindow, setConsoleWindow] = useState(CONSOLE_WINDOW)
-  const windowStart = consoleVisibleStart(matchingLines.length, consoleWindow, Boolean(search))
+  const windowStart = consoleVisibleStart(matchingLines.length, consoleWindow, Boolean(query))
   const hiddenLines = windowStart.hidden
   const visibleLines = matchingLines.slice(windowStart.start)
 
@@ -360,6 +372,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           {view === 'run' && (
             <label className="mr-1 flex h-7 w-52 items-center gap-2 rounded-lg bg-[var(--gs-ground)] px-2.5 text-text-4 focus-within:ring-1 focus-within:ring-accent">
               <Search size={12} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find in output" aria-label="Filter console output" className="min-w-0 flex-1 bg-transparent text-[11.5px] text-text-2 outline-none" />
+              {query && active && <span role="status" title="Matching lines in this run" className={`shrink-0 text-[10.5px] ${matchingLines.length ? 'text-text-3' : 'text-warning'}`}>{matchingLines.length.toLocaleString()}</span>}
             </label>
           )}
           {(view === 'run' || view === 'terminal') && !standalone && <StudioToolControls session={sessionId} tool={tool} />}
@@ -411,14 +424,16 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
           if ((event.target as HTMLElement).closest('button, a') || window.getSelection()?.toString()) return
           inputRef.current?.focus({ preventScroll: true })
         }} className="min-h-0 flex-1 overflow-auto px-4 pb-6 pt-3 text-[14px] leading-6" style={{ fontFamily: 'var(--skin-font-mono, var(--font-mono))', fontVariantLigatures: 'none' }}>
-          {active && !onlyLogs && <CodeStudioExecutionDetails key={active.id} execution={active} search={search} />}
+          {active && !onlyLogs && <CodeStudioExecutionDetails key={active.id} execution={active} search={query} />}
           {!active && <div className="gs-run-ready">
             <div><span aria-hidden>$</span> {config?.name || (projectHasGo(session.project) ? 'go run .' : session.project.name)}<i aria-hidden /></div>
             <p>{session.project.authorization === 'tooling-permitted'
               ? <>Ready · press <button type="button" disabled={!onCommand} onClick={() => onCommand?.('run.run')}>▶ Run</button>{runShortcut && ` or ${runShortcut}`}</>
               : 'Trust this project to run code'}</p>
           </div>}
-          {active && visibleLines.length === 0 && <p className="text-text-3">{search ? 'No output matches your search.' : active.status === 'running' ? 'Waiting for output…' : 'Process produced no output.'}</p>}
+          {active && visibleLines.length === 0 && (query
+            ? <ConsoleNoMatches query={query} onlyLogs={onlyLogs} otherRuns={otherRuns} label={executionLabel} onSelect={(id) => void selectToolRun(sessionId, tool, id)} />
+            : <p className="text-text-3">{active.status === 'running' ? 'Waiting for output…' : 'Process produced no output.'}</p>)}
           {hiddenLines > 0 && (
             <button
               type="button"
@@ -428,7 +443,7 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
               {Math.min(hiddenLines, CONSOLE_WINDOW_STEP).toLocaleString()} earlier lines not shown · show more (search and Copy console use the full output)
             </button>
           )}
-          {visibleLines.map((line) => <ConsoleLine key={line.id} line={line} wrap={wrapOutput} workingDirectory={active?.workingDirectory ?? ''} openLocation={openLocation} />)}
+          {visibleLines.map((line) => <ConsoleLine key={line.id} line={line} query={query} wrap={wrapOutput} workingDirectory={active?.workingDirectory ?? ''} openLocation={openLocation} />)}
         </div>
         {active?.status === 'running' && inputOpen && (
             <CodeStudioProgramInput id={`run-input-${active.id}`} onClose={closeInput} inputRef={inputRef} value={input} onChange={setInput} onSubmit={() => void submitInput()} />

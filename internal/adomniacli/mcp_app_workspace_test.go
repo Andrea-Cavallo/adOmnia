@@ -52,11 +52,14 @@ func TestAppWorkspacePayloadRefusals(t *testing.T) {
 		want    string
 	}{
 		"empty file":              {`{"version": 2}`, appWorkspaceArgs{}, "no collections"},
-		"replace without envs":    {`{"collections": [{"id": "c", "name": "C"}]}`, appWorkspaceArgs{ReplaceEnvironments: true}, "refusing to delete"},
+		"replace without envs":    {`{"collections": [{"id": "c", "name": "C", "children": []}]}`, appWorkspaceArgs{ReplaceEnvironments: true}, "refusing to delete"},
 		"unknown active env":      {`{"environments": [{"name": "a", "variables": []}]}`, appWorkspaceArgs{ActiveEnvironment: "b"}, `"b" is not in`},
 		"duplicate environment":   {`{"environments": [{"name": "a"}, {"name": "a"}]}`, appWorkspaceArgs{}, "appears twice"},
 		"variable without key":    {`{"environments": [{"name": "a", "variables": [{"value": "x"}]}]}`, appWorkspaceArgs{}, "has no key"},
 		"collection without name": {`{"collections": [{"id": "c"}]}`, appWorkspaceArgs{}, "has no name"},
+		"collection of requests":  {`{"collections": [{"id": "c", "name": "C", "requests": []}]}`, appWorkspaceArgs{}, `needs a "children" array`},
+		"request without url":     {`{"collections": [{"id": "c", "name": "C", "children": [{"id": "f", "name": "F", "type": "folder", "children": [{"id": "r", "name": "R", "type": "request", "method": "GET"}]}]}]}`, appWorkspaceArgs{}, `"R" needs a method and a url`},
+		"item without type":       {`{"collections": [{"id": "c", "name": "C", "children": [{"id": "r", "name": "R"}]}]}`, appWorkspaceArgs{}, `"folder" or "request"`},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

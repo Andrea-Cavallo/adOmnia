@@ -251,3 +251,18 @@ func TestMCPSetRequestScriptsChangesOnlyGivenPhases(t *testing.T) {
 		t.Fatal("an unknown id must fail")
 	}
 }
+
+func TestMCPUpsertRefusesABodyThatWouldBeLost(t *testing.T) {
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
+	text, isErr := callMCPTool(t, t.TempDir(), "collection_upsert_request", map[string]any{"request": map[string]any{"id": "r", "method": "POST", "url": "https://example.com", "body": "{}"}})
+	if !isErr || !strings.Contains(text, "bodies") {
+		t.Fatalf("result = %v %s", isErr, text)
+	}
+}
+
+func TestMCPMockRefusesAnEndpointWithoutResponses(t *testing.T) {
+	text, isErr := callMCPTool(t, t.TempDir(), "mock_start", map[string]any{"config": map[string]any{"port": 19872, "endpoints": []any{map[string]any{"method": "GET", "path": "/ping", "status": 200}}}})
+	if !isErr || !strings.Contains(text, "GET /ping has no active response") {
+		t.Fatalf("result = %v %s", isErr, text)
+	}
+}

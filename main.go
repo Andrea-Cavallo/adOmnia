@@ -6,6 +6,7 @@ package main
 import (
 	"maps"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/systemtool"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
 	mcpclient "github.com/Andrea-Cavallo/adOmnia/internal/mcp/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
@@ -96,15 +97,19 @@ func main() {
 		}
 		return
 	}
+	systemtool.RefreshPath() // a launcher may start adOmnia without the user's part of PATH
 	if isCLICommand(os.Args) {
 		os.Exit(adomniacli.Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 
+	databaseFile := filepath.Join(dataDir(), "adomnia", "adomnia.db")
+	_, databaseErr := os.Stat(databaseFile)
+	mcpSetup := NewMCPSetup(os.IsNotExist(databaseErr))
 	netpolicy.Configure(dataDir())
 	if err := resources.ConfigureRuntime(filepath.Join(dataDir(), "resource-settings.json")); err != nil {
 		log.Printf("[resources] memory settings: %v", err)
 	}
-	startupWindowChrome = windowchrome.ReadStartup(filepath.Join(dataDir(), "adomnia", "adomnia.db"), settingsBucket, settingsKey, runtime.GOOS)
+	startupWindowChrome = windowchrome.ReadStartup(databaseFile, settingsBucket, settingsKey, runtime.GOOS)
 	windowchrome.ConfigureBackend(startupWindowChrome)
 
 	app := NewApp()
@@ -161,6 +166,7 @@ func main() {
 		log.Fatalf("agent mode wiring: %v", err)
 	}
 	app.agentMode = agentMode
+	agentSpace := NewAgentSpace(app, goIDE)
 	remoteSSH := NewRemoteSSH()
 	remoteSSH.follow(devSession, devContext)
 
@@ -195,6 +201,9 @@ func main() {
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
+			application.NewService(NewHubAgent(goIDE)),
+			application.NewService(agentSpace),
+			application.NewService(mcpSetup),
 			application.NewService(secretsService),
 			application.NewService(aiRequests),
 			application.NewService(agentMode),
@@ -234,6 +243,7 @@ func main() {
 	remoteSSH.attachDesktop(desktopApp)
 	goIDE.appOperations = agentAppOperations(desktopApp, loadTest)
 	maps.Copy(goIDE.appOperations, agentAIOperations(aiRequests, agentMode, desktopApp))
+	maps.Copy(goIDE.appOperations, agentSpace.operations())
 	goIDE.startAgentControl()
 	devContext.attachDesktop(desktopApp)
 	devSession.attachDesktop(desktopApp)

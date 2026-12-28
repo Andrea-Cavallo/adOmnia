@@ -15,7 +15,9 @@ func waitForStep(t *testing.T, service *Service, id, stepID string, status StepS
 	for time.Now().Before(deadline) {
 		task, err := service.Get(id)
 		if err == nil {
-			if step := stepAt(task.Plan, stepID); step != nil && step.Status == status {
+			// The step status is published before the verification run releases
+			// the task: wait for both, as the UI does before offering a retry.
+			if step := stepAt(task.Plan, stepID); step != nil && step.Status == status && !verificationsRunning(service, id) {
 				return *step
 			}
 		}
@@ -24,6 +26,12 @@ func waitForStep(t *testing.T, service *Service, id, stepID string, status StepS
 	task, _ := service.Get(id)
 	t.Fatalf("step %s did not reach %s: %+v", stepID, status, stepAt(task.Plan, stepID))
 	return PlanStep{}
+}
+
+func verificationsRunning(service *Service, id string) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	return service.verifying[id]
 }
 
 func TestPlanStepsCompleteOnlyThroughVerificationOrConfirmation(t *testing.T) {

@@ -37,6 +37,7 @@ export const RAIL_ITEMS = [
   'apidocs',
   'codestudio',
   'kube',
+  'agents',
 ] as const
 
 export type RailItem = (typeof RAIL_ITEMS)[number]

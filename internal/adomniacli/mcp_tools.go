@@ -65,12 +65,12 @@ func mcpTools() []mcpTool {
 			"env":        str("Environment name loaded from environments/<name>.json."),
 			"vars":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Variable overrides."},
 		}), network},
-		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints:[...]} in adOmnia's mock format.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
+		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints: [{method, path: \"/users/:id\", responses: [{status, headers, body, isActive: true, delayMs}]}]}.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
 		{"mock_status", "Mock server status", "Report whether the mock server is running and on which port.", object(map[string]any{}), readOnly},
 		{"mock_hits", "Mock hits", "Return the requests the mock server received (use it to verify what the code under development sent).", object(map[string]any{}), readOnly},
 		{"mock_clear_hits", "Clear mock hits", "Forget the recorded mock hits.", object(map[string]any{}), local},
 		{"mock_stop", "Stop the mock server", "Stop the mock server.", object(map[string]any{}), local},
-		{"stress_run", "Run a load test", "Run a .loadtest.json scenario file (see loadtest_prepare / loadtest_list) or a .stress.json flow plan on adOmnia's load testing engine. With the adOmnia app open the run happens there and its Performance Lab shows it live. Returns p50/p95/p99, RPS, APDEX, errors, gate failures (passed=false when a gate breaks), the run manifest (seed, scenario hash) and, with reporter, the rendered report.", object(map[string]any{
+		{"stress_run", "Run a load test", "Requires --write. Run a .loadtest.json scenario file (see loadtest_prepare / loadtest_list) or a .stress.json flow plan on adOmnia's load testing engine. With the adOmnia app open the run happens there and its Performance Lab shows it live. Returns p50/p95/p99, RPS, APDEX, errors, gate failures (passed=false when a gate breaks), the run manifest (seed, scenario hash) and, with reporter, the rendered report.", object(map[string]any{
 			"plan":       str("Path to the .loadtest.json scenario file or .stress.json plan."),
 			"collection": str("Collection folder whose .env and environments provide the variables ({{baseUrl}}, tokens)."),
 			"env":        str("Environment name loaded from <collection>/environments/<name>.json."),
@@ -94,7 +94,7 @@ func mcpTools() []mcpTool {
 			"task":           str("Replace the arguments of a command build (e.g. 'clean build'). Fixed-tool units such as Go and Cargo ignore it."),
 			"timeoutSeconds": map[string]any{"type": "integer", "description": "Timeout per unit in seconds (default 900, max 3600)."},
 		}, "project"), local},
-		{"performance_report", "Full performance report (Markdown)", "Run startup benchmark, collection benchmark and/or stress test then generate a complete Markdown report. Saves to outputDir if provided. Includes an IDE Code Studio checklist for manual entries. Use this as the main sprint/release performance gate.", object(map[string]any{
+		{"performance_report", "Full performance report (Markdown)", "Run startup benchmark, collection benchmark and/or stress test (the stress test requires --write) then generate a complete Markdown report. Saves to outputDir if provided. Includes an IDE Code Studio checklist for manual entries. Use this as the main sprint/release performance gate.", object(map[string]any{
 			"title":      str("Report title (default: 'adOmnia Performance')."),
 			"collection": collection,
 			"runs":       map[string]any{"type": "integer", "description": "Collection benchmark runs (1–20, default 5)."},
@@ -105,7 +105,20 @@ func mcpTools() []mcpTool {
 		}), network},
 	}
 	tools = append(append(append(tools, mcpLoadTestTools()...), mcpKafkaTools()...), mcpAppWorkspaceTools()...)
+	tools = append(append(tools, mcpAppDraftTools()...), mcpDockerTools()...)
 	return append(append(append(append(append(tools, mcpWorkspaceTools()...), mcpFlowTools()...), mcpDiagramTools()...), mcpIDETools()...), mcpAITools()...)
+}
+
+// writeGatedTools write files, generate load or change a broker without a requireWrite of their own
+// further down: callTool refuses them on a read-only server.
+var writeGatedTools = map[string]bool{
+	"loadtest_prepare":    true,
+	"stress_run":          true,
+	"kafka_produce":       true,
+	"kafka_create_topics": true,
+	"kafka_load_test":     true,
+	"app_upsert_request":  true,
+	"database_prepare":    true,
 }
 
 func mcpKnownTool(name string) bool {
@@ -117,7 +130,32 @@ func mcpKnownTool(name string) bool {
 	return false
 }
 
+// toolFamilies are the tool groups with a dispatcher of their own; the first owner of a name answers.
+var toolFamilies = []struct {
+	owns func(name string) bool
+	call func(s *mcpServer, name string, raw jsonv1.RawMessage) (string, error)
+}{
+	{workspaceOSGITool, (*mcpServer).callWorkspaceTool},
+	{flowTool, (*mcpServer).callFlowTool},
+	{diagramTool, (*mcpServer).callDiagramTool},
+	{loadTestTool, (*mcpServer).callLoadTestTool},
+	{kafkaTool, (*mcpServer).callKafkaTool},
+	{brokerTool, (*mcpServer).callBrokerTool},
+	{appDraftTool, (*mcpServer).callAppDraftTool},
+	{dockerTool, func(_ *mcpServer, name string, raw jsonv1.RawMessage) (string, error) {
+		return callDockerTool(name, raw)
+	}},
+	{appWorkspaceTool, func(s *mcpServer, _ string, raw jsonv1.RawMessage) (string, error) {
+		return s.callAppWorkspaceTool(raw)
+	}},
+}
+
 func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error) {
+	if writeGatedTools[name] {
+		if err := s.requireWrite(); err != nil {
+			return "", err
+		}
+	}
 	if strings.HasPrefix(name, "ide_") {
 		return s.callIDETool(name, raw)
 	}
@@ -153,26 +191,10 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 			return "", fmt.Errorf("invalid arguments: %w", err)
 		}
 	}
-	if workspaceOSGITool(name) {
-		return s.callWorkspaceTool(name, raw)
-	}
-	if flowTool(name) {
-		return s.callFlowTool(name, raw)
-	}
-	if diagramTool(name) {
-		return s.callDiagramTool(name, raw)
-	}
-	if loadTestTool(name) {
-		return s.callLoadTestTool(name, raw)
-	}
-	if kafkaTool(name) {
-		return s.callKafkaTool(name, raw)
-	}
-	if brokerTool(name) {
-		return s.callBrokerTool(name, raw)
-	}
-	if appWorkspaceTool(name) {
-		return s.callAppWorkspaceTool(raw)
+	for _, family := range toolFamilies {
+		if family.owns(name) {
+			return family.call(s, name, raw)
+		}
 	}
 	switch name {
 	case "project_list_routes":
@@ -213,6 +235,9 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 	case "mock_start":
 		if len(args.Config) == 0 {
 			return "", fmt.Errorf("config is required")
+		}
+		if err := checkMockConfig(args.Config); err != nil {
+			return "", err
 		}
 		return s.mock(http.MethodPost, "/mock/start", args.Config)
 	case "mock_status":
@@ -420,4 +445,31 @@ func maskSecrets(value any) any {
 		return out
 	}
 	return value
+}
+
+// checkMockConfig refuses endpoints that could only answer 404: a status or body written on the endpoint
+// itself would be lost without a word.
+func checkMockConfig(raw jsonv1.RawMessage) error {
+	var config struct {
+		Endpoints []struct {
+			Method    string `json:"method"`
+			Path      string `json:"path"`
+			Responses []struct {
+				IsActive bool `json:"isActive"`
+			} `json:"responses"`
+		} `json:"endpoints"`
+	}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return fmt.Errorf("invalid mock config: %w", err)
+	}
+	for _, endpoint := range config.Endpoints {
+		active := false
+		for _, response := range endpoint.Responses {
+			active = active || response.IsActive
+		}
+		if !active {
+			return fmt.Errorf(`endpoint %s %s has no active response: use responses: [{"status": 200, "body": "…", "isActive": true}]`, endpoint.Method, endpoint.Path)
+		}
+	}
+	return nil
 }

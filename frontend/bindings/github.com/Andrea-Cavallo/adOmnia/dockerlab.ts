@@ -9,15 +9,24 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as docker$0 from "./internal/docker/models.js";
 
+/**
+ * Containers lists every container of the machine, running or not. Read-only.
+ */
+export function Containers(): $CancellablePromise<docker$0.ContainerStatus[]> {
+    return $Call.ByID(533019517).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function GenerateLab(ids: string[]): $CancellablePromise<docker$0.LabOutput | null> {
     return $Call.ByID(1783114413, ids).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
 export function GetPresets(): $CancellablePromise<docker$0.PresetDef[]> {
     return $Call.ByID(1809001261).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
 }
 
@@ -35,7 +44,7 @@ export function LabExec(projectName: string, containerID: string, command: strin
 
 export function LabList(): $CancellablePromise<docker$0.LabInfo[]> {
     return $Call.ByID(3047609296).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -53,7 +62,7 @@ export function LabRestart(projectName: string, containerID: string): $Cancellab
 
 export function LabStatus(projectName: string): $CancellablePromise<docker$0.ContainerStatus[]> {
     return $Call.ByID(2757002282, projectName).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType1($result);
     });
 }
 
@@ -68,18 +77,18 @@ export function LabUp(ids: string[]): $CancellablePromise<docker$0.LabRunResult 
  */
 export function QuarkusDevServices(): $CancellablePromise<docker$0.ContainerStatus[]> {
     return $Call.ByID(1171403836).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType1($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = docker$0.LabOutput.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = docker$0.PresetDef.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = docker$0.LabInfo.createFrom;
+const $$createType0 = docker$0.ContainerStatus.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = docker$0.LabOutput.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = docker$0.PresetDef.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = docker$0.ContainerStatus.createFrom;
+const $$createType6 = docker$0.LabInfo.createFrom;
 const $$createType7 = $Create.Array($$createType6);
 const $$createType8 = docker$0.LabRunResult.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);

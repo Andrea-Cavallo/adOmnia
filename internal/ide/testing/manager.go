@@ -58,6 +58,10 @@ type Manager struct {
 	runs map[run.RunID]*testRun
 }
 
+// maxPendingLine bounds an unfinished output line. Some runners print the whole report as one JSON
+// line (about 700 bytes per test), so it must hold a large suite.
+const maxPendingLine = 8 << 20
+
 func NewManager() *Manager { return &Manager{runs: make(map[run.RunID]*testRun)} }
 
 func (m *Manager) Start(processes *run.ProcessManager, spec run.CommandSpec, parser EventParser, request json.RawMessage, hooks Hooks) (Snapshot, error) {
@@ -89,7 +93,7 @@ func (m *Manager) Start(processes *run.ProcessManager, spec run.CommandSpec, par
 			r.line(r.pending[:i])
 			r.pending = r.pending[i+1:]
 		}
-		if len(r.pending) > 1<<20 {
+		if len(r.pending) > maxPendingLine {
 			r.pending = nil
 		}
 	}

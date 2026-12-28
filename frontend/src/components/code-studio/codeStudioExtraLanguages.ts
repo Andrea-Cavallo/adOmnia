@@ -1,6 +1,7 @@
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import type { TomlFormatOptions } from '@/lib/code-studio/tomlFormat'
 import { TOML_LANGUAGE } from './codeStudioTomlLanguage'
+import { BLOOD_CONFIGURATION, BLOOD_LANGUAGE } from './codeStudioBloodLanguage'
 import { MANIFEST_LANGUAGE } from './codeStudioManifestLanguage'
 import { PROPERTIES_LANGUAGE } from './codeStudioPropertiesLanguage'
 import { manifestIssues } from '@/lib/code-studio/manifestDiagnostics'
@@ -184,6 +185,9 @@ export function registerCodeStudioExtraLanguages(): void {
   monaco.languages.setLanguageConfiguration('haskell', { comments: { lineComment: '--', blockComment: ['{-', '-}'] } })
   monaco.languages.register({ id: 'zig', extensions: ['.zig', '.zon'] })
   monaco.languages.setLanguageConfiguration('zig', { comments: { lineComment: '//' } })
+  monaco.languages.register({ id: 'blood', extensions: ['.blood'] })
+  monaco.languages.setMonarchTokensProvider('blood', BLOOD_LANGUAGE)
+  monaco.languages.setLanguageConfiguration('blood', BLOOD_CONFIGURATION)
   monaco.languages.register({ id: 'http', extensions: ['.http', '.rest'] })
   monaco.languages.setMonarchTokensProvider('http', HTTP_FILE)
   monaco.languages.setLanguageConfiguration('http', { comments: { lineComment: '#' } })

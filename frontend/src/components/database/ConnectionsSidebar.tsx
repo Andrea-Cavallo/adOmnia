@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useSessionViewState } from '@/lib/sessionViewState'
 import { EnvironmentBadge, environmentStyle } from '../environment/EnvironmentBadge'
 import { environments, environmentOf, safeModeOf, type DbPreference } from './dbNavigation'
 import { ConnectionSecurity } from './ConnectionSecurity'
 import { Star, ChevronDown, ChevronsLeft, ChevronsRight, Database, Eye, EyeOff, FolderOpen, Archive, MoreVertical, Pencil, Search, Shield, Trash2, Wand2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ContextMenu } from '../ui/ContextMenu'
 import { pickFile } from '@/lib/fileDialogs'
 import './connectionsSidebar.css'
 import {
@@ -74,17 +76,40 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
     setPasswordDraft(''); setDsnDraft(''); setEditingPassword(false); setEditingDsn(false)
   }
   const status = statuses[active.id]
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSessionViewState('database.connectionSearch', '')
   // Settings stay folded: the sidebar shows connections and engines first, details on demand.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [vaultPassphrase, setVaultPassphrase] = useState('')
-  const [menuId, setMenuId] = useState('')
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [renameId, setRenameId] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
-  const beginRename = (id: string, name: string) => { setMenuId(''); setRenameDraft(name); setRenameId(id) }
+  const beginRename = (id: string, name: string) => { setRenameDraft(name); setRenameId(id) }
   const finishRename = () => { if (renameDraft.trim() && renameId) props.onRename(renameId, renameDraft.trim()); setRenameId('') }
   const credentialState = databaseCredentialState(active)
+
+  const openMenu = (event: MouseEvent, id: string) => { event.preventDefault(); event.stopPropagation(); setMenu({ id, x: event.clientX, y: event.clientY }) }
+  const target = menu && connections.find((c) => c.id === menu.id)
+  const pinned = !!target && !!props.preferences[target.id]?.favorite
+  const deleteBlocked = running ? 'Wait for the running query to finish' : connections.length <= 1 ? 'The last connection cannot be deleted' : undefined
+  const runMenu = (id: string) => {
+    if (!target) return
+    if (id === 'pin') props.onPreference(target.id, { favorite: !pinned })
+    else if (id === 'delete') onDelete(target.id)
+    else {
+      if (collapsed) onToggleCollapsed() // the name is edited in the full list
+      setSearch('')
+      beginRename(target.id, target.name)
+    }
+  }
+  // A portal: inside the scrolling list the menu was cut off and its backdrop blocked the scrollbar.
+  const connectionMenu = menu && target && (
+    <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} onSelect={(id) => { setMenu(null); runMenu(id) }} items={[
+      { id: 'pin', label: pinned ? 'Unpin' : 'Pin favorite', icon: Star },
+      { id: 'rename', label: 'Rename', icon: Pencil, shortcut: 'F2' },
+      { id: 'delete', label: 'Delete connection', icon: Trash2, danger: true, separatorBefore: true, disabled: !!deleteBlocked, disabledReason: deleteBlocked },
+    ]} />
+  )
 
   const filtered = connections.filter((c) =>
     !search.trim() ||
@@ -104,11 +129,12 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         <div className="pt-3">{collapseButton}</div>
         <div className="dbc-rail">
           {[...connections].sort((a, b) => Number(!!props.preferences[b.id]?.favorite) - Number(!!props.preferences[a.id]?.favorite)).map(c => <button key={c.id} type="button" className="db-rail-engine environment-context" style={environmentStyle(environmentOf(c, props.preferences[c.id]))} disabled={running}
-            title={c.name + ' · ' + environmentOf(c, props.preferences[c.id])} aria-label={c.name} aria-pressed={active.id === c.id} onClick={() => onSelect(c.id)}>
+            title={c.name + ' · ' + environmentOf(c, props.preferences[c.id])} aria-label={c.name} aria-pressed={active.id === c.id} onClick={() => onSelect(c.id)} onContextMenu={(event) => openMenu(event, c.id)}>
             <DbDriverIcon driver={c.driver} size={17} />
             <span className="dbc-dot" data-state={statuses[c.id]?.state ?? 'disconnected'} />
           </button>)}
         </div>
+        {connectionMenu}
       </aside>
     )
   }
@@ -134,7 +160,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
           const state = statuses[conn.id]?.state ?? 'disconnected'
           const sub = conn.driver === 'sqlite' ? `${meta.short} · local` : `${meta.short} · ${conn.host || '—'}`
           return (
-            <div key={conn.id} className="dbc-item" data-active={isActive} data-a11y-click-exempt onContextMenu={(event) => { event.preventDefault(); setMenuId(conn.id) }} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenuId('') }}>
+            <div key={conn.id} className="dbc-item" data-active={isActive} data-a11y-click-exempt onContextMenu={(event) => openMenu(event, conn.id)} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenu(null) }}>
               {renameId === conn.id ? <input className="dbc-input m-2" aria-label={`Rename connection ${conn.name}`} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onBlur={finishRename} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishRename() } if (event.key === 'Escape') { event.stopPropagation(); setRenameId('') } }} /> : <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} onDoubleClick={() => beginRename(conn.id, conn.name)} className="dbc-item-main">
                 <DbDriverIcon driver={conn.driver} size={16} />
                 <span className="min-w-0 flex-1">
@@ -146,24 +172,13 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
               </button>}
               <button
                 aria-label={`Connection actions for ${conn.name}`}
-                aria-expanded={menuId === conn.id}
-                onClick={(e) => { e.stopPropagation(); setMenuId(menuId === conn.id ? '' : conn.id) }}
+                aria-haspopup="menu"
+                aria-expanded={menu?.id === conn.id}
+                onClick={(event) => { event.stopPropagation(); const box = event.currentTarget.getBoundingClientRect(); setMenu({ id: conn.id, x: box.left, y: box.bottom + 2 }) }}
                 className="dbc-icon-btn dbc-item-more"
               >
                 <MoreVertical size={13} />
               </button>
-              {menuId === conn.id && (
-                <>
-                  <div className="fixed inset-0 z-20" role="presentation" onClick={(event) => { event.stopPropagation(); setMenuId('') }} />
-                  <div className="dbc-menu" role="presentation" onClick={(e) => e.stopPropagation()}>
-                    <button type="button" onClick={() => { props.onPreference(conn.id, { favorite: !props.preferences[conn.id]?.favorite }); setMenuId('') }}><Star size={12} />{props.preferences[conn.id]?.favorite ? 'Unpin' : 'Pin favorite'}</button>
-                    <button type="button" onClick={() => beginRename(conn.id, conn.name)}><Pencil size={12} /> Rename <span className="ml-auto text-text-4">F2</span></button>
-                    <button onClick={() => { onDelete(conn.id); setMenuId('') }} disabled={connections.length <= 1}>
-                      <Trash2 size={12} /> Delete
-                    </button>
-                  </div>
-                </>
-              )}
             </div>
           )
         })}
@@ -338,6 +353,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         {active.driver === 'db2' && <div className="dbc-note" data-tone="warn">This Db2 preset is retained for compatibility, but Db2 is unavailable in this portable build. Select a supported driver.</div>}
         </div>}
       </div>
+      {connectionMenu}
     </aside>
   )
 }

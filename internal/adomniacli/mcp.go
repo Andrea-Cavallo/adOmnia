@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/collectionfs"
 	"github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde"
@@ -61,6 +62,10 @@ func invalidParams(format string, args ...any) *mcpError {
 func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defaultFolder := ""
 	workspace := ""
+	readOnly := false
+	denied := ""
+	compact := false
+	agent := ""
 	allowWrite := os.Getenv("ADOMNIA_MCP_WRITE") == "1"
 	positional := []string{}
 	for index := 1; index < len(args); index++ {
@@ -68,16 +73,29 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		switch {
 		case argument == "--write":
 			allowWrite = true
+		case argument == "--read-only":
+			readOnly = true // wins over --write and over an inherited ADOMNIA_MCP_WRITE
 		case argument == "--workspace" && index+1 < len(args):
 			index++
 			workspace = args[index]
 		case strings.HasPrefix(argument, "--workspace="):
 			workspace = strings.TrimPrefix(argument, "--workspace=")
+		case strings.HasPrefix(argument, "--deny="):
+			denied = strings.TrimPrefix(argument, "--deny=")
+		case argument == "--compact":
+			compact = true
+		case strings.HasPrefix(argument, "--agent="):
+			agent = strings.TrimPrefix(argument, "--agent=")
 		case strings.HasPrefix(argument, "--"):
 			// Unknown flags are ignored: an old client keeps working.
 		default:
 			positional = append(positional, argument)
 		}
+	}
+	denies, err := parseDeniedGroups(denied)
+	if err != nil {
+		fmt.Fprintf(stderr, "adomnia mcp: %v\n", err)
+		return 2
 	}
 	if len(positional) > 0 {
 		defaultFolder = positional[0]
@@ -85,8 +103,13 @@ func MCP(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if workspace == "" {
 		workspace = defaultFolder
 	}
-	server := &mcpServer{defaultFolder: defaultFolder, workspace: workspace, allowWrite: allowWrite, mux: http.NewServeMux(), osgiReports: map[string]*eclipsepde.ExplorerReport{}, runtimes: map[string]*osgiRuntimeProcess{}, flowIndexes: map[string]*flowintel.Index{}}
+	server := &mcpServer{defaultFolder: defaultFolder, workspace: workspace, allowWrite: allowWrite && !readOnly, denied: denies, compact: compact, mux: http.NewServeMux(), osgiReports: map[string]*eclipsepde.ExplorerReport{}, runtimes: map[string]*osgiRuntimeProcess{}, flowIndexes: map[string]*flowintel.Index{}}
 	defer server.stopAllRuntimes()
+	if agent != "" {
+		server.activity = newActivityReporter(agent, workspace)
+		go server.activity.run()
+		defer server.activity.close()
+	}
 	mock.RegisterHandlers(server.mux)
 	kafka.RegisterHandlers(server.mux)
 	scanner := bufio.NewScanner(stdin)
@@ -138,6 +161,9 @@ func (s *mcpServer) respond(line []byte, stderr io.Writer) (map[string]any, bool
 	result, err := s.handle(request)
 	if err == nil && request.Method == "initialize" {
 		s.initialized = true
+		if s.activity != nil {
+			s.activity.push(s.activity.event(s.activity.prefix+"-start", "", "connected", time.Now(), nil))
+		}
 	}
 	if err != nil {
 		return mcpErrorReply(request.ID, err.Code, err.Message), true
@@ -154,6 +180,10 @@ type mcpServer struct {
 	defaultFolder string
 	workspace     string
 	allowWrite    bool
+	denied        map[string]bool // tool groups refused with --deny
+	compact       bool            // --compact: list only the essential tools
+	filesMu       sync.Mutex
+	readFiles     map[string]string // path to the SHA-256 this agent last saw
 	mux           *http.ServeMux
 	writeMu       sync.Mutex
 	workspaceMu   sync.Mutex
@@ -162,6 +192,7 @@ type mcpServer struct {
 	runtimes      map[string]*osgiRuntimeProcess
 	flowMu        sync.Mutex
 	flowIndexes   map[string]*flowintel.Index
+	activity      *activityReporter // nil without --agent
 }
 
 func (s *mcpServer) handle(request mcpRPC) (any, *mcpError) {
@@ -171,7 +202,7 @@ func (s *mcpServer) handle(request mcpRPC) (any, *mcpError) {
 	case "ping", "logging/setLevel":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": mcpTools()}, nil
+		return map[string]any{"tools": s.listedTools(mcpTools())}, nil
 	case "tools/call":
 		return s.toolsCall(request.Params)
 	case "resources/list":
@@ -227,10 +258,16 @@ func (s *mcpServer) toolsCall(raw jsonv1.RawMessage) (any, *mcpError) {
 	if !mcpKnownTool(call.Name) {
 		return nil, invalidParams("unknown tool %q", call.Name)
 	}
+	report := s.activity.begin(call.Name, call.Arguments)
+	if err := s.checkDenied(call.Name); err != nil {
+		report(err.Error(), err)
+		return map[string]any{"content": []map[string]string{{"type": "text", "text": err.Error()}}, "isError": true}, nil
+	}
 	text, err := s.callTool(call.Name, call.Arguments)
 	if err != nil {
 		text = err.Error()
 	}
+	report(text, err)
 	return map[string]any{"content": []map[string]string{{"type": "text", "text": text}}, "isError": err != nil}, nil
 }
 

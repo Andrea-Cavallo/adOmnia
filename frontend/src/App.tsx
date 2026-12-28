@@ -1,3 +1,4 @@
+import { listenForRequestWindows } from '@/lib/requestWindow'
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import { isWorkspaceRail } from '@/lib/protocolModules'
 import { AppSidebar } from '@/components/layout/AppSidebar'
@@ -42,10 +43,12 @@ const DevSessionHost = React.lazy(() => import('@/components/devsession/DevSessi
 const DevLogOverlay = React.lazy(() => import('@/components/ui/DevLogOverlay').then((module) => ({ default: module.DevLogOverlay })))
 const RemoteSSHDialogHost = React.lazy(() => import('@/components/layout/RequestRoutePicker').then((module) => ({ default: module.RemoteSSHDialogHost })))
 const UpdateNotice = React.lazy(() => import('@/components/settings/UpdateNotice'))
+const McpSetupDialog = React.lazy(() => import('@/components/settings/McpSetupDialog').then((module) => ({ default: module.McpSetupDialog })))
 const ApiCodeLinkHost = React.lazy(() => import('@/components/api-code-link/ApiCodeLinkHost').then((module) => ({ default: module.ApiCodeLinkHost })))
 const DroppedDocumentReader = React.lazy(() => import('@/components/markdown/DroppedDocumentReader'))
 
 function App() {
+  useEffect(listenForRequestWindows, [])
   const { commandPaletteOpen, setCommandPaletteOpen, firstStableFrame } = useAppInit()
   const [helpOpen, setHelpOpen] = useState(false)
   const { dragOver, dropPreview, dropFeedback, documentPreview, closeDocument, handlers } = useFileDrop()
@@ -173,6 +176,7 @@ function App() {
         {firstStableFrame && <Suspense fallback={null}><RemoteSSHDialogHost /></Suspense>}
         {firstStableFrame && <Suspense fallback={null}><UpdateNotice /></Suspense>}
         {firstStableFrame && <Suspense fallback={null}><ApiCodeLinkHost /></Suspense>}
+        {firstStableFrame && <Suspense fallback={null}><McpSetupDialog /></Suspense>}
         {import.meta.env.DEV && devLogVisible && <Suspense fallback={null}><DevLogOverlay visible onClose={toggleDevTools} /></Suspense>}
       </ThemeProvider>
     </ErrorBoundary>

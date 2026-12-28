@@ -6,9 +6,34 @@ adOmnia ships its own MCP server inside the same executable: `adomnia mcp`. Ther
 
 With the adOmnia app open, much of what the agent does shows up in the app as it happens: a Kafka connection prepared in Broker Studio, a load test running in the Performance Lab, a file opened in Code Studio, a review of the agent's changes.
 
+## Agent terminal in the Hub
+
+**Hub → Agent terminal** starts an agent CLI you already have. adOmnia never changes the agent's own configuration.
+
+| Agents | How adOmnia is connected |
+|---|---|
+| Claude Code, Codex, OpenCode, Pi, GitHub Copilot, Amp, Goose, Kilo Code, MiMo Code, Qwen Code, Qoder, Qoder CN, CodeBuddy, OpenClaude, Auggie | Automatically, for that session only. Pi has no MCP client, so adOmnia loads a small extension that offers the same tools. |
+| Milk, Gemini CLI, Antigravity, Cursor, Grok, Droid, Kiro, Kimi, Mistral Vibe, Crush, Cline, Hermes Agent, oh-my-pi, Muse, ZCode | The agent reads MCP servers only from its own configuration. **Command** shows the text to add once and where. |
+| Command Code, Continue, Devin, Rovo Dev, Autohand Code, OpenClaw, MiniMax Code, DeepSeek Harness, Trae, Ante, Prime Agent, Codebuff, Freebuff, jcode, Reasonix, Aider | Starts in the terminal. **Command** shows a generic MCP entry, for the agents that accept one. |
+
+- **Folder:** the project open in Code Studio, when it is on this computer and its tools are authorized; otherwise adOmnia's own `hub-agent` data folder.
+- **Read-only** is the default. **Write** asks for confirmation and restarts the agent. For an agent you connected by hand, the access is the one in the entry you added. The switch covers the adOmnia tools; what the agent may do by itself (shell, files) follows the agent's own configuration.
+- **Command** shows the exact command and MCP configuration, ready to copy. Session files are kept in adOmnia's `hub-agent-sessions` data folder.
+- The prompts under the terminal use your last request, project and environment. Query strings and credentials in the URL are left out.
+- The agent keeps running when you open another module; closing adOmnia ends it.
+- OpenCode 2 is started with `--standalone`: its shared background service would otherwise keep the session's configuration.
+
 ## Connect an agent
 
-The quickest way: **Settings → Agents (MCP)**. It shows the configuration for Claude Code, Claude Desktop, Cursor, VS Code and Codex, already pointing at your executable, with a Copy button.
+The quickest way: **Set up MCP**, offered once on a new installation and always in **Settings → Agents (MCP)**.
+
+1. It finds Claude Code, Claude Desktop, Cursor, Windsurf, VS Code, Codex and OpenCode, and shows the change planned for each file.
+2. **Install and configure** adds or updates only the adOmnia entry of the clients you choose; the other servers and settings are not touched. Claude Code and Codex can also be installed, with the command shown (winget or Homebrew).
+3. It then starts the configured server, reads its tools and opens API Core as a read-only test view. A failed step shows its reason with **Retry** and **Manual instructions**.
+
+Each changed file is copied first in the `mcp-setup` folder of adOmnia's data (last 10 per client; a copy can hold the credentials of your other servers). **Restore configuration** puts the adOmnia entry back as it was and keeps later edits. Running the guide again changes nothing that is already right. adOmnia does not edit a file with comments or invalid JSON: use the manual texts.
+
+The same page shows the configuration for Claude Code, Claude Desktop, Cursor, VS Code, Codex and OpenCode, already pointing at your executable, with a Copy button.
 
 By hand, replace the path with the one of your `adomnia.exe` (or `adomnia` on macOS/Linux):
 
@@ -47,7 +72,8 @@ args = ["mcp", "--write"]
 |---|---|
 | `[folder]` | Default collection folder (a folder containing `collection.json`). |
 | `--workspace <folder>` | Project root for the `workspace_*`, `osgi_*`, `flow_*`, `project_*` and `ide_*` tools. Defaults to the collection folder. |
-| `--write` | Lets the agent change things: requests and environments, workspace files, Broker Studio profiles, and start tests, debuggers, builds and database queries. Without it the agent mostly reads. `ADOMNIA_MCP_WRITE=1` does the same. |
+| `--write` | Lets the agent change things: requests and environments, workspace files, Broker Studio profiles, and start tests, debuggers, builds and database queries. Also needed to prepare or run load tests, produce Kafka messages and create topics. Without it the agent mostly reads. `ADOMNIA_MCP_WRITE=1` does the same. |
+| `--read-only` | Refuses changes even when `--write` or `ADOMNIA_MCP_WRITE=1` is present. |
 
 ## What the agent can do
 
@@ -55,6 +81,8 @@ args = ["mcp", "--write"]
 |---|---|
 | Collections | `collection_list_requests`, `collection_get_request`, `collection_upsert_request`, `collection_set_request_scripts` (pre, post and tests scripts, also the Performance Lab setup), `collection_delete_request`, `collection_list_environments`, `collection_upsert_environment`, `collection_delete_environment`, `collection_run`, `collection_create_from_code`, `project_list_routes` |
 | Open app (workspace) | `app_import_workspace`: loads a `.adomnia` file into the open app. Collections and flows are merged by id or name; environments are merged by name, or with `replaceEnvironments` they replace all of the app's environments (the old ones are deleted). Older files with `variables` as a flat map are converted. |
+| Open app (single items) | `app_open_view` (shows a module of the open app, read-only), `app_upsert_request` (creates or replaces a request in a collection of the app), `database_prepare` (adds a Database Studio connection; credentials are refused, you type the password in the app). The last two need `--write`. |
+| Docker (read-only) | `docker_containers`, `docker_labs`, `docker_lab_logs` |
 | Mock server | `mock_start`, `mock_status`, `mock_hits`, `mock_clear_hits`, `mock_stop` |
 | Load tests | `loadtest_prepare`, `loadtest_presets`, `loadtest_list`, `stress_run`, `collection_benchmark`, `performance_report`, `app_startup_time` |
 | Kafka / Broker Studio | `kafka_test_connection`, `kafka_topics`, `kafka_create_topics`, `kafka_produce`, `kafka_browse`, `kafka_load_test`, `broker_prepare`, `broker_save` |
@@ -86,7 +114,8 @@ PEM paths may be relative to the MCP workspace; they are stored as absolute path
 
 - Everything is local: the agent talks to an executable on this machine, and the executable talks to the open app only through a loopback channel that needs a token.
 - Secrets in requests and environments are masked in every reply.
-- Without `--write` the agent cannot change your data or start processes.
+- Without `--write` the agent cannot change your data, start processes, run load tests or write to Kafka. `collection_run` and `collection_benchmark` still send the requests of a collection.
+- Replacing all environments (`replaceEnvironments`) waits for your confirmation in the app.
 - Code Studio tools follow the project's AI policy and tool authorization (an untrusted project starts nothing).
 - Several open adOmnia apps: the app tools refuse to guess and ask you to close the extra one.
 
@@ -98,3 +127,13 @@ Every stable release publishes adOmnia to the official MCP Registry as `io.githu
 2. The `mcp-registry` job takes the SHA-256 of the published bundle, fills `server.json` (version, download URL, hash) and runs `mcp-publisher publish` with GitHub OIDC login (no secret).
 
 Pre-releases (`-rc`, `-beta`, `-alpha`) are not published to the registry. If the registry is unavailable, re-run only the failed `mcp-registry` job. The committed `server.json` holds placeholders: CI writes the real values.
+
+## Agents started by the Agent Workspace
+
+The Agent Workspace (Workspace › Agents) adds two options to `adomnia mcp`:
+
+- `--compact` lists only the essential tools (files, project, collections, Kafka, saved databases): agents with a local model get it by themselves, because the full list does not fit a small context.
+- `--deny=api+kafka` hides and refuses the tools that send API requests or generate load (`api`) and those that publish or create topics on Kafka (`kafka`), even with `--write`. An unknown group stops the server at startup.
+- `--agent=<session>.<agent>` reports each tool call, with secrets masked, to the running desktop app. Calls never wait for it; events the app missed are sent again and the tool is not run a second time.
+
+`workspace_write_file` refuses to overwrite a file that changed after this agent read it, and returns the differences: read the file again and recompute the change. Edits made with an agent's own tools do not go through this check.

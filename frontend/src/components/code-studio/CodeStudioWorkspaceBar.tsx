@@ -1,3 +1,5 @@
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
+import { GitActivity, servicePath } from '../GitActivity'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Camera, Globe, RefreshCw, ScrollText, Square } from 'lucide-react'
 import { useSnapshotsDrawer } from './CodeStudioSnapshots'
@@ -70,7 +72,7 @@ export function CodeStudioWorkspaceBar({ goSessionId }: { goSessionId: string })
         {services.map((session) => {
           const isOpen = openServiceId === session.id
           return (
-            <li key={session.id} className="relative shrink-0">
+            <li key={session.id} className="relative flex items-center shrink-0">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -83,6 +85,7 @@ export function CodeStudioWorkspaceBar({ goSessionId }: { goSessionId: string })
                 <span className="text-text-1">{session.service}</span>
                 <span className="font-mono text-text-3">{session.port ? `:${session.port}` : '…'}</span>
               </button>
+              {!isRemoteSessionId(session.goSessionId) && <GitActivity path={servicePath(session)} compact />}
               {isOpen && (
                 <div
                   role="menu"

@@ -107,6 +107,12 @@ const MAX_CONSOLE_BYTES = 4 * 1024 * 1024
 
 
 
+/** L'errore di un avvio insieme a come riprovarlo: chi installa il tool mancante fa ripartire proprio quel Play. */
+function failedRun(error: unknown, retry: () => Promise<void>): Pick<GoIDEState, 'error' | 'failedRun'> {
+  const message = errorMessage(error)
+  return { error: message, failedRun: { message, retry } }
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
@@ -230,6 +236,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
   loading: false,
   initialized: false,
   error: null,
+  failedRun: null,
   layout: loadLayout(),
   directoryEntries: {},
   directoryLoading: {},
@@ -488,7 +495,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         activeRunBySession: { ...state.activeRunBySession, [sessionId]: execution.id },
       }))
     } catch (error) {
-      set({ error: errorMessage(error) })
+      set(failedRun(error, () => get().startConfiguredBuild(configId)))
     }
   },
 
@@ -508,7 +515,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       const stored = get().executions.find((item) => item.id === execution.id)
       if (stored && stored.status !== 'running') recordConfiguredRun(get(), stored)
     } catch (error) {
-      set({ error: errorMessage(error) })
+      set(failedRun(error, () => get().startConfiguredRun(configId, secrets)))
     }
   },
 
@@ -1115,7 +1122,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         consoleByRun: withConsoleHeader(state.consoleByRun, execution),
       }))
     } catch (error) {
-      set({ error: errorMessage(error) })
+      set(failedRun(error, () => get().startRun(kind, partial)))
     }
   },
 
@@ -1162,7 +1169,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         configByRun: state.configByRun[runId] ? { ...state.configByRun, [execution.id]: state.configByRun[runId] } : state.configByRun,
       }))
     } catch (error) {
-      set({ error: errorMessage(error) })
+      set(failedRun(error, () => get().restartRun(runId)))
     }
   },
 
@@ -1270,7 +1277,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     toolWindowsBeforeMaximize = null
   },
 
-  clearError: () => set({ error: null }),
+  clearError: () => set({ error: null, failedRun: null }),
 }))
 
 /**

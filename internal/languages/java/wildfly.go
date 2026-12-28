@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -205,8 +204,8 @@ func withExplodedDeployment(data []byte, webapp, contextPath string) ([]byte, er
 		name = strings.ReplaceAll(strings.TrimPrefix(contextPath, "/"), "/", "-") + ".war"
 	}
 	deployment := "    <deployments>\n" +
-		`        <deployment name="adomnia-` + html.EscapeString(name) + `" runtime-name="` + html.EscapeString(name) + `">` + "\n" +
-		`            <fs-exploded path="` + html.EscapeString(webapp) + `"/>` + "\n" +
+		`        <deployment name="adomnia-` + xmlAttribute(name) + `" runtime-name="` + xmlAttribute(name) + `">` + "\n" +
+		`            <fs-exploded path="` + xmlAttribute(webapp) + `"/>` + "\n" +
 		"        </deployment>\n    </deployments>\n</server>\n"
 	return []byte(serverEndTag.ReplaceAllString(text, deployment)), nil
 }

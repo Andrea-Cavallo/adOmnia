@@ -631,6 +631,8 @@ export const ZH_NAVIGATION_MESSAGES: Record<string, string> = {
   "Focused Tools": "专项工具",
   "Workspace": "工作区",
   "Versioning": "版本控制",
+  "Agent Workspace": "智能体工作区",
+  "Agents": "智能体",
   "Collaboration": "协作",
   "Development": "开发",
   "Customize": "自定义",

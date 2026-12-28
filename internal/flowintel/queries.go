@@ -358,6 +358,15 @@ func (x *Index) Impact(id string, depth int) (*Impact, error) {
 	impact := &Impact{Root: root}
 	seen := map[string]bool{root.ID: true}
 	frontier := []string{root.ID}
+	// A class or a bundle is reached through what it contains.
+	for i := 0; i < len(frontier); i++ {
+		for _, edge := range x.out[frontier[i]] {
+			if edge.Kind == graph.EdgeContains && !seen[edge.To] {
+				seen[edge.To] = true
+				frontier = append(frontier, edge.To)
+			}
+		}
+	}
 	flows := map[string]graph.Node{}
 	bundles := map[string]bool{}
 	services := map[string]bool{}
@@ -453,7 +462,7 @@ func (x *Index) Explain(id string) (*Explanation, error) {
 	}
 	for _, edge := range x.out[node.ID] {
 		if other, ok := x.nodes[edge.To]; ok {
-			explanation.Outgoing = append(explanation.Outgoing, ExplainedEdge{Edge: edge, Other: other, Why: whyEdge(edge, other, node)})
+			explanation.Outgoing = append(explanation.Outgoing, ExplainedEdge{Edge: edge, Other: other, Why: whyEdge(edge, node, other)})
 		}
 	}
 	if node.File != "" && node.Line > 0 {
@@ -465,7 +474,7 @@ func (x *Index) Explain(id string) (*Explanation, error) {
 	return explanation, nil
 }
 
-func whyEdge(edge graph.Edge, other, node graph.Node) string {
+func whyEdge(edge graph.Edge, from, to graph.Node) string {
 	confidence := edge.Confidence
 	if confidence == "" {
 		confidence = graph.ConfidenceDerived
@@ -474,7 +483,7 @@ func whyEdge(edge graph.Edge, other, node graph.Node) string {
 	if detail == "" {
 		detail = "no extra detail"
 	}
-	return fmt.Sprintf("%s %s %s (%s; %s)", other.Label, edge.Kind, node.Label, detail, confidence)
+	return fmt.Sprintf("%s %s %s (%s; %s)", from.Label, edge.Kind, to.Label, detail, confidence)
 }
 
 func sourceSnippet(root, rel string, line int) *SourceSnippet {

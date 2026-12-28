@@ -1206,6 +1206,8 @@ The Home Hub (2026-10-24) has its own sidebar (Home, Code Studio, API Client, Da
 
 For the v1 release surface, the Home Hub has no games (the arcade and the knight game were removed from the product). LaTeX, standalone PDF, Kubernetes and Plugins remain implemented but are omitted from primary discovery; Live Collaboration is opt-in beta. PDF imports and opening a PDF from a Code Studio project retain the complete editor, forms, annotations and signing. See `mds/V1-RELEASE-SCOPE-TODO.md` for the stable scope and acceptance gates.
 
+The Hub's **Agent terminal** (2026-12-28) runs any of 46 agent CLIs already installed (Claude Code, Codex, OpenCode, Pi, Milk, Copilot, Gemini…) in a real PTY. Those that allow it are connected to `adomnia mcp` for that session only; for the others the Hub shows the entry to add once: read-only by default, Write with confirmation, the exact command on display, prompts built from the last request, project and environment, and reattach when you come back to the Hub. Guide: [MCP.md](MCP.md).
+
 ### API workspace typography
 
 API collections, request tabs, controls, and response guidance use locally bundled Geist Sans. URLs, HTTP methods, payloads, and technical details use Geist Mono. Palette colors remain theme-driven, and custom skins retain their explicit typography overrides.
@@ -1268,3 +1270,16 @@ Shared context includes live unsaved source, optional selection, project rules, 
 
 Rust is a supported Code Studio language, at the same level as Go, Java and Python. Automated tests run against real cargo, rust-analyzer and CodeLLDB; the desktop checks RS-M1…RS-M10 remain open, like the other languages' app checks. Detection reads `Cargo.toml` statically (packages and virtual workspaces, `build.rs`/proc-macros never executed, `target/` excluded); the toolchain per project comes from `rust-toolchain.toml`, a saved choice or the PATH and is installed only after you confirm the exact `rustup` command. Run covers `bin`/`example`/`bench`/`build`/`check`/`clippy` with features, profile and target; build errors land in Problems with clickable `file:line:col` and the console shows rustc's own text. rust-analyzer (one server per Cargo unit, its own build folder) powers editing, `rustfmt` formats on save, `cargo test` fills the Test tree with a structured tree and rerun, and CodeLLDB (pinned release, SHA-256 verified) debugs binaries and examples with a `rust_panic` breakpoint. axum/actix/rocket routes, `utoipa` OpenAPI, sqlx/diesel/sea-orm databases, tonic gRPC, WebSocket/SSE, broker topics, env vars and Cargo modules reach the Developer Context like Go/Java/Python, and a running `cargo run` becomes a Live Session.
 
+## Agent Workspace
+
+Projects with named sessions and up to eight parallel agent CLIs, each with its own terminal, folder, model and permissions (Workspace › Agents).
+
+- A session saves its agents, terminal history, open API requests, Broker Studio filters and active environment. Secrets are masked. Reopening it starts nothing and sends no request.
+- Profiles: read-only, write (commands ask first) and full access with a duration. Codex offers read-only and full access only. Other CLIs keep their own permissions, with the adOmnia tools read-only.
+- Agents go back to read-only when their folder changes or the session is opened after a restart. Sending API requests and publishing to Kafka are authorized separately.
+- Codex and OpenCode can use a local model server. If it does not answer, choose Retry or Change model; adOmnia never switches to the cloud.
+- **Follow activity:** per agent, stay on the current view, open a tab, or open its own window. Each adOmnia tool call shows its file and diff, request and status, Kafka topic/partition/offset, or query and rows (first 50). **Open in module** shows the resource and never runs the operation again; an entry can be pinned and watching can be stopped without stopping the agent.
+- **Own windows and full screen:** a terminal moves to its own window and back with the same process and history. Window places are saved in the session; a window left on a disconnected monitor returns to an available one.
+- **Project links:** a project references API collections, environments, broker and database connections (ids and names only). Missing ones can be relinked.
+- **Other MCP servers stay off:** OpenCode and Codex agents start with the user's other MCP servers disabled for that session, because the chosen profile cannot hold them. If the list cannot be read, the agent does not start.
+- **Local models:** agents on a local server get the compact adOmnia tool list. Ollama needs a context length of at least 32k.

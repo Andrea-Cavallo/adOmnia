@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 // Un file `.rs` fuori da un crate (la cartella degli esercizi, un `fibonacci.rs` da solo) si lancia
@@ -58,8 +59,12 @@ func looseCrate(root, workingDirectory, source string) (manifest, bin string, er
 		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
 	}
 	manifest = filepath.Join(directory, "Cargo.toml")
-	content := fmt.Sprintf("[package]\nname = %q\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[[bin]]\nname = %q\npath = '%s'\n\n# Un workspace a sé: la cache non deve mai unirsi a un Cargo.toml sopra di lei.\n[workspace]\n",
-		bin, bin, filepath.ToSlash(resolved))
+	sourcePath := filepath.ToSlash(resolved)
+	if strings.ContainsFunc(sourcePath, unicode.IsControl) {
+		return "", "", fmt.Errorf("the Rust source path contains control characters")
+	}
+	content := fmt.Sprintf("[package]\nname = %s\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[[bin]]\nname = %s\npath = %s\n\n# Un workspace a sé: la cache non deve mai unirsi a un Cargo.toml sopra di lei.\n[workspace]\n",
+		tomlString(bin), tomlString(bin), tomlString(sourcePath))
 	if existing, readErr := os.ReadFile(manifest); readErr != nil || string(existing) != content {
 		if err := os.WriteFile(manifest, []byte(content), 0o600); err != nil {
 			return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
@@ -86,3 +91,9 @@ func looseBinName(path string) string {
 	}
 	return result
 }
+
+// tomlBasicEscaper escapes a TOML basic string. A file name with a quote must
+// not be able to add keys (a build script, for one) to the generated manifest.
+var tomlBasicEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+func tomlString(value string) string { return `"` + tomlBasicEscaper.Replace(value) + `"` }

@@ -151,9 +151,9 @@ func TestJavaOsgiRuntimeStartCaptureReuseAndStop(t *testing.T) {
 
 	// Full success with a fake console and a fake sleeping JVM.
 	server := newJcovConsoleServer(t, map[string]string{
-		"ss":         "0\tACTIVE\torg.eclipse.osgi_3.9.1\n1\tACTIVE\tcom.acme.app_1.0.0",
-		"startlevel": "StartLevel: 4",
-		"services":   "{com.acme.Service}={service.id=10, service.bundleid=1}",
+		"ss":       "0\tACTIVE\torg.eclipse.osgi_3.9.1\n1\tACTIVE\tcom.acme.app_1.0.0",
+		"sl":       "StartLevel: 4",
+		"services": "{com.acme.Service}={service.id=10, service.bundleid=1}",
 	})
 	jcovUseConsoleServer(t, server)
 	t.Setenv("JCOV_FAKE_JAVA_MODE", "sleep")
@@ -306,10 +306,10 @@ func TestJavaOsgiRuntimeAskReconnectAndProblems(t *testing.T) {
 		t.Fatal(err)
 	}
 	server3 := newJcovConsoleServer(t, map[string]string{
-		"ss":         "0\tINSTALLED\tcom.acme.broken_1.0.0",
-		"startlevel": jcovConsoleClose,
-		"services":   jcovConsoleClose,
-		"diag 0":     jcovConsoleClose,
+		"ss":       "0\tINSTALLED\tcom.acme.broken_1.0.0",
+		"sl":       jcovConsoleClose,
+		"services": jcovConsoleClose,
+		"diag 0":   jcovConsoleClose,
 	})
 	jcovUseConsoleServer(t, server3)
 	rt := &osgiRuntime{sessionID: session.ID, address: server3.listener.Addr().String(), startedAt: time.Now(), activeAt: map[int]int64{}}

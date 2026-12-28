@@ -28,6 +28,7 @@ const ROWS: readonly IdeLanguageContribution[] = [
   declared('elixir', 'Elixir', 'elixir', ['elixir'], 'elixir-ls'),
   declared('haskell', 'Haskell', 'haskell', ['haskell'], 'haskell-language-server'),
   declared('zig', 'Zig', 'zig', ['zig'], 'zls'),
+  declared('blood', 'Blood', 'blood', ['blood'], 'blood lsp'),
   declared('perl', 'Perl', 'perl', ['perl'], 'perlnavigator'),
   declared('r', 'R', 'r', ['r'], 'R languageserver'),
   declared('julia', 'Julia', 'julia', ['julia'], 'LanguageServer.jl'),

@@ -56,6 +56,7 @@ type Manager struct {
 	mu         sync.Mutex
 	windows    map[string]*entry
 	onAllClose func()
+	watching   bool
 }
 
 // New creates the manager. With frameless the windows have no system title bar:
@@ -111,7 +112,7 @@ func (m *Manager) open(panel, title string, query url.Values) error {
 		title = panel
 	}
 	minWidth, minHeight := 760, 520
-	if query.Get("window") == "studio-tool" {
+	if kind := query.Get("window"); kind == "studio-tool" || kind == "agent" {
 		minWidth, minHeight = 480, 320
 	}
 	winW, winH, winMinW, winMinH := windowfit.Size(m.app, 1280, 840, minWidth, minHeight)

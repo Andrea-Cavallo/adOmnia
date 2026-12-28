@@ -41,9 +41,9 @@ func buildRunOptions(data jsonv1.RawMessage) (BuildRunOptions, error) {
 	return options, nil
 }
 
-// buildRunCommandSpec compiles through a generated Makefile: one `make` process runs the compiler and
-// then the program, so the Run console keeps a single execution and the exit code is the program's.
-// The Makefile lives in the system temp folder, never in the project.
+// buildRunCommandSpec compiles through a generated script: one process runs the compiler and then the
+// program, so the Run console keeps a single execution and the exit code is the program's.
+// The script lives in the system temp folder, never in the project.
 func (n nativeAdapter) buildRunCommandSpec(request run.Request) (run.CommandSpec, error) {
 	options, err := buildRunOptions(request.LanguageOptions)
 	if err != nil {
@@ -61,15 +61,11 @@ func (n nativeAdapter) buildRunCommandSpec(request run.Request) (run.CommandSpec
 	if err != nil {
 		return run.CommandSpec{}, err
 	}
-	makeBinary, err := lookPath("make")
-	if err != nil {
-		return run.CommandSpec{}, fmt.Errorf("make is not on PATH: install GNU make to build and run C/C++ files")
-	}
 	sources, err := buildRunSources(source)
 	if err != nil {
 		return run.CommandSpec{}, err
 	}
-	output, makefile, err := writeBuildRunMakefile(request.Root, source, compiler, sources)
+	output, executable, arguments, err := writeBuildRunScript(source, compiler, sources)
 	if err != nil {
 		return run.CommandSpec{}, err
 	}
@@ -79,7 +75,7 @@ func (n nativeAdapter) buildRunCommandSpec(request run.Request) (run.CommandSpec
 	}
 	display := compiler + " " + strings.Join(sources, " ") + " -o " + output + " && " + output
 	return run.CommandSpec{
-		Executable: makeBinary, Arguments: []string{"-f", makefile, "run"},
+		Executable: executable, Arguments: arguments,
 		WorkingDirectory: workingDirectory, Environment: append([]string(nil), request.Environment...),
 		DisplayCommand: display,
 	}, nil
@@ -96,11 +92,7 @@ func cmakeRunCommandSpec(request run.Request, source string) (run.CommandSpec, b
 	if err != nil {
 		return run.CommandSpec{}, false, nil
 	}
-	makeBinary, err := lookPath("make")
-	if err != nil {
-		return run.CommandSpec{}, false, nil
-	}
-	output, makefile, err := writeCMakeRunMakefile(cmake, projectRoot, target)
+	output, executable, arguments, err := writeCMakeRunScript(cmake, projectRoot, target)
 	if err != nil {
 		return run.CommandSpec{}, false, err
 	}
@@ -109,7 +101,7 @@ func cmakeRunCommandSpec(request run.Request, source string) (run.CommandSpec, b
 		workingDirectory = filepath.Dir(source)
 	}
 	return run.CommandSpec{
-		Executable: makeBinary, Arguments: []string{"-f", makefile, "run"},
+		Executable: executable, Arguments: arguments,
 		WorkingDirectory: workingDirectory, Environment: append([]string(nil), request.Environment...),
 		DisplayCommand: "cmake --build " + filepath.Dir(filepath.Dir(output)) + " --target " + target + " && " + output,
 	}, true, nil
@@ -174,48 +166,25 @@ func buildRunSources(source string) ([]string, error) {
 	return candidates, nil
 }
 
-// writeBuildRunMakefile writes the generated Makefile and returns the output path and the Makefile
-// path. Every source gets its own folder, so two files with the same name never collide.
-func writeBuildRunMakefile(root, source, compiler string, sources []string) (output, makefile string, err error) {
+// writeBuildRunScript writes the script that compiles sources and runs the program. Every source gets
+// its own folder, so two files with the same name never collide.
+func writeBuildRunScript(source, compiler string, sources []string) (output, executable string, arguments []string, err error) {
 	// A private, unpredictably-named directory: a shared predictable path would let
-	// another local user swap the Makefile or the output binary between write and run.
+	// another local user swap the script or the output binary between write and run.
 	directory, err := os.MkdirTemp("", "adomnia-build-")
 	if err != nil {
-		return "", "", fmt.Errorf("could not prepare the build folder: %w", err)
+		return "", "", nil, fmt.Errorf("could not prepare the build folder: %w", err)
 	}
 	name := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
 	output = filepath.Join(directory, name)
-	parts := []string{makePath(compiler)}
+	compile := []string{compiler}
 	if strings.EqualFold(filepath.Ext(source), ".c") || strings.EqualFold(filepath.Ext(source), ".m") {
-		parts = append(parts, "-Wno-implicit-int")
+		compile = append(compile, "-Wno-implicit-int")
 	}
-	for _, item := range sources {
-		parts = append(parts, makePath(item))
-	}
-	compilerCommand := strings.Join(append(parts, "-o", makePath(output)), " ")
-	makefile, err = writeMakefile(directory, []string{compilerCommand, makePath(output)})
-	return output, makefile, err
-}
-
-// writeMakefile writes a Makefile whose run target executes the commands in order, without echo.
-func writeMakefile(directory string, commands []string) (string, error) {
-	lines := []string{".PHONY: run", "run:"}
-	for _, command := range commands {
-		lines = append(lines, "\t@"+command)
-	}
-	makefile := filepath.Join(directory, "Makefile")
-	if err := os.WriteFile(makefile, []byte(strings.Join(append(lines, ""), "\n")), 0o644); err != nil {
-		return "", fmt.Errorf("could not write the build file: %w", err)
-	}
-	return makefile, nil
-}
-
-// makePath quotes a path for the shell make runs recipes in (MSYS sh on Windows) and escapes the
-// dollar sign that Make would otherwise expand.
-func makePath(path string) string {
-	path = strings.ReplaceAll(filepath.ToSlash(path), "$", "$$")
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	compile = append(append(compile, sources...), "-o", output)
+	executable, arguments, err = writeRunScript(directory, [][]string{compile, {output}})
+	return output, executable, arguments, err
 }

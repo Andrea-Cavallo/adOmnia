@@ -155,7 +155,7 @@ Full reference: **[MCP server guide](docs/MCP.md)** · [Agent control of the IDE
 
 One fast, uniform workspace for everything you need to **run, test, verify, and understand** a real stack — without switching apps or losing context:
 
-- **One code workspace across 45 languages with LSP.** Run, test, and debug Go, Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, and Swift; run and debug Dart, Zig, and Objective-C; run Ruby, Elixir, Lua, Perl, R, Julia, and PowerShell — plus Kotlin, Scala, Haskell, Clojure, OCaml, Erlang, Shell, SQL, YAML, TOML, Dockerfile, Terraform, Vue, Svelte, GraphQL, Protobuf, Markdown, LaTeX, Nix, and CMake.
+- **One code workspace across 46 languages with LSP.** Run, test, and debug Go, Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, and Swift; run and debug Dart, Zig, and Objective-C; run and test Blood; run Ruby, Elixir, Lua, Perl, R, Julia, and PowerShell — plus Kotlin, Scala, Haskell, Clojure, OCaml, Erlang, Shell, SQL, YAML, TOML, Dockerfile, Terraform, Vue, Svelte, GraphQL, Protobuf, Markdown, LaTeX, Nix, and CMake.
 - **Instant project understanding — routes and wiring discovered from code.** Open any repo and adOmnia maps modules, services, datasources, `.env` variables, OpenAPI/proto/WSDL contracts, and HTTP routes (`net/http`, `gin`, `echo`, `chi`, `gorilla`; Spring MVC; FastAPI, Flask, Django). Press `Ctrl+K` to call a route, jump to its handler, mock it, or query a table in one keystroke.
 - **End-to-end request verification & debugging.** *Debug Request* starts your service under Delve, waits for the port, sends the request, and stops at your breakpoint while capturing the exact SQL queries, Kafka events, and logs triggered by that call.
 - **APIs, databases, Kafka, and Docker unified in one UI.** Database Studio (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, Redis, Cassandra, Elasticsearch), Broker Studio (Kafka), Docker Lab, Mock Server, Proxy, Browser Debugging, load testing, and WebSocket/SSE/gRPC/SOAP clients — all sharing the same look, shortcuts, and workspace context.
@@ -163,16 +163,16 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.40
+## What's new in v1.0.41
 
-- **Remote SSH workspaces.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it in Code Studio as if it were local. Editor, search, terminals, Git, build, run, tests and debug run on the server, for Go, Java, Python, Rust and TypeScript/JavaScript. Nothing is mounted, synced or copied. A remote port opens in the API Workspace, so a request can stop on a breakpoint on the server.
-- **Security audit.** About 200 findings of an internal audit are fixed, one of them critical: trust checks before any tool starts, stricter limits for AI agents and MCP, no secrets in exports, logs and AI context, confined file paths, authenticated local channels and size limits on untrusted input.
-- **C and C++ with CMake.** The editor reads the real CMake configuration, so valid projects no longer show false errors. ▶ builds the CMake target with its libraries, and projects are labelled C or C++.
-- **Team workspace and Play for every language.** Export a workspace for your team without credentials, start any unit from the project tree, and install Rust with a guided setup.
-- **Database Studio.** Valkey and KiviDB in the Redis selector, a query toolbar that adapts to narrow panes, and a foreign key mapping fix.
-- **Wails 3.2.0** and updated dependencies.
+- **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.
+- **Agents in the Hub.** The agent terminal runs the agent CLIs you already have installed, connected to `adomnia mcp` for that session only. A guided setup configures the MCP clients on your computer.
+- **AI Studio.** Saved requests and connections, an agent mode that asks before acting, and a stress runner.
+- **New protocol clients.** GraphQL over HTTP and WebSocket, Socket.IO, and Kafka with a schema registry.
+- **Load tests with k6**, OpenAPI sync, a headless CLI with a GitHub Action report, and secret providers backed by the Vault.
+- **Database Studio query tabs** and **live Git activity** with overlap warnings.
 
-[Read the full v1.0.40 release notes](docs/releases/v1.0.40.md).
+[Read the full v1.0.41 release notes](docs/releases/v1.0.41.md).
 
 ## Install
 
@@ -311,7 +311,7 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
 | [Feature reference](docs/adomnia-feature-catalog.en.md) | Every studio and tool, including AI Assistant, Log Inspector and Power Tools |
 | [Vault and local credentials](docs/VAULT.md) | How secrets are stored and locked |
 | [App performance measurements](docs/performance/stress-2026-10-24.md) · [Runtime memory](docs/performance/runtime-2026-10-25.md) | Startup, memory, gopls, and MCP measurements of adOmnia itself |
-| [Release notes](docs/releases/v1.0.40.md) | What changed, support scope and known limits per release |
+| [Release notes](docs/releases/v1.0.41.md) | What changed, support scope and known limits per release |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) · [FAQ](docs/FAQ.md) | Fix setup and workflow problems |
 | [Build from source](docs/BUILD.md) · [Contributing](CONTRIBUTING.md) | Build the app and contribute |
 

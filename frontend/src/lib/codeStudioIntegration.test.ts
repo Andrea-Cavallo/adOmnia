@@ -15,6 +15,6 @@ describe('Code Studio navigation integration', () => {
 
   it('keeps project Git inside Code Studio and leaves collaboration in Workspace', () => {
     const workspace = RAIL_CATEGORIES.find((category) => category.key === 'workspace')
-    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['collab'])
+    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['agents', 'collab'])
   })
 })

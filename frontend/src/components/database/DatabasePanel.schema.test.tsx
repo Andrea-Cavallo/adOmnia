@@ -204,3 +204,56 @@ it('keeps the Mongo explorer when switching between databases with existing quer
   expect(h.editor.activeTabId).toBe('tab-a')
   expect(h.editor.tabs.find((tab) => tab.id === 'tab-b')?.query).toContain('events')
 })
+
+it('returns to the Mongo explorer from the sidebar after a query tab of another database', async () => {
+  await act(async () => root.unmount())
+  h.store = {
+    connections: JSON.stringify([connection('mongo', { driver: 'mongodb', database: 'alpha' }), connection('sql')]),
+    [WORKSPACE_KEY]: JSON.stringify({ tabs: [
+      { id: 'tab-mongo', name: 'Mongo', query: '{"operation":"find","collection":"users"}', connectionId: 'mongo' },
+      { id: 'tab-sql', name: 'SQL', query: 'SELECT 1', connectionId: 'sql' },
+    ], activeTabId: 'tab-mongo' }),
+  }
+  const { DatabasePanel } = await import('./DatabasePanel')
+  root = createRoot(host)
+  await act(async () => root.render(<DatabasePanel />))
+  await settle()
+  const pick = async (id: string) => {
+    await act(async () => host.querySelector<HTMLButtonElement>(`button[aria-label="${id}"]`)!.click())
+    await settle()
+  }
+  await pick('sql')
+  await act(async () => (h.editor as unknown as { onSelectTab: (id: string) => void }).onSelectTab('tab-mongo'))
+  await settle()
+  expect(host.querySelector('[data-mongo-explorer]')).toBeNull()
+  await pick('sql')
+  await pick('mongo')
+  expect(host.querySelector('[data-mongo-explorer]')).not.toBeNull()
+})
+
+it('finds the last tab and its result when coming back to a connection', async () => {
+  await act(async () => h.editor.onAddTab())
+  const last = h.editor.activeTabId
+  await act(async () => h.editor.onRunScript('all', 'SELECT 1'))
+  await settle()
+  expect(host.textContent).not.toContain('No results')
+  await act(async () => h.editor.onSelectConnection('two'))
+  await settle()
+  expect(host.textContent).toContain('No results')
+  await act(async () => h.editor.onSelectConnection('one'))
+  await settle()
+  expect(h.editor.activeTabId).toBe(last)
+  expect(host.textContent).not.toContain('No results')
+})
+
+it('deletes a connection from its right-click menu', async () => {
+  const rail = host.querySelector<HTMLButtonElement>('button[aria-label="two"]')
+  const target = rail ?? host.querySelectorAll<HTMLElement>('.dbc-item')[1]
+  await act(async () => { target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })) })
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.includes('Delete connection'))
+  expect(item).toBeDefined()
+  expect(host.contains(item!)).toBe(false)
+  await act(async () => item!.click())
+  await settle()
+  expect(JSON.parse(h.store.connections).map((c: { id: string }) => c.id)).toEqual(['one'])
+})

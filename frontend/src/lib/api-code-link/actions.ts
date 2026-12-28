@@ -253,7 +253,7 @@ async function runHandlerCandidate(sessionId: string, candidate: EndpointCandida
 }
 
 async function openDraft(input: OpenHandlerInApiInput, fallback: NonNullable<OpenHandlerInApiInput['fallback']>): Promise<void> {
-  const { openRouteDraft } = await import('@/lib/devsession/codeToApi')
+  const { runHandlerAction } = await import('@/lib/devsession/codeToApi')
   const route = {
     id: `draft:${input.file}:${input.line}`,
     kind: 'route' as const,
@@ -262,22 +262,7 @@ async function openDraft(input: OpenHandlerInApiInput, fallback: NonNullable<Ope
     sources: [{ detector: 'buffer', file: input.file, line: input.line }],
     confidence: 'inferred' as const,
   }
-  const tabId = await openRouteDraft(input.sessionId, route)
-  enterApiCodeSplit()
-  focusSide('api')
-  useApiCodeLinkStore.getState().setLink({
-    sessionId: input.sessionId,
-    routeId: '',
-    method: fallback.method.toUpperCase(),
-    path: fallback.path,
-    file: input.file,
-    line: input.line,
-    handler: fallback.label ?? '',
-    requestTabId: tabId ?? undefined,
-    origin: 'code',
-    createdAt: Date.now(),
-  })
-  showEntityNotice('No endpoint was detected in the project: a prefilled draft request is ready. Save it to keep it.')
+  await runHandlerAction(input.sessionId, route, 'open')
 }
 
 /** Shows an already-resolved route in the split (used by the live request strip). */

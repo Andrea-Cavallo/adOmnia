@@ -4,6 +4,7 @@
 import * as AIEngine from "./aiengine.js";
 import * as AIRequests from "./airequests.js";
 import * as AgentMode from "./agentmode.js";
+import * as AgentSpace from "./agentspace.js";
 import * as AgentTasks from "./agenttasks.js";
 import * as App from "./app.js";
 import * as BrowserDebug from "./browserdebug.js";
@@ -16,9 +17,11 @@ import * as DevSession from "./devsession.js";
 import * as DockerLab from "./dockerlab.js";
 import * as GitSync from "./gitsync.js";
 import * as GoIDE from "./goide.js";
+import * as HubAgent from "./hubagent.js";
 import * as LoadTest from "./loadtest.js";
 import * as MCPClient from "./mcpclient.js";
 import * as MCPServerGenerator from "./mcpservergenerator.js";
+import * as MCPSetup from "./mcpsetup.js";
 import * as Milk from "./milk.js";
 import * as OASLint from "./oaslint.js";
 import * as PiAgent from "./piagent.js";
@@ -33,6 +36,7 @@ export {
     AIEngine,
     AIRequests,
     AgentMode,
+    AgentSpace,
     AgentTasks,
     App,
     BrowserDebug,
@@ -45,9 +49,11 @@ export {
     DockerLab,
     GitSync,
     GoIDE,
+    HubAgent,
     LoadTest,
     MCPClient,
     MCPServerGenerator,
+    MCPSetup,
     Milk,
     OASLint,
     PiAgent,

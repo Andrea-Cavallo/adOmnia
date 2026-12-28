@@ -211,3 +211,13 @@ func (g *GoIDE) CamelDebugSetup(sessionID, moduleRoot string) (codestudio.Worksp
 func (g *GoIDE) StartCamelDebug(sessionID string, target java.CamelDebugTarget) (codestudio.DebugSessionInfo, error) {
 	return g.service.StartCamelDebug(sessionID, target)
 }
+
+// PreviewSystemToolInstall mostra il comando che installerebbe un tool di sistema non trovato (g++, cmake, php…).
+func (g *GoIDE) PreviewSystemToolInstall(sessionID, tool string) (codestudio.ServerInstallPreview, error) {
+	return g.service.PreviewSystemToolInstall(sessionID, tool)
+}
+
+// InstallSystemTool installa il tool con il gestore di pacchetti del sistema dopo conferma.
+func (g *GoIDE) InstallSystemTool(sessionID, tool string, confirmed bool) (codestudio.Execution, error) {
+	return g.service.InstallSystemTool(sessionID, tool, confirmed)
+}

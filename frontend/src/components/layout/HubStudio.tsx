@@ -1,3 +1,5 @@
+import { applies, useLiveGit } from '@/lib/git/liveActivity'
+import { GitActivity, GitWatch, servicePath } from '../GitActivity'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CircleCheck, CircleDot, GitBranch, Layers, Square } from 'lucide-react'
 import { Browser } from '@wailsio/runtime'
@@ -109,6 +111,7 @@ function HubLiveServices({ italian }: { italian: boolean }) {
           <button type="button" className="hub-live-name" onClick={() => useAppStore.getState().setActiveRail('codestudio')} title={session.service}>
             {session.service}
           </button>
+          {!isRemoteSessionId(session.goSessionId) && <GitActivity path={servicePath(session)} compact />}
           {session.port ? <span className="hub-live-port">:{session.port}</span> : null}
           <button
             type="button"
@@ -126,6 +129,22 @@ function HubLiveServices({ italian }: { italian: boolean }) {
 }
 
 /** Current Project card: the open Code Studio project (or the last one used) with its git state. */
+function HubGitUpdates() {
+  const sessions = useCodeStudioStore(s => s.sessions)
+  const recent = useCodeStudioStore(s => s.recentProjects)
+  const notices = useLiveGit(s => s.notices)
+  const projects = new Map<string, string>()
+  for (const project of (recent ?? []).slice(0, 8)) if (project.available) projects.set(project.rootPath, project.name)
+  for (const session of sessions) if (!isRemoteSessionId(session.id)) projects.set(session.project.rootPath, session.project.name)
+  const updated = [...projects].filter(([root]) => notices.some(n => applies(n, root)))
+  return <>
+    {[...projects.keys()].map(path => <GitWatch key={path} path={path} />)}
+    {!!updated.length && <div className="hub-git-updates">
+      {updated.map(([root, name]) => <div key={root} title={root}>{name}<GitActivity path={root} /></div>)}
+    </div>}
+  </>
+}
+
 export function HubProjectCard({ fallback, italian, children }: { fallback: HubProjectFallback | null; italian: boolean; children: ReactNode }) {
   const session = useCodeStudioStore(s => s.sessions.find(item => item.id === s.activeSessionId))
   const status = useCodeStudioVCSStore(s => (session ? s.status[session.id] : null))
@@ -172,6 +191,7 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
             ? <button type="button" onClick={() => { if (/^https?:\/\//i.test(remote)) void Browser.OpenURL(remote) }}><GitBranch size={15} />{remoteLabel(remote)}</button>
             : <span><GitBranch size={15} />{shownRoot || (italian ? 'Apri un progetto in Code Studio' : 'Open a project in Code Studio')}</span>}
         </div>
+        {!onServer && <GitActivity path={session?.project.rootPath || root} watch />}
         {sessionId && branches.length > 0 && (
           <label className="hub-branch">
             <GitBranch size={16} />
@@ -183,6 +203,7 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
         <HubLiveServices italian={italian} />
         {sync && <span className="hub-sync" data-ok={sync.ok}>{sync.ok ? <CircleCheck size={20} /> : <CircleDot size={20} />}{sync.text}</span>}
       </header>
+      <HubGitUpdates />
       <div className="hub-stats">
         {children}
         <div><div>{italian ? 'Ultimo commit' : 'Last Commit'}

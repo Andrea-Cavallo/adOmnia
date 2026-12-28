@@ -1,3 +1,6 @@
+import { GitWatch } from '../GitActivity'
+import { applies, useLiveGit } from '@/lib/git/liveActivity'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
@@ -72,13 +75,16 @@ function WorkspaceSwitcher() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [dialog, setDialog] = useState<NameDialog | null>(null)
   const active = workspaces.find((workspace) => workspace.id === activeId)
+  const notices = useLiveGit(s => s.notices)
+  const count = (id: string) => sessionsInWorkspace(sessions, id).filter(session =>
+    !isRemoteSessionId(session.id) && notices.some(n => applies(n, session.project.rootPath))).length
   if (!active) return null
 
   const activeCount = sessionsInWorkspace(sessions, activeId).length
   const items: ContextMenuItem[] = [
     ...workspaces.map((workspace) => ({
       id: `${SWITCH_PREFIX}${workspace.id}`,
-      label: `${workspace.name} · ${projectCount(sessionsInWorkspace(sessions, workspace.id).length)}`,
+      label: (count(workspace.id) ? '● ' : '') + `${workspace.name} · ${projectCount(sessionsInWorkspace(sessions, workspace.id).length)}`,
       icon: Layers,
       checked: workspace.id === activeId || undefined,
       disabled: workspace.id === activeId,
@@ -107,9 +113,11 @@ function WorkspaceSwitcher() {
 
   return (
     <>
+      {sessions.filter(s => !isRemoteSessionId(s.id)).map(s => <GitWatch key={s.id} path={s.project.rootPath} />)}
       <button type="button" aria-label={`Code Studio workspace: ${active.name}`} aria-haspopup="menu" title={`Code Studio workspace: ${active.name} (${projectCount(activeCount)}) · separate from adOmnia API workspaces`}
         onClick={(event) => { const rect = event.currentTarget.getBoundingClientRect(); setMenu({ x: rect.left, y: rect.bottom + 2 }) }}
         className={`code-studio-widget max-w-48 ${menu ? 'is-active' : ''}`}>
+        {count(activeId) > 0 && <span className="git-workspace-unread" title="Projects with unread Git activity">● {count(activeId)}</span>}
         <Layers size={15} className="shrink-0 text-accent" />
         <span className="truncate text-[13.5px] font-medium text-text-1">{active.name}</span>
         <span className="code-studio-count shrink-0">{activeCount}</span>

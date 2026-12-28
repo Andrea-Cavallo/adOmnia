@@ -99,3 +99,46 @@ func TestBrokerSaveRequiresWriteGate(t *testing.T) {
 		t.Errorf("broker_save without --write = %v", err)
 	}
 }
+
+// Every tool that writes, generates load or changes a broker must refuse on a read-only server, before
+// it validates arguments or opens a connection.
+func TestReadOnlyServerRefusesLoadAndBrokerWrites(t *testing.T) {
+	server := &mcpServer{}
+	for name := range writeGatedTools {
+		if !mcpKnownTool(name) {
+			t.Errorf("%s is gated but not a tool", name)
+		}
+		if _, err := server.callTool(name, []byte(`{}`)); err == nil || !strings.Contains(err.Error(), "--write") {
+			t.Errorf("%s without --write = %v", name, err)
+		}
+	}
+	if _, err := server.stressRun("plan.stress.json"); err == nil || !strings.Contains(err.Error(), "--write") {
+		t.Errorf("performance_report stress without --write = %v", err)
+	}
+}
+
+func TestReadOnlyFlagWinsOverWriteAndEnvironment(t *testing.T) {
+	t.Setenv("ADOMNIA_MCP_WRITE", "1")
+	input := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"loadtest_prepare","arguments":{}}}` + "\n"
+	var out, errOut strings.Builder
+	if code := MCP([]string{"mcp", "--write", "--read-only"}, strings.NewReader(input), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "writing is disabled") {
+		t.Fatalf("--read-only did not win: %s", out.String())
+	}
+}
+
+func TestDraftToolsValidateBeforeReachingTheApp(t *testing.T) {
+	server := &mcpServer{allowWrite: true}
+	if _, err := server.callTool("database_prepare", []byte(`{"name":"x","driver":"access","port":1}`)); err == nil || !strings.Contains(err.Error(), "driver must be") {
+		t.Errorf("unknown driver = %v", err)
+	}
+	if _, err := server.callTool("database_prepare", []byte(`{"name":"x","driver":"postgres","port":1,"password":"s"}`)); err == nil || !strings.Contains(err.Error(), "not accepted") {
+		t.Errorf("password = %v", err)
+	}
+	if _, err := server.callTool("docker_lab_logs", []byte(`{"project":"--help"}`)); err == nil || !strings.Contains(err.Error(), "not a Docker Lab") {
+		t.Errorf("foreign project = %v", err)
+	}
+}

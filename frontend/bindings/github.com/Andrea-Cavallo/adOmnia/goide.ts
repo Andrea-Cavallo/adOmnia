@@ -1543,6 +1543,15 @@ export function InstallRustToolchain(sessionID: string, channel: string, confirm
 }
 
 /**
+ * InstallSystemTool installa il tool con il gestore di pacchetti del sistema dopo conferma.
+ */
+export function InstallSystemTool(sessionID: string, tool: string, confirmed: boolean): $CancellablePromise<codestudio$0.Execution> {
+    return $Call.ByID(2459138874, sessionID, tool, confirmed).then(($result: any) => {
+        return $$createType30($result);
+    });
+}
+
+/**
  * InstallTestRunner installs a language's test runner in adOmnia's tools folder after confirmation.
  */
 export function InstallTestRunner(sessionID: string, languageID: string, confirmed: boolean): $CancellablePromise<codestudio$0.Execution> {
@@ -2368,6 +2377,15 @@ export function PreviewRustToolchainInstall(sessionID: string, channel: string):
  */
 export function PreviewServerInstall(sessionID: string, languageID: string): $CancellablePromise<codestudio$0.ServerInstallPreview> {
     return $Call.ByID(145453932, sessionID, languageID).then(($result: any) => {
+        return $$createType214($result);
+    });
+}
+
+/**
+ * PreviewSystemToolInstall mostra il comando che installerebbe un tool di sistema non trovato (g++, cmake, php…).
+ */
+export function PreviewSystemToolInstall(sessionID: string, tool: string): $CancellablePromise<codestudio$0.ServerInstallPreview> {
+    return $Call.ByID(2847473132, sessionID, tool).then(($result: any) => {
         return $$createType214($result);
     });
 }

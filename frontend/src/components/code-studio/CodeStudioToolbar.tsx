@@ -1,3 +1,4 @@
+import { useLiveGit, applies } from '@/lib/git/liveActivity'
 import { REMOTE_NO_DEBUGGER, REMOTE_UNAVAILABLE } from './codeStudioCommands'
 import { isRemoteSessionId, sessionMenuLabel } from '@/lib/code-studio/remoteSession'
 import { connectionOfSession, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
@@ -112,6 +113,12 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
   const startPanelWindows = usePanelWindowsStore((state) => state.start)
   useEffect(() => { startPanelWindows() }, [startPanelWindows])
   // The desktop toolchain settings and the debuggers other than Delve do not reach a Remote SSH server, trusted or not.
+  const notices = useLiveGit(s => s.notices)
+  const projectActivity = (session: typeof activeSession) => {
+    if (isRemoteSessionId(session.id)) return ''
+    const hit = notices.find(item => applies(item, session.project.rootPath))
+    return hit ? '● ' + (hit.actor ? '@' + hit.actor : 'Author ' + hit.Author) + ' · ' : ''
+  }
   const remote = isRemoteSessionId(activeSession.id)
   const authorized = activeSession.project.authorization === 'tooling-permitted'
   const untrustedReason = 'Trust the project first'
@@ -162,7 +169,7 @@ export function CodeStudioToolbar(props: CodeStudioToolbarProps) {
 
   const menuItems = (kind: ToolbarMenu): ContextMenuItem[] => {
     if (kind === 'project') return [
-      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: sessionMenuLabel(session, sessions, remoteStatuses[connectionOfSession(session.id) ?? '']?.label), icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
+      ...sessions.map((session) => ({ id: `${SESSION_PREFIX}${session.id}`, label: projectActivity(session) + sessionMenuLabel(session, sessions, remoteStatuses[connectionOfSession(session.id) ?? '']?.label), icon: FolderGit2, checked: session.id === activeSession.id || undefined, disabled: session.id === activeSession.id })),
       ...recentItems(),
       ...(canSwitchWorkspaces ? [{ id: 'workspaces', label: 'Code Studio workspaces…', icon: Layers, separatorBefore: true }] : []),
       { id: 'open', label: 'Open Project…', shortcut: 'Ctrl+O', icon: FolderOpen, separatorBefore: true },

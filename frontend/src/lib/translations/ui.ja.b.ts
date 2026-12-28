@@ -631,6 +631,8 @@ export const JA_NAVIGATION_MESSAGES: Record<string, string> = {
   "Focused Tools": "フォーカスツール",
   "Workspace": "ワークスペース",
   "Versioning": "バージョン管理",
+  "Agent Workspace": "エージェントワークスペース",
+  "Agents": "エージェント",
   "Collaboration": "コラボレーション",
   "Development": "開発",
   "Customize": "カスタマイズ",

@@ -71,6 +71,14 @@ describe('rerun requests', () => {
     expect(rerunFailedRequest(run([node('p', '', 'pass'), node('p', 'TestA', 'pass')]))).toBeNull()
   })
 
+  it('reruns failed Blood tests by full name, or the whole suite when there are several', () => {
+    const blood = (testResults: GoIDETestResult[]) => ({ ...run(testResults), request: { ...run(testResults).request, language: 'blood' } }) as GoIDETestRun
+    const [one, two] = [node('blood', 'shop.adds one', 'fail'), node('blood', 'shop.adds two', 'fail')]
+    expect(rerunFailedRequest(blood([one, node('blood', 'shop.ok', 'pass')]))).toMatchObject({ run: 'shop.adds one' })
+    expect(rerunFailedRequest(blood([one, two]))).toMatchObject({ run: '' })
+    expect(rerunFailedRequest(blood([node('blood', 'shop.ok', 'pass')]))).toBeNull()
+  })
+
   it('reruns a single subtest exactly', () => {
     expect(requestForNode(run(results), results[2])).toMatchObject({ packages: ['./api'], run: '^TestAdd$/^negative$', bench: '' })
   })

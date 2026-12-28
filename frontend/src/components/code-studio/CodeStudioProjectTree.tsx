@@ -1,3 +1,4 @@
+import { GitActivity } from '../GitActivity'
 import { isRemoteSessionId, sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { useOriginTreeReveal } from './codeStudioOriginTree'
 import { goModules } from '@/lib/code-studio/goProject'
@@ -138,6 +139,7 @@ function shortUnitLabel(label: string) {
 }
 
 const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, activePath, activeDirectory, selectedPath, onContext, onKey, onMove, dropTarget, setDropTarget, marks, directoryMarks, unitLabels }: { sessionId: string; entry: GoIDEFileEntry; depth: number; activePath: string | null; activeDirectory: string | null; selectedPath: string | null; onContext: TreeContextHandler; onKey: TreeKeyHandler; onMove: TreeMoveHandler; dropTarget: string | null; setDropTarget: (path: string | null) => void; marks: TreeMarks; directoryMarks: Record<string, CodeStudioDirectoryMark>; unitLabels: Record<string, string> }) {
+  const gitRoot = useCodeStudioStore(state => entry.directory && !isRemoteSessionId(sessionId) ? state.sessions.find(s => s.id === sessionId)?.project.rootPath : '')
   const mark = marks.get(entry.relativePath)
   const directoryMark = entry.directory ? directoryMarks[entry.relativePath] : undefined
   const unitLanguage = entry.directory ? unitLabels[entry.relativePath] : undefined
@@ -251,6 +253,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
         <span className={`min-w-0 flex-1 truncate ${isCompiledBinary && !selected ? 'opacity-55 text-text-4' : ''} ${mark?.vcs && !selected ? VCS_CLASS[mark.vcs] : ''} ${mark?.problem ? `underline decoration-wavy underline-offset-[3px] ${mark.problem === 'error' ? 'decoration-danger' : 'decoration-warning'}` : ''}`}>{displayName}</span>
         {/* La cartella che è una unità di build dichiara il suo linguaggio: in un monorepo misto le
             righe non si somigliano tutte (6.5). */}
+        {gitRoot && <GitActivity path={gitRoot + '/' + entry.relativePath} embedded />}
         {unitLanguage && <span className="gs-unit-language" title={`Build unit: ${unitLanguage}`}>{shortUnitLabel(unitLanguage)}</span>}
         {/* ▶ avvia l'unità con un click (la riga è già un <button>: niente button annidato). */}
         {(unitLanguage || composeFile) && <span role="button" tabIndex={-1} aria-label={composeFile ? `Start ${entry.name} services` : `Run ${entry.name}`} title={composeFile ? 'docker compose up' : `Run ${entry.name}`} onClick={(event) => { event.stopPropagation(); if (composeFile) runCompose(sessionId, entry.relativePath, 'up'); else runUnitFromTree(sessionId, entry.relativePath) }} className="code-studio-tree-unit-run grid h-5 w-5 shrink-0 place-items-center rounded text-success opacity-0 hover:bg-surface-3 group-hover:opacity-100 focus-visible:opacity-100"><Play size={11} fill="currentColor" /></span>}
@@ -512,6 +515,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
           <button type="button" aria-label={rootOpen ? 'Collapse project' : 'Expand project'} onClick={() => setRootOpen((value) => !value)} className="grid h-5 w-3 shrink-0 place-items-center"><TreeChevron open={rootOpen} /></button>
           <CodeStudioFolderIcon open={rootOpen} size={TREE_ICON_PX} />
           <span className="min-w-0 truncate font-medium text-text-1">{session.project.name}</span>
+          {!isRemoteSessionId(session.id) && <GitActivity path={session.project.rootPath} watch compact />}
         </div>
         {rootOpen && entries.slice(0, rootLimit).map((entry) => <DirectoryNode key={`${collapseEpoch}:${entry.relativePath}`} sessionId={session.id} entry={entry} depth={2} activePath={activePath} activeDirectory={activeDirectory} selectedPath={selectedPath} onContext={onContext} onKey={onKey} onMove={onMove} dropTarget={dropTarget} setDropTarget={setDropTarget} marks={marks} directoryMarks={directoryMarks} unitLabels={unitLabels} />)}
         {rootOpen && entries.length > rootLimit && <ShowMoreRow hidden={entries.length - rootLimit} depth={2} onShow={() => setRootLimit((value) => value + TREE_PAGE)} />}

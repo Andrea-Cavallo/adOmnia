@@ -9,6 +9,7 @@ func TestDeclaredRoutesBecomeRouteEntities(t *testing.T) {
 		{"config/routes.rb", "Rails.application.routes.draw do\n  get '/posts/:id', to: 'posts#show'\nend\n", "GET /posts/{id}", "ruby"},
 		{"lib/app_web/router.ex", "use AppWeb, :router\nscope \"/api\" do\n  get \"/items/:id\", ItemController, :show\nend\n", "GET /api/items/{id}", "elixir"},
 		{"Sources/App/routes.swift", "import Vapor\napp.get(\"todos\", \":id\", use: show)\n", "GET /todos/{id}", "swift"},
+		{"src/api.blood", "service Todos {\n    @http.get(path: \"/todos/{id}\")\n    fn get(id: i64) -> Todo\n}\n", "GET /todos/{id}", "blood"},
 	}
 	for _, tc := range cases {
 		if !interesting(tc.rel) {
