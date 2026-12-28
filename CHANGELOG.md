@@ -6,6 +6,17 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.41] — 2026-12-28
+
+- **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.
+- **Agents in the Hub.** The agent terminal runs the agent CLIs you already have installed, connected to `adomnia mcp` for that session only. A guided setup configures the MCP clients on your computer.
+- **AI Studio.** Saved requests and connections, an agent mode that asks before acting, and a stress runner.
+- **New protocol clients.** GraphQL over HTTP and WebSocket, Socket.IO, and Kafka with a schema registry.
+- **Load tests with k6**, OpenAPI sync, a headless CLI with a GitHub Action report, and secret providers backed by the Vault.
+- **Database Studio query tabs** and **live Git activity** with overlap warnings.
+
+Full notes: [docs/releases/v1.0.41.md](docs/releases/v1.0.41.md).
+
 ## [1.0.40] — 2026-12-26
 
 - **Remote SSH workspaces.** From Windows, open a folder that lives only on a Linux server (amd64 or arm64) and work on it in Code Studio as if it were local. Editor, search, terminals, Git, build, run, tests and debug run on the server, for Go, Java, Python, Rust and TypeScript/JavaScript. Nothing is mounted, synced or copied. A remote port opens in the API Workspace, so a request can stop on a breakpoint on the server.

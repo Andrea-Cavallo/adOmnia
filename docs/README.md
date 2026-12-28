@@ -76,7 +76,7 @@ Other dated reports sit next to those files, including [input latency](performan
 
 ## Release notes
 
-The latest notes are [v1.0.40](releases/v1.0.40.md). Older notes, starting at [v1.0.0](releases/v1.0.0.md), are summarized in [RELEASE.md](RELEASE.md) and [CHANGELOG.md](../CHANGELOG.md). Historical notes are kept as published.
+The latest notes are [v1.0.41](releases/v1.0.41.md). Older notes, starting at [v1.0.0](releases/v1.0.0.md), are summarized in [RELEASE.md](RELEASE.md) and [CHANGELOG.md](../CHANGELOG.md). Historical notes are kept as published.
 
 ## Published `mds/` notes
 
