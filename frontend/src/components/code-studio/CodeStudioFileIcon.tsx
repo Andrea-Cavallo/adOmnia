@@ -11,6 +11,7 @@ import javaCup from './assets/java.svg'
 import propertiesGear from './assets/properties.svg'
 import prefsIcon from './assets/prefs.png'
 import bpmnMark from './assets/bpmn.svg'
+import bloodDrop from './assets/blood.svg'
 import exeMask from './assets/exe.png'
 import dmgIcon from './assets/dmg.png'
 
@@ -43,6 +44,7 @@ export const CodeStudioFileIcon = memo(function CodeStudioFileIcon({ name, relat
     case 'java': return <img src={javaCup} width={size} height={size} alt="Java" draggable={false} className="shrink-0 object-contain" />
     case 'prefs': return <img src={prefsIcon} width={size} height={size} alt="Preferences" draggable={false} className="shrink-0 object-contain" />
     case 'properties': return <img src={propertiesGear} width={size} height={size} alt="Properties" draggable={false} className="shrink-0 object-contain" />
+    case 'blood': return <img src={bloodDrop} width={size} height={size} alt="Blood" draggable={false} className="shrink-0 object-contain" />
     case 'bpmn': return <img src={bpmnMark} width={size} height={size} alt="BPMN" draggable={false} className="shrink-0 object-contain" />
     // Disegno scuro a un colore solo: come maschera prende il colore del testo e si legge anche sui temi scuri.
     case 'exe': return <span role="img" aria-label="Windows executable" className="inline-block shrink-0 bg-text-2" style={{ width: size, height: size, mask: `url("${exeMask}") center / contain no-repeat` }} />

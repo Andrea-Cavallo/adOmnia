@@ -11,6 +11,7 @@ export type IdeFileIcon =
   | { kind: 'properties' }
   | { kind: 'prefs' }
   | { kind: 'bpmn' }
+  | { kind: 'blood' }
   | { kind: 'exe' }
   | { kind: 'dmg' }
   | { kind: 'ghost' }
