@@ -44,14 +44,14 @@ func TestCSB2InstallRipgrepErrors(t *testing.T) {
 
 func TestCSB2ExtractRipgrepBinaryErrors(t *testing.T) {
 	work := t.TempDir()
-	if _, err := extractRipgrepBinary(filepath.Join(work, "missing.zip"), "missing.zip", work, "rg.exe"); err == nil {
+	if _, err := extractRipgrepBinary(filepath.Join(work, "missing.zip"), "missing.zip", "rg.exe"); err == nil {
 		t.Fatal("missing zip should error")
 	}
 	badZip := filepath.Join(work, "bad.zip")
 	if err := os.WriteFile(badZip, []byte("not a zip"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractRipgrepBinary(badZip, "bad.zip", work, "rg.exe"); err == nil {
+	if _, err := extractRipgrepBinary(badZip, "bad.zip", "rg.exe"); err == nil {
 		t.Fatal("invalid zip should error")
 	}
 
@@ -71,18 +71,18 @@ func TestCSB2ExtractRipgrepBinaryErrors(t *testing.T) {
 	if err := os.WriteFile(zipMissingPath, zipMissing.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractRipgrepBinary(zipMissingPath, "missing-entry.zip", work, "rg.exe"); err == nil {
+	if _, err := extractRipgrepBinary(zipMissingPath, "missing-entry.zip", "rg.exe"); err == nil {
 		t.Fatal("zip without binary should error")
 	}
 
-	if _, err := extractRipgrepBinary(filepath.Join(work, "missing.tar.gz"), "missing.tar.gz", work, "rg"); err == nil {
+	if _, err := extractRipgrepBinary(filepath.Join(work, "missing.tar.gz"), "missing.tar.gz", "rg"); err == nil {
 		t.Fatal("missing tar should error")
 	}
 	badGzip := filepath.Join(work, "bad.tar.gz")
 	if err := os.WriteFile(badGzip, []byte("not gzip"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractRipgrepBinary(badGzip, "bad.tar.gz", work, "rg"); err == nil {
+	if _, err := extractRipgrepBinary(badGzip, "bad.tar.gz", "rg"); err == nil {
 		t.Fatal("invalid gzip should error")
 	}
 
@@ -98,7 +98,7 @@ func TestCSB2ExtractRipgrepBinaryErrors(t *testing.T) {
 	if err := os.WriteFile(invalidTarPath, invalidTar.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractRipgrepBinary(invalidTarPath, "invalid.tar.gz", work, "rg"); err == nil {
+	if _, err := extractRipgrepBinary(invalidTarPath, "invalid.tar.gz", "rg"); err == nil {
 		t.Fatal("invalid tar should error")
 	}
 
@@ -132,7 +132,7 @@ func TestCSB2ExtractRipgrepBinaryErrors(t *testing.T) {
 	if err := os.WriteFile(missingTar, makeTar(map[string][]byte{"ripgrep/README": []byte("r")}, []string{"ripgrep/"}), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := extractRipgrepBinary(missingTar, "no-binary.tar.gz", work, "rg"); err == nil {
+	if _, err := extractRipgrepBinary(missingTar, "no-binary.tar.gz", "rg"); err == nil {
 		t.Fatal("tar without binary should error")
 	}
 
@@ -140,7 +140,7 @@ func TestCSB2ExtractRipgrepBinaryErrors(t *testing.T) {
 	if err := os.WriteFile(withBinary, makeTar(map[string][]byte{"ripgrep/rg": []byte("payload")}, []string{"ripgrep/"}), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	binary, err := extractRipgrepBinary(withBinary, "with-binary.tar.gz", work, "rg")
+	binary, err := extractRipgrepBinary(withBinary, "with-binary.tar.gz", "rg")
 	if err != nil || string(binary) != "payload" {
 		t.Fatalf("tar binary = %q, %v", binary, err)
 	}

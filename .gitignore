@@ -11,6 +11,7 @@ ehthumbs.db
 .Trashes/
 .idea/
 .vscode/
+.openidea/
 *.swp
 *.swo
 *~

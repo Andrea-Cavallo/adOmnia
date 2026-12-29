@@ -9,21 +9,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// CookieSyncStatusEvent is the established renderer event for bridge status.
-const CookieSyncStatusEvent = "cookies:synced"
-
 // CookieSyncService is the thin Wails facade for the internal cookie bridge.
-// The composition root owns service registration, desktop attachment, and
-// sharing the live workspace jar with request transports.
+// It is not registered in main.go yet: see docs/ISSUES.md for the missing wiring.
 type CookieSyncService struct {
 	service   *cookiesync.Service
 	installer *cookiesync.ExtensionInstaller
 	cookies   *cookiesync.WorkspaceCookieStore
 
-	mu             sync.RWMutex
-	desktop        *application.App
-	statusListener func(cookiesync.Status)
-	installerMu    sync.Mutex
+	installerMu sync.Mutex
 }
 
 // NewCookieSyncService constructs the production adapters and their facade.
@@ -34,7 +27,6 @@ func NewCookieSyncService() *CookieSyncService {
 		Store:   cookiesync.NewLocalStore(),
 		Cookies: facade.cookies,
 		Version: Version,
-		Emit:    facade.publish,
 	})
 	return facade
 }
@@ -136,32 +128,7 @@ func (s *CookieSyncService) ServiceShutdown() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := s.service.Close(ctx)
-	s.mu.Lock()
-	s.desktop = nil
-	s.statusListener = nil
-	s.mu.Unlock()
-	return err
-}
-
-// attachDesktop is the parent composition-root event adapter hook.
-func (s *CookieSyncService) attachDesktop(desktop *application.App) { //nolint:unused // wired together with its UI, see docs/ISSUES.md
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	s.desktop = desktop
-	s.mu.Unlock()
-}
-
-// setStatusListener adds a non-Wails status sink for parent wiring and tests.
-func (s *CookieSyncService) setStatusListener(listener func(cookiesync.Status)) { //nolint:unused // wired together with its UI, see docs/ISSUES.md
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	s.statusListener = listener
-	s.mu.Unlock()
+	return s.service.Close(ctx)
 }
 
 func (s *CookieSyncService) installerSnapshot() *cookiesync.ExtensionInstaller {
@@ -175,40 +142,4 @@ func (s *CookieSyncService) installerSnapshot() *cookiesync.ExtensionInstaller {
 	}
 	snapshot := *s.installer
 	return &snapshot
-}
-
-// setExtensionReveal connects the installer to the desktop file manager.
-func (s *CookieSyncService) setExtensionReveal(reveal func(string) error) { //nolint:unused // wired together with its UI, see docs/ISSUES.md
-	if s == nil {
-		return
-	}
-	s.installerMu.Lock()
-	defer s.installerMu.Unlock()
-	if s.installer != nil {
-		s.installer.Reveal = reveal
-	}
-}
-
-// cookieJar returns the live workspace jar for parent transport wiring.
-func (s *CookieSyncService) cookieJar(workspaceID string) *cookiesync.WorkspaceCookieJar { //nolint:unused // wired together with its UI, see docs/ISSUES.md
-	if s == nil || s.cookies == nil {
-		return nil
-	}
-	return s.cookies.Jar(workspaceID)
-}
-
-func (s *CookieSyncService) publish(status cookiesync.Status) {
-	if s == nil {
-		return
-	}
-	s.mu.RLock()
-	desktop := s.desktop
-	listener := s.statusListener
-	s.mu.RUnlock()
-	if listener != nil {
-		listener(status)
-	}
-	if desktop != nil {
-		desktop.Event.Emit(CookieSyncStatusEvent, status)
-	}
 }

@@ -3,7 +3,7 @@ import { panelIntent } from './panelIntent'
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
-import { ArrowUpRight, MapPin, FileText } from 'lucide-react'
+import { ArrowUpRight, MapPin, FileText, ChevronRight, CodeXml, ArrowLeftRight, Database, MessagesSquare, type LucideIcon } from 'lucide-react'
 import { isFeatureVisible } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
@@ -19,21 +19,15 @@ import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
 import { DotMatrixWave } from './DotMatrixWave'
 import './WelcomePanel.css'
-import codeMark from './assets/hub/module-code.png'
-import apiMark from './assets/hub/module-api.png'
-import databaseMark from './assets/hub/module-database.png'
-import messagingMark from './assets/hub/module-messaging.png'
-
 // Code Studio stays lazy: the file icon set loads only when the Hub shows a recent file.
 const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon').then((module) => ({ default: module.CodeStudioFileIcon })))
 
 // Start actions on the Hub page; the sidebar reads the full rail registry.
-// Module marks are alpha masks, painted with the Hub ink (API Core with the signal colour).
-const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; mark: string; description: [string, string] }> = [
-  { id: 'codestudio', label: 'Code Studio', mark: codeMark, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
-  { id: 'collections', label: 'API Core', mark: apiMark, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
-  { id: 'database', label: 'Database', mark: databaseMark, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
-  { id: 'broker', label: 'Messaging', mark: messagingMark, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
+const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; mark: LucideIcon; description: [string, string] }> = [
+  { id: 'codestudio', label: 'Code Studio', mark: CodeXml, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
+  { id: 'collections', label: 'API Core', mark: ArrowLeftRight, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
+  { id: 'database', label: 'Database', mark: Database, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
+  { id: 'broker', label: 'Messaging', mark: MessagesSquare, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
 ]
 const RECENT_ROWS = 5
 
@@ -90,7 +84,7 @@ export function WelcomePanel() {
   const zone = zoneLabel(now, language)
 
   useEffect(() => {
-    // La Hub non ha una barra di ricerca visibile: Ctrl/Cmd+F apre la command palette.
+    // Ctrl/Cmd+F apre la command palette.
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
         event.preventDefault()
@@ -117,11 +111,11 @@ export function WelcomePanel() {
         </header>
 
         <section className="hub-start-actions" aria-label={t('Start here')}>
-          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark, description }) => (
+          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark: Mark, description }) => (
             <button type="button" key={id} {...panelIntent(id)} data-action={id} onClick={() => open(id)}>
-              <i className="hub-module-mark" aria-hidden="true" style={{ '--mark': `url(${mark})` } as CSSProperties} />
+              <span className="hub-module-mark" aria-hidden="true"><Mark size={25} strokeWidth={1.75} /></span>
               <div>{label}<small>{description[language === 'it' ? 1 : 0]}</small></div>
-              <ArrowUpRight size={18} strokeWidth={1.5} />
+              <ChevronRight size={14} strokeWidth={1.5} />
             </button>
           ))}
         </section>
@@ -159,7 +153,7 @@ export function WelcomePanel() {
             {requests.map((entry) => (
               <li key={entry.id}>
                 <button type="button" {...panelIntent('collections')} onClick={() => openRecentRequest(entry)} title={`${entry.method} ${entry.url}`}>
-                  <span className="hub-request-method" data-method={entry.method.toUpperCase()}>{entry.method}</span>
+                  <span className="hub-request-method" title={entry.method} data-method={entry.status ? entry.method.toUpperCase() : 'ERR'}>{entry.status ? entry.method : 'ERR'}</span>
                   <span className="hub-file-name">{entry.name}</span>
                   <span className="hub-file-path">{entry.url}</span>
                   <span className="hub-request-meta">

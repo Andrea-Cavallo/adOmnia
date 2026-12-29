@@ -1,9 +1,12 @@
 <project>
+  <modelVersion>4.0.0</modelVersion>
   <groupId>com.acme</groupId>
   <artifactId>integrations</artifactId>
+  <version>1.0.0</version>
   <packaging>pom</packaging>
   <properties>
     <camel.version>4.14.0</camel.version>
+    <camel-quarkus.version>3.27.0</camel-quarkus.version>
   </properties>
   <modules>
     <module>funding-spring</module>
@@ -15,6 +18,22 @@
         <groupId>org.apache.camel</groupId>
         <artifactId>camel-bom</artifactId>
         <version>${camel.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.camel.springboot</groupId>
+        <artifactId>camel-spring-boot-bom</artifactId>
+        <version>${camel.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.camel.quarkus</groupId>
+        <artifactId>camel-quarkus-bom</artifactId>
+        <version>${camel-quarkus.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
     </dependencies>
   </dependencyManagement>

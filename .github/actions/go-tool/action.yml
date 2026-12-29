@@ -42,4 +42,11 @@ runs:
       env:
         TOOL_PACKAGE: ${{ inputs.package }}
         GOFLAGS: ${{ inputs.goflags }}
-      run: go install "${TOOL_PACKAGE}"
+      # Retried like `go mod download`: a hosted runner can briefly lose DNS for proxy.golang.org.
+      run: |
+        for attempt in 1 2 3; do
+          go install "${TOOL_PACKAGE}" && exit 0
+          echo "go install ${TOOL_PACKAGE} failed (attempt ${attempt}), retrying in 20s"
+          sleep 20
+        done
+        exit 1
