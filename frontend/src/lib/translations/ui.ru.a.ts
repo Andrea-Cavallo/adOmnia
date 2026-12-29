@@ -256,6 +256,8 @@ export const RU_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Untitled Request": "Запрос без названия",
   "No URL": "Нет URL",
   "Recent files": "Недавние файлы",
+  "Off by one": "Ошибка на единицу",
+  "The story starts at zero.": "История начинается с нуля.",
   "View all": "Показать все",
   "History": "История",
   "Tools": "Инструменты",

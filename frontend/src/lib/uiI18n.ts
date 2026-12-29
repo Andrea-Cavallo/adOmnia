@@ -278,6 +278,8 @@ export const ITALIAN_UI_MESSAGES = {
   'Untitled Request': 'Richiesta senza titolo',
   'No URL': 'Nessun URL',
   'Recent files': 'File recenti',
+  'Off by one': 'Sfasati di uno',
+  'The story starts at zero.': 'La storia parte da zero.',
   'View all': 'Vedi tutti',
   'History': 'Cronologia',
   'Tools': 'Strumenti',

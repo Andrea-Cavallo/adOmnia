@@ -99,8 +99,8 @@ export function WelcomePanel() {
         <header className="hub-hero">
           <DotMatrixWave className="hub-dot-wave" />
           <div className="hub-copy">
-            <h1>Off by one<span>.</span></h1>
-            <p>The story starts at zero.</p>
+            <h1>{t('Off by one')}<span>.</span></h1>
+            <p>{t('The story starts at zero.')}</p>
           </div>
           <div className="hub-clock">
             <time dateTime={now.toISOString()}>{clock}</time>
