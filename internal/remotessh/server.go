@@ -67,6 +67,10 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 		return fmt.Errorf("expected handshake with nonzero generation")
 	}
 	generation := hello.Generation
+	var desktop protocol.Hello
+	if len(hello.Payload) > 0 && json.Unmarshal(hello.Payload, &desktop) == nil && desktop.Parts {
+		stream.EnableParts()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	closeOutput := func() {
@@ -119,7 +123,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 	})
 	// Output first, or an event nobody reads would block Shutdown; then Shutdown, which also releases a call
 	// blocked on a terminal that reads no input.
-	defer func() { cancel(); closeOutput(); service.Shutdown(); workers.Wait() }()
+	defer func() { cancel(); stream.Abort(); closeOutput(); service.Shutdown(); workers.Wait() }()
 	tunnels := tunnel.New(func(frame protocol.Frame) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -129,7 +133,7 @@ func serve(input io.ReadCloser, output io.Writer, version string, bind func(*cod
 	}, true)
 	defer tunnels.Close()
 	invoke := bind(service)
-	payload, err := json.Marshal(protocol.Hello{Version: version, Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, MaxPending: protocol.MaxPending})
+	payload, err := json.Marshal(protocol.Hello{Version: version, Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, MaxPending: protocol.MaxPending, Parts: true})
 	if err != nil {
 		return err
 	}

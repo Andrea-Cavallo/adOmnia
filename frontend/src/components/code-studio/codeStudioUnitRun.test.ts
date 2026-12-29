@@ -39,6 +39,8 @@ describe('unit run from the project tree', () => {
     const ids = (unitLanguage?: string) => buildTreeMenu(folder, { ...base, unitLanguage }).map((item) => item.id)
     expect(ids('Python')).toEqual(expect.arrayContaining(['runUnit', 'debugUnit']))
     expect(ids()).not.toContain('runUnit')
+    // The project root (null entry) can be a unit too.
+    expect(buildTreeMenu(null, { ...base, unitLanguage: 'Blood' }).map((item) => item.id)).toContain('runUnit')
   })
 })
 

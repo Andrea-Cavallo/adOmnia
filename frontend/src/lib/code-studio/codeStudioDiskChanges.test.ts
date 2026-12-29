@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { directoriesToRefresh, documentsToCheck, wasDeleted, type GoIDEFilesChanged } from './codeStudioDiskChanges'
+import { directoriesToRefresh, documentsToCheck, mergeBatches, wasDeleted, type GoIDEFilesChanged } from './codeStudioDiskChanges'
 
 const batch = (changes: GoIDEFilesChanged['changes'], overflow = false): GoIDEFilesChanged => ({ changes, overflow, limited: false })
 
@@ -25,5 +25,21 @@ describe('disk change routing', () => {
   it('detects deleted documents', () => {
     expect(wasDeleted('main.go', batch([{ path: '/p/main.go', relativePath: 'main.go', kind: 3 }]))).toBe(true)
     expect(wasDeleted('main.go', batch([{ path: '/p/main.go', relativePath: 'main.go', kind: 2 }]))).toBe(false)
+  })
+})
+
+describe('mergeBatches', () => {
+  const batch = (kind: 1 | 2 | 3, from: number, count: number) => ({ changes: Array.from({ length: count }, (_, index) => ({ path: `/p/f${from + index}`, relativePath: `f${from + index}`, kind })), overflow: false, limited: false })
+
+  it('keeps deletions when the merged batch is too large to follow', () => {
+    const merged = mergeBatches(batch(3, 0, 400), batch(1, 400, 400))
+    expect(merged.overflow).toBe(true)
+    expect(wasDeleted('f7', merged)).toBe(true)
+  })
+
+  it('treats a deleted and rewritten path as created', () => {
+    const merged = mergeBatches(batch(3, 0, 1), batch(2, 0, 1))
+    expect(merged.changes.map((change) => change.kind)).toEqual([1])
+    expect(wasDeleted('f0', merged)).toBe(false)
   })
 })

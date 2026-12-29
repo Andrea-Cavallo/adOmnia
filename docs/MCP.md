@@ -6,22 +6,11 @@ adOmnia ships its own MCP server inside the same executable: `adomnia mcp`. Ther
 
 With the adOmnia app open, much of what the agent does shows up in the app as it happens: a Kafka connection prepared in Broker Studio, a load test running in the Performance Lab, a file opened in Code Studio, a review of the agent's changes.
 
-## Agent terminal in the Hub
+## Agents inside adOmnia
 
-**Hub → Agent terminal** starts an agent CLI you already have. adOmnia never changes the agent's own configuration.
+**Workspace → Agents** starts the agent CLIs you already have, each in its own terminal with its folder, model and permissions. adOmnia never changes the agent's own configuration.
 
-| Agents | How adOmnia is connected |
-|---|---|
-| Claude Code, Codex, OpenCode, Pi, GitHub Copilot, Amp, Goose, Kilo Code, MiMo Code, Qwen Code, Qoder, Qoder CN, CodeBuddy, OpenClaude, Auggie | Automatically, for that session only. Pi has no MCP client, so adOmnia loads a small extension that offers the same tools. |
-| Milk, Gemini CLI, Antigravity, Cursor, Grok, Droid, Kiro, Kimi, Mistral Vibe, Crush, Cline, Hermes Agent, oh-my-pi, Muse, ZCode | The agent reads MCP servers only from its own configuration. **Command** shows the text to add once and where. |
-| Command Code, Continue, Devin, Rovo Dev, Autohand Code, OpenClaw, MiniMax Code, DeepSeek Harness, Trae, Ante, Prime Agent, Codebuff, Freebuff, jcode, Reasonix, Aider | Starts in the terminal. **Command** shows a generic MCP entry, for the agents that accept one. |
-
-- **Folder:** the project open in Code Studio, when it is on this computer and its tools are authorized; otherwise adOmnia's own `hub-agent` data folder.
-- **Read-only** is the default. **Write** asks for confirmation and restarts the agent. For an agent you connected by hand, the access is the one in the entry you added. The switch covers the adOmnia tools; what the agent may do by itself (shell, files) follows the agent's own configuration.
-- **Command** shows the exact command and MCP configuration, ready to copy. Session files are kept in adOmnia's `hub-agent-sessions` data folder.
-- The prompts under the terminal use your last request, project and environment. Query strings and credentials in the URL are left out.
-- The agent keeps running when you open another module; closing adOmnia ends it.
-- OpenCode 2 is started with `--standalone`: its shared background service would otherwise keep the session's configuration.
+Claude Code, Codex, OpenCode, Pi and the other CLIs that accept a per-session MCP configuration are connected automatically. The others read MCP servers only from their own configuration: add adOmnia once, as described below.
 
 ## Connect an agent
 

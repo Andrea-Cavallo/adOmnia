@@ -165,7 +165,7 @@ Everything below runs on the server, in the same Code Studio UI.
 
 - **Files**: open, edit, save (with revision check; a conflict is surfaced, never a silent overwrite), create,
   rename, move, duplicate, delete, with the root enforced on the server including symlinks. Binary files are
-  reported as *not a UTF-8 text document*; files over 16 MiB are refused as too large. External changes reload
+  reported as *not a UTF-8 text document*; files over 16 MiB open read-only, read from the server in blocks. External changes reload
   clean buffers and ask about modified ones.
 - **Find in Files** runs on the server (Go engine, `.gitignore` respected, 2,000 results), streams results and is
   cancellable. **Replace All** is included.
@@ -386,7 +386,7 @@ Common causes seen in practice:
 | Desktop | Windows 11 verified; macOS and Linux desktop clients not verified |
 | Server | Linux `amd64` and `arm64` only; no Windows servers, no 32-bit ARM |
 | Languages | Go, Java, Python, Rust, TypeScript/JavaScript, HTML, CSS, JSON: see *Languages on the server* |
-| Files | UTF-8 text up to 16 MiB; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
+| Files | UTF-8 text, editable up to 16 MiB and read-only above; no local history and no recovery copy of a remote file (see *What stays on this computer*) |
 | Transport | The system OpenSSH client; no bundled `ssh`, no daemon, no manual tunnel setup |
 | Project | Never mounted, copied, cloned or synced; no local fallback for a remote session |
 | Speed | Measured on a 10,000-file project: the first listing takes 15 ms over the loopback and 109 ms with 100 ms of round trip, the first search result 28 ms / 279 ms, a 100 KiB file opens in 18 ms / 311 ms. On a 20 Mbit link only large files notice: that same 100 KiB opens in 359 ms and saves in 593 ms. Opening a connection is the slow step on a far server (0.35 s / 2.1 s): it signs in twice, once for the sign-in that also reports the server and the installed helper, once for the helper itself. The helper is idle at well under 1 % CPU and about 56 MiB with a project of that size. |

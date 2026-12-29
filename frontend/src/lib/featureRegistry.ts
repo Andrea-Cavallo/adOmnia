@@ -88,6 +88,7 @@ export const FEATURE_BY_ID = Object.fromEntries(
   FEATURE_REGISTRY.map((feature) => [feature.id, feature]),
 ) as Record<RailItem, FeatureDef>
 
+// Log Inspector and Live Collaboration are left out on purpose: other panels and the command palette still open them.
 export const RAIL_CATEGORIES: FeatureRailCategory[] = [
   {
     key: 'development', label: 'Code Studio', code: 'IDE',
@@ -124,7 +125,7 @@ export const RAIL_CATEGORIES: FeatureRailCategory[] = [
   {
     key: 'tools', label: 'Power Tools', code: 'TOOLS',
     groups: [
-      { title: 'Focused Tools', items: ['jsonviewer', 'loginspector', 'powertools'].map((id) => ({ id: id as RailItem })) },
+      { title: 'Focused Tools', items: ['jsonviewer', 'powertools'].map((id) => ({ id: id as RailItem })) },
       { title: 'Debugging', items: [{ id: 'browser' }] },
     ],
   },
@@ -138,7 +139,6 @@ export const RAIL_CATEGORIES: FeatureRailCategory[] = [
     key: 'workspace', label: 'Workspace', code: 'WORK',
     groups: [
       { title: 'Agents', items: [{ id: 'agents' }] },
-      { title: 'Collaboration', items: ['collab'].map((id) => ({ id: id as RailItem })) },
     ],
   },
 ]

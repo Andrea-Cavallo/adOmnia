@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { quickOpenIndex } from './CodeStudioQuickOpen'
+import { REMOTE_SESSION_PREFIX } from '@/lib/code-studio/remoteSession'
+import { quickOpenDelay, quickOpenIndex } from './CodeStudioQuickOpen'
 
 describe('Quick Open keyboard', () => {
   it('moves the highlight with the arrows and wraps', () => {
@@ -13,5 +14,14 @@ describe('Quick Open keyboard', () => {
   it('stays in range when the results shrink or are empty', () => {
     expect(quickOpenIndex(5, 'x', 2)).toBe(1)
     expect(quickOpenIndex(3, 'ArrowDown', 0)).toBe(0)
+  })
+})
+
+describe('Quick Open search delay', () => {
+  it('waits only when every search is a round trip', () => {
+    expect(quickOpenDelay('session-1', 'main')).toBe(0)
+    expect(quickOpenDelay(null, 'main')).toBe(0)
+    expect(quickOpenDelay(`${REMOTE_SESSION_PREFIX}session-1`, 'main')).toBeGreaterThan(0)
+    expect(quickOpenDelay(`${REMOTE_SESSION_PREFIX}session-1`, '')).toBe(0)
   })
 })

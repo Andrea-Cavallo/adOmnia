@@ -9,10 +9,14 @@ describe('visibleRailCategories', () => {
     expect(ids(visibleRailCategories(flags))).toEqual(ids(RAIL_CATEGORIES).filter((id) => isFeatureVisible(id, flags)))
   })
 
+  it('leaves Log Inspector and Live Collaboration out of the menu', () => {
+    expect(ids(RAIL_CATEGORIES)).not.toContain('loginspector')
+    expect(ids(RAIL_CATEGORIES)).not.toContain('collab')
+  })
+
   it('drops hidden tools and the groups they leave empty', () => {
     const visible = visibleRailCategories({ showAdvancedFeatures: false, showLabFeatures: false })
     expect(ids(visible)).not.toContain('scenarios')
-    expect(ids(visible)).not.toContain('collab')
     expect(visible.find((cat) => cat.key === 'workspace')?.groups.map((group) => group.title)).toEqual(['Agents'])
   })
 })

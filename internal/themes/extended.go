@@ -637,6 +637,7 @@ func (tm *ThemeManager) checkForChanges(skinsDir string) {
 func (tm *ThemeManager) GetExtendedBuiltinThemes() []Theme {
 	return []Theme{
 		staticCitrineTheme(),
+		glassTheme(),
 		viceSunsetTheme(),
 		{
 			ID:          "builtin-terminal-green",

@@ -62,6 +62,8 @@ type Hello struct {
 	Protocol     int    `json:"protocol"`
 	MaxFrameSize int    `json:"maxFrameSize"`
 	MaxPending   int    `json:"maxPending"`
+	// Parts says that this end reads frames split in parts. The desktop sends it in its own handshake.
+	Parts bool `json:"parts,omitzero"`
 }
 
 // Call contains positional arguments decoded against the allowlisted signature.
@@ -89,21 +91,24 @@ type Stream struct {
 	Reader io.Reader
 	Writer io.Writer
 	mu     sync.Mutex
+	parts  parts
 }
 
 // Read rejects oversized frames before allocating their bodies.
 func (s *Stream) Read() (Frame, error) {
 	var f Frame
-	var header [4]byte
-	if _, err := io.ReadFull(s.Reader, header[:]); err != nil {
-		return f, err
+	data, err := s.readBody()
+	for err == nil && data[0] != '{' {
+		var whole []byte
+		if whole, err = s.readPart(data); err == nil {
+			if whole != nil {
+				data = whole
+				break
+			}
+			data, err = s.readBody()
+		}
 	}
-	n := binary.BigEndian.Uint32(header[:])
-	if n == 0 || n > MaxFrameSize {
-		return f, fmt.Errorf("invalid frame size %d", n)
-	}
-	data := make([]byte, n)
-	if _, err := io.ReadFull(s.Reader, data); err != nil {
+	if err != nil {
 		return f, err
 	}
 	if err := json.Unmarshal(data, &f); err != nil {
@@ -114,6 +119,21 @@ func (s *Stream) Read() (Frame, error) {
 	}
 	return f, nil
 }
+
+func (s *Stream) readBody() ([]byte, error) {
+	var header [4]byte
+	if _, err := io.ReadFull(s.Reader, header[:]); err != nil {
+		return nil, err
+	}
+	n := binary.BigEndian.Uint32(header[:])
+	if n == 0 || n > MaxFrameSize {
+		return nil, fmt.Errorf("invalid frame size %d", n)
+	}
+	data := make([]byte, n)
+	_, err := io.ReadFull(s.Reader, data)
+	return data, err
+}
+
 func (f Frame) validate() error {
 	if f.Version != Version {
 		return &Failure{Code: "unsupported_version", Message: "incompatible protocol version"}
@@ -126,7 +146,7 @@ func (f Frame) validate() error {
 	return nil
 }
 
-// Write emits one complete length-prefixed JSON frame without interleaving.
+// Write emits one complete length-prefixed JSON frame, or its parts (see partSize).
 func (s *Stream) Write(f Frame) error {
 	if err := f.validate(); err != nil {
 		return err
@@ -138,11 +158,23 @@ func (s *Stream) Write(f Frame) error {
 	if len(data) > MaxFrameSize {
 		return ErrFrameTooLarge
 	}
+	if s.splits(f, len(data)) {
+		return s.writeParts(data)
+	}
+	return s.writeBody(data)
+}
+
+// writeBody writes one length-prefixed body, given in pieces.
+func (s *Stream) writeBody(pieces ...[]byte) error {
+	size := 0
+	for _, piece := range pieces {
+		size += len(piece)
+	}
 	var header [4]byte
-	binary.BigEndian.PutUint32(header[:], uint32(len(data)))
+	binary.BigEndian.PutUint32(header[:], uint32(size)) // #nosec G115 -- at most MaxFrameSize
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, part := range [][]byte{header[:], data} {
+	for _, part := range append([][]byte{header[:]}, pieces...) {
 		for len(part) > 0 {
 			n, err := s.Writer.Write(part)
 			if err != nil {

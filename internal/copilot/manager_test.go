@@ -44,6 +44,16 @@ func (s *fakeServer) log(message string) {
 	_ = s.conn.Notify("window/logMessage", map[string]any{"type": 3, "message": message})
 }
 
+// logMask reports how a buffer that held fakeAWSKey arrived.
+func (s *fakeServer) logMask(text string) {
+	switch {
+	case strings.Contains(text, fakeAWSKey):
+		s.log("LEAKED")
+	case strings.Contains(text, strings.Repeat("*", len(fakeAWSKey))):
+		s.log("MASKED")
+	}
+}
+
 func (s *fakeServer) HandleNotification(method string, params jsonv1.RawMessage) {
 	switch method {
 	case "workspace/didChangeWorkspaceFolders":
@@ -59,6 +69,9 @@ func (s *fakeServer) HandleNotification(method string, params jsonv1.RawMessage)
 		_ = json.Unmarshal(params, &open)
 		s.text[open.TextDocument.URI] = open.TextDocument.Text
 		s.log("open " + open.TextDocument.URI)
+		s.logMask(open.TextDocument.Text)
+	case "textDocument/didChange":
+		s.logMask(string(params))
 	case "textDocument/didSave", "textDocument/didFocus", "textDocument/didClose",
 		"textDocument/didShowCompletion", "textDocument/didPartiallyAcceptCompletion":
 		s.log("notify " + method)

@@ -3,9 +3,8 @@ package main
 import (
 	"errors"
 	"github.com/Andrea-Cavallo/adOmnia/internal/git"
-	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 )
 
 // The monitor only operates under local trusted Code Studio projects or folders picked for agents.
@@ -43,7 +42,7 @@ func (a *AgentSpace) LiveRepositories(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return git.LiveRepos(real), nil
+	return git.RepositoryFolders(real)
 }
 func (a *AgentSpace) liveRepo(root, repo string) (string, error) {
 	real, err := a.liveRoot(root)
@@ -54,12 +53,9 @@ func (a *AgentSpace) liveRepo(root, repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rel, err := filepath.Rel(real, path)
-	if err != nil || !filepath.IsLocal(rel) || strings.Count(rel, string(filepath.Separator)) > 3 {
+	allowed, err := git.RepositoryFolders(real)
+	if err != nil || !slices.Contains(allowed, path) {
 		return "", errors.New("repository outside project")
-	}
-	if fi, e := os.Lstat(filepath.Join(path, ".git")); e != nil || fi.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("repository unavailable")
 	}
 	return path, nil
 }

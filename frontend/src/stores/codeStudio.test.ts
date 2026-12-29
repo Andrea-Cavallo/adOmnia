@@ -405,3 +405,39 @@ describe('Save snapshot isolation', () => {
   expect(useCodeStudioStore.getState().documents[0].dirty).toBe(false)
  })
 })
+
+describe('directory cache', () => {
+  const file = (relativePath: string): GoIDEFileEntry => ({ name: relativePath.split('/').pop()!, relativePath, directory: false, ignored: false, language: 'go' }) as GoIDEFileEntry
+  beforeEach(() => {
+    resetDirectoryScanState()
+    mocks.listDirectory.mockReset()
+    mocks.startDirectoryStream.mockReset().mockRejectedValue(new Error('old runtime'))
+    useCodeStudioStore.setState({ activeSessionId: 's1', documents: [], directoryEntries: { s1: { '': [], src: [file('src/a.go')], 'src/deep': [file('src/deep/b.go')], srcs: [] } }, directoryLoading: {}, directoryFailed: {}, showIgnoredBySession: {} })
+  })
+
+  it('forgets a folder deleted or replaced on disk with everything below it', async () => {
+    mocks.listDirectory.mockResolvedValue([])
+    await useCodeStudioStore.getState().handleFilesChanged('s1', { changes: [{ path: '/p/src', relativePath: 'src', kind: 3 }], overflow: false, limited: false })
+    expect(Object.keys(useCodeStudioStore.getState().directoryEntries.s1).sort((a, b) => a.localeCompare(b))).toEqual(['', 'srcs'])
+  })
+
+  it('reads a folder once for the batches that arrive while it is being read', async () => {
+    let release: (entries: GoIDEFileEntry[]) => void = () => undefined
+    mocks.listDirectory.mockImplementationOnce(() => new Promise((resolve) => { release = resolve })).mockResolvedValue([file('src/last.go')])
+    const change = (name: string) => useCodeStudioStore.getState().handleFilesChanged('s1', { changes: [{ path: `/p/src/${name}`, relativePath: `src/${name}`, kind: 1 }], overflow: false, limited: false })
+    const all = [change('0.go'), ...Array.from({ length: 20 }, (_, index) => change(`${index + 1}.go`))]
+    await vi.waitFor(() => expect(mocks.listDirectory).toHaveBeenCalledTimes(1))
+    release([file('src/old.go')])
+    await Promise.all(all)
+    expect(mocks.listDirectory).toHaveBeenCalledTimes(2)
+    expect(useCodeStudioStore.getState().directoryEntries.s1.src.map((entry) => entry.name)).toEqual(['last.go'])
+  })
+
+  it('remembers a folder that cannot be read, until a load succeeds', async () => {
+    mocks.listDirectory.mockRejectedValueOnce(new Error('permission denied')).mockResolvedValue([])
+    await useCodeStudioStore.getState().loadDirectory('locked')
+    expect(useCodeStudioStore.getState().directoryFailed['s1:locked']).toBe(true)
+    await useCodeStudioStore.getState().loadDirectory('locked')
+    expect(useCodeStudioStore.getState().directoryFailed['s1:locked']).toBe(false)
+  })
+})

@@ -20,7 +20,7 @@ export function applies(change: Notice, path: string, overlap = false) {
   const repo = pathKey(change.repo)
   const target = pathKey(path)
   if (!target) return false
-  if (repo === target || repo.startsWith(target + '/')) return !overlap || !!change.Overlap?.length
+  if (repo === target || (repo.startsWith(target + '/') && pathKey(change.root) === target)) return !overlap || !!change.Overlap?.length
   if (!target.startsWith(repo + '/')) return false
   const files = overlap ? change.Overlap : change.Files
   return !!files?.some(file => pathKey(repo + '/' + file).startsWith(target + '/'))
@@ -109,7 +109,14 @@ export async function pollActivity() {
     for (const root of roots.keys()) {
       try {
         const repos = await call<string[]>('Repositories', root)
-        for (const repo of repos ?? []) queue.set(pathKey(repo), { root, repo })
+        const allowed = new Set((repos ?? []).map(pathKey))
+        const before = useLiveGit.getState().notices
+        const after = before.filter(n => pathKey(n.root) !== pathKey(root) || allowed.has(pathKey(n.repo)))
+        if (after.length !== before.length) persist({ notices: after })
+        for (const repo of repos ?? []) {
+          const existing = queue.get(pathKey(repo))
+          if (!existing || root.length < existing.root.length) queue.set(pathKey(repo), { root, repo })
+        }
       } catch (e) { errors[root] = String(e) }
     }
     const pending = Array.from(queue.values())

@@ -17,8 +17,6 @@ import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
 import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
-import { HubAgentSection } from './HubAgentSection'
-import { HubTeamWorkspace } from './HubTeamWorkspace'
 import { DotMatrixWave } from './DotMatrixWave'
 import './WelcomePanel.css'
 import codeMark from './assets/hub/module-code.png'
@@ -127,11 +125,6 @@ export function WelcomePanel() {
             </button>
           ))}
         </section>
-
-        <div className="hub-tools">
-          <HubAgentSection italian={language === 'it'} />
-          <HubTeamWorkspace italian={language === 'it'} />
-        </div>
 
         <HubOverview now={now} italian={language === 'it'} project={recent[0] ? { name: recent[0].projectName, root: recent[0].projectRoot } : null} />
 

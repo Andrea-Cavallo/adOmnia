@@ -3,9 +3,12 @@ package codestudio
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile"
 )
 
 // ListDirectory carica in modo lazy un livello dell'albero del progetto.
@@ -27,13 +30,39 @@ func (s *Service) OpenDocument(sessionID, relativePath string) (OpenDocument, er
 	if err != nil {
 		return OpenDocument{}, err
 	}
-	// Le immagini non sono testi: restano fuori dal language server e dalle integrazioni di codice.
-	if document.Document.Language != "image" {
+	// Le immagini non sono testi e i file grandi non hanno contenuto qui: restano fuori dal language server e dalle integrazioni di codice.
+	if document.Document.Language != "image" && document.Document.Language != largefile.Language {
 		s.lsp.TrackDocument(session, document.Document, document.Content, false)
 		s.observeDocuments(func(observer DocumentObserver) { observer.DocumentOpened(session, document.Document, document.Content) })
 	}
 	s.emit("document.opened", session.ID, string(document.Document.ID), document.Document)
 	return document, nil
+}
+
+// ScanLargeFile extends the row index of a text file too large for the editor.
+func (s *Service) ScanLargeFile(sessionID, relativePath string, from largefile.Position) (largefile.Index, error) {
+	path, err := s.largeFilePath(sessionID, relativePath)
+	if err != nil {
+		return largefile.Index{}, err
+	}
+	return largefile.Scan(path, from)
+}
+
+// ReadLargeFile returns one block of rows of a text file too large for the editor.
+func (s *Service) ReadLargeFile(sessionID, relativePath string, from largefile.Position) (largefile.Block, error) {
+	path, err := s.largeFilePath(sessionID, relativePath)
+	if err != nil {
+		return largefile.Block{}, err
+	}
+	return largefile.Read(path, from)
+}
+
+func (s *Service) largeFilePath(sessionID, relativePath string) (string, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return "", err
+	}
+	return s.documents.resolveProjectPathLimit(session.Project, relativePath, math.MaxInt64)
 }
 
 // ReadFileDataURL legge un'immagine del progetto come data URL, senza aprire una tab.

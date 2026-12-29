@@ -4,6 +4,8 @@ import { ContextMenu } from '@/components/ui/ContextMenu'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { CodeStudioCodeEditor } from './CodeStudioCodeEditor'
+import { CodeStudioLargeFileView } from './CodeStudioLargeFileView'
+import { isLargeTextDocument } from '@/lib/code-studio/largeFile'
 import { CodeStudioMarkdownDocument, isMarkdownDocument } from './CodeStudioMarkdownView'
 import type { CodeStudioRunTargetHandler } from './codeStudioRunTargets'
 
@@ -66,7 +68,7 @@ export function CodeStudioSplitPane({ documents, document, onRunTarget, onCursor
       {addMenu && <ContextMenu appearance="studio" x={addMenu.x} y={addMenu.y} items={addable.map((item) => ({ id: item.document.id, label: `${item.document.relativePath}${item.dirty ? ' •' : ''}` }))} onSelect={(id) => { setAddMenu(null); setSplitDocument(id) }} onClose={() => setAddMenu(null)} />}
       <div className="min-h-0 flex-1">
         {(() => {
-          const editor = <CodeStudioCodeEditor document={document} handlesReveal={false} onRunTarget={onRunTarget} onCursor={(line, column) => { setCursor({ line, column }); onCursor(line, column) }} />
+          const editor = isLargeTextDocument(document) ? <CodeStudioLargeFileView document={document} /> : <CodeStudioCodeEditor document={document} handlesReveal={false} onRunTarget={onRunTarget} onCursor={(line, column) => { setCursor({ line, column }); onCursor(line, column) }} />
           return isMarkdownDocument(document) ? <CodeStudioMarkdownDocument document={document} editor={editor} /> : editor
         })()}
       </div>

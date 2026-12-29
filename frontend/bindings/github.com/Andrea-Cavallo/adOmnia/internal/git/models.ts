@@ -60,6 +60,141 @@ export class LineRange {
     }
 }
 
+export class LiveActor {
+    "Branch": string;
+    "Head": string;
+    "Login": string;
+    "At": string;
+
+    /** Creates a new LiveActor instance. */
+    constructor($$source: Partial<LiveActor> = {}) {
+        if (!("Branch" in $$source)) {
+            this["Branch"] = "";
+        }
+        if (!("Head" in $$source)) {
+            this["Head"] = "";
+        }
+        if (!("Login" in $$source)) {
+            this["Login"] = "";
+        }
+        if (!("At" in $$source)) {
+            this["At"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LiveActor instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LiveActor {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LiveActor($$parsedSource as Partial<LiveActor>);
+    }
+}
+
+export class LiveResult {
+    "Refs": { [_ in string]?: string };
+    "Updates": LiveUpdate[];
+    "Host": string;
+
+    /** Creates a new LiveResult instance. */
+    constructor($$source: Partial<LiveResult> = {}) {
+        if (!("Refs" in $$source)) {
+            this["Refs"] = {};
+        }
+        if (!("Updates" in $$source)) {
+            this["Updates"] = [];
+        }
+        if (!("Host" in $$source)) {
+            this["Host"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LiveResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LiveResult {
+        const $$createField0_0 = $$createType0;
+        const $$createField1_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Refs" in $$parsedSource) {
+            $$parsedSource["Refs"] = $$createField0_0($$parsedSource["Refs"]);
+        }
+        if ("Updates" in $$parsedSource) {
+            $$parsedSource["Updates"] = $$createField1_0($$parsedSource["Updates"]);
+        }
+        return new LiveResult($$parsedSource as Partial<LiveResult>);
+    }
+}
+
+export class LiveUpdate {
+    "Branch": string;
+    "Base": string;
+    "Head": string;
+    "Author": string;
+    "Subject": string;
+    "Files": string[];
+    "Overlap": string[];
+    "Diverged": boolean;
+    "New": boolean;
+    "Current": boolean;
+
+    /** Creates a new LiveUpdate instance. */
+    constructor($$source: Partial<LiveUpdate> = {}) {
+        if (!("Branch" in $$source)) {
+            this["Branch"] = "";
+        }
+        if (!("Base" in $$source)) {
+            this["Base"] = "";
+        }
+        if (!("Head" in $$source)) {
+            this["Head"] = "";
+        }
+        if (!("Author" in $$source)) {
+            this["Author"] = "";
+        }
+        if (!("Subject" in $$source)) {
+            this["Subject"] = "";
+        }
+        if (!("Files" in $$source)) {
+            this["Files"] = [];
+        }
+        if (!("Overlap" in $$source)) {
+            this["Overlap"] = [];
+        }
+        if (!("Diverged" in $$source)) {
+            this["Diverged"] = false;
+        }
+        if (!("New" in $$source)) {
+            this["New"] = false;
+        }
+        if (!("Current" in $$source)) {
+            this["Current"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LiveUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LiveUpdate {
+        const $$createField5_0 = $$createType3;
+        const $$createField6_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Files" in $$parsedSource) {
+            $$parsedSource["Files"] = $$createField5_0($$parsedSource["Files"]);
+        }
+        if ("Overlap" in $$parsedSource) {
+            $$parsedSource["Overlap"] = $$createField6_0($$parsedSource["Overlap"]);
+        }
+        return new LiveUpdate($$parsedSource as Partial<LiveUpdate>);
+    }
+}
+
 /**
  * LocalReplace è un replace verso una cartella locale in un go.mod committato: pubblicato, rompe la
  * build di chiunque altro, perché quel percorso esiste solo su questa macchina.
@@ -144,3 +279,9 @@ export class PullRequest {
         return new PullRequest($$parsedSource as Partial<PullRequest>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Map($Create.Any, $Create.Any);
+const $$createType1 = LiveUpdate.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $Create.Array($Create.Any);

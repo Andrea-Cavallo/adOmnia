@@ -150,3 +150,27 @@ func TestQuickOpenBuildsOnlyOnDemand(t *testing.T) {
 		t.Fatalf("expected a single cached build: %v", got)
 	}
 }
+
+func TestReopenedProjectDoesNotUseTheOldIndex(t *testing.T) {
+	root := writeOpenFixture(t, 100)
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	open := func() SessionID {
+		session, err := service.OpenProject(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.ID
+	}
+	first := open()
+	quickOpenNames(t, service, first, "")
+	if err := service.CloseSession(string(first)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "while_closed.go"), []byte("package x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !quickOpenNames(t, service, open(), "while_closed")["while_closed.go"] {
+		t.Fatal("il file creato a progetto chiuso manca da Quick Open")
+	}
+}

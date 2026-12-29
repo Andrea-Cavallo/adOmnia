@@ -193,3 +193,19 @@ func run(ctx context.Context) {
     expect(DEFAULT_TIMEOUT_THRESHOLD_MS).toBe(30_000)
   })
 })
+
+describe('function scope', () => {
+  const kinds = (source: string) => analyzeContextPropagation(source).findings.map((finding) => finding.kind)
+
+  it('keeps the function open after an inner block closes', () => {
+    expect(kinds(['func load(ctx context.Context) error {', '\tif ready {', '\t\treturn nil', '\t}', '\tother := context.Background()', '\treturn run(other)', '}'].join('\n'))).toContain('broken-chain')
+  })
+
+  it('closes a one-line function on its own line', () => {
+    expect(kinds(['func ping(ctx context.Context) error { return nil }', '', 'var root = context.Background()'].join('\n'))).not.toContain('broken-chain')
+  })
+
+  it('finds a cancel called later with CRLF line endings', () => {
+    expect(kinds(['func f(ctx context.Context) {', '\tctx, stop := context.WithCancel(ctx)', '\tuse(ctx)', '\tstop()', '}'].join('\r\n'))).not.toContain('leaked-cancel')
+  })
+})

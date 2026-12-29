@@ -19,7 +19,10 @@ describe('optional skin styles', () => {
     expect(loadSkinStyles('sketch')).toBe(first)
     await first
     await loadSkinStyles('terminal-green')
+    const glass = loadSkinStyles('glass')
+    await glass
     await loadSkinStyles('static-citrine')
+    expect(loadSkinStyles('glass')).toBe(glass)
     const vice = loadSkinStyles('vice-sunset')
     expect(loadSkinStyles('vice-sunset')).toBe(vice)
     await vice

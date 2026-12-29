@@ -64,8 +64,9 @@ import { studioToast } from './codeStudioToast'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 import { cancelBufferRecovery, scheduleBufferRecovery } from '@/lib/code-studio/codeStudioRecovery'
 import { scheduleAutoSave } from '@/lib/code-studio/codeStudioAutoSave'
+import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import { applyDiskState, SAVE_UNCONFIRMED } from '@/lib/code-studio/codeStudioSaveReconcile'
-import { directoriesToRefresh, documentsToCheck, wasDeleted, type GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
+import { directoriesToRefresh, documentsToCheck, forgetReplacedDirectories, mergeBatches, wasDeleted, type GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import { recordRecentFile } from '@/lib/recentFiles'
 import { useWorkspaceHistory } from './codeStudioWorkspaceHistory'
 import { loadLayout, LAYOUT_KEY } from './codeStudioLayoutState'
@@ -97,6 +98,42 @@ export function resetDirectoryScanState(): void {
   directoryScans.clear()
   directoryStreams.clear()
   pendingDirectoryChunks.clear()
+  diskBatches.clear()
+}
+
+/** Lotti del watcher arrivati mentre il precedente è in corso, uniti in uno solo per sessione. */
+const diskBatches = new Map<string, { waiting: GoIDEFilesChanged | null; done: Promise<void> }>()
+
+function queueDiskBatch(sessionId: string, batch: GoIDEFilesChanged, apply: (batch: GoIDEFilesChanged) => Promise<void>): Promise<void> {
+  const running = diskBatches.get(sessionId)
+  if (running) {
+    running.waiting = running.waiting ? mergeBatches(running.waiting, batch) : batch
+    return running.done
+  }
+  const queue: { waiting: GoIDEFilesChanged | null; done: Promise<void> } = { waiting: batch, done: Promise.resolve() }
+  diskBatches.set(sessionId, queue)
+  queue.done = (async () => {
+    try {
+      while (queue.waiting) {
+        const next = queue.waiting
+        queue.waiting = null
+        // oxlint-disable-next-line eslint/no-await-in-loop -- un lotto alla volta: risposte vecchie non coprono le nuove
+        await apply(next)
+      }
+    } finally {
+      diskBatches.delete(sessionId)
+    }
+  })()
+  return queue.done
+}
+
+/** Prepara l'elenco file del progetto mostrato: il primo Ctrl+P non aspetta la scansione. */
+async function warmQuickOpen(sessionId: string): Promise<void> {
+  try {
+    await quickOpenGoIDEFiles(sessionId, '', 1)
+  } catch {
+    // La ricerca vera ripete la scansione e mostra l'errore.
+  }
 }
 
 /** Comandi go lanciabili direttamente da menu, CodeLens e gutter. */
@@ -240,6 +277,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
   layout: loadLayout(),
   directoryEntries: {},
   directoryLoading: {},
+  directoryFailed: {},
   showIgnoredBySession: {},
   documents: [],
   activeDocumentBySession: {},
@@ -336,12 +374,8 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     }
     try {
       await Promise.all([
-        listGoIDEDirectory(activeSessionId).then((entries) => {
-          set((state) => ({
-            directoryEntries: { ...state.directoryEntries, [activeSessionId]: { ...(state.directoryEntries[activeSessionId] ?? {}), '': entries } },
-          }))
-          markStartup('startup:studio-first-tree')
-        }),
+        // Condivisa con l'albero, che chiede la stessa cartella quando compare.
+        get().loadDirectory('').then(() => markStartup('startup:studio-first-tree')),
         listGoIDERuns(activeSessionId).then((executions) => {
           const running = executions.find((execution) => execution.status === 'running')?.id ?? null
           set((state) => ({
@@ -351,6 +385,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         }),
         get().restoreSessionView(activeSessionId),
       ])
+      if (get().activeSessionId === activeSessionId) void warmQuickOpen(activeSessionId)
     } catch (error) {
       set({ error: errorMessage(error) })
     } finally {
@@ -637,7 +672,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (running && !options.force) return running.promise
     const generation = ++directoryScanGeneration
     const promise = (async () => {
-      set((state) => ({ directoryLoading: { ...state.directoryLoading, [key]: true } }))
+      set((state) => ({ directoryLoading: { ...state.directoryLoading, [key]: true }, directoryFailed: { ...state.directoryFailed, [key]: false } }))
       try {
         const includeIgnored = get().showIgnoredBySession[sessionId] ?? false
         let entries = [] as GoIDEFileEntry[]
@@ -669,9 +704,10 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
         }))
       } catch (error) {
         if (directoryScans.get(key)?.generation !== generation) return
-        set((state) => ({ error: errorMessage(error), directoryLoading: { ...state.directoryLoading, [key]: false } }))
+        set((state) => ({ error: errorMessage(error), directoryLoading: { ...state.directoryLoading, [key]: false }, directoryFailed: { ...state.directoryFailed, [key]: true } }))
       } finally {
         if (directoryScans.get(key)?.generation === generation) directoryScans.delete(key)
+        if (directoryScans.size === 0) pendingDirectoryChunks.clear() // resti di letture superate
       }
     })()
     directoryScans.set(key, { generation, promise })
@@ -813,9 +849,28 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     })
   },
 
+  markDocumentDirty: (documentId) => {
+    set((state) => {
+      const item = state.documents.find((entry) => entry.document.id === documentId)
+      if (!item || item.dirty) return state
+      const sessionId = item.document.sessionId
+      // Modificare l'anteprima la rende una tab permanente.
+      const promote = state.previewDocumentBySession[sessionId] === documentId
+      return {
+        documents: state.documents.map((entry) => entry.document.id === documentId
+          ? { ...entry, dirty: true, saveError: null }
+          : entry),
+        ...(promote ? { previewDocumentBySession: { ...state.previewDocumentBySession, [sessionId]: null } } : {}),
+      }
+    })
+  },
+
   saveDocument: async (providedId, force = false) => {
     const sessionId = get().activeSessionId
     const documentId = providedId ?? (sessionId ? get().activeDocumentBySession[sessionId] : null)
+    if (!documentId) return true
+    // Applica l'eventuale snapshot in coda: il buffer dello store è un cache del modello Monaco.
+    flushBufferSync(documentId)
     const current = get().documents.find((item) => item.document.id === documentId)
     if (!current) return true
     if (current.saving) return false
@@ -951,7 +1006,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     await refreshFromDisk(sessionId, moduleFiles.map((item) => item.document.id))
   },
 
-  handleFilesChanged: async (sessionId, batch) => {
+  handleFilesChanged: (sessionId, incoming) => queueDiskBatch(sessionId, incoming, async (batch) => {
     const open = get().documents.filter((item) => item.document.sessionId === sessionId && !item.document.external && !item.document.readOnly)
     const affected = documentsToCheck(open.map((item) => ({ id: item.document.id, relativePath: item.document.relativePath, dirty: item.dirty })), batch)
     const deleted = affected.filter((item) => wasDeleted(item.relativePath, batch))
@@ -961,16 +1016,23 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       else await get().closeDocument(item.id).catch((error: unknown) => set({ error: errorMessage(error) }))
     }
     await refreshFromDisk(sessionId, affected.filter((item) => !deleted.includes(item)).map((item) => item.id))
-    const loaded = Object.keys(get().directoryEntries[sessionId] ?? {})
-    await Promise.all(directoriesToRefresh(loaded, batch).map(async (directory) => {
+    const cached = get().directoryEntries[sessionId] ?? {}
+    const kept = forgetReplacedDirectories(cached, batch)
+    if (kept !== cached) set((state) => ({ directoryEntries: { ...state.directoryEntries, [sessionId]: kept } }))
+    // Una cartella illeggibile che è cambiata su disco merita un altro tentativo.
+    const retry = batch.changes.map((change) => `${sessionId}:${change.relativePath}`).filter((key) => get().directoryFailed[key])
+    if (retry.length > 0) set((state) => ({ directoryFailed: { ...state.directoryFailed, ...Object.fromEntries(retry.map((key) => [key, false])) } }))
+    const includeIgnored = get().showIgnoredBySession[sessionId] ?? false
+    await Promise.all(directoriesToRefresh(Object.keys(kept), batch).map(async (directory) => {
       try {
-        const entries = await listGoIDEDirectory(sessionId, directory, get().showIgnoredBySession[sessionId] ?? false)
+        const entries = await listGoIDEDirectory(sessionId, directory, includeIgnored)
+        if ((get().showIgnoredBySession[sessionId] ?? false) !== includeIgnored) return // l'elenco è già ripartito da zero
         set((state) => ({ directoryEntries: { ...state.directoryEntries, [sessionId]: { ...(state.directoryEntries[sessionId] ?? {}), [directory]: entries } } }))
       } catch {
         // Una cartella eliminata sparisce con il ricaricamento del genitore.
       }
     }))
-  },
+  }),
 
   resolveExternalChange: (documentId, action) => set((state) => ({
     documents: state.documents.map((item) => {
@@ -1225,7 +1287,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       if (directoryStreams.get(key) !== chunk.streamId) {
         // The event can overtake the response of StartDirectoryStream: keep it until the first
         // page registers the stream (and ignore it when a newer scan replaced that stream).
-        pendingDirectoryChunks.set(chunk.streamId, chunk)
+        if (directoryScans.has(key)) pendingDirectoryChunks.set(chunk.streamId, chunk)
         return
       }
       directoryStreams.delete(key)

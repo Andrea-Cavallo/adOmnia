@@ -142,10 +142,11 @@ function findItem(entry: Entry): ContextMenuItem {
 }
 
 function unitItems(entry: Entry, context: TreeMenuContext): ContextMenuItem[] {
-  if (!entry?.directory || !context.unitLanguage) return []
+  if ((entry && !entry.directory) || !context.unitLanguage) return []
+  const name = entry?.name ?? 'project'
   return [
-    { id: 'runUnit', label: `Run '${entry.name}'`, icon: Play, iconClassName: 'text-success', separatorBefore: true },
-    { id: 'debugUnit', label: `Debug '${entry.name}'`, icon: Bug },
+    { id: 'runUnit', label: `Run '${name}'`, icon: Play, iconClassName: 'text-success', separatorBefore: true },
+    { id: 'debugUnit', label: `Debug '${name}'`, icon: Bug },
     { id: 'editRunConfigurations', label: 'Edit Run Configurations…', icon: Settings2 },
   ]
 }

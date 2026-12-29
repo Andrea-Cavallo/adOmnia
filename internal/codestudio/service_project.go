@@ -229,8 +229,13 @@ func (s *Service) CloseSession(id string) error {
 	if owner := s.windows.owner(sessionID); owner != MainWindowID {
 		return fmt.Errorf("%w: bring it back to the main window before closing it", ErrSessionInOtherWindow)
 	}
+	closing, lookupErr := s.workspace.GetSession(sessionID)
 	if !s.workspace.CloseSession(sessionID) {
 		return nil
+	}
+	if lookupErr == nil {
+		// Senza watcher l'elenco invecchia: alla riapertura si ricostruisce.
+		s.documents.InvalidateFileIndex(closing.Project.RealPath)
 	}
 	s.cancelSearches(func(_ string, job searchJob) bool { return job.sessionID == sessionID })
 	s.warmer.stop(sessionID)

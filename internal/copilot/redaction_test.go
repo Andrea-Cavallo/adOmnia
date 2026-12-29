@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,18 +28,18 @@ func TestDocumentBuffersAreRedactedBeforeSync(t *testing.T) {
 	if tracked == nil {
 		t.Fatal("document not tracked")
 	}
-	if strings.Contains(tracked.text, fakeAWSKey) || strings.Contains(tracked.text, fakeJWTValue[:20]) {
-		t.Fatalf("secret reached the synchronized buffer: %q", tracked.text)
+	if strings.Contains(tracked.redactedText(), fakeAWSKey) || strings.Contains(tracked.redactedText(), fakeJWTValue[:20]) {
+		t.Fatalf("secret reached the synchronized buffer: %q", tracked.redactedText())
 	}
-	if len(tracked.text) != len(text) || strings.Count(tracked.text, "\n") != strings.Count(text, "\n") {
-		t.Fatalf("mask changed positions: %q", tracked.text)
+	if len(tracked.redactedText()) != len(text) || strings.Count(tracked.redactedText(), "\n") != strings.Count(text, "\n") {
+		t.Fatalf("mask changed positions: %q", tracked.redactedText())
 	}
 
 	changed := "package main\n\nconst password = \"another-secret-value\"\n"
 	manager.DocumentChanged("doc-1", 2, changed)
 	tracked = manager.documents[uri]
-	if strings.Contains(tracked.text, "another-secret-value") {
-		t.Fatalf("changed buffer leaked a secret: %q", tracked.text)
+	if strings.Contains(tracked.redactedText(), "another-secret-value") {
+		t.Fatalf("changed buffer leaked a secret: %q", tracked.redactedText())
 	}
 }
 
@@ -68,5 +69,28 @@ func TestEnabledManagerWaitsForWorkspace(t *testing.T) {
 	}
 	if manager.current != nil || manager.launching {
 		t.Fatal("Copilot started without an active workspace")
+	}
+}
+
+// Every way a buffer reaches the server (opened before the start, opened after it, changed) masks it.
+func TestServerNeverReceivesSecrets(t *testing.T) {
+	root := t.TempDir()
+	manager := newFakeManager(t, DefaultProfile())
+	manager.root = root
+	text := "package main\n\nconst awsKey = \"" + fakeAWSKey + "\"\n"
+	open := func(name string) {
+		manager.DocumentOpened(OpenedDocument{ID: name, URI: lsp.FileURI(filepath.Join(root, name)), Root: root, RootName: "demo", RelativePath: name, LanguageID: "go", Text: text})
+	}
+	open("before.go")
+	if err := manager.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return manager.Status().State == StateReady }, "copilot ready")
+	open("after.go")
+	manager.DocumentChanged("after.go", 2, text+"// changed\n")
+	received := func() string { return strings.Join(manager.Log(), "\n") }
+	waitFor(t, func() bool { return strings.Count(received(), "MASKED") == 3 || strings.Contains(received(), "LEAKED") }, "three masked buffers")
+	if strings.Contains(received(), "LEAKED") {
+		t.Fatalf("a secret reached the server:\n%s", received())
 	}
 }

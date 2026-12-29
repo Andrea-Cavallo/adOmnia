@@ -16,6 +16,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as agentspace$0 from "./internal/agentspace/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as git$0 from "./internal/git/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as hubagent$0 from "./internal/hubagent/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -96,6 +99,32 @@ export function ForgetConversation(sessionID: string, agentID: string): $Cancell
     });
 }
 
+export function LiveActors(root: string, repo: string, host: string, token: string): $CancellablePromise<git$0.LiveActor[]> {
+    return $Call.ByID(3462793139, root, repo, host, token).then(($result: any) => {
+        return $$createType8($result);
+    });
+}
+
+export function LiveDetails(root: string, repo: string, base: string, head: string): $CancellablePromise<string> {
+    return $Call.ByID(2070856749, root, repo, base, head);
+}
+
+export function LivePoll(root: string, repo: string, refs: { [_ in string]?: string }): $CancellablePromise<git$0.LiveResult> {
+    return $Call.ByID(3140462528, root, repo, refs).then(($result: any) => {
+        return $$createType9($result);
+    });
+}
+
+export function LivePull(root: string, repo: string, branch: string, head: string): $CancellablePromise<void> {
+    return $Call.ByID(2215502678, root, repo, branch, head);
+}
+
+export function LiveRepositories(root: string): $CancellablePromise<string[]> {
+    return $Call.ByID(2068576385, root).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
 /**
  * OpenAgentWindow shows an agent's terminal or activity in its own window; place is a saved position or zero.
  */
@@ -109,7 +138,7 @@ export function OpenAgentWindow(sessionID: string, title: string, place: panelwi
  */
 export function OpenSession(id: string): $CancellablePromise<agentspace$0.Opened> {
     return $Call.ByID(1401632741, id).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
@@ -118,7 +147,7 @@ export function OpenSession(id: string): $CancellablePromise<agentspace$0.Opened
  */
 export function Overview(): $CancellablePromise<agentspace$0.ProjectView[]> {
     return $Call.ByID(3880427760).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType13($result);
     });
 }
 
@@ -191,7 +220,7 @@ export function RevokeAgent(sessionID: string, agentID: string): $CancellablePro
  */
 export function Running(sessionID: string): $CancellablePromise<agentspace$0.Running[]> {
     return $Call.ByID(727906118, sessionID).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType15($result);
     });
 }
 
@@ -234,7 +263,7 @@ export function SetProjectRefs(id: string, refs: agentspace$0.Refs): $Cancellabl
  */
 export function StartAgent(sessionID: string, agentID: string, columns: number, rows: number, fullMinutes: number): $CancellablePromise<agentspace$0.Running> {
     return $Call.ByID(2708528670, sessionID, agentID, columns, rows, fullMinutes).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType14($result);
     });
 }
 
@@ -253,9 +282,12 @@ const $$createType3 = panelwindow$0.AgentWindow.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = agentspace$0.Project.createFrom;
 const $$createType6 = agentspace$0.Session.createFrom;
-const $$createType7 = agentspace$0.Opened.createFrom;
-const $$createType8 = agentspace$0.ProjectView.createFrom;
-const $$createType9 = $Create.Array($$createType8);
+const $$createType7 = git$0.LiveActor.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = git$0.LiveResult.createFrom;
 const $$createType10 = $Create.Array($Create.Any);
-const $$createType11 = agentspace$0.Running.createFrom;
-const $$createType12 = $Create.Array($$createType11);
+const $$createType11 = agentspace$0.Opened.createFrom;
+const $$createType12 = agentspace$0.ProjectView.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = agentspace$0.Running.createFrom;
+const $$createType15 = $Create.Array($$createType14);

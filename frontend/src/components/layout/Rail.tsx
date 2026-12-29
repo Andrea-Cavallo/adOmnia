@@ -187,7 +187,7 @@ function Flyout({ cat, activeRail, onSelect, onClose, onFocusTrigger }: FlyoutPr
                 )}
               >
                 <ItemIcon size={12} />
-                <span className="flex-1">{nav(label)}</span>{item.id === 'collab' && <span className="text-[9px] uppercase tracking-wider text-warning">{tr('Beta')}</span>}
+                <span className="flex-1">{nav(label)}</span>
                 {detached.includes(item.id) && <AppWindow size={11} className="text-accent" aria-label={tr('Open in its own window')} />}
                 {active && <ChevronRight size={10} className="text-accent" />}
               </button>

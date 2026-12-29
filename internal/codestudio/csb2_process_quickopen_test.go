@@ -254,7 +254,7 @@ func TestCSB2QuickOpenLimitAndScoring(t *testing.T) {
 		{"mgO", "pkg/main.go", 0, false},
 	}
 	for _, tc := range cases {
-		score, ok := quickOpenScore(tc.needle, newIndexedFile(tc.file))
+		score, ok := quickOpenScore(tc.needle, new(newIndexedFile(tc.file)))
 		if ok != tc.match || (ok && score != tc.score) {
 			t.Errorf("quickOpenScore(%q, %q) = %d, %v; want %d, %v", tc.needle, tc.file, score, ok, tc.score, tc.match)
 		}

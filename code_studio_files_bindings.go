@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile"
 )
 
 // ListDirectory carica un singolo livello dell'albero file.
@@ -19,6 +20,16 @@ func (g *GoIDE) StartDirectoryStream(sessionID, relativePath string, includeIgno
 // OpenDocument apre un documento testuale o un'immagine confinato al progetto.
 func (g *GoIDE) OpenDocument(sessionID, relativePath string) (codestudio.OpenDocument, error) {
 	return g.service.OpenDocument(sessionID, relativePath)
+}
+
+// ScanLargeFile extends the row index of a text file too large for the editor.
+func (g *GoIDE) ScanLargeFile(sessionID, relativePath string, from largefile.Position) (largefile.Index, error) {
+	return g.service.ScanLargeFile(sessionID, relativePath, from)
+}
+
+// ReadLargeFile returns one block of rows of a text file too large for the editor.
+func (g *GoIDE) ReadLargeFile(sessionID, relativePath string, from largefile.Position) (largefile.Block, error) {
+	return g.service.ReadLargeFile(sessionID, relativePath, from)
 }
 
 // ReadFileDataURL legge un'immagine del progetto come data URL, per gli asset del Markdown.

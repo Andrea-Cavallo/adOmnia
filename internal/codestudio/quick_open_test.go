@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -83,5 +84,37 @@ func TestQuickOpenStaysFastOnLargeProjects(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Fatalf("7 ricerche su 3.200 file in %s: troppo lente", elapsed)
+	}
+}
+
+func TestQuickOpenNamesWithAccentsAndDuplicates(t *testing.T) {
+	manager := NewDocumentManager()
+	project := Project{RealPath: "root"}
+	var files []indexedFile
+	// "İ" minuscola occupa un byte in più: il nome non inizia più nello stesso punto.
+	for _, path := range []string{"İstanbul/deep/Caffè.go", "b/main.go", "a/main.go", "deep/er/main.go", "main.go"} {
+		files = append(files, newIndexedFile(path))
+	}
+	manager.files.byRoot["root"] = files
+	paths := func(query string, limit int) []string {
+		results, err := manager.QuickOpen(project, query, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := []string{}
+		for _, result := range results {
+			found = append(found, result.RelativePath)
+		}
+		return found
+	}
+	if got := paths("CAFFÈ", 10); !slices.Equal(got, []string{"İstanbul/deep/Caffè.go"}) {
+		t.Fatalf("accenti: %v", got)
+	}
+	want := []string{"main.go", "b/main.go", "a/main.go", "deep/er/main.go"} // il più corto, poi l'ordine del progetto
+	if got := paths("main.go", 10); !slices.Equal(got, want) {
+		t.Fatalf("duplicati: %v", got)
+	}
+	if got := paths("main.go", 2); !slices.Equal(got, want[:2]) {
+		t.Fatalf("limite: %v", got)
 	}
 }

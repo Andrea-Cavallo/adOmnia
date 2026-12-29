@@ -94,6 +94,7 @@ import { isJavaTarget, javaTestRequest } from './codeStudioJavaTargets'
 import { startJavaMain } from '@/lib/code-studio-debug-api'
 import { isPythonTarget } from './codeStudioPythonTargets'
 import { isRustTarget, isRustTestTarget } from './codeStudioRustTargets'
+import { bloodRunRequest, isBloodTarget } from './codeStudioBloodTargets'
 import { isNativeTarget } from './codeStudioNativeTargets'
 import { listGoIDERunTargets, type GoIDERunConfiguration, type GoIDERunTarget } from '@/lib/code-studio-api'
 import { useCodeStudioCloseFlow } from './useCodeStudioCloseFlow'
@@ -866,6 +867,11 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       const cargoTarget = target.source ? { source: target.source } : target.example ? { example: target.example } : target.bin ? { bin: target.bin } : {}
       if (action === 'debug') return void useCodeStudioDebugStore.getState().startRust({ sessionId: activeSession.id, ...cargoTarget, workingDirectory: target.crateDirectory })
       return void store.startRun(target.example ? 'example' : 'bin', { language: 'rust', target: '.', workingDirectory: target.crateDirectory, languageOptions: cargoTarget })
+    }
+    if (isBloodTarget(target)) {
+      if (!activeSession) return
+      if (!commandContext.authorized) return useCodeStudioStore.setState({ error: 'Trust this project to run its code' })
+      return void store.startRun('command', bloodRunRequest(activeSession.project, target))
     }
     if (isNativeTarget(target)) {
       if (!activeSession) return

@@ -73,8 +73,9 @@ describe('unitLabel', () => {
 })
 
 describe('unitBadges', () => {
-  it('dà un’etichetta alle cartelle che sono unità, saltando la radice del progetto', () => {
+  it('dà un’etichetta alle cartelle che sono unità, radice del progetto compresa', () => {
     expect(unitBadges(project)).toEqual({
+      '': 'Go',
       rust: 'Rust',
       'rust/crates/api': 'Rust',
       tools: 'Python',

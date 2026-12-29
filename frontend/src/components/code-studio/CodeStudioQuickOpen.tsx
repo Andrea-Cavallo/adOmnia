@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Loader2, Search } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { CodeStudioPalette } from './CodeStudioModal'
+
+const REMOTE_SEARCH_DEBOUNCE_MS = 120
+
+/** A local search takes under a millisecond on 100,000 files; over SSH each one costs a round trip. */
+export function quickOpenDelay(sessionId: string | null, query: string): number {
+  return query && sessionId && isRemoteSessionId(sessionId) ? REMOTE_SEARCH_DEBOUNCE_MS : 0
+}
 
 /** Next highlighted row for an arrow key, wrapping at both ends. */
 export function quickOpenIndex(current: number, key: string, count: number): number {
@@ -23,6 +31,7 @@ export function CodeStudioQuickOpen() {
   const setQuickOpen = useCodeStudioStore((state) => state.setQuickOpen)
   const searchQuickOpen = useCodeStudioStore((state) => state.searchQuickOpen)
   const openDocument = useCodeStudioStore((state) => state.openDocument)
+  const sessionId = useCodeStudioStore((state) => state.activeSessionId)
   const inputRef = useRef<HTMLInputElement>(null)
   const [active, setActive] = useState(0)
 
@@ -30,12 +39,12 @@ export function CodeStudioQuickOpen() {
     if (quickOpen.open) inputRef.current?.focus()
   }, [quickOpen.open])
 
-  // Search right away when the palette opens or the query is cleared, debounce while typing.
+  // The store drops the answers of older queries, so a local search can follow every key.
   useEffect(() => {
     if (!quickOpen.open) return
-    const timer = window.setTimeout(() => void searchQuickOpen(quickOpen.query), quickOpen.query ? 120 : 0)
+    const timer = window.setTimeout(() => void searchQuickOpen(quickOpen.query), quickOpenDelay(sessionId, quickOpen.query))
     return () => window.clearTimeout(timer)
-  }, [quickOpen.open, quickOpen.query, searchQuickOpen])
+  }, [quickOpen.open, quickOpen.query, searchQuickOpen, sessionId])
 
   // New results start from the best match.
   const [prevResults, setPrevResults] = useState(quickOpen.results)

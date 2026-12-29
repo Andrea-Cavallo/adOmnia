@@ -232,7 +232,7 @@ The `@wailsio/runtime` npm version is **version-locked** to `github.com/wailsapp
 }
 ```
 
-**Team workspace (Hub › Team workspace › Export/Import, `version: "1.1"`):** the same format plus `databaseConnections` and `brokerConnections` (Kafka, RabbitMQ, MQTT, Redis, NATS), built in `frontend/src/lib/teamWorkspace.ts`. Credentials never travel: passwords, sealed DSNs, tokens, SSH secrets, secret environment variables and `vault:` references are blanked; private environments stay out. Import only adds (same name + driver/protocol is kept as it is locally).
+**Team workspace (`version: "1.1"`; no UI since the Hub section was removed on 2026-12-29):** the same format plus `databaseConnections` and `brokerConnections` (Kafka, RabbitMQ, MQTT, Redis, NATS), built in `frontend/src/lib/teamWorkspace.ts`. Credentials never travel: passwords, sealed DSNs, tokens, SSH secrets, secret environment variables and `vault:` references are blanked; private environments stay out. Import only adds (same name + driver/protocol is kept as it is locally).
 
 **Backward compatibility:** Always migrate old schemas in loader functions.  
 **Git-friendly:** Pretty-printed JSON, stable key order.

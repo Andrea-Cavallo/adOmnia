@@ -777,6 +777,7 @@ export class Session {
     "goSessionId": string;
     "service": string;
     "projectRoot": string;
+    "workingDirectory"?: string;
 
     /**
      * Kind is "run" (go run / binary) or "debug" (Delve).
@@ -844,10 +845,10 @@ export class Session {
      * Creates a new Session instance from a string or object.
      */
     static createFrom($$source: any = {}): Session {
-        const $$createField12_0 = $$createType15;
+        const $$createField13_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pause" in $$parsedSource) {
-            $$parsedSource["pause"] = $$createField12_0($$parsedSource["pause"]);
+            $$parsedSource["pause"] = $$createField13_0($$parsedSource["pause"]);
         }
         return new Session($$parsedSource as Partial<Session>);
     }

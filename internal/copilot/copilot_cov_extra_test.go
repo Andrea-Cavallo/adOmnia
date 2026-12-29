@@ -247,7 +247,7 @@ func TestCopilotCovExtraRulesAndDocuments(t *testing.T) {
 	m.DocumentChanged("a", 2, strings.Repeat("x", maxDocumentBytes+1))
 	m.DocumentChanged("a", 2, "new")
 	m.mu.Lock()
-	ver, text := m.documents[uri].version, m.documents[uri].text
+	ver, text := m.documents[uri].version, m.documents[uri].raw
 	m.mu.Unlock()
 	if ver != 2 || text != "new" {
 		t.Fatalf("document after change = %d %q", ver, text)
@@ -442,7 +442,7 @@ func TestCopilotCovExtraSelectionManifestAndBoundedText(t *testing.T) {
 	// chatContext with document, selection and workspace.
 	root := t.TempDir()
 	m := NewManager(NewSettingsStore(t.TempDir()), NewInstaller(t.TempDir()))
-	doc := &document{uri: lsp.FileURI(filepath.Join(root, "a.go")), root: root, path: filepath.Join(root, "a.go"), relativePath: "a.go", languageID: "go", version: 3, text: "line1\nline2\nline3"}
+	doc := &document{uri: lsp.FileURI(filepath.Join(root, "a.go")), root: root, path: filepath.Join(root, "a.go"), relativePath: "a.go", languageID: "go", version: 3, raw: "line1\nline2\nline3"}
 	m.documents[doc.uri] = doc
 	m.byID["d"] = doc.uri
 	m.root = root

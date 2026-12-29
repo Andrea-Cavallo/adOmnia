@@ -131,10 +131,8 @@ function HubLiveServices({ italian }: { italian: boolean }) {
 /** Current Project card: the open Code Studio project (or the last one used) with its git state. */
 function HubGitUpdates() {
   const sessions = useCodeStudioStore(s => s.sessions)
-  const recent = useCodeStudioStore(s => s.recentProjects)
   const notices = useLiveGit(s => s.notices)
   const projects = new Map<string, string>()
-  for (const project of (recent ?? []).slice(0, 8)) if (project.available) projects.set(project.rootPath, project.name)
   for (const session of sessions) if (!isRemoteSessionId(session.id)) projects.set(session.project.rootPath, session.project.name)
   const updated = [...projects].filter(([root]) => notices.some(n => applies(n, root)))
   return <>

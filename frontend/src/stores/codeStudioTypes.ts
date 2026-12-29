@@ -60,6 +60,8 @@ export interface GoIDEState {
   layout: GoIDELayout
   directoryEntries: Record<string, Record<string, GoIDEFileEntry[]>>
   directoryLoading: Record<string, boolean>
+  /** Cartelle la cui ultima lettura è fallita: l'albero non le richiede da solo. */
+  directoryFailed: Record<string, boolean>
   showIgnoredBySession: Record<string, boolean>
   documents: GoIDEEditorDocument[]
   activeDocumentBySession: Record<string, string | null>
@@ -100,6 +102,8 @@ export interface GoIDEState {
   ensureDocumentLoaded: (relativePath: string) => Promise<GoIDEEditorDocument | null>
   selectDocument: (documentId: string) => void
   updateDocument: (documentId: string, buffer: string) => void
+  /** Marca subito il documento come modificato senza copiare il buffer: il sync del testo arriva col debounce. */
+  markDocumentDirty: (documentId: string) => void
   saveDocument: (documentId?: string, force?: boolean) => Promise<boolean>
   saveAllDocuments: (sessionId: string) => Promise<boolean>
   checkActiveDocument: () => Promise<void>

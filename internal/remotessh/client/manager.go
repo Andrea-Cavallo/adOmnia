@@ -976,6 +976,10 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
 	}
+	if saved, ok := result.(map[string]any); ok && method == "SaveDocument" && saved["contentAsSent"] == true {
+		delete(saved, "contentAsSent")
+		saved["content"] = args[2] // remotessh.SavedDocument
+	}
 	if method == "SetToolAuthorization" && len(args) > 1 && m.Store != nil {
 		allowed, _ := args[1].(bool)
 		if err := m.Store.SetTrusted(id, session.root, allowed); err != nil {

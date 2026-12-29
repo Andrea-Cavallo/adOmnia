@@ -16,6 +16,9 @@ interface SyncEntry {
 }
 
 const entries = new Map<string, SyncEntry>()
+/** Riferimento del buffer già riconciliato per documento: evita il confronto O(n) del testo
+ *  quando un'altra modifica (dirty, diskToken) cambia l'array dei documenti ma non questo buffer. */
+const reconciledBuffers = new Map<string, string>()
 let started = false
 
 function isSynced(document: GoIDEEditorDocument): boolean {
@@ -50,9 +53,13 @@ function reconcile(documents: GoIDEEditorDocument[]): void {
     if (!entry) {
       // Il backend ha aperto il documento con versione 1 e il contenuto letto da disco.
       entries.set(id, { sessionId: document.document.sessionId, version: 1, sentText: document.content, pendingText: null, timer: null, inFlight: Promise.resolve() })
+      reconciledBuffers.set(id, document.buffer)
       if (document.buffer !== document.content) schedule(id, document.buffer)
       continue
     }
+    // Stesso riferimento buffer dell'ultima riconciliazione: contenuto invariato, niente da confrontare.
+    if (reconciledBuffers.get(id) === document.buffer) continue
+    reconciledBuffers.set(id, document.buffer)
     const latest = entry.pendingText ?? entry.sentText
     if (document.buffer !== latest) schedule(id, document.buffer)
   }
@@ -61,6 +68,7 @@ function reconcile(documents: GoIDEEditorDocument[]): void {
       const entry = entries.get(id)
       if (entry?.timer) clearTimeout(entry.timer)
       entries.delete(id)
+      reconciledBuffers.delete(id)
     }
   }
 }

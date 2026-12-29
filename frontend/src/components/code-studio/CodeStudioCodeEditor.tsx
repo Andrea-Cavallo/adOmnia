@@ -8,7 +8,7 @@ import { editorConfigWithProject } from '@/lib/code-studio/projectSettings'
 import { useProjectSettings } from '@/stores/codeStudioProjectSettings'
 import { useCodeStudioWhenStore } from '@/stores/codeStudioWhenContext'
 import { caretFor, rememberCaret } from '@/lib/code-studio/codeStudioCaretMemory'
-import { heavyFeatureEnabled } from './codeStudioResourceMode'
+import { heavyFeatureEnabled, isLargeDocument } from './codeStudioResourceMode'
 import { releaseSleepingSessionModels, startCodeStudioHibernation, useCodeStudioHibernation } from './codeStudioHibernation'
 import { useCodeStudioNavigationStore } from '@/stores/codeStudioNavigation'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -40,6 +40,7 @@ import { useCodeStudioTestsStore, visibleCoverage } from '@/stores/codeStudioTes
 import { coverageForDocument, coverageLineStates } from './codeStudioCoverage'
 import { useCodeStudioProfileHeatDecorations } from './codeStudioProfileHeat'
 import { startCodeStudioLspSync } from './codeStudioLspSync'
+import { flushBufferSync, queueBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import { useWebMonaco } from '@/components/ide/languages/web/useWebMonaco'
 import { useJavaMainsStore } from '@/stores/codeStudioJavaMains'
 import { findRunTargets, runCommandFor, type CodeStudioRunTarget, type CodeStudioRunTargetHandler } from './codeStudioRunTargets'
@@ -47,6 +48,7 @@ import { isToolTarget, toolTargetLabel } from './codeStudioToolTargets'
 import { isPythonTarget } from './codeStudioPythonTargets'
 import { isRustTarget, isRustTestTarget } from './codeStudioRustTargets'
 import { isJavaTarget } from './codeStudioJavaTargets'
+import { isBloodTarget } from './codeStudioBloodTargets'
 import { isNativeTarget } from './codeStudioNativeTargets'
 import { indentationFor, useEditorConfig } from './codeStudioEditorConfig'
 import { recordCaretPosition, useCodeStudioBookmarks } from './codeStudioNavigationEditor'
@@ -143,6 +145,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
   hibernationView: { current: { documentId: string; state: monaco.editor.ICodeEditorViewState | null } | null }
 }) {
   const theme = useCodeStudioEditorTheme()
+  const largeDocument = isLargeDocument(document.buffer)
   useWebMonaco(document.document.sessionId, document.document.language)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | null>(null)
@@ -256,16 +259,37 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
       if (edited && !changed.document.external && !event.isFlush) {
         useCodeStudioNavigationStore.getState().recordEdit(changed.document.sessionId, { relativePath: changed.document.relativePath, line: edited.startLineNumber, column: edited.startColumn })
       }
-      const value = model.getValue()
-      if (value !== changed.buffer) updateDocument(changed.document.id, value)
+      // setValue programmatico (ricariche read-only): il buffer è già dello store.
+      if (event.isFlush) return
+      // Sostituzione dell'intero documento (reload da disco, reconcile): lo store possiede già il
+      // nuovo buffer, quindi niente flag dirty; il sync in coda conferma solo il contenuto.
+      const fullReplace = (() => {
+        if (event.changes.length !== 1) return false
+        const range = event.changes[0].range
+        const full = model.getFullModelRange()
+        return range.startLineNumber === full.startLineNumber && range.startColumn === full.startColumn
+          && range.endLineNumber === full.endLineNumber && range.endColumn === full.endColumn
+      })()
+      if (!fullReplace) useCodeStudioStore.getState().markDocumentDirty(changed.document.id)
+      // Il modello Monaco è la fonte di verità: lo store riceve il testo dopo una pausa di digitazione,
+      // non a ogni tasto (evita getValue() O(n) e il re-render dell'albero editor).
+      queueBufferSync(changed.document.id, () => {
+        const current = documentForModel(model)
+        if (!current || model.isDisposed()) return
+        const value = model.getValue()
+        if (value !== current.buffer) updateDocument(changed.document.id, value)
+      })
     })
   }
 
   useEffect(() => () => {
     const editor = editorRef.current
     const model = editor?.getModel()
-    const current = model ? documentForModel(model) : null
+    const current = model && !model.isDisposed() ? documentForModel(model) : null
     if (editor && current) hibernationView.current = { documentId: current.document.id, state: editor.saveViewState() }
+    // Cambio tab o chiusura: applica subito l'ultimo snapshot in coda se il documento è ancora
+    // aperto nello store; un documento già chiuso non trova più il suo buffer e lo scarta.
+    if (current) flushBufferSync(current.document.id)
   }, [hibernationView])
 
   useEffect(() => {
@@ -323,17 +347,20 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
   }, [isJava, document.document.sessionId, document.diskToken])
 
   // ▶ nel gutter accanto a func main e ai test: ricalcolato con debounce mentre si scrive.
+  //    Sui file grandi il parsing O(n) del gutter si salta: la modifica resta possibile, il ▶ no.
   useEffect(() => {
-    if (!mountedEditor) return
+    if (!mountedEditor || largeDocument) return
     const timer = window.setTimeout(() => {
       const targets = document.document.readOnly ? [] : findRunTargets(document.document.relativePath, document.buffer, jdtMains?.source === 'jdt' ? jdtMains.classes : null)
       runTargetsRef.current = targets
       decorationsRef.current?.set(targets.map((target) => ({
         range: { startLineNumber: target.line, startColumn: 1, endLineNumber: target.line, endColumn: 1 },
         options: {
-          glyphMarginClassName: `code-studio-run-glyph${target.kind === 'main' || target.kind === 'java-main' || target.kind === 'python-main' || target.kind === 'rust-main' || target.kind === 'native-main' || isToolTarget(target) ? '' : ' code-studio-test-glyph'}`,
+          glyphMarginClassName: `code-studio-run-glyph${target.kind === 'main' || target.kind === 'java-main' || target.kind === 'python-main' || target.kind === 'rust-main' || target.kind === 'native-main' || target.kind === 'blood-main' || isToolTarget(target) ? '' : ' code-studio-test-glyph'}`,
           glyphMarginHoverMessage: { value: isRustTestTarget(target)
             ? `▶ Run ${target.name} · cargo test`
+            : isBloodTarget(target)
+            ? '▶ Run main · blood run'
             : isNativeTarget(target)
             ? `▶ Build & Run ${target.name} · compile and run`
             : isPythonTarget(target) || isRustTarget(target)
@@ -347,7 +374,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
       })))
     }, RUN_TARGET_DEBOUNCE_MS)
     return () => window.clearTimeout(timer)
-  }, [document.buffer, document.document.readOnly, document.document.relativePath, jdtMains, mountedEditor])
+  }, [document.buffer, document.document.readOnly, document.document.relativePath, jdtMains, mountedEditor, largeDocument])
 
   // Vim / Emacs opzionali: si agganciano all'editor montato e si staccano quando si torna al default.
   useEffect(() => {
@@ -387,19 +414,19 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
         fontSize,
         lineHeight: Math.round(fontSize * 1.62),
         fontLigatures,
-        stickyScroll: { enabled: stickyScroll, maxLineCount: 4 },
+        stickyScroll: { enabled: !largeDocument && stickyScroll, maxLineCount: 4 },
         fontFamily: '"JetBrains Mono", Consolas, monospace',
         // Panoramica a tutta altezza (fill), a blocchi leggibili (scala 2), con il riquadro della vista sempre visibile.
         minimap: { enabled: false },
         lineNumbers: projectEditor.lineNumbers ?? 'on',
-        wordWrap: projectEditor.wordWrap ?? 'off',
-        folding: true,
-        showFoldingControls: 'always',
+        wordWrap: largeDocument ? 'off' : projectEditor.wordWrap ?? 'off',
+        folding: !largeDocument,
+        showFoldingControls: largeDocument ? 'never' : 'always',
         lineNumbersMinChars: 3,
         wrappingIndent: 'indent',
-        bracketPairColorization: { enabled: true, independentColorPoolPerBracketType: false },
-        guides: { bracketPairs: true, highlightActiveBracketPair: true, indentation: true, highlightActiveIndentation: true },
-        matchBrackets: 'always',
+        bracketPairColorization: { enabled: !largeDocument, independentColorPoolPerBracketType: false },
+        guides: largeDocument ? undefined : { bracketPairs: true, highlightActiveBracketPair: true, indentation: true, highlightActiveIndentation: true },
+        matchBrackets: largeDocument ? 'never' : 'always',
         scrollBeyondLastLine: false,
         // Monaco owns scrolling: its device classifier preserves continuous input.
         inertialScroll: !reducedMotion,
@@ -414,10 +441,10 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
         scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
         overviewRulerBorder: false,
         hideCursorInOverviewRuler: true,
-        codeLens: !document.document.readOnly,
-        'semanticHighlighting.enabled': semanticHighlighting,
-        inlayHints: { enabled: inlayHints ? 'on' : 'off', fontSize: 10, padding: true },
-        occurrencesHighlight: 'singleFile',
+        codeLens: !largeDocument && !document.document.readOnly,
+        'semanticHighlighting.enabled': !largeDocument && semanticHighlighting,
+        inlayHints: { enabled: !largeDocument && inlayHints ? 'on' : 'off', fontSize: 10, padding: true },
+        occurrencesHighlight: largeDocument ? 'off' : 'singleFile',
         // Ghost text di Copilot: Tab accetta, Esc rifiuta, Alt+] / Alt+[ scorrono le alternative.
         inlineSuggest: { enabled: true, showToolbar: 'onHover', mode: 'subword' },
         codeLensFontSize: 10,
