@@ -256,8 +256,6 @@ export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Untitled Request": "無題のリクエスト",
   "No URL": "URL なし",
   "Recent files": "最近のファイル",
-  "Off by one": "オフバイワン",
-  "The story starts at zero.": "物語はゼロから始まる。",
   "View all": "すべて表示",
   "History": "履歴",
   "Tools": "ツール",

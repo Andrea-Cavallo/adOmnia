@@ -82,7 +82,7 @@ func (s *Service) InstallRipgrep(ctx context.Context) (RipgrepInfo, error) {
 	if err := sdk.Download(ctx, client, "ripgrep", ripgrepBaseURL+"/"+asset.file, archive, asset.sha256, 64<<20, nil); err != nil {
 		return RipgrepInfo{}, err
 	}
-	binary, err := extractRipgrepBinary(archive, asset.file, work, asset.binary)
+	binary, err := extractRipgrepBinary(archive, asset.file, asset.binary)
 	if err != nil {
 		return RipgrepInfo{}, err
 	}
@@ -93,7 +93,7 @@ func (s *Service) InstallRipgrep(ctx context.Context) (RipgrepInfo, error) {
 	return s.RipgrepStatus(), nil
 }
 
-func extractRipgrepBinary(archive, name, work, binary string) ([]byte, error) {
+func extractRipgrepBinary(archive, name, binary string) ([]byte, error) {
 	if filepath.Ext(name) == ".zip" {
 		reader, err := zip.OpenReader(archive)
 		if err != nil {

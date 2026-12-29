@@ -15,6 +15,7 @@ import { useUiTranslation, type UiMessage } from '@/lib/uiI18n'
 import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
+import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
 import { DotMatrixWave } from './DotMatrixWave'
 import './WelcomePanel.css'
@@ -66,6 +67,7 @@ export function WelcomePanel() {
   const t = (text: string) => tr(text as UiMessage) || text
   const open = useAppStore((state) => state.setActiveRail)
   const now = useNow()
+  const [phrase] = useState(loadHubPhrase)
   const [recent] = useState(loadRecentFiles)
   const history = useTabsStore((state) => state.responseHistory)
   const requests = useMemo(() => recentRequests(history, 4), [history])
@@ -99,8 +101,8 @@ export function WelcomePanel() {
         <header className="hub-hero">
           <DotMatrixWave className="hub-dot-wave" />
           <div className="hub-copy">
-            <h1>{t('Off by one')}<span>.</span></h1>
-            <p>{t('The story starts at zero.')}</p>
+            <h1 data-long={phrase.title.length > 23}>{phrase.title}</h1>
+            <p>{phrase.subtitle}</p>
           </div>
           <div className="hub-clock">
             <time dateTime={now.toISOString()}>{clock}</time>

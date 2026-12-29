@@ -70,16 +70,6 @@ func (lt *LoadTest) handleEvent(event string, payload any) {
 	}
 }
 
-// configureK6 is the composition-root injection point for the authorized
-// process wrapper, configured executable and context-aware linked-secret resolver.
-// It is intentionally not a Wails method: function dependencies stay in Go.
-func (lt *LoadTest) configureK6(options loadtest.K6RunnerOptions) error { //nolint:unused // wired together with its UI, see docs/ISSUES.md
-	coordinator := lt.coordinator()
-	lt.lifecycleMu.Lock()
-	defer lt.lifecycleMu.Unlock()
-	return coordinator.Configure(options)
-}
-
 // ServiceStartup moves the results the drawer saved by name into the history, once, off
 // the startup path. App opens bbolt first (it is registered before this service).
 func (lt *LoadTest) ServiceStartup(context.Context, application.ServiceOptions) error {
@@ -127,7 +117,7 @@ func (lt *LoadTest) StartFile(file loadtest.ScenarioFile, input loadtest.FlowInp
 // the service, as with Start, and ends through StopK6 or ServiceShutdown.
 func (lt *LoadTest) StartK6(scenario loadtest.Scenario, input loadtest.FlowInput) (string, error) {
 	ctx := context.Background()
-	return lt.startK6(ctx, func(coordinator *loadtest.K6Coordinator) (string, error) {
+	return lt.startK6(func(coordinator *loadtest.K6Coordinator) (string, error) {
 		return coordinator.StartScenario(ctx, scenario, input)
 	})
 }
@@ -135,7 +125,7 @@ func (lt *LoadTest) StartK6(scenario loadtest.Scenario, input loadtest.FlowInput
 // StartK6Plan runs a Flow Stress plan through a new k6 runner.
 func (lt *LoadTest) StartK6Plan(plan loadtest.Plan, input loadtest.FlowInput) (string, error) {
 	ctx := context.Background()
-	return lt.startK6(ctx, func(coordinator *loadtest.K6Coordinator) (string, error) {
+	return lt.startK6(func(coordinator *loadtest.K6Coordinator) (string, error) {
 		return coordinator.StartPlan(ctx, plan, input)
 	})
 }
@@ -147,12 +137,12 @@ func (lt *LoadTest) StartK6File(file loadtest.ScenarioFile, input loadtest.FlowI
 		return "", err
 	}
 	ctx := context.Background()
-	return lt.startK6(ctx, func(coordinator *loadtest.K6Coordinator) (string, error) {
+	return lt.startK6(func(coordinator *loadtest.K6Coordinator) (string, error) {
 		return coordinator.StartScenario(ctx, scenario, loadtest.FlowInput{})
 	})
 }
 
-func (lt *LoadTest) startK6(ctx context.Context, start func(*loadtest.K6Coordinator) (string, error)) (string, error) {
+func (lt *LoadTest) startK6(start func(*loadtest.K6Coordinator) (string, error)) (string, error) {
 	coordinator := lt.coordinator()
 	lt.lifecycleMu.Lock()
 	defer lt.lifecycleMu.Unlock()

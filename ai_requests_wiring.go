@@ -88,7 +88,7 @@ func isSecretEnvValue(variable desktopEnvVariable) bool {
 // resolveDesktopEnvSecrets resolves one secret-bearing variable value. Vault
 // references decrypt inside Go through the unlocked vault; adomniaRef markers
 // resolve through the external secret-manager providers.
-func resolveDesktopEnvSecrets(ctx context.Context, secrets *SecretsService, workspaceID string, variable desktopEnvVariable) (string, error) {
+func resolveDesktopEnvSecrets(secrets *SecretsService, workspaceID string, variable desktopEnvVariable) (string, error) {
 	value := strings.TrimSpace(variable.Value)
 	if after, ok := strings.CutPrefix(value, "vault:"); ok {
 		plaintext, err := vault.DecryptForServer(strings.TrimSpace(after))
@@ -149,7 +149,7 @@ func newWiredAIRequests(secrets *SecretsService) *AIRequests {
 			if !variable.Enabled || strings.TrimSpace(variable.Key) == "" || !isSecretEnvValue(variable) {
 				continue
 			}
-			value, err := resolveDesktopEnvSecrets(ctx, secrets, target.WorkspaceID, variable)
+			value, err := resolveDesktopEnvSecrets(secrets, target.WorkspaceID, variable)
 			if err != nil {
 				return nil, err
 			}

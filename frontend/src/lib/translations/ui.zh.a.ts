@@ -256,8 +256,6 @@ export const ZH_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "Untitled Request": "未命名请求",
   "No URL": "无 URL",
   "Recent files": "最近的文件",
-  "Off by one": "差一错误",
-  "The story starts at zero.": "故事从零开始。",
   "View all": "查看全部",
   "History": "历史记录",
   "Tools": "工具",

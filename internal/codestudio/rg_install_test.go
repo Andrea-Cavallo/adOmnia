@@ -40,7 +40,7 @@ func TestExtractRipgrepBinaryFromZipAndTar(t *testing.T) {
 	if err := os.WriteFile(zipPath, zipped.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	binary, err := extractRipgrepBinary(zipPath, "rg.zip", work, "rg.exe")
+	binary, err := extractRipgrepBinary(zipPath, "rg.zip", "rg.exe")
 	if err != nil || string(binary) != "zip-binary" {
 		t.Fatalf("zip: %q %v", binary, err)
 	}
@@ -65,7 +65,7 @@ func TestExtractRipgrepBinaryFromZipAndTar(t *testing.T) {
 	if err := os.WriteFile(tarPath, tarred.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	binary, err = extractRipgrepBinary(tarPath, "rg.tar.gz", work, "rg")
+	binary, err = extractRipgrepBinary(tarPath, "rg.tar.gz", "rg")
 	if err != nil || string(binary) != "tar-binary" {
 		t.Fatalf("tar: %q %v", binary, err)
 	}

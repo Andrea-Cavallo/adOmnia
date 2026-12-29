@@ -1,4 +1,10 @@
 <project>
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.acme</groupId>
+    <artifactId>integrations</artifactId>
+    <version>1.0.0</version>
+  </parent>
   <artifactId>funding-spring</artifactId>
   <dependencies>
     <dependency>

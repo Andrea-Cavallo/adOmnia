@@ -54,8 +54,8 @@ nothing in `frontend/src` calls them:
 | Secret providers (`{{adomniaRef:...}}`) | `SecretsService` (registered, resolves on send) | Provider settings, credentials, trust, marker picker |
 | MCP client requests | `MCPClient` (registered) | MCP request type, send and cancel |
 | OpenAPI/AsyncAPI sync | `OASSync` (**not registered in `main.go`**; the CLI uses the package) | Registration, drift view, pinned snapshots |
-| Cookie sync | `CookieSyncService` (**not registered in `main.go`**) | Registration, desktop hooks, pairing prompt, domains |
-| k6 run and export | `LoadTest.StartK6*`, `Export*`, `Validate*` | Engine choice and export in the load test drawer, `configureK6` call |
+| Cookie sync | `CookieSyncService` (**not registered in `main.go`**) | Registration, status event and file-manager hooks, sharing the cookie jar with requests, pairing prompt, domains |
+| k6 run and export | `LoadTest.StartK6*`, `Export*`, `Validate*` | Engine choice and export in the load test drawer, runner configuration (`K6Coordinator.Configure`) |
 | Socket.IO client | sidecar routes (`internal/socketio`) | Client panel |
 | GraphQL over WebSocket | `graphql` field of the WebSocket connect request | Operation, variables and connection payload in the composer |
 | Kafka Schema Registry | `schemaRegistry` and `schemaSubject` fields | Registry settings, subject and version in produce and browse |

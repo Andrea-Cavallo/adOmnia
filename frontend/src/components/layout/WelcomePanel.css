@@ -67,7 +67,7 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) [data-hub-f
 }
 .hub-copy { padding-left: 4px; max-width: 60%; }
 .hub-copy h1, .hub-clock time { margin: 0; font: 800 clamp(28px, 2.7vw, 48px)/1.07 var(--hub-dots); font-variant-numeric: tabular-nums; }
-.hub-copy h1 span { color: #97aee9; }
+.hub-copy h1[data-long=true] { font-size: clamp(24px, 2.1vw, 42px); }
 .hub-copy h1::after { content: '✦'; font: 14px var(--hub-mono); color: var(--hub-link); margin-left: 5px; }
 .hub-copy p { margin: 7px 0 0; text-transform: uppercase; font-size: 10px; letter-spacing: .24em; color: var(--hub-muted); }
 .hub-clock { flex: none; gap: 10px; }

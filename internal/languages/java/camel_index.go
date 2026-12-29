@@ -239,6 +239,7 @@ func mentionsCamel(path string, data []byte) bool {
 // camelModules legge i build file con Camel. Un modulo figlio senza versione eredita quella del padre più vicino.
 func camelModules(projectRoot string, buildFiles []string) []CamelModule {
 	var modules []CamelModule
+	aggregators := map[string]bool{}
 	for _, path := range buildFiles {
 		data, err := readLimited(path)
 		if err != nil || !strings.Contains(string(data), "org.apache.camel") {
@@ -248,6 +249,7 @@ func camelModules(projectRoot string, buildFiles []string) []CamelModule {
 		if len(modules) > 0 && modules[len(modules)-1].Root == root {
 			continue // build.gradle e build.gradle.kts nello stesso modulo
 		}
+		aggregators[root] = strings.Contains(string(data), "<packaging>pom</packaging>")
 		modules = append(modules, camelModuleOf(root, relativeToRoot(projectRoot, path), data))
 	}
 	for i := range modules {
@@ -258,9 +260,10 @@ func camelModules(projectRoot string, buildFiles []string) []CamelModule {
 			modules[i].Version = parent.Version
 		}
 	}
-	// Un pom aggregatore che porta solo il BOM serve a dare la versione ai figli: non è un'applicazione Camel.
+	// Un pom aggregatore che porta solo i BOM (Camel, Spring Boot, Quarkus) serve a dare la versione ai figli:
+	// non è un'applicazione Camel.
 	return slices.DeleteFunc(modules, func(module CamelModule) bool {
-		return module.Runtime == "core" && len(module.Components) == 0 && hasChildModule(modules, module.Root)
+		return (module.Runtime == "core" || aggregators[module.Root]) && len(module.Components) == 0 && hasChildModule(modules, module.Root)
 	})
 }
 
