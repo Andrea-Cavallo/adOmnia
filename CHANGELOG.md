@@ -6,14 +6,25 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-## [1.0.41] — 2026-12-28
+## [1.0.41] — 2026-12-29
 
 - **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.
-- **Agents in the Hub.** The agent terminal runs the agent CLIs you already have installed, connected to `adomnia mcp` for that session only. A guided setup configures the MCP clients on your computer.
+- **Guided MCP setup.** Settings → Agents finds the MCP clients on your computer and connects the ones you choose. Agent CLIs that allow it are connected to `adomnia mcp` for that session only.
 - **AI Studio.** Saved requests and connections, an agent mode that asks before acting, and a stress runner.
 - **New protocol clients.** GraphQL over HTTP and WebSocket, Socket.IO, and Kafka with a schema registry.
 - **Load tests with k6**, OpenAPI sync, a headless CLI with a GitHub Action report, and secret providers backed by the Vault.
 - **Database Studio query tabs** and **live Git activity** with overlap warnings.
+- **Faster Code Studio on large projects.** The project tree draws only the rows you see, folders already read are not read again, and Go to File covers 100,000 files (it stopped at 20,000) and is ready before you open it.
+- **Go to File answers as you type.** On a local project the result shows in about 14 ms instead of 139: the fixed wait after each key is gone. Over SSH it stays, because every search is a round trip.
+- **Files of about 1 MB open faster.** A text file shows in about 140 ms instead of 520, a large generated Go file in 350 instead of 460. Copilot masked the secrets of every opened or edited file even when it was off; it now masks only the text it sends.
+- **Better context.Context markers in Go files.** They no longer miss problems after an `if` block, and no longer slow down on files with many one-line functions.
+- **Large files open read-only.** A UTF-8 text over 16 MB (a log, a dump) opens in a view that reads only the rows on screen, with Go to line, locally and over SSH. It cannot be edited or searched there.
+- **Remote SSH saves no longer block the terminal.** Large files travel in compressed parts and are not sent back after a save. A folder that cannot be read is no longer requested in a loop.
+- **Glass theme.** Midnight blue with translucent panels in Code Studio.
+- **Blood.** ▶ next to `fn main` runs that entry, and the toolchain is found where its installer puts it.
+- **Git activity stays on your project.** Only the repositories of the open project are followed, not neighbouring clones.
+- **Right language for mixed projects.** The unit in the folder you open gives the project its language, before those in subfolders, and you can run or debug it from the project root's menu.
+- **Simpler menus.** The Hub no longer has the Team Workspace section, so there is no screen to export or import a team workspace. Log Inspector and Live Collaboration (lab features on) open from the command palette.
 
 Full notes: [docs/releases/v1.0.41.md](docs/releases/v1.0.41.md).
 
