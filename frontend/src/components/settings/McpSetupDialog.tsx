@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Loader2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogContent, DialogFooter, DialogHeader, DialogOverlay } from '@/components/ui/dialog'
-import { mcpSetup, onOpenMcpSetup, type Overview, type Status, type Step } from '@/lib/mcp-setup-api'
-import { useAppStore } from '@/stores/app'
+import { mcpSetup, type Overview, type Status, type Step } from '@/lib/mcp-setup-api'
 import { useSettingsStore } from '@/stores/settings'
 
 type Say = (it: string, en: string) => string
@@ -72,10 +71,9 @@ function ClientRow({ say, client, checked, busy, running, steps, onCheck, onRetr
 }
 
 /** The guided connection of the MCP clients: asked once on a new installation, always in Settings → Agents. */
-export function McpSetupDialog() {
+export function McpSetupDialog({ onClose }: { onClose: () => void }) {
   const italian = useSettingsStore((state) => state.settings.appearance.language) === 'it'
   const say: Say = (it, en) => (italian ? it : en)
-  const [open, setOpen] = useState(false)
   const [overview, setOverview] = useState<Overview | null>(null)
   const [write, setWrite] = useState(false)
   const [chosen, setChosen] = useState<string[]>([])
@@ -83,24 +81,20 @@ export function McpSetupDialog() {
   const [running, setRunning] = useState('')
   const [error, setError] = useState('')
 
-  const show = useCallback(async () => {
-    setOpen(true)
-    setSteps({})
-    setError('')
-    try {
-      let next = await mcpSetup.Overview(false)
-      // An agent already allowed to write keeps its access unless the user removes it here.
-      const writes = next.clients.some((client) => client.before.includes('--write'))
-      if (writes) next = await mcpSetup.Overview(true)
-      setWrite(writes)
-      setOverview(next)
-      setChosen(next.clients.filter((client) => client.installed && !client.problem).map((client) => client.id))
-    } catch (cause) { setError(message(cause)) }
-  }, [])
   useEffect(() => {
-    void mcpSetup.FirstRun().then((first) => { if (first) void show() }, () => undefined)
-    return onOpenMcpSetup(() => void show())
-  }, [show])
+    async function loadOverview() {
+      try {
+        let next = await mcpSetup.Overview(false)
+        // An agent already allowed to write keeps its access unless the user removes it here.
+        const writes = next.clients.some((client) => client.before.includes('--write'))
+        if (writes) next = await mcpSetup.Overview(true)
+        setWrite(writes)
+        setOverview(next)
+        setChosen(next.clients.filter((client) => client.installed && !client.problem).map((client) => client.id))
+      } catch (cause) { setError(message(cause)) }
+    }
+    void loadOverview()
+  }, [])
 
   const refresh = async (nextWrite: boolean) => {
     try { setOverview(await mcpSetup.Overview(nextWrite)) } catch (cause) { setError(message(cause)) }
@@ -129,20 +123,14 @@ export function McpSetupDialog() {
   }
   const close = () => {
     if (running) return
-    setOpen(false)
-    void mcpSetup.Answered().catch(() => undefined)
-  }
-  const manual = () => {
-    close()
-    useAppStore.getState().setActiveRail('settings')
-    window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('adomnia:open-settings-section', { detail: 'agents' })))
+    onClose()
   }
 
   const clients = [...(overview?.clients ?? [])].sort((a, b) => Number(b.installed) - Number(a.installed))
   const selected = clients.filter((client) => chosen.includes(client.id) && !client.problem && (client.installed || client.install)).map((client) => client.id)
   const finished = Object.keys(steps).length > 0
   return (
-    <DialogOverlay open={open} onClose={close}>
+    <DialogOverlay open onClose={close}>
       <DialogContent size="md">
         <DialogHeader><h2 className="text-sm font-semibold text-text-1">{say('Configura MCP', 'Set up MCP')}</h2></DialogHeader>
         <DialogBody className="flex max-h-[65vh] flex-col gap-3 overflow-auto">
@@ -158,7 +146,7 @@ export function McpSetupDialog() {
               <ClientRow
                 key={client.id} say={say} client={client} busy={running !== ''} running={running === client.id} steps={steps[client.id]} checked={chosen.includes(client.id)}
                 onCheck={(checked) => setChosen(checked ? [...chosen, client.id] : chosen.filter((id) => id !== client.id))}
-                onRetry={() => void apply([client.id])} onRestore={() => void restore(client.id)} onManual={manual}
+                onRetry={() => void apply([client.id])} onRestore={() => void restore(client.id)} onManual={close}
               />
             ))}
           </ul>
@@ -166,7 +154,7 @@ export function McpSetupDialog() {
           {error && <p role="alert" className="text-xs text-error">{error}</p>}
         </DialogBody>
         <DialogFooter>
-          <Button variant="ghost" size="sm" disabled={running !== ''} onClick={close}>{finished ? say('Chiudi', 'Close') : say('Più tardi', 'Later')}</Button>
+          <Button variant="ghost" size="sm" disabled={running !== ''} onClick={close}>{say('Chiudi', 'Close')}</Button>
           <Button size="sm" disabled={running !== '' || selected.length === 0} onClick={() => void apply(selected)}>{say('Installa e configura', 'Install and configure')}</Button>
         </DialogFooter>
       </DialogContent>

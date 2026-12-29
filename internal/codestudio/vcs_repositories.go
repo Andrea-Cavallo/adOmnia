@@ -42,6 +42,9 @@ func discoverRepositoryRoots(session Session) ([]string, error) {
 	if err := add(session.Project.RealPath); err != nil {
 		return nil, err
 	}
+	if len(roots) > 0 {
+		return roots, nil
+	}
 	folders, err := git.RepositoryFolders(session.Project.RealPath)
 	if err != nil {
 		return nil, err

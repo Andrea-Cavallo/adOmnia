@@ -62,6 +62,11 @@ Version 1, documented in code and enforced in `frame.go`.
   `request_limit`, never queued. The desktop keeps at most half of that (`client.maxInFlight`) in flight, so eight
   busy terminals cannot starve the editor. Missing or duplicate ids are refused. Writes serialize and apply direct
   backpressure; there is no event or chunk queue.
+- **Parts**: a request or response over 64 KiB that carries a file (`splitMethods`) travels as binary bodies (first byte 1: frame number, last flag, data;
+  first byte 2: credit), so small frames pass between them. At most 512 KiB are on their way without credit. Each end
+  splits only if the other announced `parts` in its `Hello`. Every other frame stays whole and in order.
+- **Saves**: `SaveDocument` answers `contentAsSent` instead of the text when the file holds exactly what was sent; the
+  desktop puts the text back. ssh runs with `Compression=yes`.
 - **Cancellation**: a cancel targets a request id in the current generation; unknown or completed ids are ignored.
   Active requests receive `cancelled`; synchronous `Service` file calls that already run finish internally
   (cancellation does not undo a save). Streaming and process methods connect cancellation to their job owner.

@@ -4,6 +4,9 @@
 export {
     CommitResult,
     LineRange,
+    LiveActor,
+    LiveResult,
+    LiveUpdate,
     LocalReplace,
     PullRequest
 } from "./models.js";

@@ -25,7 +25,7 @@ const EXTENSIONS: Record<string, BrandIconSlug> = {
   sqlite: 'sqlite', db: 'sqlite', dockerfile: 'docker',
   kt: 'kotlin', kts: 'kotlin', php: 'php', rb: 'ruby', cs: 'dotnet', csproj: 'dotnet', fs: 'dotnet', sln: 'dotnet',
   cpp: 'cplusplus', cc: 'cplusplus', cxx: 'cplusplus', hpp: 'cplusplus', c: 'c', h: 'c', swift: 'swift', dart: 'dart', scala: 'scala',
-  ex: 'elixir', exs: 'elixir', hs: 'haskell', lua: 'lua', zig: 'zig', blood: 'blood',
+  ex: 'elixir', exs: 'elixir', hs: 'haskell', lua: 'lua', zig: 'zig',
   nix: 'nixos', tex: 'latex', ltx: 'latex', ml: 'ocaml', mll: 'ocaml', mly: 'ocaml',
   erl: 'erlang', hrl: 'erlang', groovy: 'apachegroovy', gradle: 'apachegroovy', cmake: 'cmake',
   vue: 'vuedotjs', svelte: 'svelte',
@@ -44,6 +44,7 @@ const EMBLEM_EXTENSIONS: Record<string, CodeStudioFileIconKind> = {
   prefs: { kind: 'prefs' },
   exe: { kind: 'exe' }, dmg: { kind: 'dmg' },
   bpmn: { kind: 'bpmn' }, bpmn2: { kind: 'bpmn' },
+  blood: { kind: 'blood' },
 }
 
 const KUBERNETES_KINDS = /^(deployment|service|ingress|configmap|secret|statefulset|daemonset|cronjob|job|pod|namespace|serviceaccount|role|rolebinding|clusterrole|clusterrolebinding|hpa|pvc|networkpolicy|kustomization)s?([.-][\w.-]+)?\.ya?ml$/

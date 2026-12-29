@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/fileio"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
@@ -30,7 +32,7 @@ var ErrDocumentConflict = errors.New("the file was modified externally; reload i
 const (
 	MaxDocumentBytes    = workspace.MaxDocumentBytes
 	MaxDirectoryItems   = 1_000
-	MaxQuickOpenFiles   = 20_000
+	MaxQuickOpenFiles   = 100_000
 	MaxQuickOpenResults = 100
 )
 
@@ -217,14 +219,18 @@ func compareFoldedUnicode(left, right string) int {
 
 // OpenDocument legge un file testuale e crea un'identitÃ  stabile nella sessione indicata.
 func (m *DocumentManager) OpenDocument(session Session, relativePath string) (OpenDocument, error) {
-	path, err := m.ResolveProjectPath(session.Project, relativePath)
+	// Without a limit here: images and editable texts check their own, a larger text opens read-only in blocks.
+	path, err := m.resolveProjectPathLimit(session.Project, relativePath, math.MaxInt64)
 	if err != nil {
 		return OpenDocument{}, err
 	}
 	mediaType, isImage := imageMimeType(path)
 	content, dataURL, info, token := "", "", (os.FileInfo)(nil), ""
+	isLarge := false
 	if isImage {
 		dataURL, token, info, err = readImageFile(path)
+	} else if info, err = os.Stat(path); err == nil && info.Size() > MaxDocumentBytes {
+		isLarge, token, err = true, largefile.Token(info), largefile.CheckText(path)
 	} else {
 		content, info, token, err = readTextFile(path)
 	}
@@ -237,6 +243,9 @@ func (m *DocumentManager) OpenDocument(session Session, relativePath string) (Op
 	if isImage {
 		language = "image"
 	}
+	if isLarge {
+		language = largefile.Language
+	}
 	document := Document{
 		ID:           documentID,
 		SessionID:    session.ID,
@@ -247,7 +256,7 @@ func (m *DocumentManager) OpenDocument(session Session, relativePath string) (Op
 		Language:     language,
 		MediaType:    mediaType,
 		Version:      1,
-		ReadOnly:     isImage,
+		ReadOnly:     isImage || isLarge,
 	}
 	m.mu.Lock()
 	if existing, ok := m.documents[documentID]; ok {

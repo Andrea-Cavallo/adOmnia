@@ -119,7 +119,11 @@ func (c *Conn) ping() {
 }
 
 func (c *Conn) handshake(asker *asker) (protocol.Hello, error) {
-	frame := protocol.Frame{Version: protocol.Version, Kind: protocol.Handshake, Generation: c.generation}
+	payload, err := json.Marshal(protocol.Hello{Protocol: protocol.Version, MaxFrameSize: protocol.MaxFrameSize, Parts: true})
+	if err != nil {
+		return protocol.Hello{}, err
+	}
+	frame := protocol.Frame{Version: protocol.Version, Kind: protocol.Handshake, Generation: c.generation, Payload: payload}
 	if err := c.stream.Write(frame); err != nil {
 		return protocol.Hello{}, err
 	}
@@ -152,6 +156,9 @@ func (c *Conn) handshake(asker *asker) (protocol.Hello, error) {
 	}
 	if hello.Protocol != protocol.Version {
 		return protocol.Hello{}, &Error{Code: CodeHandshake, Message: fmt.Sprintf("Helper protocol %d does not match the desktop protocol %d.", hello.Protocol, protocol.Version)}
+	}
+	if hello.Parts {
+		c.stream.EnableParts()
 	}
 	return hello, nil
 }
@@ -288,6 +295,7 @@ func (c *Conn) shutdown() {
 		delete(c.pending, id)
 	}
 	c.mu.Unlock()
+	c.stream.Abort()
 	c.tunnels.Close()
 	_ = c.stdin.Close()
 	_ = c.cmd.Wait()

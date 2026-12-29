@@ -1,9 +1,11 @@
 package codestudio
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -23,17 +25,25 @@ type fileIndex struct {
 	builds     singleflight.Group
 }
 
+// indexedFile tiene due stringhe (una sola se il percorso è già minuscolo): il nome è una porzione del percorso.
 type indexedFile struct {
 	relative      string
 	lowerRelative string
-	lowerName     string
-	name          string
+	nameAt        int32
+	lowerNameAt   int32 // diverso da nameAt quando la forma minuscola di una cartella ha un'altra lunghezza in byte
 }
 
 func newIndexedFile(relative string) indexedFile {
-	name := relative[strings.LastIndex(relative, "/")+1:]
-	return indexedFile{relative: relative, lowerRelative: strings.ToLower(relative), name: name, lowerName: strings.ToLower(name)}
+	lower := strings.ToLower(relative)
+	return indexedFile{
+		relative: relative, lowerRelative: lower,
+		nameAt:      int32(strings.LastIndexByte(relative, '/') + 1), // #nosec G115 -- un percorso di file sta in un int32
+		lowerNameAt: int32(strings.LastIndexByte(lower, '/') + 1),    // #nosec G115 -- come sopra
+	}
 }
+
+func (f *indexedFile) name() string      { return f.relative[f.nameAt:] }
+func (f *indexedFile) lowerName() string { return f.lowerRelative[f.lowerNameAt:] }
 
 // InvalidateFileIndex scarta l'elenco dei file del progetto; la ricerca successiva lo ricostruisce.
 func (m *DocumentManager) InvalidateFileIndex(root string) {
@@ -221,38 +231,50 @@ func (m *DocumentManager) QuickOpen(project Project, query string, limit int) ([
 		return nil, err
 	}
 	needle := strings.ToLower(strings.TrimSpace(query))
-	type scored struct {
-		file  indexedFile
-		score int
-	}
-	matches := make([]scored, 0, limit)
-	for _, file := range files {
-		if score, ok := quickOpenScore(needle, file); ok {
-			matches = append(matches, scored{file: file, score: score})
+	// Solo i migliori limit, già ordinati: una lettera sola trova quasi tutto il progetto.
+	matches := make([]scoredFile, 0, limit+1)
+	for index := range files {
+		score, ok := quickOpenScore(needle, &files[index])
+		if !ok {
+			continue
 		}
-	}
-	sort.SliceStable(matches, func(left, right int) bool {
-		if matches[left].score != matches[right].score {
-			return matches[left].score > matches[right].score
+		match := scoredFile{file: &files[index], score: score}
+		if len(matches) == limit && compareScored(match, matches[limit-1]) >= 0 {
+			continue
 		}
-		return len(matches[left].file.relative) < len(matches[right].file.relative)
-	})
-	results := make([]QuickOpenResult, 0, min(limit, len(matches)))
-	for _, match := range matches[:min(limit, len(matches))] {
-		results = append(results, QuickOpenResult{Name: match.file.name, RelativePath: match.file.relative, Language: languageForPath(match.file.name)})
+		// A parità resta prima chi era già nell'elenco: l'ordine del progetto.
+		at := sort.Search(len(matches), func(i int) bool { return compareScored(match, matches[i]) < 0 })
+		matches = slices.Insert(matches, at, match)
+		matches = matches[:min(limit, len(matches))]
+	}
+	results := make([]QuickOpenResult, 0, len(matches))
+	for _, match := range matches {
+		name := match.file.name()
+		results = append(results, QuickOpenResult{Name: name, RelativePath: match.file.relative, Language: languageForPath(name)})
 	}
 	return results, nil
 }
 
-func quickOpenScore(needle string, file indexedFile) (int, bool) {
+type scoredFile struct {
+	file  *indexedFile
+	score int
+}
+
+// compareScored mette prima il punteggio più alto, poi il percorso più corto.
+func compareScored(left, right scoredFile) int {
+	return cmp.Or(cmp.Compare(right.score, left.score), cmp.Compare(len(left.file.relative), len(right.file.relative)))
+}
+
+func quickOpenScore(needle string, file *indexedFile) (int, bool) {
+	lowerName := file.lowerName()
 	switch {
 	case needle == "":
 		return 0, true
-	case file.lowerName == needle:
+	case lowerName == needle:
 		return 1000, true
-	case strings.HasPrefix(file.lowerName, needle):
+	case strings.HasPrefix(lowerName, needle):
 		return 800, true
-	case strings.Contains(file.lowerName, needle):
+	case strings.Contains(lowerName, needle):
 		return 600, true
 	case strings.HasSuffix(file.lowerRelative, needle):
 		return 500, true

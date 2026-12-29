@@ -1,4 +1,5 @@
 import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import type { Block as LargeFileBlock, Index as LargeFileIndex, Position as LargeFilePosition } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile/models'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { createTerminalOutbox } from '@/lib/code-studio/terminalOutbox'
 import type { EnvironmentPlan } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/python/models'
@@ -204,6 +205,16 @@ export async function compareGoIDEPaths(sessionId: string, leftPath: string, rig
 
 export async function createGoIDEGist(sessionId: string, relativePath: string, description: string, publicGist: boolean): Promise<string> {
   return GoIDEBindings.CreateGist(sessionId, relativePath, description, publicGist)
+}
+
+/** Estende l'indice delle righe di un file troppo grande per l'editor, a partire da una posizione nota. */
+export async function scanGoIDELargeFile(sessionId: string, relativePath: string, from: LargeFilePosition): Promise<LargeFileIndex> {
+  return GoIDEBindings.ScanLargeFile(sessionId, relativePath, from)
+}
+
+/** Un blocco di righe di un file troppo grande per l'editor. */
+export async function readGoIDELargeFile(sessionId: string, relativePath: string, from: LargeFilePosition): Promise<LargeFileBlock> {
+  return GoIDEBindings.ReadLargeFile(sessionId, relativePath, from)
 }
 
 /** Immagine del progetto come data URL, per l'anteprima nell'editor e i link relativi del Markdown. */

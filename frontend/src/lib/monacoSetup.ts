@@ -32,6 +32,11 @@ export function configureMonacoLoader(): void {
       return new editorWorker()
     },
   }
+  // Fixed context menus mount in a shadow root beside .monaco-editor.
+  // Expose Monaco's theme variables on their common parent, including diff editors.
+  monaco.editor.onDidCreateEditor(editor => {
+    editor.getContainerDomNode().classList.add('monaco-component')
+  })
   loader.config({ monaco })
 
   // CSS chunks can arrive before their local font files. Monaco caches glyph
@@ -215,13 +220,24 @@ function rainbowBracketColors(light: boolean): monaco.editor.IColors {
 export function applyCodeStudioMonacoThemes(m: typeof monaco): void {
   applyAdomniaMonacoTheme(m)
   const theme = typeof document === 'undefined' ? undefined : document.documentElement.dataset.theme
+  const glass = typeof document !== 'undefined' && document.documentElement.dataset.skin === 'glass'
+  const glassColors: Record<string, string> = glass ? {
+    'editor.background': '#171B3B', 'editor.foreground': '#EFF4FF',
+    'editorLineNumber.foreground': '#ACBBDF', 'editorLineNumber.activeForeground': '#FFFFFF',
+    'editor.lineHighlightBackground': '#C3DFFF18', 'editor.selectionBackground': '#729FFF66',
+    'editorIndentGuide.background1': '#C1D8FF23', 'scrollbarSlider.background': '#CFDEFF59',
+  } : {}
   const matte: Record<string, string> = !theme || theme === 'builtin-dark' ? {
     'editor.background': '#18181B', 'editor.foreground': '#D4D4D2', 'editor.lineHighlightBackground': '#1E1E21',
     'editorGutter.background': '#18181B', 'editorIndentGuide.background1': '#28282D'
   } : {}
   const anthracite = anthraciteActive()
-  m.editor.defineTheme(CODE_STUDIO_THEMES.dark, { base: 'vs-dark', inherit: true, rules: [...GO_SEMANTIC_RULES_DARK, ...codeStudioSyntaxRules(false), ...(anthracite ? ANTHRACITE_SYNTAX_RULES : [])], colors: { ...CODE_STUDIO_DARK_COLORS, ...liveSurface('dark', true), ...editorAccent('dark'), ...codeStudioGutterColors(false), ...rainbowBracketColors(false),
-    ...matte, ...(anthracite ? ANTHRACITE_EDITOR_COLORS : {}) } })
+  m.editor.defineTheme(CODE_STUDIO_THEMES.dark, { base: 'vs-dark', inherit: true, rules: [...GO_SEMANTIC_RULES_DARK, ...codeStudioSyntaxRules(false), ...(glass ? [
+    { token: 'keyword', foreground: 'CFC3FF' }, { token: 'string', foreground: 'FFD0AF' },
+    { token: 'number', foreground: '9FF5DA' }, { token: 'comment', foreground: 'AFBFDC' },
+    { token: 'attribute.name', foreground: '8FE7FF' },
+  ] : []), ...(anthracite ? ANTHRACITE_SYNTAX_RULES : [])], colors: { ...CODE_STUDIO_DARK_COLORS, ...liveSurface('dark', true), ...editorAccent('dark'), ...codeStudioGutterColors(false), ...rainbowBracketColors(false),
+    ...matte, ...glassColors, ...(anthracite ? ANTHRACITE_EDITOR_COLORS : {}) } })
   m.editor.defineTheme(CODE_STUDIO_THEMES.light, { base: 'vs', inherit: true, rules: [...GO_SEMANTIC_RULES_LIGHT, ...codeStudioSyntaxRules(true)], colors: { ...CODE_STUDIO_LIGHT_COLORS, ...liveSurface('light', true), ...editorAccent('light'), ...codeStudioGutterColors(true), ...rainbowBracketColors(true) } })
 }
 

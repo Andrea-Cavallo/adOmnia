@@ -334,7 +334,7 @@ When one is missing, the editor notice says how to install it, and *Dismiss* hid
 
 **Run and Debug of native programs.** C/C++, Objective-C, Zig and Swift have an *Executable* run configuration: pick the built program inside the project, and put the build (`make`, `cmake --build build`, `zig build`, `swift build`) in *Before launch*, so adOmnia never guesses a build system. Debug (Shift+F9) starts that executable under CodeLLDB, the same adapter Rust uses: install it with *Rust > Install CodeLLDB (debugger)…* or the CodeLLDB VS Code extension. Without CodeLLDB, LLVM's `lldb-dap` on PATH is used (it ships with LLVM and Swift 6 toolchains). Breakpoints, stepping, variables and the disassembly work as for Rust; build with debug info (`-g`, `-O0`) to see sources and locals. For C/C++ (and the other native rows) *Tools → Install Native Debugger (C/C++, Swift, Zig)…* installs the pinned CodeLLDB from inside the editor, with the exact command in the confirmation and its output in the Run console; a CodeLLDB already on PATH or in the VS Code extensions is used as before.
 
-**Blood.** A folder with `package.blood` is a project unit: ▶ runs `blood run`, and *Run all tests* runs `blood --json test`, with failure locations and single-test rerun. *Executable* runs a built program and debugs it under CodeLLDB; put `blood build --dev --symbols` in *Before launch*. On Windows the compiler writes no source lines yet, so breakpoints in `.blood` files are not hit there. HTTP services (`@http.get(path: …)`, with `@http.mount` prefixes from the same file) and hand-written routers (`b.add(.Get, …)`) become Developer Context routes. The language is pre-alpha: a new release can change its commands or its test report.
+**Blood.** A folder with `package.blood` is a project unit: ▶ runs `blood run`, the gutter ▶ on `fn main` runs that entry (or the file alone, outside a package), and *Run all tests* runs `blood --json test`, with failure locations and single-test rerun. *Executable* runs a built program and debugs it under CodeLLDB; put `blood build --dev --symbols` in *Before launch*. On Windows the compiler writes no source lines yet, so breakpoints in `.blood` files are not hit there. HTTP services (`@http.get(path: …)`, with `@http.mount` prefixes from the same file) and hand-written routers (`b.add(.Get, …)`) become Developer Context routes. adOmnia finds `blood` on PATH and, on macOS and Linux, in `$BLOOD_HOME/bin` (default `~/.blood/bin`) and `~/.local/bin`, where the official installer puts it: no need to start adOmnia from a terminal. The language is pre-alpha: a new release can change its commands or its test report.
 
 **C/C++ Build & Run from main.** A C or C++ file with `main` gets a ▶ in the gutter: *Build & Run* compiles it (a C++ file also compiles the other C++ sources of its folder when only one of them defines `main`) and runs the program, with the file's folder as working directory. adOmnia picks `clang`/`gcc` (or `clang++`/`g++`) from PATH (no `make` needed), writes the generated script and the executable in the system temp folder (never in the project), and adds `-Wno-implicit-int` for C so old K&R-style `main()` files build like they did before C99.
 
@@ -615,6 +615,13 @@ A request and the handler that serves it are two views of one development contex
 
 - **Image tabs.** Clicking an image in the Project tree opens a read-only preview tab (zoom, fit-to-window, dimensions) instead of failing as a non-text file. Supported: png, jpg/jpeg, gif, webp, bmp, ico, avif, svg, up to 16 MB. Image tabs are never sent to gopls.
 - **Markdown.** Relative image links in the Markdown preview (`![](img/a.png)`) are read from the project as data URLs, because a `file://` URL is not readable inside the WebView.
+
+### Files over 16 MB
+
+A UTF-8 text over 16 MB opens in a read-only tab, without language server, AI or search inside the file. The start shows
+at once while the line index grows; `Ctrl+G` goes to a line and `Home` / `End` reach both ends. Only the blocks near the
+screen stay in memory, and a line over 2,048 bytes continues on the next rows (`↳`). If the file changes on disk, a banner
+offers Reload. Copy takes only the rows on screen. The reader is `internal/ide/largefile`.
 
 ### Markdown and Yuque syntax
 

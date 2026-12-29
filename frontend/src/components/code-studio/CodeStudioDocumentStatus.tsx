@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useCodeStudioStore, activeGoIDEDocument } from '@/stores/codeStudio'
 import { runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
 import { isImageDocument } from './CodeStudioImageView'
+import { isLargeTextDocument } from '@/lib/code-studio/largeFile'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
 
 const CONTROL = 'h-5 max-w-28 rounded border-0 bg-surface-1 px-1 text-[11px] text-text-2 focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent'
@@ -24,7 +25,7 @@ export function CodeStudioDocumentStatus() {
   const [languages, setLanguages] = useState<{ id: string; aliases?: string[] }[]>([])
   const document = useCodeStudioStore(useShallow((state) => {
     const active = activeGoIDEDocument(state)
-    return active ? { id: active.document.id, uri: active.document.uri, sessionId: active.document.sessionId, image: isImageDocument(active), language: active.document.language, readOnly: active.document.readOnly, lineEnding: active.buffer.includes('\r\n') ? 'CRLF' : 'LF' } : null
+    return active ? { id: active.document.id, uri: active.document.uri, sessionId: active.document.sessionId, image: isImageDocument(active), large: isLargeTextDocument(active), language: active.document.language, readOnly: active.document.readOnly, lineEnding: active.buffer.includes('\r\n') ? 'CRLF' : 'LF' } : null
   }))
   const hasDocument = document !== null
   useEffect(() => {
@@ -37,6 +38,7 @@ export function CodeStudioDocumentStatus() {
     return () => { cancelled = true }
   }, [hasDocument, languages.length])
   if (!document) return null
+  if (document.large) return <span className="px-1 text-text-3">Large file · read-only</span>
   if (document.image) return <span className="px-1 text-text-3">Image · read-only</span>
   return (
     <div className="gs-document-status" aria-label="Document settings">

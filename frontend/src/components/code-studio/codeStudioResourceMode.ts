@@ -9,6 +9,15 @@ export function isLowResource(mode: CodeStudioResourceMode | undefined, onBatter
   return mode === 'low' || (mode === 'auto' && onBattery)
 }
 
+/** File oltre questa soglia (caratteri) degrada le funzioni pesanti: i parser del gutter e i
+ *  decorator LSP sono O(n) per edit, e Monaco rallenta con wrap e bracket matching su file enormi. */
+export const LARGE_FILE_CHARS = 2_000_000
+
+/** Un file "grande" resta modificabile ma rinuncia a wrap, folding, bracket matching e gutter O(n). */
+export function isLargeDocument(buffer: string): boolean {
+  return buffer.length > LARGE_FILE_CHARS
+}
+
 /** Preferenza effettiva: attiva solo se l'utente la vuole e la modalità a basso consumo non è in corso. */
 export function heavyFeatureEnabled(state: { preferences: Record<CodeStudioHeavyFeature, boolean> & { resourceMode?: CodeStudioResourceMode }; onBattery: boolean }, feature: CodeStudioHeavyFeature): boolean {
   return state.preferences[feature] && !isLowResource(state.preferences.resourceMode, state.onBattery)

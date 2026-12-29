@@ -553,10 +553,21 @@ func (m *Manager) Cancel(id string) {
 
 // Disconnect closes the connection and forgets its sessions; other connections are untouched.
 func (m *Manager) Disconnect(id string) {
-	m.Cancel(id)
-	m.endServerWork(id)
 	m.mu.Lock()
 	current := m.conns[id]
+	var conn *Conn
+	if current != nil {
+		// Taken away first: the watcher would end the tunnels on its own goroutine, and this could return before they are closed.
+		conn, current.conn = current.conn, nil
+	}
+	m.mu.Unlock()
+	m.Cancel(id)
+	if conn != nil {
+		conn.Close()
+	}
+	m.endServerWork(id)
+	m.mu.Lock()
+	current = m.conns[id]
 	if current != nil {
 		current.conn, current.sessions = nil, map[string]*remoteSession{}
 	}
@@ -975,6 +986,10 @@ func (m *Manager) Invoke(ctx context.Context, method string, args []any) (any, e
 	var result any
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return nil, err
+	}
+	if saved, ok := result.(map[string]any); ok && method == "SaveDocument" && saved["contentAsSent"] == true {
+		delete(saved, "contentAsSent")
+		saved["content"] = args[2] // remotessh.SavedDocument
 	}
 	if method == "SetToolAuthorization" && len(args) > 1 && m.Store != nil {
 		allowed, _ := args[1].(bool)

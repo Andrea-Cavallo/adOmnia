@@ -81,4 +81,10 @@ describe('Code Studio LSP buffer sync', () => {
     useCodeStudioStore.setState({ documents: [editorDocument('main', 'main.go', 'package main\n')] })
     expect(currentCodeStudioDocumentVersion('main')).toBe(1)
   })
+
+  it('does not send a didChange when only the dirty flag changes', async () => {
+    useCodeStudioStore.getState().markDocumentDirty('main')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(mocks.updateDocumentBuffer).not.toHaveBeenCalled()
+  })
 })

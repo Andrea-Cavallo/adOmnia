@@ -1,0 +1,73 @@
+{
+  "id": "builtin-glass",
+  "name": "Glass",
+  "author": "adOmnia",
+  "version": "1.0.0",
+  "description": "Midnight blue with translucent aurora panels in Code Studio.",
+  "colors": {
+    "surface-0": "#10122b",
+    "surface-1": "#191d3c",
+    "surface-2": "#272d52",
+    "surface-3": "#333b66",
+    "surface-4": "#435080",
+    "text-1": "#f6f8ff",
+    "text-2": "#e0e7ff",
+    "text-3": "#c1cbeb",
+    "text-4": "#a5b2da",
+    "border-1": "#394167",
+    "border-2": "#56648e",
+    "border-3": "#8492bf",
+    "accent": "#90d6ff",
+    "accent-hover": "#b1e5ff",
+    "accent-light": "#9ddfff",
+    "accent-dark": "#70baf7",
+    "accent-glow": "#76bbff33",
+    "on-accent": "#10122b",
+    "success": "#74efbd",
+    "warning": "#ffd488",
+    "error": "#ff97ab",
+    "danger": "#ff97ab",
+    "info": "#8edcff",
+    "method-get": "#74efbd",
+    "method-post": "#ffd488",
+    "method-put": "#8edcff",
+    "method-patch": "#ccb5ff",
+    "method-delete": "#ff97ab",
+    "method-head": "#99eeee",
+    "method-options": "#b8caff",
+    "json-key": "#88dcff",
+    "json-string": "#ffc59f",
+    "json-number": "#c7baff",
+    "json-bool": "#98ecdc",
+    "json-null": "#a5b2da",
+    "json-array": "#ccb5ff",
+    "json-object": "#99eeee",
+    "json-bracket-1": "#ffd488",
+    "json-bracket-2": "#ccb5ff",
+    "json-bracket-3": "#88dcff"
+  },
+  "fonts": {
+    "sans": "'Inter', 'Segoe UI', sans-serif",
+    "mono": "'JetBrains Mono', monospace",
+    "serif": "'Georgia', serif"
+  },
+  "spacing": {},
+  "radii": {
+    "sm": "4px",
+    "md": "6px",
+    "lg": "8px",
+    "xl": "12px"
+  },
+  "shadows": {
+    "sm": "none",
+    "md": "none",
+    "lg": "0 14px 40px #06082488"
+  },
+  "meta": {
+    "builtin": "true",
+    "mode": "dark",
+    "skin": "glass"
+  },
+  "createdAt": "",
+  "updatedAt": ""
+}

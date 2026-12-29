@@ -509,7 +509,7 @@ WebSocket connections live in the API workspace, with the same layout as REST re
 | D4.6 | **MIME Type Detector** | Detects MIME type from raw bytes; returns string, extension, category. |
 | D4.7 | **JSON Graph Visualizer** | Displays nested JSON as an indented/expandable tree. |
 | D4.8 | **Visual JSON Diff** | Visual comparison between two JSON documents with diff patch view (Utils panel). |
-| D4.9 | **Log Inspector** | First-class local investigation workspace for JSON, JSONL, mixed OpenShift logs and Java/Go stack traces, with managed multi-source sessions, controlled acquisition deduplication, span-aware service waterfalls, paired request/response payloads, request diffs, surrounding context, error fingerprints, custom field columns, masking and export. Advanced analysis adds portable parsing profiles, explicit per-source clock correction and incomplete-chain signals, route/service/version percentiles with before/after comparison, versioned diagnostic rules, and an optional explicitly-triggered redacted AI summary. |
+| D4.9 | **Log Inspector** | Not in the side menu: opened from the command palette, service logs, Browser Debug and the Code Studio Run console. First-class local investigation workspace for JSON, JSONL, mixed OpenShift logs and Java/Go stack traces, with managed multi-source sessions, controlled acquisition deduplication, span-aware service waterfalls, paired request/response payloads, request diffs, surrounding context, error fingerprints, custom field columns, masking and export. Advanced analysis adds portable parsing profiles, explicit per-source clock correction and incomplete-chain signals, route/service/version percentiles with before/after comparison, versioned diagnostic rules, and an optional explicitly-triggered redacted AI summary. |
 
 ---
 
@@ -707,7 +707,7 @@ WebSocket connections live in the API workspace, with the same layout as REST re
 | E3.5 | **Import/Export `.adomnia`** | Portable JSON format (v1.0) with mandatory secret redaction; encrypted `vault:` references remain portable. |
 | E3.6 | **Import OpenAPI 3.0** | Parses JSON/YAML specs; operations converted into folders grouped by tag. |
 | E3.7 | **Reset Demo** | Loads the adOmnia Lab demo workspace with one click. |
-| E3.8 | **Live Collaboration (LAN)** | Workspace › Live Collaboration: host a session on a chosen interface (TLS 1.3, per-session self-signed cert pinned by the invite), single-use expiring invites with Viewer/Editor/Controller roles, revoke, and share collections / open requests / non-private environments. Secrets are stripped in Go before anything leaves the machine (preview shows what was removed); received content waits in an inbox and is imported only on consent, with a warning when it carries scripts. Backend `internal/collab`. |
+| E3.8 | **Live Collaboration (LAN)** | Not in the side menu: opened from the command palette with lab features on. Host a session on a chosen interface (TLS 1.3, per-session self-signed cert pinned by the invite), single-use expiring invites with Viewer/Editor/Controller roles, revoke, and share collections / open requests / non-private environments. Secrets are stripped in Go before anything leaves the machine (preview shows what was removed); received content waits in an inbox and is imported only on consent, with a warning when it carries scripts. Backend `internal/collab`. |
 
 ---
 
@@ -1206,7 +1206,7 @@ The Home Hub (2026-10-24) has its own sidebar (Home, Code Studio, API Client, Da
 
 For the v1 release surface, the Home Hub has no games (the arcade and the knight game were removed from the product). LaTeX, standalone PDF, Kubernetes and Plugins remain implemented but are omitted from primary discovery; Live Collaboration is opt-in beta. PDF imports and opening a PDF from a Code Studio project retain the complete editor, forms, annotations and signing. See `mds/V1-RELEASE-SCOPE-TODO.md` for the stable scope and acceptance gates.
 
-The Hub's **Agent terminal** (2026-12-28) runs any of 46 agent CLIs already installed (Claude Code, Codex, OpenCode, Pi, Milk, Copilot, Gemini…) in a real PTY. Those that allow it are connected to `adomnia mcp` for that session only; for the others the Hub shows the entry to add once: read-only by default, Write with confirmation, the exact command on display, prompts built from the last request, project and environment, and reattach when you come back to the Hub. Guide: [MCP.md](MCP.md).
+The Hub no longer has the Agent terminal and Team Workspace sections (removed 2026-12-29). Agent CLIs run in **Workspace → Agents**; see [MCP.md](MCP.md).
 
 ### API workspace typography
 

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/Andrea-Cavallo/adOmnia/internal/airedact"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
 
@@ -26,18 +25,19 @@ type OpenedDocument struct {
 }
 
 // DocumentOpened registra il documento e lo invia al server se attivo. I file sensibili non partono mai
-// e il testo sincronizzato è mascherato: il language server Copilot non deve ricevere segreti.
+// e il testo inviato è mascherato: il language server Copilot non deve ricevere segreti.
 func (m *Manager) DocumentOpened(opened OpenedDocument) {
 	if len(opened.Text) > maxDocumentBytes || LoadContextFilter(opened.Root).Excluded(opened.RelativePath) {
 		return
 	}
-	opened.Text = airedact.Redact(opened.Text)
+	m.sendMu.Lock()
+	defer m.sendMu.Unlock()
 	m.mu.Lock()
 	if _, exists := m.documents[opened.URI]; exists {
 		m.mu.Unlock()
 		return
 	}
-	tracked := &document{uri: opened.URI, root: opened.Root, path: filepath.Join(opened.Root, filepath.FromSlash(opened.RelativePath)), relativePath: opened.RelativePath, languageID: opened.LanguageID, version: 1, text: opened.Text}
+	tracked := &document{uri: opened.URI, root: opened.Root, path: filepath.Join(opened.Root, filepath.FromSlash(opened.RelativePath)), relativePath: opened.RelativePath, languageID: opened.LanguageID, version: 1, raw: opened.Text}
 	m.documents[opened.URI] = tracked
 	m.byID[opened.ID] = opened.URI
 	if _, knownFolder := m.folders[opened.Root]; !knownFolder && opened.Root != "" {
@@ -46,35 +46,37 @@ func (m *Manager) DocumentOpened(opened OpenedDocument) {
 	running := m.current
 	active := opened.Root == m.root
 	ready := running != nil && running.initialized
+	snapshot := *tracked
 	m.mu.Unlock()
 	if !ready || !active {
 		return
 	}
 	_ = running.conn.Notify("textDocument/didOpen", map[string]any{"textDocument": lsp.TextDocumentItem{
-		URI: tracked.uri, LanguageID: tracked.languageID, Version: 1, Text: tracked.text,
+		URI: snapshot.uri, LanguageID: snapshot.languageID, Version: 1, Text: snapshot.redactedText(),
 	}})
 }
 
 // DocumentChanged invia il buffer completo: il server accetta la sostituzione totale del testo.
 func (m *Manager) DocumentChanged(documentID string, version int, text string) {
+	m.sendMu.Lock()
+	defer m.sendMu.Unlock()
 	m.mu.Lock()
 	tracked := m.trackedLocked(documentID)
 	if tracked == nil || version <= tracked.version || len(text) > maxDocumentBytes {
 		m.mu.Unlock()
 		return
 	}
-	text = airedact.Redact(text)
 	tracked.version = version
-	tracked.text = text
+	tracked.raw = text
+	snapshot := *tracked
 	running := m.current
-	uri := tracked.uri
 	active := tracked.root == m.root
 	ready := running != nil && running.initialized
 	m.mu.Unlock()
 	if ready && active {
 		_ = running.conn.Notify("textDocument/didChange", map[string]any{
-			"textDocument":   lsp.VersionedTextDocumentIdentifier{URI: uri, Version: version},
-			"contentChanges": []map[string]string{{"text": text}},
+			"textDocument":   lsp.VersionedTextDocumentIdentifier{URI: snapshot.uri, Version: version},
+			"contentChanges": []map[string]string{{"text": snapshot.redactedText()}},
 		})
 	}
 }
@@ -97,6 +99,8 @@ func (m *Manager) DocumentFocused(documentID string) {
 
 // DocumentClosed chiude e dimentica il documento.
 func (m *Manager) DocumentClosed(documentID string) {
+	m.sendMu.Lock()
+	defer m.sendMu.Unlock()
 	m.mu.Lock()
 	uri, ok := m.byID[documentID]
 	tracked := m.documents[uri]
@@ -138,6 +142,8 @@ func (m *Manager) trackedLocked(documentID string) *document {
 }
 
 func (m *Manager) reopenDocuments(running *process) {
+	m.sendMu.Lock()
+	defer m.sendMu.Unlock()
 	m.mu.Lock()
 	documents := make([]document, 0, len(m.documents))
 	for _, tracked := range m.documents {
@@ -148,7 +154,7 @@ func (m *Manager) reopenDocuments(running *process) {
 	m.mu.Unlock()
 	for _, tracked := range documents {
 		_ = running.conn.Notify("textDocument/didOpen", map[string]any{"textDocument": lsp.TextDocumentItem{
-			URI: tracked.uri, LanguageID: tracked.languageID, Version: tracked.version, Text: tracked.text,
+			URI: tracked.uri, LanguageID: tracked.languageID, Version: tracked.version, Text: tracked.redactedText(),
 		}})
 	}
 }

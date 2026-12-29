@@ -44,6 +44,8 @@ var SessionMethods = slices.Concat([]string{
 	"GetSessionView", "SaveSessionView", "ListRecoveredBuffers", "ListRuns", "HasActiveRuns", "ListRunConfigurations", "WatcherStatus",
 	// Explorer (P2.1): the root is enforced on the server by codestudio's os.Root-backed file ops.
 	"CreateFiles", "CreateDirectory", "MovePath", "DuplicatePath", "DeletePath", "ReadFileDataURL",
+	// Texts over the editor limit: read-only, one bounded block per request.
+	"ScanLargeFile", "ReadLargeFile",
 	// Find in Files (P2.3): the job runs on the server and streams search.* events.
 	// Quick Open keeps its file index in the helper's memory: no file list of the server is cached here (P5.4).
 	"StartProjectSearch", "CancelProjectSearch", "SearchProject", "QuickOpen",
@@ -101,6 +103,13 @@ var needsToolchain = map[string]bool{
 // helperMethods are called by the desktop itself, outside a session.
 var helperMethods = []string{"GetCapabilities", "ListSessions", "OpenProject", "RestoreRunConfigurations"}
 
+// SavedDocument is the answer of SaveDocument on the wire. The file normally holds exactly what the desktop just
+// sent: ContentAsSent says so instead of sending it back.
+type SavedDocument struct {
+	codestudio.OpenDocument
+	ContentAsSent bool `json:"contentAsSent,omitzero"`
+}
+
 // Dispatcher exposes a fixed allowlist, looked up by name; never the whole exported method set.
 type Dispatcher struct {
 	methods map[string]reflect.Value
@@ -118,6 +127,14 @@ func NewDispatcher(service *codestudio.Service) *Dispatcher {
 	methods["DevContextStale"] = reflect.ValueOf(projects.Stale)
 	methods["DevContextFile"] = reflect.ValueOf(projects.manager.ReadFile)
 	methods["CloseSession"] = reflect.ValueOf(projects.CloseSession)
+	methods["SaveDocument"] = reflect.ValueOf(func(sessionID, documentID, content, diskToken string, force bool) (SavedDocument, error) {
+		saved, err := service.SaveDocument(sessionID, documentID, content, diskToken, force)
+		if err != nil || saved.Content != content {
+			return SavedDocument{OpenDocument: saved}, err
+		}
+		saved.Content = ""
+		return SavedDocument{OpenDocument: saved, ContentAsSent: true}, nil
+	})
 	value := reflect.ValueOf(service)
 	for _, name := range append(slices.Clone(SessionMethods), helperMethods...) {
 		if methods[name].IsValid() {

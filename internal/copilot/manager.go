@@ -1,6 +1,7 @@
 package copilot
 
 import (
+	"github.com/Andrea-Cavallo/adOmnia/internal/airedact"
 	"github.com/Andrea-Cavallo/adOmnia/internal/netpolicy"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 
@@ -104,13 +105,20 @@ type document struct {
 	relativePath string
 	languageID   string
 	version      int
-	text         string
+	// raw is the editor text as it is: only redactedText may leave this package.
+	raw string
 }
+
+// redactedText masks the secrets. It costs about 0.3 s per MB, so it runs only when the text is
+// about to be sent, not at every edit while Copilot is off.
+func (d document) redactedText() string { return airedact.Redact(d.raw) }
 
 // Manager possiede il processo del Copilot Language Server: avvio, configurazione enterprise,
 // login, sincronizzazione documenti, completamento e riavvio con backoff. Code Studio funziona
 // normalmente anche se Copilot è spento o in errore.
 type Manager struct {
+	// sendMu keeps didOpen, didChange and didClose in order while a text is being masked. Taken before mu.
+	sendMu            sync.Mutex
 	mu                sync.Mutex
 	store             *SettingsStore
 	installer         *Installer

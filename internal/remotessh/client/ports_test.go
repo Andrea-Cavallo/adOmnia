@@ -119,6 +119,16 @@ func TestTunnelCyclesLeaveNoListenerEND01(t *testing.T) {
 	}
 }
 
+// The connection watcher must not take the tunnels away from Disconnect, which would return with the ports still open.
+func TestDisconnectFreesTheTunnelPortsBeforeReturning(t *testing.T) {
+	for range 200 {
+		m, _ := localHelper(t)
+		opened := mustOpenTunnel(t, m, tunnelSession, echoServer(t))
+		m.Disconnect("conn")
+		checkFree(t, opened.LocalPort)
+	}
+}
+
 func TestTunnelProposesAFreePortAndIsNotDuplicated(t *testing.T) {
 	m, _ := localHelper(t)
 	server := echoServer(t)

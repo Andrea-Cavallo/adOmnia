@@ -111,7 +111,7 @@ export function unitLabel(project: ProjectRef | null | undefined, unit: UnitRef 
 }
 
 /**
- * Etichette delle unità per l'albero: percorso relativo della radice → nome del linguaggio. L'albero
+ * Etichette delle unità per l'albero: percorso relativo della radice ('' = radice del progetto) → nome del linguaggio. L'albero
  * le mostra sulle cartelle che sono unità di build, così un monorepo misto non resta senza nomi (6.5).
  */
 export function unitBadges(project: ProjectRef | null | undefined): Record<string, string> {
@@ -123,8 +123,6 @@ export function unitBadges(project: ProjectRef | null | undefined): Record<strin
     let relative = root
     if (base && root.toLowerCase().startsWith(`${base.toLowerCase()}/`)) relative = root.slice(base.length + 1)
     else if (base && root.toLowerCase() === base.toLowerCase()) relative = ''
-    // La radice del progetto non ha una riga propria nell'albero: niente badge da mostrare.
-    if (!relative) continue
     if (!(relative in badges)) badges[relative] = unitLanguageName(unit)
   }
   return badges

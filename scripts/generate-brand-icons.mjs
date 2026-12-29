@@ -66,7 +66,7 @@ const icons = SLUGS.map((slug) => {
 const CUSTOM = [
   { slug: 'powershell', title: 'PowerShell', hex: '5391FE', path: 'M6 4.5L15 11.4v1.2L6 19.5l-1.6-1.3L12.6 12 4.4 5.8 6 4.5Zm9.3 12h3.4a1.3 1.3 0 0 1 0 2.6h-3.4a1.3 1.3 0 0 1 0-2.6Z' },
   { slug: 'protobuf', title: 'Protocol Buffers', hex: '1EA8FF', path: 'M12 2l9.6 5.6v8.8L12 22l-9.6-5.6V7.6L12 2Zm0 2.2L4.4 8.6v6.8L12 19.8l7.6-4.4V8.6L12 4.2Z' },
-  { slug: 'blood', title: 'Blood', hex: 'DC1F3A', path: 'M12 1.2c.5 0 .9.3 1.2.7l5.2 7.6a8.2 8.2 0 1 1-12.8 0l5.2-7.6c.3-.4.7-.7 1.2-.7Z' },
+  { slug: 'blood', title: 'Blood', hex: 'A3111D', path: 'M12 1.2c.4 2.6 2.2 6.2 4.8 9.8 2.4 3.3 4.2 5.7 4.2 9.1a9 9 0 0 1-18 0c0-3.4 1.8-5.8 4.2-9.1C9.8 7.4 11.6 3.8 12 1.2Z' },
 ]
 icons.push(...CUSTOM)
 

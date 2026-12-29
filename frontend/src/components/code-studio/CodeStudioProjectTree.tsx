@@ -4,6 +4,8 @@ import { useOriginTreeReveal } from './codeStudioOriginTree'
 import { goModules } from '@/lib/code-studio/goProject'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { unitBadges } from '@/lib/code-studio/projectUnits'
+import { ancestorsOf, projectTreeRows, rowIndexOf, type ProjectTreeRow } from '@/lib/code-studio/projectTreeRows'
+import { useVirtualRows } from './useVirtualRows'
 import { activeDirectoryOf, isActiveDirectoryTrail } from '@/lib/code-studio/activeDirectory'
 import { IDE_LANGUAGE_NAMES } from '@/components/ide/languages'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, memo } from 'react'
@@ -104,7 +106,8 @@ interface CodeStudioProjectTreeProps {
   onCommand: (id: CodeStudioCommandId) => void
 }
 
-const emptyEntries: GoIDEFileEntry[] = []
+const noRows: ProjectTreeRow[] = []
+const emptyDirectories: Record<string, GoIDEFileEntry[]> = {}
 
 /** Frecce su/giù, Home e End spostano il focus tra le righe visibili (roving tabindex: solo la riga attiva è nel Tab). */
 function moveTreeFocus(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -118,19 +121,6 @@ function moveTreeFocus(event: React.KeyboardEvent<HTMLDivElement>) {
   rows[next].focus()
 }
 
-/** Memoizzato: aprire o aggiornare una cartella non ridisegna le sorelle (progetti con centinaia di cartelle). */
-// ponytail: righe native + cartelle enormi a pagine; lista piatta virtualizzata solo se un progetto reale lo richiede.
-const TREE_PAGE = 500
-
-/** "Show more" per cartelle con migliaia di voci: l'albero resta reattivo anche in un monorepo o su file generati. */
-function ShowMoreRow({ hidden, depth, onShow }: { hidden: number; depth: number; onShow: () => void }) {
-  return (
-    <button type="button" onClick={onShow} className="flex h-6 w-full items-center rounded pr-2 text-left text-[11px] text-text-3 hover:bg-surface-2 hover:text-accent" style={{ paddingLeft: ROW_BASE_PX + (depth - 1) * ROW_INDENT_PX + 18 }}>
-      Show {Math.min(hidden, TREE_PAGE)} more of {hidden} hidden items…
-    </button>
-  )
-}
-
 function shortUnitLabel(label: string) {
   if (/^TypeScript/i.test(label)) return 'TS'
   if (/^JavaScript/i.test(label)) return 'JS'
@@ -138,53 +128,39 @@ function shortUnitLabel(label: string) {
   return label
 }
 
-const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, activePath, activeDirectory, selectedPath, onContext, onKey, onMove, dropTarget, setDropTarget, marks, directoryMarks, unitLabels }: { sessionId: string; entry: GoIDEFileEntry; depth: number; activePath: string | null; activeDirectory: string | null; selectedPath: string | null; onContext: TreeContextHandler; onKey: TreeKeyHandler; onMove: TreeMoveHandler; dropTarget: string | null; setDropTarget: (path: string | null) => void; marks: TreeMarks; directoryMarks: Record<string, CodeStudioDirectoryMark>; unitLabels: Record<string, string> }) {
-  const gitRoot = useCodeStudioStore(state => entry.directory && !isRemoteSessionId(sessionId) ? state.sessions.find(s => s.id === sessionId)?.project.rootPath : '')
-  const mark = marks.get(entry.relativePath)
-  const directoryMark = entry.directory ? directoryMarks[entry.relativePath] : undefined
-  const unitLanguage = entry.directory ? unitLabels[entry.relativePath] : undefined
-  const selected = entry.relativePath === (selectedPath ?? activePath)
-  const activeDirectoryRow = entry.directory && entry.relativePath === activeDirectory
-  const activeTrailRow = entry.directory && !activeDirectoryRow && isActiveDirectoryTrail(entry.relativePath, activeDirectory)
-  const [open, setOpen] = useState(false)
-  const [limit, setLimit] = useState(TREE_PAGE)
-  const reveal = useOriginTreeReveal()
-  // The directory that owns the active editor file stays expanded, so the file is
-  // visible without a manual drill-down. It reopens only when the active file
-  // changes, never after the user deliberately collapses it.
-  useEffect(() => {
-    if (!entry.directory || !activePath) return
-    if (activePath === entry.relativePath || activePath.startsWith(`${entry.relativePath}/`)) setOpen(true)
-  }, [activePath, entry.directory, entry.relativePath])
-  useEffect(() => {
-    if (reveal.sessionId !== sessionId) return
-    if (entry.directory && reveal.path.startsWith(`${entry.relativePath}/`)) { setOpen(true); setLimit(Number.MAX_SAFE_INTEGER) }
-    if (reveal.path === entry.relativePath) requestAnimationFrame(() => {
-      const target = document.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(entry.relativePath)}"]`)
-      target?.scrollIntoView({ block: 'nearest' }); target?.focus()
-    })
-  }, [reveal, sessionId, entry.directory, entry.relativePath])
+/** Tono di ogni guida verticale della riga, una lettera per cartella che la contiene. */
+type GuideTones = string
+const GUIDE_CLASS: Record<string, string> = { n: '', t: 'code-studio-tree-guide-trail', a: 'code-studio-tree-guide-active', s: 'code-studio-tree-guide-selected' }
 
-  const allDirectories = useCodeStudioStore((state) => state.directoryEntries[sessionId])
-  // Compact single-child intermediate folders (e.g. src/main/java/demo/logistics/tracking) by default.
-  const compactChain = useMemo(() => {
-    const chain: GoIDEFileEntry[] = [entry]
-    if (!entry.directory || !allDirectories) return chain
-    let current = entry
-    for (let guard = 0; guard < 12; guard++) {
-      const kids = allDirectories[current.relativePath]
-      if (!kids || kids.length !== 1 || !kids[0].directory) break
-      current = kids[0]
-      chain.push(current)
-    }
-    return chain
-  }, [entry, allDirectories])
-  const targetEntry = compactChain[compactChain.length - 1]
-  const displayName = compactChain.length > 1 ? compactChain.map((item) => item.name).join('/') : entry.name
+interface ProjectRowProps {
+  sessionId: string
+  entry: GoIDEFileEntry
+  targetEntry: GoIDEFileEntry
+  displayName: string
+  depth: number
+  open: boolean
+  top: number
+  guides: GuideTones
+  selected: boolean
+  activeDirectoryRow: boolean
+  activeTrailRow: boolean
+  dropping: boolean
+  mark: CodeStudioTreeMark | undefined
+  directoryMark: CodeStudioDirectoryMark | undefined
+  unitLanguage: string | undefined
+  onToggle: (entry: GoIDEFileEntry, target: GoIDEFileEntry, open: boolean) => void
+  onContext: TreeContextHandler
+  onKey: TreeKeyHandler
+  onMove: TreeMoveHandler
+  setDropTarget: (path: string | null) => void
+}
+
+/** Memoizzata con sole proprietà della riga: una diagnostica o un ramo aperto altrove non la ridisegnano. */
+const ProjectRow = memo(function ProjectRow({ sessionId, entry, targetEntry, displayName, depth, open, top, guides, selected, activeDirectoryRow, activeTrailRow, dropping, mark, directoryMark, unitLanguage, onToggle, onContext, onKey, onMove, setDropTarget }: ProjectRowProps) {
+  const gitRoot = useCodeStudioStore(state => entry.directory && !isRemoteSessionId(sessionId) ? state.sessions.find(s => s.id === sessionId)?.project.rootPath : '')
   const isCompiledBinary = !targetEntry.directory && COMPILED_BINARY_RE.test(targetEntry.name)
-  const entries = allDirectories?.[targetEntry.relativePath]
   const loading = useCodeStudioStore((state) => state.directoryLoading[`${sessionId}:${targetEntry.relativePath}`] ?? false)
-  const loadDirectory = useCodeStudioStore((state) => state.loadDirectory)
+  const setOpen = (next: boolean) => onToggle(entry, targetEntry, next)
   const openDocument = useCodeStudioStore((state) => state.openDocument)
   const isCut = useCodeStudioTreeClipboard((state) => state.clipboard?.mode === 'cut' && state.clipboard.sessionId === sessionId && state.clipboard.relativePath === entry.relativePath)
   const composeFile = !entry.directory && isComposeFile(entry.name)
@@ -196,13 +172,9 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
     return runningUnitExecutions(state.executions, sessionId, [project?.rootPath ?? '', project?.realPath ?? ''], entry.relativePath).join(',')
   })
 
-  // Ricarica i figli anche quando la cache viene svuotata (es. toggle delle cartelle ignorate).
-  useEffect(() => {
-    if (open && targetEntry.directory && !entries && !loading) void loadDirectory(targetEntry.relativePath)
-  }, [entries, entry.directory, entry.relativePath, loadDirectory, loading, open])
-
   return (
-    <>
+    <div role="none" className="code-studio-tree-line" style={{ top }}>
+      {[...guides].map((tone, level) => <span key={level} aria-hidden="true" className={`code-studio-tree-guide ${GUIDE_CLASS[tone]}`} style={{ left: ROW_BASE_PX + (level + 1) * ROW_INDENT_PX + 6 }} />)}
       <button
         type="button"
         draggable
@@ -223,7 +195,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
           setDropTarget(null)
           if (source) onMove(source, targetEntry.relativePath)
         } : undefined}
-        onClick={entry.directory ? () => setOpen((value) => !value) : () => void openDocument(entry.relativePath, { preview: useCodeStudioLspStore.getState().preferences.previewTab })}
+        onClick={entry.directory ? () => setOpen(!open) : () => void openDocument(entry.relativePath, { preview: useCodeStudioLspStore.getState().preferences.previewTab })}
         onDoubleClick={entry.directory ? undefined : () => void openDocument(entry.relativePath)}
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); onContext(targetEntry, event.clientX, event.clientY) }}
         role="treeitem"
@@ -240,7 +212,7 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
           if (action) { event.preventDefault(); event.stopPropagation(); onKey(entry, action) }
         }}
         aria-current={activeDirectoryRow ? 'location' : selected ? 'true' : undefined}
-        className={`code-studio-tree-row group flex h-7 w-full items-center gap-1.5 overflow-hidden rounded pr-2 text-left text-xs transition-colors ${isCut ? 'opacity-50' : ''} ${activeDirectoryRow ? 'code-studio-tree-active-directory' : ''} ${activeTrailRow ? 'code-studio-tree-active-trail' : ''} ${dropTarget === entry.relativePath ? 'bg-accent/10 ring-1 ring-inset ring-accent/70' : ''} ${selected ? 'code-studio-tree-row-selected' : `hover:bg-surface-2/60 hover:text-text-1 ${entry.ignored || (entry.directory && /^(node_modules|target|vendor|dist|build|\.git|__pycache__)$/.test(entry.name)) ? 'text-text-3' : 'text-text-2'}`}`}
+        className={`code-studio-tree-row group flex h-7 w-full items-center gap-1.5 overflow-hidden rounded pr-2 text-left text-xs transition-colors ${isCut ? 'opacity-50' : ''} ${activeDirectoryRow ? 'code-studio-tree-active-directory' : ''} ${activeTrailRow ? 'code-studio-tree-active-trail' : ''} ${dropping ? 'bg-accent/10 ring-1 ring-inset ring-accent/70' : ''} ${selected ? 'code-studio-tree-row-selected' : `hover:bg-surface-2/60 hover:text-text-1 ${entry.ignored || (entry.directory && /^(node_modules|target|vendor|dist|build|\.git|__pycache__)$/.test(entry.name)) ? 'text-text-3' : 'text-text-2'}`}`}
         style={{ paddingLeft: ROW_BASE_PX + (depth - 1) * ROW_INDENT_PX }}
         title={`${entry.relativePath}${entry.ignored ? ' (ignored by default)' : ''}${directoryMark ? ` · ${directoryMarkLabel(directoryMark)}` : ''}${markTitle(mark)}`}
       >
@@ -265,70 +237,93 @@ const DirectoryNode = memo(function DirectoryNode({ sessionId, entry, depth, act
         </span>}
         {mark?.testFailed && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-danger" aria-label="failed tests" />}
       </button>
-      {entry.directory && open && <div role="group" className="code-studio-tree-branch" style={{ '--tree-guide-x': `${ROW_BASE_PX + (depth - 1) * ROW_INDENT_PX + 6}px` } as React.CSSProperties}>{entries?.slice(0, limit).map((child) => (
-        <DirectoryNode key={child.relativePath} sessionId={sessionId} entry={child} depth={depth + 1} activePath={activePath} activeDirectory={activeDirectory} selectedPath={selectedPath} onContext={onContext} onKey={onKey} onMove={onMove} dropTarget={dropTarget} setDropTarget={setDropTarget} marks={marks} directoryMarks={directoryMarks} unitLabels={unitLabels} />
-      ))}</div>}
-      {entry.directory && open && entries && entries.length > limit && <ShowMoreRow hidden={entries.length - limit} depth={depth + 1} onShow={() => setLimit((value) => value + TREE_PAGE)} />}
-    </>
+    </div>
   )
-}, (prev, next) => {
-  // The marks map is rebuilt whenever any diagnostic or Git status changes: a row must re-render
-  // only when its own decoration changed, not because the whole map has a new identity.
-  const path = prev.entry.relativePath
-  return (
-    prev.sessionId === next.sessionId
-    && prev.entry === next.entry
-    && prev.depth === next.depth
-    && prev.activePath === next.activePath
-    && prev.activeDirectory === next.activeDirectory
-    && prev.selectedPath === next.selectedPath
-    && prev.dropTarget === next.dropTarget
-    && prev.onContext === next.onContext
-    && prev.onKey === next.onKey
-    && prev.onMove === next.onMove
-    && prev.setDropTarget === next.setDropTarget
-    && sameTreeMark(prev.marks.get(path), next.marks.get(path))
-    && prev.directoryMarks[path] === next.directoryMarks[path]
-    && prev.unitLabels[path] === next.unitLabels[path]
-  )
+}, (previous, next) => {
+  // La mappa dei segni si ricostruisce a ogni diagnostica: conta il segno, non la sua identità.
+  const keys = Object.keys(next) as (keyof ProjectRowProps)[]
+  return keys.every((key) => key === 'mark' ? sameTreeMark(previous.mark, next.mark) : previous[key] === next[key])
 })
 
 /** Memoizzato: il pannello genitore si ridisegna a ogni tasto, questo solo quando cambia la sessione. */
 export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ session, activePath, activeExternalPath, onCommand, onBookmarks, onReview }: CodeStudioProjectTreeProps) {
-  const entries = useCodeStudioStore((state) => state.directoryEntries[session.id]?.[''] ?? emptyEntries)
+  const directories = useCodeStudioStore((state) => state.directoryEntries[session.id] ?? emptyDirectories)
+  const rootLoaded = !!directories['']
   const loadDirectory = useCodeStudioStore((state) => state.loadDirectory)
   const showIgnored = useCodeStudioStore((state) => state.showIgnoredBySession[session.id] ?? false)
   const toggleShowIgnored = useCodeStudioStore((state) => state.toggleShowIgnored)
   const rootKey = useMemo(() => `${session.id}:${session.project.realPath}`, [session.id, session.project.realPath])
-  const [rootLimit, setRootLimit] = useState(TREE_PAGE)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  // Riga da portare in vista appena il suo ramo è letto.
+  const [pendingReveal, setPendingReveal] = useState<{ path: string; focus: boolean } | null>(null)
+  const expand = useCallback((paths: string[]) => setExpanded((current) => paths.every((path) => current.has(path)) ? current : new Set([...current, ...paths])), [])
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [creationFolder, setCreationFolder] = useState('')
   const [rootOpen, setRootOpen] = useState(true)
   const originReveal = useOriginTreeReveal()
   useEffect(() => {
-    if (originReveal.sessionId === session.id && originReveal.path) { setRootOpen(true); setRootLimit(Number.MAX_SAFE_INTEGER); setSelectedPath(originReveal.path) }
-  }, [originReveal, session.id])
+    if (originReveal.sessionId === session.id && originReveal.path) { setRootOpen(true); expand(ancestorsOf(originReveal.path)); setPendingReveal({ path: originReveal.path, focus: true }); setSelectedPath(originReveal.path) }
+  }, [originReveal, session.id, expand])
 
   const [collapseEpoch, setCollapseEpoch] = useState(0)
-  useEffect(() => { setSelectedPath(null); setCreationFolder(''); setRootOpen(true) }, [rootKey])
-  useEffect(() => { if (activePath) { setSelectedPath(null); setCreationFolder(parentOf(activePath)); setRootOpen(true) } }, [activePath])
+  useEffect(() => { setSelectedPath(null); setCreationFolder(''); setRootOpen(true); setExpanded(new Set()) }, [rootKey])
+  // La cartella del file attivo si apre quando il file cambia, mai dopo che l'utente l'ha chiusa.
+  // I livelli si leggono insieme: su SSH aprire un ramo profondo costa un solo viaggio.
+  useEffect(() => {
+    if (!activePath) return
+    setSelectedPath(null); setCreationFolder(parentOf(activePath)); setRootOpen(true)
+    expand(ancestorsOf(activePath)); setPendingReveal({ path: activePath, focus: false })
+    const cached = useCodeStudioStore.getState().directoryEntries[session.id] ?? {}
+    for (const folder of ancestorsOf(activePath)) if (!cached[folder]) void loadDirectory(folder)
+  }, [activePath, expand, loadDirectory, rootKey, session.id])
   // The directory that owns the active editor file: the pinned breadcrumb and the
   // tinted row both derive from it, so every navigation follows the same source.
   const activeDirectory = useMemo(() => activeDirectoryOf(activePath), [activePath])
   const treeRef = useRef<HTMLDivElement>(null)
+  const tree = useMemo(() => projectTreeRows(directories, expanded), [directories, expanded])
+  const rows = rootOpen ? tree.rows : noRows
+  const { listRef, rowHeight, start, end, scrollToRow } = useVirtualRows(treeRef, rows.length)
   const revealActiveDirectory = useCallback(() => {
     if (activeDirectory === null) return
-    const target = activePath
-      ? treeRef.current?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(activePath)}"]`)
-      : null
-    const row = target ?? treeRef.current?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(activeDirectory)}"]`)
-    row?.scrollIntoView({ block: 'nearest' })
-  }, [activeDirectory, activePath])
+    setRootOpen(true)
+    expand(ancestorsOf(activePath ?? activeDirectory))
+    setPendingReveal({ path: activePath ?? activeDirectory, focus: false })
+  }, [activeDirectory, activePath, expand])
+  useEffect(() => {
+    if (!pendingReveal) return
+    const index = rowIndexOf(rows, pendingReveal.path)
+    if (index < 0) return
+    scrollToRow(index)
+    if (pendingReveal.focus) {
+      const element = treeRef.current?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(rows[index].target.relativePath)}"]`)
+      // Non ancora montata: lo scorrimento cambia `start` e l'effetto riprova.
+      if (!element) return
+      element.focus({ preventScroll: true })
+    }
+    setPendingReveal(null)
+  }, [pendingReveal, rows, scrollToRow, start])
+  // Legge le cartelle aperte che mancano dalla cache; una che non si è potuta leggere aspetta un gesto dell'utente.
+  useEffect(() => {
+    const { directoryLoading, directoryFailed } = useCodeStudioStore.getState()
+    for (const folder of tree.missing) {
+      const key = `${session.id}:${folder}`
+      if (!directoryLoading[key] && !directoryFailed[key]) void loadDirectory(folder)
+    }
+  }, [loadDirectory, session.id, tree])
+  const onToggle = useCallback((entry: GoIDEFileEntry, target: GoIDEFileEntry, open: boolean) => {
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (open) next.add(entry.relativePath)
+      else next.delete(entry.relativePath)
+      return next
+    })
+    if (open && useCodeStudioStore.getState().directoryFailed[`${session.id}:${target.relativePath}`]) void loadDirectory(target.relativePath)
+  }, [loadDirectory, session.id])
 
   // Un file di dipendenza attivo è selezionato in External Libraries: qui non resta selezionato il precedente.
   useEffect(() => { if (activeExternalPath) setSelectedPath(null) }, [activeExternalPath])
 
-  useEffect(() => { void loadDirectory('') }, [loadDirectory, rootKey])
+  useEffect(() => { if (!useCodeStudioStore.getState().directoryEntries[session.id]?.['']) void loadDirectory('') }, [loadDirectory, rootKey, session.id])
 
   const openDocument = useCodeStudioStore((state) => state.openDocument)
   const reloadDocumentFromDisk = useCodeStudioStore((state) => state.reloadDocumentFromDisk)
@@ -358,8 +353,10 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
     setSelectedPath(entry?.relativePath ?? '')
     setCreationFolder(entry ? (entry.directory ? entry.relativePath : parentOf(entry.relativePath)) : '')
     setMenu({ entry, x, y })
-    if (!entry || entry.directory) void useCodeStudioStore.getState().loadDirectory(entry?.relativePath ?? '')
-  }, [])
+    // Il menu cambia se la cartella contiene un pom.xml.
+    const folder = entry?.relativePath ?? ''
+    if ((!entry || entry.directory) && !useCodeStudioStore.getState().directoryEntries[session.id]?.[folder]) void useCodeStudioStore.getState().loadDirectory(folder)
+  }, [session.id])
   const canPaste = useCodeStudioTreeClipboard((state) => state.clipboard?.sessionId === session.id)
   const vcsStatus = useCodeStudioVCSStore((state) => state.status[session.id])
   const vcsAvailable = !!vcsStatus?.available
@@ -474,13 +471,40 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
   const hasMavenPom = !!menuEntries?.some((item) => !item.directory && item.name === 'pom.xml')
   const menuContext = { hasMavenPom, canPaste, vcsAvailable, hasGoModule: (goModules(session.project)).length > 0, hasJava, hasPython, osgi, changedPaths: vcsStatus?.changes.map((change) => change.relativePath) ?? [], remote: isRemoteSessionId(session.id) }
 
+  const selectedIndex = rowIndexOf(rows, selectedPath ?? activePath)
+  const selectedParent = rows[selectedIndex]?.parents.slice(-1)[0]
+  const guideTone = (folder: string): string => {
+    if (folder === selectedParent) return 's'
+    if (folder === activeDirectory) return 'a'
+    return isActiveDirectoryTrail(folder, activeDirectory) ? 't' : 'n'
+  }
+  // La riga selezionata (a fuoco, trascinata) resta montata anche fuori dalla finestra: tastiera e trascinamento non la perdono.
+  const mounted = Array.from({ length: Math.max(0, end - start) }, (_, offset) => start + offset)
+  if (selectedIndex >= 0 && selectedIndex < start) mounted.unshift(selectedIndex)
+  if (selectedIndex >= end) mounted.push(selectedIndex)
+
+  // Scorrendo lontano dalla riga a fuoco, le sue vicine non sono montate: la freccia riparte comunque da lì.
+  const onTreeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'End' && rows.length > 0 && !event.currentTarget.querySelector('[data-tree-external]')) {
+      event.preventDefault()
+      setPendingReveal({ path: rows[rows.length - 1].target.relativePath, focus: true })
+      return
+    }
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key] ?? 0
+    const next = rows[selectedIndex + step]
+    const away = selectedIndex >= 0 && (selectedIndex < start || selectedIndex >= end)
+    if (!step || !next || !away || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) { moveTreeFocus(event); return }
+    event.preventDefault()
+    setPendingReveal({ path: next.target.relativePath, focus: true })
+  }
+
   return (
     <aside aria-label="Project files" className="code-studio-explorer flex h-full min-w-0 flex-col">
       <CodeStudioProjectNavigation project={session.project.name} reveal={activeDirectory === null ? undefined : revealActiveDirectory}
         changes={vcsAvailable ? vcsStatus?.changes.length : undefined} onReview={onReview} onCommand={onCommand} onBookmarks={onBookmarks}
         refreshing={refreshing} refresh={() => void refreshProject()} hide={() => updateLayout({ projectOpen: false })}>
         <CodeStudioExplorerToolbar compact folder={creationFolder} hasJava={hasJava} onCreate={(action) => { setRootOpen(true); setPathRequest({ action, target: creationFolder }) }}
-          onCollapse={() => { setCollapseEpoch(value => value + 1); setRootOpen(false); setSelectedPath(''); setCreationFolder('') }} />
+          onCollapse={() => { setCollapseEpoch(value => value + 1); setExpanded(new Set()); setRootOpen(false); setSelectedPath(''); setCreationFolder('') }} />
         <button type="button" onClick={() => void toggleShowIgnored()} aria-pressed={showIgnored} aria-label="Show ignored folders"
           title={showIgnored ? 'Hide ignored folders' : 'Show ignored folders (.git, vendor, node_modules, build output)'}><ListFilter size={15} /></button>
       </CodeStudioProjectNavigation>
@@ -491,7 +515,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         const path = row.dataset.treePath ?? ''
         setSelectedPath(path)
         setCreationFolder(row.dataset.treeDirectory === 'true' ? path : parentOf(path))
-      }} role="tree" aria-label="Project files" tabIndex={0} onKeyDown={moveTreeFocus} className="min-h-0 flex-1 overflow-auto px-2 py-1" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move' }} onDrop={(event) => {
+      }} role="tree" aria-label="Project files" tabIndex={0} onKeyDown={onTreeKeyDown} className="min-h-0 flex-1 overflow-auto px-2 py-1" onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move' }} onDrop={(event) => {
         if (event.target !== event.currentTarget) return
         event.preventDefault()
         const source = event.dataTransfer.getData('application/x-adomnia-code-studio-path')
@@ -516,17 +540,28 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
           <CodeStudioFolderIcon open={rootOpen} size={TREE_ICON_PX} />
           <span className="min-w-0 truncate font-medium text-text-1">{session.project.name}</span>
           {!isRemoteSessionId(session.id) && <GitActivity path={session.project.rootPath} watch compact />}
+          {unitLabels[''] && <span className="gs-unit-language ml-auto" title={`Build unit: ${unitLabels['']}`}>{shortUnitLabel(unitLabels[''])}</span>}
+          {unitLabels[''] && <button type="button" tabIndex={-1} aria-label={`Run ${session.project.name}`} title={`Run ${session.project.name}`} onClick={(event) => { event.stopPropagation(); runUnitFromTree(session.id, '') }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-success hover:bg-surface-3"><Play size={11} fill="currentColor" /></button>}
         </div>
-        {rootOpen && entries.slice(0, rootLimit).map((entry) => <DirectoryNode key={`${collapseEpoch}:${entry.relativePath}`} sessionId={session.id} entry={entry} depth={2} activePath={activePath} activeDirectory={activeDirectory} selectedPath={selectedPath} onContext={onContext} onKey={onKey} onMove={onMove} dropTarget={dropTarget} setDropTarget={setDropTarget} marks={marks} directoryMarks={directoryMarks} unitLabels={unitLabels} />)}
-        {rootOpen && entries.length > rootLimit && <ShowMoreRow hidden={entries.length - rootLimit} depth={2} onShow={() => setRootLimit((value) => value + TREE_PAGE)} />}
-        {rootOpen && entries.length === 0 && <p className="px-4 py-3 text-[11px] text-text-4">This folder is empty.</p>}
+        <div ref={listRef} role="none" className="code-studio-tree-rows" style={{ height: rows.length * rowHeight }}>
+          {mounted.map((index) => {
+            const { entry, target, name, depth, open, parents } = rows[index]
+            const path = entry.relativePath
+            const activeRow = entry.directory && path === activeDirectory
+            return <ProjectRow key={path} sessionId={session.id} entry={entry} targetEntry={target} displayName={name} depth={depth} open={open} top={index * rowHeight}
+              guides={parents.map(guideTone).join('')} selected={index === selectedIndex} activeDirectoryRow={activeRow} activeTrailRow={entry.directory && !activeRow && isActiveDirectoryTrail(path, activeDirectory)}
+              dropping={dropTarget === path} mark={marks.get(path)} directoryMark={entry.directory ? directoryMarks[path] : undefined} unitLanguage={entry.directory ? unitLabels[path] : undefined}
+              onToggle={onToggle} onContext={onContext} onKey={onKey} onMove={onMove} setDropTarget={setDropTarget} />
+          })}
+        </div>
+        {rootOpen && rootLoaded && rows.length === 0 && <p className="px-4 py-3 text-[11px] text-text-4">This folder is empty.</p>}
         <CodeStudioExternalLibraries key={session.id} session={session} activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioJavaLibraries key={`java:${session.id}`} session={session} activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioLanguageLibraries key={`python:${session.id}`} session={session} language="python" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioLanguageLibraries key={`native:${session.id}`} session={session} language="native" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
       </div>
       <div className="gs-project-summary" title={projectSummary}>{projectSummary}</div>
-      {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, { ...menuContext, unitLanguage: menu.entry?.directory ? unitLabels[menu.entry.relativePath] : undefined })} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, { ...menuContext, unitLanguage: !menu.entry || menu.entry.directory ? unitLabels[menu.entry?.relativePath ?? ''] : undefined })} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}
       <CodeStudioPathDialog sessionId={session.id} request={pathRequest} onClose={() => setPathRequest(null)} />
       {diffPath && <CodeStudioModal open size="full" tall title={`Diff · ${diffPath}`} onClose={() => setDiffPath(null)}>
         <Suspense fallback={null}><FileDiff sessionId={session.id} relativePath={diffPath} /></Suspense>

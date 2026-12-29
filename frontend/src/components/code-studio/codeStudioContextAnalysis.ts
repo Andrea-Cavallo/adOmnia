@@ -84,6 +84,7 @@ export function parseGoDuration(expression: string): number | null {
 
 /** Rimuove stringhe e commenti dalla riga, lasciando il codice su cui cercare. */
 function stripStringsAndComments(line: string): string {
+  if (!/["'`/]/.test(line)) return line
   let out = ''
   let index = 0
   while (index < line.length) {
@@ -143,6 +144,8 @@ interface Scope {
   kind: 'func' | 'struct' | 'select'
   name?: string
   line: number
+  /** Profondità delle graffe fuori dallo scope: si chiude quando ci si torna. */
+  depth: number
   ctxParams: string[]
   createsRoot: boolean
   appliesTimeout: boolean
@@ -176,12 +179,14 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
   /** Nomi di variabili note per trasportare un context (parametri, radici, derivate). */
   const contextVars = new Set<string>()
 
-  const lines = source.split(/\r?\n/)
+  const text = source.replace(/\r\n/g, '\n')
+  const lines = text.split('\n')
+  const cleanedLines = lines.map((line) => stripStringsAndComments(line))
 
   // Passata 0: funzioni note, così gli archi del grafo possono puntare anche a funzioni definite dopo.
   const functionNames = new Map<string, { line: number; ctxParams: string[] }>()
   for (let index = 0; index < lines.length; index++) {
-    const func = FUNC_DECL.exec(stripStringsAndComments(lines[index]))
+    const func = FUNC_DECL.exec(cleanedLines[index])
     if (!func) continue
     const ctxParams = (func[2].match(CTX_PARAM) ?? []).map((entry) => entry.trim().split(/\s+/)[0])
     functionNames.set(func[1], { line: index + 1, ctxParams })
@@ -190,6 +195,9 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
 
   const traits = new Map<string, { createsRoot: boolean; appliesTimeout: boolean }>()
   const scopes: Scope[] = []
+  let depth = 0
+  /** Posizione in text della riga successiva a quella in esame. */
+  let nextLineOffset = 0
 
   const push = (finding: Omit<ContextFinding, 'id'>): void => {
     findings.push({ ...finding, id: `${finding.kind}:${finding.line}:${findings.length}` })
@@ -217,18 +225,22 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]
     const line = index + 1
-    const cleaned = stripStringsAndComments(raw)
+    const cleaned = cleanedLines[index]
+    nextLineOffset += raw.length + 1
 
     // Funzione che apre il corpo su questa riga.
     const func = FUNC_DECL.exec(cleaned)
     if (func) {
       const ctxParams = (func[2].match(CTX_PARAM) ?? []).map((entry) => entry.trim().split(/\s+/)[0])
-      scopes.push({ kind: 'func', name: func[1], line, ctxParams, createsRoot: false, appliesTimeout: false })
+      // In Go una funzione con nome sta sempre al livello più esterno: qui si riparte puliti.
+      scopes.length = 0
+      depth = 0
+      scopes.push({ kind: 'func', name: func[1], line, depth, ctxParams, createsRoot: false, appliesTimeout: false })
     }
 
     // Struct: i campi che seguono vengono letti finché la struct non si chiude.
     if (STRUCT_DECL.test(cleaned)) {
-      scopes.push({ kind: 'struct', line, ctxParams: [], createsRoot: false, appliesTimeout: false })
+      scopes.push({ kind: 'struct', line, depth, ctxParams: [], createsRoot: false, appliesTimeout: false })
     } else if (innermostStruct() && STRUCT_FIELD.test(cleaned) && !/^\s*\{/.test(cleaned)) {
       const fieldName = (cleaned.match(/\b([A-Za-z_]\w*)\s+context\.Context/) ?? [])[1] ?? 'context.Context'
       push({
@@ -299,8 +311,9 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
         }
       }
       if (method !== 'WithValue') {
-        const remaining = lines.slice(index + 1).join('\n')
-        const used = new RegExp(`defer\\s+${cancelVar}\\s*\\(`).test(cleaned) || new RegExp(`\\b${cancelVar}\\s*\\(`).test(remaining)
+        const calledLater = new RegExp(`\\b${cancelVar}\\s*\\(`, 'g')
+        calledLater.lastIndex = nextLineOffset
+        const used = new RegExp(`defer\\s+${cancelVar}\\s*\\(`).test(cleaned) || calledLater.test(text)
         if (!used) {
           push({
             kind: 'leaked-cancel', severity: 'warning', line,
@@ -336,7 +349,7 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
 
     // select: traccia come gestisce ctx.Done().
     if (SELECT_START.test(cleaned)) {
-      scopes.push({ kind: 'select', line, ctxParams: [], createsRoot: false, appliesTimeout: false })
+      scopes.push({ kind: 'select', line, depth, ctxParams: [], createsRoot: false, appliesTimeout: false })
     }
     const selectScope = innermostSelect()
     if (selectScope) {
@@ -371,22 +384,17 @@ export function analyzeContextPropagation(source: string, options?: { timeoutThr
     }
 
     // Chiusura degli scope alla fine della riga.
-    const delta = braceDelta(cleaned)
-    if (delta < 0) {
-      let closes = -delta
-      while (closes > 0 && scopes.length > 0) {
-        const popped = scopes.pop()
-        if (popped?.kind === 'select' && popped.doneCase === 'missing') {
-          const fn = innermostFunc()
-          if (fn && fn.ctxParams.length > 0) {
-            push({
-              kind: 'ignored-cancellation', severity: 'info', line: popped.line,
-              message: 'select without a ctx.Done() case.',
-              detail: 'This select cannot be cancelled: add a case <-ctx.Done() so the operation stops when the caller cancels.',
-            })
-          }
-        }
-        closes--
+    depth += braceDelta(cleaned)
+    while (scopes.length > 0 && depth <= scopes[scopes.length - 1].depth) {
+      const closed = scopes.pop()
+      if (closed?.kind !== 'select' || closed.doneCase !== 'missing') continue
+      const fn = innermostFunc()
+      if (fn && fn.ctxParams.length > 0) {
+        push({
+          kind: 'ignored-cancellation', severity: 'info', line: closed.line,
+          message: 'select without a ctx.Done() case.',
+          detail: 'This select cannot be cancelled: add a case <-ctx.Done() so the operation stops when the caller cancels.',
+        })
       }
     }
   }

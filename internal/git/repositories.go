@@ -1,42 +1,51 @@
 package git
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// RepositoryFolders discovers local Git markers, including .git files used by
-// worktrees. It does not follow symlinks or inspect generated/dependency trees.
+func repositoryMarker(dir string) bool {
+	info, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil && (info.IsDir() || info.Mode().IsRegular())
+}
+
+// RepositoryFolders stops at the project boundary. A wrapper such as
+// example-workspace/example owns its namesake checkout, not neighbouring clones.
+// Multi-service folders without a primary checkout expose direct children only.
 func RepositoryFolders(root string) ([]string, error) {
-	result := []string{}
-	visited := 0
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			if path == root {
-				return err
-			}
-			return filepath.SkipDir
+	root = filepath.Clean(root)
+	if repositoryMarker(root) {
+		return []string{root}, nil
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	name := strings.ToLower(filepath.Base(root))
+	primary := strings.TrimSuffix(name, "-workspace")
+	var result []string
+	for _, entry := range entries {
+		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			continue
 		}
-		if !entry.IsDir() {
-			return nil
+		child := strings.ToLower(entry.Name())
+		if strings.HasPrefix(child, ".") || strings.HasPrefix(child, "_") {
+			continue
 		}
-		visited++
-		if visited > 10000 {
-			return filepath.SkipAll
+		switch child {
+		case "node_modules", "vendor", "target", "dist", "build", "out", "third_party", "third-party", "deps", "dependencies", "artifacts", "external":
+			continue
 		}
-		if path != root {
-			name := entry.Name()
-			rel, _ := filepath.Rel(root, path)
-			if strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" || name == "dist" || name == "build" || name == "target" || strings.Count(rel, string(filepath.Separator)) >= 8 {
-				return filepath.SkipDir
-			}
+		dir := filepath.Join(root, entry.Name())
+		if !repositoryMarker(dir) {
+			continue
 		}
-		if marker, err := os.Stat(filepath.Join(path, ".git")); err == nil && (marker.IsDir() || marker.Mode().IsRegular()) {
-			result = append(result, path)
+		if primary != name && child == primary {
+			return []string{dir}, nil
 		}
-		return nil
-	})
-	return result, err
+		result = append(result, dir)
+	}
+	return result, nil
 }

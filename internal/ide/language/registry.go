@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"sync"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
@@ -88,7 +90,7 @@ func (r *Registry) ForPath(path string) (Language, string, bool) {
 // nasconde quelle degli altri: le unità trovate tornano comunque, gli errori sono uniti.
 // I linguaggi che implementano UnitScanner condividono una sola scansione del
 // disco invece di camminare l'albero una volta ciascuno; l'ordine delle unità
-// resta quello di registrazione dei linguaggi.
+// resta quello di registrazione dei linguaggi, con quelle nella radice per prime.
 func (r *Registry) DetectUnits(ctx context.Context, root string) ([]project.Unit, error) {
 	type detection struct {
 		id    string
@@ -134,5 +136,14 @@ func (r *Registry) DetectUnits(ctx context.Context, root string) ([]project.Unit
 		}
 		units = append(units, found.units...)
 	}
+	// La cartella aperta è essa stessa un'unità: è il linguaggio principale del progetto, prima di
+	// quelle nelle sottocartelle (un package Blood con dentro `web/` non è un progetto TypeScript).
+	atRoot := func(unit project.Unit) int {
+		if filepath.Clean(unit.Root) == filepath.Clean(root) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(units, func(a, b project.Unit) int { return atRoot(a) - atRoot(b) })
 	return units, errors.Join(failures...)
 }

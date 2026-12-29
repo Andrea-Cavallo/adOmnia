@@ -6,42 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
-
-// Discover repositories without traversing links, build products or dependency trees.
-func LiveRepos(root string) []string {
-	var repos []string
-	left := 1500
-	var visit func(string, int)
-	visit = func(path string, depth int) {
-		if left <= 0 || depth > 4 || len(repos) >= 64 {
-			return
-		}
-		left--
-		if fi, err := os.Lstat(filepath.Join(path, ".git")); err == nil && fi.Mode()&os.ModeSymlink == 0 {
-			repos = append(repos, path)
-		}
-		entries, _ := os.ReadDir(path)
-		for _, e := range entries {
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-				continue
-			}
-			switch e.Name() {
-			case "node_modules", "target", "dist", "vendor", "build", "out", "__pycache__":
-				continue
-			}
-			visit(filepath.Join(path, e.Name()), depth+1)
-		}
-	}
-	visit(root, 0)
-	return repos
-}
 
 type LiveUpdate struct {
 	Branch   string

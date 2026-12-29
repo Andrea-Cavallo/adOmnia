@@ -4,6 +4,7 @@ import type { CodeStudioRunTarget } from './codeStudioRunTargets'
 import { isJavaTarget } from './codeStudioJavaTargets'
 import { isPythonTarget } from './codeStudioPythonTargets'
 import { isRustTarget, isRustTestTarget } from './codeStudioRustTargets'
+import { isBloodTarget } from './codeStudioBloodTargets'
 import { isNativeTarget } from './codeStudioNativeTargets'
 
 export type CodeStudioRunTargetAction = 'run' | 'debug' | 'coverage' | 'fuzz' | 'build' | 'buildRun' | 'down' | 'save'
@@ -18,6 +19,9 @@ interface CodeStudioRunTargetMenuProps {
 }
 
 function itemsFor(target: CodeStudioRunTarget): ContextMenuItem[] {
+  if (isBloodTarget(target)) {
+    return [{ id: 'run', label: `Run '${target.name}'`, icon: Play, iconClassName: 'text-success' }]
+  }
   if (isNativeTarget(target)) {
     return [{ id: 'run', label: `Build & Run '${target.name}'`, icon: Play, iconClassName: 'text-success' }]
   }

@@ -13,8 +13,8 @@ describe('Code Studio navigation integration', () => {
     expect(ADOMNIA_CAPABILITIES.some((capability) => capability.panel === 'codestudio')).toBe(true)
   })
 
-  it('keeps project Git inside Code Studio and leaves collaboration in Workspace', () => {
+  it('keeps project Git inside Code Studio and only Agents in Workspace', () => {
     const workspace = RAIL_CATEGORIES.find((category) => category.key === 'workspace')
-    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['agents', 'collab'])
+    expect(workspace?.groups.flatMap((group) => group.items.map((item) => item.id))).toEqual(['agents'])
   })
 })

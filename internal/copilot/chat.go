@@ -332,13 +332,13 @@ func (m *Manager) chatContext(request ChatRequest) (string, map[string]any, []ma
 	var doc map[string]any
 	if request.IncludeDocument && current != nil {
 		doc = contextDoc(*current, request.Selection)
-		parts = append(parts, "\n<adomnia_current_file path=\""+current.relativePath+"\">\n"+boundedText(current.text, maxWorkspaceOpenBytes)+"\n</adomnia_current_file>")
+		parts = append(parts, "\n<adomnia_current_file path=\""+current.relativePath+"\">\n"+boundedText(current.redactedText(), maxWorkspaceOpenBytes)+"\n</adomnia_current_file>")
 	}
 	if request.Selection != nil {
 		if current == nil {
 			return "", nil, nil, errors.New("the selected code is no longer open")
 		}
-		selected, ok := selectionText(current.text, *request.Selection)
+		selected, ok := selectionText(current.redactedText(), *request.Selection)
 		if !ok {
 			return "", nil, nil, errors.New("the selected code changed; select it again")
 		}
@@ -358,7 +358,7 @@ func contextDoc(doc document, selection *ChatSelection) map[string]any {
 	return map[string]any{
 		"version": doc.version, "tabSize": 4, "indentSize": 4, "insertSpaces": true,
 		"path": doc.path, "uri": doc.uri, "relativePath": doc.relativePath,
-		"languageId": doc.languageID, "position": position, "source": boundedText(doc.text, maxWorkspaceOpenBytes),
+		"languageId": doc.languageID, "position": position, "source": boundedText(doc.redactedText(), maxWorkspaceOpenBytes),
 	}
 }
 

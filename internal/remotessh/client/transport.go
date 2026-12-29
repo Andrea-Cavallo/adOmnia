@@ -45,6 +45,8 @@ func (t *Transport) commonArgs(p Profile) []string {
 		"-o", "ConnectTimeout=" + connectTimeout,
 		"-o", "ServerAliveInterval=15",
 		"-o", "ServerAliveCountMax=3",
+		// Text shrinks 4-6 times: a save over a real link takes a fraction of the time. The price is 5 ms per MiB on a LAN.
+		"-o", "Compression=yes",
 		// INFO, not ERROR: with ConnectTimeout, Windows OpenSSH reports a refused connection only at INFO.
 		"-o", "LogLevel=INFO",
 	}

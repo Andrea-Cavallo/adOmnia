@@ -98,6 +98,7 @@ it('gives JAR and OSGi manifests their own emblem', () => {
 it('uses the gear for .properties and the BPMN mark for BPMN diagrams', () => {
  for (const name of ['messages.properties', 'app.PROPERTIES']) expect(resolveCodeStudioFileIcon(name)).toEqual({ kind: 'properties' })
  for (const name of ['process.bpmn', 'order.BPMN2']) expect(resolveCodeStudioFileIcon(name)).toEqual({ kind: 'bpmn' })
+  for (const name of ['main.blood', 'cart_tests.BLOOD']) expect(resolveCodeStudioFileIcon(name)).toEqual({ kind: 'blood' })
  // Solo l'estensione: `properties.json` resta JSON.
  expect(resolveCodeStudioFileIcon('properties.json')).toEqual({ kind: 'brand', slug: 'json' })
 })

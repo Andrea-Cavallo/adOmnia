@@ -95,6 +95,16 @@ func TestDetectUnitsMergesLanguagesAndKeepsPartialResults(t *testing.T) {
 	}
 }
 
+func TestDetectUnitsPutsTheRootUnitFirst(t *testing.T) {
+	registry := NewRegistry()
+	_ = registry.Register(fakeDetector{id: "ts", units: []project.Unit{{Language: "ts", Root: "/p/web"}, {Language: "ts", Root: "/p/docs"}}})
+	_ = registry.Register(fakeDetector{id: "blood", units: []project.Unit{{Language: "blood", Root: "/p"}}})
+	units, err := registry.DetectUnits(context.Background(), "/p")
+	if err != nil || len(units) != 3 || units[0].Language != "blood" || units[1].Root != "/p/web" || units[2].Root != "/p/docs" {
+		t.Fatalf("units = %+v, %v", units, err)
+	}
+}
+
 // fakeScanner implementa UnitScanner: la detection passa dalla walk condivisa
 // e DetectUnits non deve più essere chiamato dal registry.
 type fakeScanner struct {
@@ -157,7 +167,7 @@ func TestDetectUnitsSharesOneWalkAcrossScanners(t *testing.T) {
 	for _, unit := range units {
 		languages = append(languages, unit.Language)
 	}
-	if strings.Join(languages, ",") != "one,one,two,two,plain" {
+	if strings.Join(languages, ",") != "one,two,one,two,plain" { // the two units of the root folder come first
 		t.Fatalf("units lost or reordered: %v", languages)
 	}
 }

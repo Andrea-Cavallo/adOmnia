@@ -1,4 +1,5 @@
 import { packageLenses } from './codeStudioRunTargets'
+import { isLargeDocument } from './codeStudioResourceMode'
 import { runCodeStudioQuickCommand } from './codeStudioQuickActions'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor } from '@monaco-editor/react'
@@ -19,6 +20,8 @@ import { isGeneratedGoFile } from './codeStudioExtraLanguages'
 import { coverageForDocument } from './codeStudioCoverage'
 import { CodeStudioMarkdownDocument, isMarkdownDocument } from './CodeStudioMarkdownView'
 import { CodeStudioImageView, isImageDocument } from './CodeStudioImageView'
+import { CodeStudioLargeFileView } from './CodeStudioLargeFileView'
+import { isLargeTextDocument } from '@/lib/code-studio/largeFile'
 import { CodeStudioCertificateDocument } from './CodeStudioCertificateView'
 import { isCertificateDocument } from '@/lib/code-studio/certificateDocument'
 import { CodeStudioHtmlView, isHtmlDocument, type CodeStudioHtmlMode } from './CodeStudioHtmlView'
@@ -41,7 +44,7 @@ interface CodeStudioEditorProps {
 
 export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, onRunTarget }: CodeStudioEditorProps) {
   const projectName = useCodeStudioStore(state => state.sessions.find(item => item.id === active?.document.sessionId)?.project.name)
-  const actions = useMemo(() => !active || active.document.readOnly ? [] : packageLenses(active.document.relativePath, active.buffer),
+  const actions = useMemo(() => !active || active.document.readOnly || isLargeDocument(active.buffer) ? [] : packageLenses(active.document.relativePath, active.buffer),
     [active?.document.readOnly, active?.document.relativePath, active?.buffer])
   const host = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(false)
@@ -111,7 +114,7 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
 
   if (!active) return <CodeStudioEditorEmpty documents={documents} onRequestClose={onRequestClose} />
 
-  const canRead = !isImageDocument(active) && !isMarkdownDocument(active) && !previewTabShown && !isCertificateDocument(active.document.relativePath, active.buffer)
+  const canRead = !isImageDocument(active) && !isLargeTextDocument(active) && !isMarkdownDocument(active) && !previewTabShown && !isCertificateDocument(active.document.relativePath, active.buffer)
   const open = canRead && (docs ?? (wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)))
   const main = (
     <section aria-label="Editor" className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -175,6 +178,8 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
             keepCurrentModifiedModel
             options={{ automaticLayout: true, mouseWheelZoom: true, renderSideBySide: true, readOnly: true, minimap: { enabled: false }, fontSize: 12 }}
           />
+        ) : isLargeTextDocument(active) ? (
+          <CodeStudioLargeFileView document={active} />
         ) : isImageDocument(active) ? (
           <CodeStudioImageView document={active} />
         ) : isHtmlDocument(active) ? (

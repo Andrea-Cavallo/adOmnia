@@ -4,12 +4,13 @@ import { functionAtLine } from './codeStudioGoToTest'
 import { findJavaTargets, type CodeStudioJavaRunTarget } from './codeStudioJavaTargets'
 import { findPythonTargets, type CodeStudioPythonRunTarget } from './codeStudioPythonTargets'
 import { findRustTargets, type CodeStudioRustRunTarget, type CodeStudioRustTestTarget } from './codeStudioRustTargets'
+import { findBloodTargets, type CodeStudioBloodRunTarget } from './codeStudioBloodTargets'
 import { findNativeTargets, type CodeStudioNativeRunTarget } from './codeStudioNativeTargets'
 
 export type CodeStudioRunTargetKind = 'main' | 'test' | 'benchmark' | 'fuzz' | 'example'
 
 /** Un ▶ del gutter: funzione Go, target make o stage Docker. */
-export type CodeStudioRunTarget = CodeStudioGoRunTarget | CodeStudioToolTarget | CodeStudioJavaRunTarget | CodeStudioPythonRunTarget | CodeStudioRustRunTarget | CodeStudioRustTestTarget | CodeStudioNativeRunTarget
+export type CodeStudioRunTarget = CodeStudioGoRunTarget | CodeStudioToolTarget | CodeStudioJavaRunTarget | CodeStudioPythonRunTarget | CodeStudioRustRunTarget | CodeStudioRustTestTarget | CodeStudioNativeRunTarget | CodeStudioBloodRunTarget
 
 export interface CodeStudioGoRunTarget {
   line: number
@@ -50,6 +51,7 @@ export function findRunTargets(relativePath: string, text: string, jdtMains?: Re
   if (relativePath.endsWith('.java')) return findJavaTargets(relativePath, text, jdtMains)
   if (relativePath.toLowerCase().endsWith('.py')) return findPythonTargets(relativePath, text)
   if (relativePath.toLowerCase().endsWith('.rs')) return findRustTargets(relativePath, text)
+  if (relativePath.toLowerCase().endsWith('.blood')) return findBloodTargets(relativePath, text)
   if (!relativePath.endsWith('.go')) {
     const native = findNativeTargets(relativePath, text)
     return native.length > 0 ? native : findToolTargets(relativePath, text)

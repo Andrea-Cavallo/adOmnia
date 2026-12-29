@@ -6,6 +6,7 @@ const skinLoaders: Record<string, () => Promise<unknown>> = {
     import('@fontsource/monaspace-radon/400.css'),
   ]),
   'terminal-green': () => import('@/styles/skin-terminal-green.css'),
+  glass: () => import('@/styles/skin-glass.css'),
   'static-citrine': () => import('@/styles/skin-static-citrine.css'),
 }
 
