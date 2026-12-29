@@ -553,10 +553,21 @@ func (m *Manager) Cancel(id string) {
 
 // Disconnect closes the connection and forgets its sessions; other connections are untouched.
 func (m *Manager) Disconnect(id string) {
-	m.Cancel(id)
-	m.endServerWork(id)
 	m.mu.Lock()
 	current := m.conns[id]
+	var conn *Conn
+	if current != nil {
+		// Taken away first: the watcher would end the tunnels on its own goroutine, and this could return before they are closed.
+		conn, current.conn = current.conn, nil
+	}
+	m.mu.Unlock()
+	m.Cancel(id)
+	if conn != nil {
+		conn.Close()
+	}
+	m.endServerWork(id)
+	m.mu.Lock()
+	current = m.conns[id]
 	if current != nil {
 		current.conn, current.sessions = nil, map[string]*remoteSession{}
 	}

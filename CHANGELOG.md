@@ -19,7 +19,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **Files of about 1 MB open faster.** A text file shows in about 140 ms instead of 520, a large generated Go file in 350 instead of 460. Copilot masked the secrets of every opened or edited file even when it was off; it now masks only the text it sends.
 - **Better context.Context markers in Go files.** They no longer miss problems after an `if` block, and no longer slow down on files with many one-line functions.
 - **Large files open read-only.** A UTF-8 text over 16 MB (a log, a dump) opens in a view that reads only the rows on screen, with Go to line, locally and over SSH. It cannot be edited or searched there.
-- **Remote SSH saves no longer block the terminal.** Large files travel in compressed parts and are not sent back after a save. A folder that cannot be read is no longer requested in a loop.
+- **Remote SSH saves no longer block the terminal.** Large files travel in compressed parts and are not sent back after a save. A folder that cannot be read is no longer requested in a loop. Disconnecting frees the forwarded ports before it returns.
 - **Glass theme.** Midnight blue with translucent panels in Code Studio.
 - **Blood.** ▶ next to `fn main` runs that entry, and the toolchain is found where its installer puts it.
 - **Git activity stays on your project.** Only the repositories of the open project are followed, not neighbouring clones.

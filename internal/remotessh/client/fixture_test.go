@@ -429,12 +429,17 @@ func TestFixtureExplorerOpsStayInsideRootFS03(t *testing.T) {
 	if got := dockerExec(t, targetA, "cd ~/project/fs03 && find pkg | sort | tr '\\n' ' '; cat pkg/copy/b.txt"); got != "pkg pkg/copy pkg/copy/b.txt hello" {
 		t.Fatalf("server tree = %q", got)
 	}
-	// Binary and large files are told apart from text.
+	// Binary files are refused, texts over the editor limit open read-only.
 	dockerExec(t, targetA, `cd ~/project/fs03 && printf '\377\376\000' > bin.dat && head -c 17000000 /dev/zero | tr '\0' a > big.txt`)
-	for path, want := range map[string]string{"fs03/bin.dat": "not a UTF-8", "fs03/big.txt": "too large"} {
-		if _, err := m.Invoke(ctx, "OpenDocument", []any{sid, path}); err == nil || !strings.Contains(err.Error(), want) {
-			t.Fatalf("open %s: %v", path, err)
-		}
+	if _, err := m.Invoke(ctx, "OpenDocument", []any{sid, "fs03/bin.dat"}); err == nil || !strings.Contains(err.Error(), "not a UTF-8") {
+		t.Fatalf("open bin.dat: %v", err)
+	}
+	large, err := m.Invoke(ctx, "OpenDocument", []any{sid, "fs03/big.txt"})
+	if err != nil {
+		t.Fatalf("open big.txt: %v", err)
+	}
+	if document := large.(map[string]any)["document"].(map[string]any); document["readOnly"] != true || document["language"] != "large-text" {
+		t.Fatalf("big.txt opened as %v", document)
 	}
 
 	// Traversal and absolute paths.
