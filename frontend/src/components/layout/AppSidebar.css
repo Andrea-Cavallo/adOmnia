@@ -15,19 +15,34 @@
   --hub-signal: #22C55E;
   --hub-mono: 'Geist Mono', var(--font-mono);
   --hub-dots: Doto, var(--font-mono);
-  --hub-rail: 64px;
+  --hub-rail: 52px;
   --hub-rail-open: 252px;
   --hub-ease: cubic-bezier(0.23, 1, 0.32, 1);
 }
 .light :is([data-hub-page], .hub-side) { --hub-line: color-mix(in srgb, var(--hub-ink) 8%, transparent); }
 
 .hub-side {
+  position: relative;
+  --hub-ink: var(--color-text-1);
+  --hub-muted: var(--color-text-3);
   flex: none;
   align-self: stretch;
   min-height: 0;
   background: var(--hub-bg);
   color: var(--hub-ink);
   font-family: var(--font-sans);
+}
+html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) .hub-side {
+  --hub-bg: #101013;
+}
+.hub-side::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--hub-rail);
+  height: 60px;
+  background: radial-gradient(ellipse, #ffb3752b, transparent 72%);
+  pointer-events: none;
 }
 :where(.hub-side) button { cursor: pointer; text-align: left; color: inherit; font: inherit; background: none; border: 0; }
 .hub-side button:focus-visible { outline: 2px solid var(--hub-accent); outline-offset: 2px; }
@@ -37,16 +52,16 @@
 /* A running service (mock, proxy, sockets, browser) keeps a dot on its section, open or closed. */
 .hub-tree-running { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--color-success); }
 .hub-side:not([data-expanded]) .hub-tree-head { position: relative; }
-.hub-side:not([data-expanded]) .hub-tree-running { position: absolute; top: 10px; left: 36px; }
+.hub-side:not([data-expanded]) .hub-tree-running { position: absolute; top: 10px; left: 28px; }
 
-/* Sidebar: a 64px rail; opened from the logo or a section it grows in place and the
+/* Sidebar: a compact rail; opened from the logo or a section it grows in place and the
    Hub content slides right with it (the grid column follows the sidebar width). */
 .hub-side {
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: var(--hub-rail);
-  padding: 0 6px 20px;
+  padding: 0 6px 4px;
   overflow: hidden auto;
   overflow-x: hidden;
   border-right: 1px solid var(--hub-line);
@@ -57,10 +72,10 @@
 .hub-side:not([data-expanded]) .hub-tree-body { grid-template-rows: 0fr; }
 .hub-side:not([data-expanded]) :is(.hub-tree-chevron, .hub-tree-head[aria-current]::after) { opacity: 0; }
 .hub-tree-head, .hub-nav button { white-space: nowrap; }
-/* Every rail icon (logo, sections, Settings, About) sits on the same 32px axis. */
-.hub-side .hub-tree { padding-left: 0; }
-.hub-side .hub-tree-head { height: 44px; padding-inline: 16px; gap: 16px; border-radius: 10px; font-size: 14px; }
-.hub-side .hub-tree-head svg { width: 20px; height: 20px; }
+/* Every rail icon (logo, sections, Settings, About) sits on the same 23px axis. */
+.hub-side .hub-tree { gap: 4px; padding-left: 0; }
+.hub-side .hub-tree-head { height: 41px; padding-inline: 9px; gap: 16px; border-radius: 10px; font-size: 14px; }
+.hub-side .hub-tree-head svg { width: 16px; height: 16px; }
 .hub-side .hub-tree-rows { margin-left: 12px; }
 .hub-side :is(.hub-tree-label, .hub-nav span) { transition: opacity 200ms ease; }
 .hub-side:not([data-expanded]) :is(.hub-tree-label, .hub-nav span) { opacity: 0; }
@@ -68,7 +83,7 @@
   flex: none;
   width: 28px;
   height: 28px;
-  margin: 28px 0 32px 12px;
+  margin: 15px 0 24px 3px;
   padding: 0;
   border: 0;
   background: var(--hub-ink);
@@ -81,20 +96,20 @@
   display: flex;
   align-items: center;
   width: 100%;
-  height: 44px;
-  padding-inline: 16px;
+  height: 37px;
+  padding-inline: 9px;
   gap: 16px;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
   color: var(--hub-muted);
 }
-.hub-nav button svg { flex-shrink: 0; width: 20px; height: 20px; }
+.hub-nav button svg { flex-shrink: 0; width: 16px; height: 16px; }
 @media (hover: hover) and (pointer: fine) {
   .hub-nav button:hover { color: var(--hub-ink); background: color-mix(in srgb, var(--hub-ink) 6%, transparent); }
 }
 .hub-nav-foot { margin-top: auto; padding-top: 12px; }
-/* Collapsed rail: only the current destination keeps the matte fill. */
+.hub-side:not([data-expanded]) .hub-tree-head[aria-current] { background: transparent; }
 .hub-side:not([data-expanded]) .hub-tree-section[data-open] .hub-tree-head:not([aria-current]) { background: transparent; }
 
 

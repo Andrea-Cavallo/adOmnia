@@ -1,12 +1,12 @@
 /* Code Studio chrome. Keep semantic colors and file-type icons independent. */
-.code-studio-root, .hub-side[data-studio] {
+.code-studio-root {
   --studio-signal: #FACC15;
   --studio-line: var(--color-border-1);
   --studio-editor: var(--gs-island);
   --studio-panel: var(--color-surface-1);
   --studio-quiet: var(--color-text-3);
 }
-html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) :is(.code-studio-root, .hub-side[data-studio]) {
+html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) .code-studio-root {
   --gs-ground: #131315;
   --gs-island: #151517;
   --studio-editor: #18181b;
@@ -22,11 +22,6 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) :is(.code-s
   --color-surface-3: #303035;
   --color-accent: #d7d7de;
   --color-on-accent: #17171a;
-}
-.hub-side[data-studio] { --hub-bg: var(--gs-ground, var(--color-surface-0)); --hub-ink: var(--color-text-1); --hub-muted: var(--studio-quiet); --hub-line: var(--studio-line); }
-.hub-side[data-studio]:not([data-expanded]) .hub-tree-head[aria-current] { position: relative; background: var(--color-surface-2); }
-.hub-side[data-studio]:not([data-expanded]) .hub-tree-head[aria-current]::after {
-  position: absolute; left: -6px; top: calc(50% - 9px); width: 3px; height: 18px; border-radius: 0 2px 2px 0; opacity: 1; background: var(--studio-signal);
 }
 .code-studio-root .gs-workspace-grid { gap: 1px; background: var(--studio-line); }
 .code-studio-root .code-studio-island { border: 0; border-radius: 0; box-shadow: none; }

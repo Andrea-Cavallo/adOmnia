@@ -31,7 +31,7 @@ function useRunningSections(): Record<string, boolean> {
 }
 
 /**
- * The one navigation of the app, on every screen (Hub, API Core, Code Studio…): a 64 px rail
+ * The one navigation of the app, on every screen (Hub, API Core, Code Studio…): a compact rail
  * on the left. The logo opens it and the page slides aside; the logo again, or choosing a
  * destination, closes it back to the rail.
  */

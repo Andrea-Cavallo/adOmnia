@@ -1,7 +1,7 @@
 import { applies, useLiveGit } from '@/lib/git/liveActivity'
 import { GitActivity, GitWatch, servicePath } from '../GitActivity'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { CircleCheck, CircleDot, GitBranch, Layers, Square } from 'lucide-react'
+import { ExternalLink, CircleCheck, CircleDot, GitBranch, Layers, Square } from 'lucide-react'
 import { Browser } from '@wailsio/runtime'
 import * as GitSync from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/gitsync'
 import { useAppStore } from '@/stores/app'
@@ -200,6 +200,7 @@ export function HubProjectCard({ fallback, italian, children }: { fallback: HubP
         )}
         <HubLiveServices italian={italian} />
         {sync && <span className="hub-sync" data-ok={sync.ok}>{sync.ok ? <CircleCheck size={20} /> : <CircleDot size={20} />}{sync.text}</span>}
+        <button type="button" className="hub-open-project" title={italian ? 'Apri in Code Studio' : 'Open in Code Studio'} onClick={() => void openProject()}><ExternalLink size={14} /></button>
       </header>
       <HubGitUpdates />
       <div className="hub-stats">
