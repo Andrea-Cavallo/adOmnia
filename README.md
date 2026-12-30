@@ -57,7 +57,8 @@
     <a href="#what-you-get">Features</a> ·
     <a href="#install">Install</a> ·
     <a href="#tour-of-adomnia">Tour</a> ·
-    <a href="#documentation">Docs</a>
+    <a href="#documentation">Docs</a> ·
+    <a href="#code-signing-policy">Code signing</a>
     &nbsp;|&nbsp;
     <strong>English</strong> · <a href="README.es-ES.md">Español</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-CN.md">简体中文</a>
   </sub>
@@ -324,6 +325,14 @@ The full index is **[docs/README.md](docs/README.md)**. Start with these:
   <a href=".github/dependabot.yml"><img alt="Dependabot enabled" src="https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot&logoColor=white"></a>
   <a href="https://myslop.shop/a/adomnia"><img alt="Featured on My Slop" src="https://myslop.shop/badge/adomnia.svg"></a>
 </p>
+
+## Code signing policy
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [Andrea Cavallo](https://github.com/Andrea-Cavallo)
+- Approvers: [Andrea Cavallo](https://github.com/Andrea-Cavallo)
+
+Privacy policy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ## Feedback and contributions
 
