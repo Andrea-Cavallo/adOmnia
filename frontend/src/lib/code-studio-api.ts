@@ -1055,6 +1055,16 @@ export function resolveNativeLibrarySource(sessionId: string, name: string, modu
   return GoIDEBindings.NativeLibrarySource(sessionId, name, module)
 }
 
+/** The packages of a Blood project (External Libraries), read from package.lock and the package cache. */
+export function listBloodLibraries(sessionId: string): CancellablePromise<LanguageLibraries> {
+  return GoIDEBindings.BloodLibraries(sessionId)
+}
+
+/** The source of a Blood package, read-only. */
+export function resolveBloodLibrarySource(sessionId: string, name: string, module: string): CancellablePromise<GoIDEDependencySource> {
+  return GoIDEBindings.BloodLibrarySource(sessionId, name, module)
+}
+
 /** Bundle OSGi/PDE del progetto e come si risolvono sulla target platform attiva (legge solo i manifest). */
 export async function getJavaOsgiWorkspace(sessionId: string): Promise<WorkspaceReport | null> {
   return GoIDEBindings.JavaOsgiWorkspace(sessionId)

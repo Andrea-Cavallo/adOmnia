@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Library, Loader2, Package, RefreshCw, Search } from 'lucide-react'
 import {
-  listNativeLibraries, listPythonLibraries, resolveNativeLibrarySource, resolvePythonLibrarySource,
+  listBloodLibraries, listNativeLibraries, listPythonLibraries, resolveBloodLibrarySource, resolveNativeLibrarySource, resolvePythonLibrarySource,
   type GoIDEDependencySource, type GoIDESession, type LanguageLibraries, type LanguageLibrary,
 } from '@/lib/code-studio-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -15,7 +15,10 @@ import { ExternalFolder, ExternalNote, ExternalRow, reasonText } from './CodeStu
 import { TreeChevron } from './codeStudioTreeRow'
 import { libraryOwnerLabel } from '@/lib/code-studio/projectUnits'
 
-export type LibraryLanguage = 'python' | 'native'
+export type LibraryLanguage = 'python' | 'native' | 'blood'
+
+/** The unit language and the build files that change the list. */
+const UNIT: Record<LibraryLanguage, string> = { python: 'python', native: 'cpp', blood: 'blood' }
 
 const FILTER_THRESHOLD = 15
 
@@ -46,6 +49,15 @@ const CONFIG: Record<LibraryLanguage, {
     list: listNativeLibraries,
     resolve: (sessionId, library) => resolveNativeLibrarySource(sessionId, library.name, library.module ?? ''),
   },
+  blood: {
+    badge: 'Blood',
+    title: 'Source code of the Blood packages in package.lock, read-only',
+    loading: 'Reading package.lock…',
+    empty: 'No packages in package.lock.',
+    reload: 'Reload Blood libraries',
+    list: listBloodLibraries,
+    resolve: (sessionId, library) => resolveBloodLibrarySource(sessionId, library.name, library.module ?? ''),
+  },
 }
 
 function normalized(path: string): string {
@@ -68,8 +80,10 @@ function revealIn(path: string | null, directory: string | undefined): string | 
 const PYTHON_FILES = /(^|\/)(pyproject\.toml|requirements[^/]*\.txt|poetry\.lock|uv\.lock|Pipfile|Pipfile\.lock|setup\.cfg|setup\.py)$/i
 const NATIVE_FILES = /(^|\/)(CMakeLists\.txt|[^/]+\.cmake|meson\.build|meson_options\.txt|vcpkg\.json|conanfile\.(txt|py))$/i
 
+const BUILD_FILES: Record<LibraryLanguage, RegExp> = { python: PYTHON_FILES, native: NATIVE_FILES, blood: /(^|\/)package\.(blood|lock)$/i }
+
 function isBuildConfig(language: LibraryLanguage, relativePath: string): boolean {
-  return (language === 'python' ? PYTHON_FILES : NATIVE_FILES).test(relativePath)
+  return BUILD_FILES[language].test(relativePath)
 }
 
 function libraryTitle(library: LanguageLibrary): string {
@@ -86,6 +100,7 @@ function libraryTitle(library: LanguageLibrary): string {
 function kindLabel(library: LanguageLibrary, language: LibraryLanguage): string | null {
   if (library.scope === 'dev') return 'dev'
   if (language === 'python') return library.available ? null : 'not installed'
+  if (language === 'blood') return library.available ? library.kind ?? null : 'not downloaded'
   if (library.kind === 'cmake' || library.kind === 'pkgconfig' || library.kind === 'meson') return library.available ? library.kind : 'system'
   return library.kind ?? null
 }
@@ -148,10 +163,10 @@ interface CodeStudioLanguageLibrariesProps {
 }
 
 export function CodeStudioLanguageLibraries({ session, language, activeExternalPath, collapseEpoch }: CodeStudioLanguageLibrariesProps) {
-  const owner = libraryOwnerLabel(session.project, [language === 'python' ? 'python' : 'cpp'])
+  const owner = libraryOwnerLabel(session.project, [UNIT[language]])
   const config = CONFIG[language]
   const sessionId = session.id
-  const hasUnits = (session.project.units ?? []).some((unit) => unit.language === (language === 'python' ? 'python' : 'cpp'))
+  const hasUnits = (session.project.units ?? []).some((unit) => unit.language === UNIT[language])
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<LanguageLibraries | null>(null)

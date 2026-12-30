@@ -104,6 +104,7 @@ func (m *LSPManager) UpdateDocument(sessionID SessionID, documentID DocumentID, 
 	before := tracked.text
 	tracked.version = version
 	tracked.text = text
+	tracked.unsettled = true
 	uri := tracked.uri
 	process := state.synced
 	state.mu.Unlock()

@@ -37,7 +37,7 @@ type ResponseError struct {
 }
 
 func (e *ResponseError) Error() string {
-	return fmt.Sprintf("errore language server %d: %s", e.Code, e.Message)
+	return fmt.Sprintf("language server error %d: %s", e.Code, e.Message)
 }
 
 type wireMessage struct {
@@ -245,9 +245,12 @@ func (c *Conn) answer(message wireMessage) {
 		result, err = c.handler.HandleRequest(c.ctx, message.Method, message.Params)
 	}
 	reply := map[string]any{"jsonrpc": "2.0", "id": message.ID}
+	var refused *ResponseError
 	switch {
 	case errors.Is(err, ErrMethodNotFound):
 		reply["error"] = ResponseError{Code: codeNoMethod, Message: "method not found: " + message.Method}
+	case errors.As(err, &refused):
+		reply["error"] = refused
 	case err != nil:
 		reply["error"] = ResponseError{Code: -32603, Message: err.Error()}
 	default:

@@ -28,6 +28,7 @@ import { DropToast } from '@/components/layout/DropToast'
 import type { DropFeedback } from '@/hooks/useFileDrop'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { detachApiTab } from '@/lib/requestWindow'
+import { renameRequest } from '@/lib/renameRequest'
 
 import { useWorkspaceHydration } from '@/hooks/useWorkspaceHydration'
 import { useFlowRecorderStore } from '@/stores/flowRecorder'
@@ -520,14 +521,8 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   const handleRenameTab = useCallback((tabId: string, name: string) => {
     const tab = tabs.find((t) => t.id === tabId)
-    if (!tab) return
-    const renamed = { ...tab.request, name }
-    updateRequest(tabId, renamed)
-    if (tab.collectionId) {
-      updateCollectionRequest(tab.collectionId, renamed)
-      markClean(tabId)
-    }
-  }, [tabs, updateRequest, updateCollectionRequest, markClean])
+    if (tab) renameRequest(tab.request.id, name, tab.collectionId)
+  }, [tabs])
 
   const handleSave = () => {
     if (!activeTab || activeTab.tool || !activeTab.collectionId) return

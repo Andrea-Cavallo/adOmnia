@@ -175,7 +175,10 @@ func (l *Language) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 		WatchesFile:      watchesFile,
 		VirtualDocuments: &lsp.VirtualDocuments{Method: "java/classFileContents", RelativePath: classFilePath},
 		// Java 6/7 projects: JDT no longer compiles their level, its model is raised to 1.8 (legacylevel.go).
-		DiagnosticsRepair: legacyLevelRepair,
+		DiagnosticsRepair:  legacyLevelRepair,
+		FileOperations:     true,
+		UncheckedRename:    true,
+		SettleBeforeRename: true,
 	}, nil
 }
 

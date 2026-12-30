@@ -398,6 +398,11 @@ export class FileChange {
      */
     "created"?: boolean;
 
+    /**
+     * RenamedTo is the new project-relative path when the change also renames the file (Java: the file of a public class).
+     */
+    "renamedTo"?: string;
+
     /** Creates a new FileChange instance. */
     constructor($$source: Partial<FileChange> = {}) {
         if (!("uri" in $$source)) {

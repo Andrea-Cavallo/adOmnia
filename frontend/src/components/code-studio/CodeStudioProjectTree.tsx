@@ -559,6 +559,7 @@ export const CodeStudioProjectTree = memo(function CodeStudioProjectTree({ sessi
         <CodeStudioJavaLibraries key={`java:${session.id}`} session={session} activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioLanguageLibraries key={`python:${session.id}`} session={session} language="python" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
         <CodeStudioLanguageLibraries key={`native:${session.id}`} session={session} language="native" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
+        <CodeStudioLanguageLibraries key={`blood:${session.id}`} session={session} language="blood" activeExternalPath={activeExternalPath} collapseEpoch={collapseEpoch} />
       </div>
       <div className="gs-project-summary" title={projectSummary}>{projectSummary}</div>
       {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={buildTreeMenu(menu.entry, { ...menuContext, unitLanguage: !menu.entry || menu.entry.directory ? unitLabels[menu.entry?.relativePath ?? ''] : undefined })} onSelect={selectMenuItem} onClose={() => setMenu(null)} />}

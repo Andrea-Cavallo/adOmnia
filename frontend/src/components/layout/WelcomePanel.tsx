@@ -3,7 +3,7 @@ import { panelIntent } from './panelIntent'
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
-import { ArrowUpRight, MapPin, FileText, ChevronRight, CodeXml, ArrowLeftRight, Database, MessagesSquare, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, MapPin, FileText, ChevronRight } from 'lucide-react'
 import { isFeatureVisible } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
@@ -18,16 +18,20 @@ import '@fontsource/geist-mono/latin-400.css'
 import { loadHubPhrase } from './hubPhrases'
 import { HubOverview } from './HubOverview'
 import { DotMatrixWave } from './DotMatrixWave'
+import codestudioMark from './hub-assets/codestudio.png'
+import collectionsMark from './hub-assets/collections.png'
+import databaseMark from './hub-assets/database.png'
+import brokerMark from './hub-assets/broker.png'
 import './WelcomePanel.css'
 // Code Studio stays lazy: the file icon set loads only when the Hub shows a recent file.
 const FileIcon = lazy(() => import('@/components/code-studio/CodeStudioFileIcon').then((module) => ({ default: module.CodeStudioFileIcon })))
 
 // Start actions on the Hub page; the sidebar reads the full rail registry.
-const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; mark: LucideIcon; description: [string, string] }> = [
-  { id: 'codestudio', label: 'Code Studio', mark: CodeXml, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
-  { id: 'collections', label: 'API Core', mark: ArrowLeftRight, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
-  { id: 'database', label: 'Database', mark: Database, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
-  { id: 'broker', label: 'Messaging', mark: MessagesSquare, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
+const START_ACTIONS: ReadonlyArray<{ id: RailItem; label: string; mark: string; description: [string, string] }> = [
+  { id: 'codestudio', label: 'Code Studio', mark: codestudioMark, description: ['Build, run and ship code', 'Compila ed esegui il codice'] },
+  { id: 'collections', label: 'API Core', mark: collectionsMark, description: ['Design, test and manage APIs', 'Progetta e testa le API'] },
+  { id: 'database', label: 'Database', mark: databaseMark, description: ['Explore and manage data', 'Esplora e gestisci i dati'] },
+  { id: 'broker', label: 'Messaging', mark: brokerMark, description: ['Queues, events and real time', 'Code ed eventi in tempo reale'] },
 ]
 const RECENT_ROWS = 5
 
@@ -111,9 +115,9 @@ export function WelcomePanel() {
         </header>
 
         <section className="hub-start-actions" aria-label={t('Start here')}>
-          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark: Mark, description }) => (
+          {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark, description }) => (
             <button type="button" key={id} {...panelIntent(id)} data-action={id} onClick={() => open(id)}>
-              <span className="hub-module-mark" aria-hidden="true"><Mark size={25} strokeWidth={1.75} /></span>
+              <img className="hub-module-mark" src={mark} alt="" draggable={false} />
               <div>{label}<small>{description[language === 'it' ? 1 : 0]}</small></div>
               <ChevronRight size={14} strokeWidth={1.5} />
             </button>

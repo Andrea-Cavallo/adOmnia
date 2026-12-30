@@ -107,11 +107,11 @@ func (s *Service) OpenExternalDocument(sessionID, path string) (OpenDocument, er
 	if err != nil {
 		return OpenDocument{}, err
 	}
-	if _, detected := s.toolchain.LastDetected(session.ID); !detected && !strings.HasPrefix(filepath.Clean(path), langserver.VirtualDocumentsRoot()) {
-		return OpenDocument{}, fmt.Errorf("detect the Go SDK to browse its sources")
-	}
 	document, err := s.documents.OpenExternalDocument(session, path, s.externalRoots(session))
 	if err != nil {
+		if _, detected := s.toolchain.LastDetected(session.ID); !detected && strings.HasSuffix(path, ".go") {
+			return OpenDocument{}, fmt.Errorf("detect the Go SDK to browse its sources")
+		}
 		return OpenDocument{}, err
 	}
 	s.lsp.TrackDocument(session, document.Document, document.Content, true)
@@ -137,6 +137,7 @@ func (s *Service) externalRoots(session Session) []string {
 	}
 	roots = append(roots, s.pythonExternalRoots(session)...)
 	roots = append(roots, s.nativeExternalRoots(session)...)
+	roots = append(roots, s.bloodExternalRoots(session)...)
 	return roots
 }
 

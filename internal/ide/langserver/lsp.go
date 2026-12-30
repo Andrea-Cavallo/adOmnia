@@ -59,6 +59,8 @@ type trackedDocument struct {
 	version    int
 	text       string
 	readOnly   bool
+	// unsettled is set by a change and cleared by the next diagnostics of the file (see waitSettled).
+	unsettled bool
 }
 
 type lspSession struct {

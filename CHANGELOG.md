@@ -6,6 +6,16 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.42] — 2026-12-30
+
+- **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
+- **Blood libraries in Code Studio.** External Libraries lists the packages of your project and the standard library. Ctrl+click opens dependencies, the standard library and the reference of `derive`.
+- **Request names stay in sync.** Renaming a request from the tree or from its tab updates the tree, every open tab and detached windows. Unsaved edits stay unsaved.
+- **Calmer Hub.** A cleaner page with new module artwork that reads well on White, Anthracite and Dark, a compact sidebar, and the headline translated in Italian, Chinese, Japanese and Russian.
+- **Safer Java rename.** A rename right after an edit waits until the language server has read it, so the preview is never computed on old text.
+
+Full notes: [docs/releases/v1.0.42.md](docs/releases/v1.0.42.md).
+
 ## [1.0.41] — 2026-12-29
 
 - **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.

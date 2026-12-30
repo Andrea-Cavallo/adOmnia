@@ -8,13 +8,13 @@ import { CodeStudioAlert, CodeStudioButton, CodeStudioModal } from './CodeStudio
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
 import { withContentKeys } from '@/lib/contentKeys'
 
-const GO_IDENTIFIER = /^[\p{L}_][\p{L}\p{Nd}_]*$/u
+const IDENTIFIER = /^[\p{L}_][\p{L}\p{Nd}_]*$/u
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** Rename semantico: valida il simbolo con gopls, poi applica subito (un file) o mostra l'anteprima (più file). */
+/** Rename semantico: valida il simbolo con il language server, poi applica subito (un file) o mostra l'anteprima (più file). */
 export function CodeStudioRenameDialog() {
   const request = useCodeStudioLspStore((state) => state.renameRequest)
   // The form is mounted per request, so its fields start clean without a reset effect.
@@ -41,7 +41,7 @@ function RenameForm({ request }: { request: RenameRequest }) {
     return () => { void prepare.cancel() }
   }, [request])
 
-  const valid = GO_IDENTIFIER.test(name) && name !== original
+  const valid = IDENTIFIER.test(name) && name !== original
 
   const submit = async () => {
     if (!valid) return
@@ -75,7 +75,7 @@ function RenameForm({ request }: { request: RenameRequest }) {
     >
       <form id="code-studio-rename-form" className="flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <input ref={inputRef} value={name} readOnly={busy && !original} onChange={(event) => setName(event.target.value)} aria-label="New name" className="gs-input gs-mono" />
-        {error ? <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert> : name && !GO_IDENTIFIER.test(name) ? <p className="gs-hint text-warning">Not a valid Go identifier.</p> : null}
+        {error ? <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert> : name && !IDENTIFIER.test(name) ? <p className="gs-hint text-warning">Not a valid identifier.</p> : null}
       </form>
     </CodeStudioModal>
   )
@@ -147,7 +147,7 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
       icon={FileCode2}
       title={change.label || 'Refactoring preview'}
       subtitle={`${totalEdits} change${totalEdits === 1 ? '' : 's'} in ${change.files.length} file${change.files.length === 1 ? '' : 's'}`}
-      footerStart={change.files.some((item) => item.created) ? 'New files are created on disk; the others are updated in the editor, unsaved.' : 'Files are updated in the editor as unsaved changes: review, then Save All.'}
+      footerStart={change.files.some((item) => item.renamedTo) ? 'Renamed files are moved on disk now; the text changes stay unsaved: use Save All to finish.' : change.files.some((item) => item.created) ? 'New files are created on disk; the others are updated in the editor, unsaved.' : 'Files are updated in the editor as unsaved changes: review, then Save All.'}
       footer={<>
         <CodeStudioButton variant="ghost" onClick={close}>Cancel</CodeStudioButton>
         <button ref={applyRef} type="button" disabled={applying || chosenFiles.length === 0} onClick={() => void apply({ ...change, files: chosenFiles })} className="gs-btn gs-btn-primary">{applying && <Loader2 size={14} className="animate-spin" />} {partialSelection ? `Apply selected (${chosenFiles.length} file${chosenFiles.length === 1 ? '' : 's'})` : 'Apply changes'}</button>
@@ -159,7 +159,8 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
             <div key={item.uri} role="option" aria-selected={index === selected} tabIndex={0} onClick={() => setSelected(index)} onKeyDown={(event) => { if (event.key === ' ' && event.target === event.currentTarget) { event.preventDefault(); toggleFile(item.uri) } }} className={`flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-left text-[12.5px] ${index === selected ? 'bg-accent/15 text-text-1' : 'text-text-2 hover:bg-surface-2/60'} ${skippedFiles.has(item.uri) ? 'opacity-50' : ''}`}>
               <input type="checkbox" checked={!skippedFiles.has(item.uri)} onClick={(event) => event.stopPropagation()} onChange={() => toggleFile(item.uri)} aria-label={`Apply ${item.relativePath}`} title="Apply this file" className="shrink-0 accent-[var(--color-accent)]" />
               <CodeStudioFileIcon name={item.relativePath.split('/').pop() ?? item.relativePath} relativePath={item.relativePath} />
-              <span className="min-w-0 flex-1 truncate">{item.relativePath}</span>
+              <span className="min-w-0 flex-1 truncate" title={item.renamedTo ? `${item.relativePath} → ${item.renamedTo}` : item.relativePath}>{item.renamedTo ? `${item.relativePath.split('/').pop()} → ${item.renamedTo.split('/').pop()}` : item.relativePath}</span>
+              {item.renamedTo && <span className="gs-badge h-[18px] text-[10.5px] text-accent">renamed</span>}
               {item.created && <span className="gs-badge h-[18px] text-[10.5px] text-success">new</span>}
               <span className="gs-badge h-[18px] text-[10.5px]">{item.edits.length}</span>
             </div>

@@ -96,17 +96,13 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) [data-hub-f
 .hub-start-actions [data-action=broker] { --module: #ff9a53; }
 .hub-start-actions button:hover { background-color: color-mix(in srgb, var(--module) 6%, transparent); }
 .hub-module-mark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 42px;
-  border-radius: 7px;
-  box-shadow: 0 0 36px color-mix(in srgb, var(--module) 16%, transparent);
-  color: var(--module);
-  background: color-mix(in srgb, var(--module) 14%, transparent);
+  display: block;
+  height: 62px;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left center;
   transition: transform 220ms var(--hub-ease);
 }
-.light .hub-module-mark { color: color-mix(in srgb, var(--module) 68%, black); }
 .hub-start-actions button:hover .hub-module-mark { transform: translateY(-2px); }
 .hub-start-actions button > svg { position: absolute; bottom: 6px; right: 16px; opacity: 0; color: var(--hub-muted); }
 .hub-start-actions button:is(:hover, :focus-visible) > svg { opacity: 1; }

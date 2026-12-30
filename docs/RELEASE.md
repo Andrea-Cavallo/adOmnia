@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.42 — Java rename, Blood libraries and a calmer Hub
+
+[Release notes](releases/v1.0.42.md). Java class rename with its file, conflicts refused and safe right after an edit; Blood packages and standard library in External Libraries with Ctrl+click; request names in sync across tree, tabs and detached windows; calmer Hub with artwork that works on every theme. Covered by automated tests, by the real JDT LS and Blood toolchains and by a run of the desktop app on Windows; macOS and Linux desktop acceptance remains manual.
+
 ## v1.0.41 — Agent Workspace, MCP setup and new protocol clients
 
 [Release notes](releases/v1.0.41.md). Agent Workspace with up to eight agents per project, guided MCP setup, AI Studio, GraphQL, Socket.IO and Kafka schema registry clients, k6 load tests, OpenAPI sync and headless CLI, Database Studio query tabs, live Git activity, faster Code Studio on large projects, read-only view for files over 16 MB, Glass theme. Covered by automated tests; macOS and Linux desktop acceptance remains manual.

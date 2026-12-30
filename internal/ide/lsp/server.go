@@ -1,6 +1,9 @@
 package lsp
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // ServerSpec descrive come avviare il language server di un linguaggio. Il lifecycle (spawn,
 // initialize, riavvio dopo un crash, shutdown) è generico; tutto ciò che è specifico del server
@@ -44,6 +47,18 @@ type ServerSpec struct {
 	// ChangeSignatureCommand is the workspace/executeCommand that rewrites a signature and its callers
 	// (gopls: "gopls.change_signature"); empty when the server has none.
 	ChangeSignatureCommand string
+	// DefinitionFallback answers a definition the server returned empty (Blood: its standard library is not in
+	// files). It gets the current text and must return files the host can open.
+	DefinitionFallback func(ctx context.Context, text string, position Position) []Location
+	// FileOperations advertises create/rename/delete of files in workspace edits. JDT LS renames the file of a
+	// public class only when all three are declared; a delete is still refused when it arrives (Normalize).
+	FileOperations bool
+	// UncheckedRename: the server renames to a name that is already taken (JDT LS), so the host looks for
+	// the conflict before offering the change.
+	UncheckedRename bool
+	// SettleBeforeRename: a rename right after an edit may use the previous text (JDT LS reconciles in the
+	// background) and return wrong ranges, so the host first waits for the diagnostics of the edited files.
+	SettleBeforeRename bool
 	// DiagnosticsRepair, when set, may answer a published report with a workspace/executeCommand that
 	// fixes the server's own model (JDT LS: a Java 6 project it no longer compiles is raised to 1.8).
 	// Key groups the reports one command serves (e.g. the project); the host runs it at most

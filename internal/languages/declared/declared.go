@@ -181,7 +181,11 @@ func (a adapter) UnitServerSpec(projectRoot, root, toolsRoot string) (lsp.Server
 	if candidate.command == "clangd" {
 		arguments = clangdArguments(projectRoot, root, toolsRoot, arguments)
 	}
-	return lsp.ServerSpec{Language: a.id, Name: candidate.command, Binary: binary, Arguments: arguments}, nil
+	spec := lsp.ServerSpec{Language: a.id, Name: candidate.command, Binary: binary, Arguments: arguments}
+	if a.id == "blood" {
+		spec.DefinitionFallback = newBloodDefinitions(binary).find
+	}
+	return spec, nil
 }
 
 // InstallPlan installs npm-distributed servers into adOmnia's tools folder, after confirmation.

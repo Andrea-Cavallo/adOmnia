@@ -1,6 +1,6 @@
 import { isMonacoLoaded, monaco } from '@/lib/monacoRef'
 import type { GoIDEEditorTextEdit, GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
-import { createGoIDEFiles } from '@/lib/code-studio-api'
+import { createGoIDEFiles, moveGoIDEPath } from '@/lib/code-studio-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { editorModelUri } from './codeStudioModelUri'
@@ -59,8 +59,37 @@ export function changeMatchesBuffer(buffer: string, edits: GoIDEEditorTextEdit[]
   return normalizeLineEndings(applyTextEdits(current, edits)) === normalizeLineEndings(newContent)
 }
 
+/** Moves the renamed files on disk; if one fails, the ones already moved go back. */
+async function moveRenamedFiles(sessionId: string, files: GoIDEWorkspaceChange['files']): Promise<void> {
+  const moved: typeof files = []
+  try {
+    for (const file of files) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- in order, so a failure knows exactly what to move back
+      await moveGoIDEPath(sessionId, file.relativePath, file.renamedTo!)
+      moved.push(file)
+    }
+  } catch (error) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- undone in reverse order
+    for (const file of moved.reverse()) await moveGoIDEPath(sessionId, file.renamedTo!, file.relativePath)
+    throw error
+  }
+}
+
 /**
- * Multiple files require preview. Existing files become dirty buffers; new files are created on disk.
+ * Reopens a renamed file at its new path with the refactored text as an unsaved buffer. The old tab closes only
+ * once the new one holds the text, so a failure never drops the user's edits.
+ */
+async function reopenRenamedFile(sessionId: string, documentId: string, file: GoIDEWorkspaceChange['files'][number]): Promise<void> {
+  const wasActive = useCodeStudioStore.getState().activeDocumentBySession[sessionId] === documentId
+  const opened = await useCodeStudioStore.getState().ensureDocumentLoaded(file.renamedTo!)
+  if (!opened) throw new Error(`${file.renamedTo} could not be opened`)
+  replaceBuffer(opened.document.id, file.newContent)
+  await useCodeStudioStore.getState().closeDocument(documentId)
+  if (wasActive) useCodeStudioStore.getState().selectDocument(opened.document.id)
+}
+
+/**
+ * Multiple files require preview. Existing files become dirty buffers; new files are created, and renamed files moved, on disk.
  */
 export async function applyCodeStudioWorkspaceChange(change: GoIDEWorkspaceChange, confirmed = false): Promise<void> {
   if (change.files.length === 0) {
@@ -121,6 +150,16 @@ export async function applyCodeStudioWorkspaceChange(change: GoIDEWorkspaceChang
       return
     }
   }
+  const renamed = existing.filter((file) => file.renamedTo)
+  if (renamed.length > 0) {
+    try {
+      await moveRenamedFiles(sessionId, renamed)
+    } catch (error) {
+      useCodeStudioStore.setState({ error: `Changes not applied: ${error instanceof Error ? error.message : String(error)}` })
+      return
+    }
+  }
+  const structural = created.length > 0 || renamed.length > 0
   const historyFiles: WorkspaceHistoryFile[] = existing.map((file, index) => ({
     documentId: documents[index]!.document.id, relativePath: file.relativePath,
     before: documents[index]!.buffer, after: file.newContent,
@@ -131,17 +170,26 @@ export async function applyCodeStudioWorkspaceChange(change: GoIDEWorkspaceChang
     return !document || document.buffer !== file.before || document.document.readOnly || document.document.external
   })) {
     useWorkspaceHistory.getState().clear(sessionId)
-    useCodeStudioStore.setState({ error: created.length
-      ? 'New files were created, but the project or a buffer changed. Existing buffers were left unchanged.'
+    useCodeStudioStore.setState({ error: structural
+      ? `${renamed.length ? 'Files were renamed' : 'New files were created'}, but the project or a buffer changed. Existing buffers were left unchanged.`
       : 'Changes not applied: the project or a buffer changed.' })
     return
   }
   existing.forEach((file, index) => {
-    const document = documents[index]!
-    replaceBuffer(document.document.id, file.newContent, file.edits)
+    // A renamed file gets its text too: its tab stays correct if the new path cannot be opened.
+    replaceBuffer(documents[index]!.document.id, file.newContent, file.edits)
   })
+  if (renamed.length > 0) {
+    try {
+      await Promise.all(renamed.map((file) => reopenRenamedFile(sessionId, documents[existing.indexOf(file)]!.document.id, file)))
+    } catch (error) {
+      useCodeStudioStore.setState({ error: `The file was renamed on disk, but its tab was not updated: ${error instanceof Error ? error.message : String(error)}` })
+    }
+    const directories = new Set(renamed.flatMap((file) => [file.relativePath, file.renamedTo!]).map((path) => path.slice(0, Math.max(0, path.lastIndexOf('/')))))
+    await Promise.all([...directories].map((directory) => useCodeStudioStore.getState().loadDirectory(directory)))
+  }
   for (const file of historyFiles) file.after = useCodeStudioStore.getState().documents.find(item => item.document.id === file.documentId)?.buffer ?? file.after
-  if (created.length === 0 && historyFiles.length > 1) {
+  if (!structural && historyFiles.length > 1) {
     useWorkspaceHistory.getState().record(sessionId, { label: change.label || 'Refactoring', files: historyFiles })
     const retained = useWorkspaceHistory.getState().sessions[sessionId].undo.length > 0
     useCodeStudioLspStore.setState({ message: retained
@@ -150,6 +198,6 @@ export async function applyCodeStudioWorkspaceChange(change: GoIDEWorkspaceChang
   } else {
     // A structural change invalidates older snapshots; it must not leave a misleading Undo target.
     useWorkspaceHistory.getState().clear(sessionId)
-    if (created.length) useCodeStudioLspStore.setState({ message: `${change.label || 'Refactoring'} applied. Workspace Undo is not available for changes that create files.` })
+    if (structural) useCodeStudioLspStore.setState({ message: `${change.label || 'Refactoring'} applied. Workspace Undo is not available for changes that ${renamed.length ? 'rename' : 'create'} files.` })
   }
 }

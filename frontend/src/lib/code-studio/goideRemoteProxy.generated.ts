@@ -25,6 +25,8 @@ export const ArchifyResultHTML: typeof Local.ArchifyResultHTML = (...args) => ro
 export const ArchifyStatus: typeof Local.ArchifyStatus = (...args) => routeGoIDE('ArchifyStatus', Local.ArchifyStatus, args)
 export const ArchitectureDrift: typeof Local.ArchitectureDrift = (...args) => routeGoIDE('ArchitectureDrift', Local.ArchitectureDrift, args)
 export const BaseBranchCoverage: typeof Local.BaseBranchCoverage = (...args) => routeGoIDE('BaseBranchCoverage', Local.BaseBranchCoverage, args)
+export const BloodLibraries: typeof Local.BloodLibraries = (...args) => routeGoIDE('BloodLibraries', Local.BloodLibraries, args)
+export const BloodLibrarySource: typeof Local.BloodLibrarySource = (...args) => routeGoIDE('BloodLibrarySource', Local.BloodLibrarySource, args)
 export const CamelComponent: typeof Local.CamelComponent = (...args) => routeGoIDE('CamelComponent', Local.CamelComponent, args)
 export const CamelDebugSetup: typeof Local.CamelDebugSetup = (...args) => routeGoIDE('CamelDebugSetup', Local.CamelDebugSetup, args)
 export const CamelDebugStatus: typeof Local.CamelDebugStatus = (...args) => routeGoIDE('CamelDebugStatus', Local.CamelDebugStatus, args)

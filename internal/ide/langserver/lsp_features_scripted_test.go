@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
@@ -188,10 +189,22 @@ func TestRenameAndFormatProduceAPreview(t *testing.T) {
 	if _, err := h.manager.PrepareRename(context.Background(), h.session.ID, id, 3, 6); err == nil {
 		t.Fatal("a null prepareRename was accepted")
 	}
+	h.server.handle("textDocument/prepareRename", func(jsonv1.RawMessage) (any, error) {
+		return nil, &lsp.ResponseError{Code: -32600, Message: "Renaming this element is not supported."}
+	})
+	if _, err := h.manager.PrepareRename(context.Background(), h.session.ID, id, 3, 6); err == nil || !strings.Contains(err.Error(), "place the cursor") {
+		t.Fatalf("a refused prepareRename must say what to do: %v", err)
+	}
 	h.server.answer("textDocument/prepareRename", lsp.PrepareRenameResult{Range: lspRange(2, 5, 2, 9), Placeholder: "main"})
 	target, err := h.manager.PrepareRename(context.Background(), h.session.ID, id, 3, 6)
 	if err != nil || target.Placeholder != "main" || target.Range.StartColumn != 6 {
 		t.Fatalf("target = %+v, %v", target, err)
+	}
+
+	h.server.answer("textDocument/prepareRename", lspRange(2, 5, 2, 9)) // JDT LS answers with a plain range
+	target, err = h.manager.PrepareRename(context.Background(), h.session.ID, id, 3, 6)
+	if err != nil || target.Placeholder != "main" || target.Range.StartColumn != 6 {
+		t.Fatalf("plain range target = %+v, %v", target, err)
 	}
 
 	if _, err := h.manager.Rename(context.Background(), h.session.ID, id, 3, 6, "  "); err == nil {
@@ -232,7 +245,22 @@ func TestWorkspaceChangeRejectsUnsafeEdits(t *testing.T) {
 	}
 	rename := jsonv1.RawMessage(`{"kind":"rename","oldUri":"a","newUri":"b"}`)
 	if _, err := h.manager.workspaceChange(h.state, "x", lsp.WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{rename}}); err == nil {
-		t.Fatal("a rename operation was accepted")
+		t.Fatal("a rename outside the project was accepted")
+	}
+	writeFixtureFile(t, h.root, "old.go", "package old\n")
+	oldURI, takenURI := lsp.FileURI(filepath.Join(h.root, "old.go")), lsp.FileURI(filepath.Join(h.root, "exists.go"))
+	moveTo := func(uri string) (WorkspaceChange, error) {
+		return h.manager.workspaceChange(h.state, "move", lsp.WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{
+			jsonv1.RawMessage(`{"kind":"rename","oldUri":"` + oldURI + `","newUri":"` + uri + `"}`),
+			jsonv1.RawMessage(`{"textDocument":{"uri":"` + uri + `"},"edits":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":11}},"newText":"new"}]}`),
+		}})
+	}
+	if _, err := moveTo(takenURI); err == nil {
+		t.Fatal("a rename over an existing file was accepted")
+	}
+	moved, err := moveTo(lsp.FileURI(filepath.Join(h.root, "new.go")))
+	if err != nil || len(moved.Files) != 1 || moved.Files[0].RelativePath != "old.go" || moved.Files[0].RenamedTo != "new.go" || moved.Files[0].NewContent != "package new\n" {
+		t.Fatalf("file rename = %+v, %v", moved, err)
 	}
 	fresh := lsp.FileURI(filepath.Join(h.root, "fresh.go"))
 	created := jsonv1.RawMessage(`{"kind":"create","uri":"` + fresh + `"}`)
@@ -448,5 +476,36 @@ func TestFeaturesFailCleanlyWhenTheServerIsNotReady(t *testing.T) {
 	}
 	if _, err := h.manager.Hover(ctx, h.session.ID, "unknown", 1, 1); err == nil {
 		t.Fatal("hover on an untracked document")
+	}
+}
+
+// A rename right after an edit waits for the server to report the edited file, and sends the text again when
+// that report never comes.
+func TestRenameWaitsForTheServerToReadTheLatestEdit(t *testing.T) {
+	h := newServerHarness(t, lsp.ServerSpec{SettleBeforeRename: true})
+	id, path := h.open(t, "main.go", mainSource)
+	uri := lsp.FileURI(path)
+	if err := h.manager.UpdateDocument(h.session.ID, id, 2, "// edited\n"+mainSource); err != nil {
+		t.Fatal(err)
+	}
+	h.server.waitNotification(t, "textDocument/didChange")
+
+	short, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := h.manager.Rename(short, h.session.ID, id, 4, 6, "start"); err == nil || !strings.Contains(err.Error(), "latest edits") {
+		t.Fatalf("a rename on text the server has not read was accepted: %v", err)
+	}
+
+	go func() {
+		for len(h.server.received("textDocument/didChange")) < 2 && t.Context().Err() == nil {
+			time.Sleep(5 * time.Millisecond)
+		}
+		_ = h.server.conn.Notify("textDocument/publishDiagnostics", lsp.PublishDiagnosticsParams{URI: uri})
+	}()
+	if _, err := h.manager.Rename(t.Context(), h.session.ID, id, 4, 6, "start"); err != nil {
+		t.Fatal(err)
+	}
+	if changes := h.server.received("textDocument/didChange"); len(changes) != 2 || !strings.Contains(string(changes[1]), "// edited") {
+		t.Fatalf("the current text was not sent again: %s", changes)
 	}
 }
