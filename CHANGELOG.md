@@ -6,6 +6,15 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.42] — Unreleased
+
+- **Request rename stays in sync.** Renaming a saved request updates its name in the collection tree, open request and performance tabs, and detached windows, while preserving unsaved request edits.
+- **Release preparation.** Application manifests, npm lockfiles and Wails metadata are aligned to `1.0.42` on `develop`.
+- **Java class rename in Code Studio.** Renaming a public class also renames its file, the dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
+- **Blood libraries in Code Studio.** External Libraries lists the packages of `package.lock` with their source; Ctrl+click opens dependencies, the standard library and the reference of `derive`.
+
+Draft notes: [docs/releases/v1.0.42.md](docs/releases/v1.0.42.md). No release tag or publication has been created as part of this preparation.
+
 ## [1.0.41] — 2026-12-29
 
 - **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.

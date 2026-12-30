@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.42 — Preparation on develop
+
+[Draft release notes](releases/v1.0.42.md). Version metadata is aligned to `1.0.42`. Request names stay synchronized across the collection tree, tabs and detached windows. Java class rename and Blood libraries are fixed in Code Studio; final release checks remain open; this preparation does not create a tag or publish artifacts.
+
 ## v1.0.41 — Agent Workspace, MCP setup and new protocol clients
 
 [Release notes](releases/v1.0.41.md). Agent Workspace with up to eight agents per project, guided MCP setup, AI Studio, GraphQL, Socket.IO and Kafka schema registry clients, k6 load tests, OpenAPI sync and headless CLI, Database Studio query tabs, live Git activity, faster Code Studio on large projects, read-only view for files over 16 MB, Glass theme. Covered by automated tests; macOS and Linux desktop acceptance remains manual.
