@@ -203,6 +203,9 @@ func (m *LSPManager) publishDiagnostics(state *lspSession, report lsp.PublishDia
 	}
 	state.mu.Lock()
 	defer state.mu.Unlock()
+	if tracked, ok := state.documents[state.documentIDFor(report.URI)]; ok {
+		tracked.unsettled = false
+	}
 	if len(report.Diagnostics) == 0 {
 		delete(state.diagnostics, report.URI)
 	} else {

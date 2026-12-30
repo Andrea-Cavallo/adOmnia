@@ -56,6 +56,9 @@ type ServerSpec struct {
 	// UncheckedRename: the server renames to a name that is already taken (JDT LS), so the host looks for
 	// the conflict before offering the change.
 	UncheckedRename bool
+	// SettleBeforeRename: a rename right after an edit may use the previous text (JDT LS reconciles in the
+	// background) and return wrong ranges, so the host first waits for the diagnostics of the edited files.
+	SettleBeforeRename bool
 	// DiagnosticsRepair, when set, may answer a published report with a workspace/executeCommand that
 	// fixes the server's own model (JDT LS: a Java 6 project it no longer compiles is raised to 1.8).
 	// Key groups the reports one command serves (e.g. the project); the host runs it at most

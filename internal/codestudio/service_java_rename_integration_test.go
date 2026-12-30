@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,62 +125,11 @@ func TestJavaClassRenameWithRealJDTLS(t *testing.T) {
 	})
 
 	t.Run("more_conflicts_are_refused_and_free_names_are_not", func(t *testing.T) {
-		for _, item := range []struct{ relative, anchor, newName, clash string }{
-			{"src/model/Customer.java", "Token {", "Customer", "Customer"},            // nested type named as its enclosing type
-			{"src/model/Customer.java", "Customer {", "CustomerTest", "CustomerTest"}, // type of another file of the package
-			{"src/model/Ledger.java", "alpha(int", "beta", "beta(int)"},               // same signature
-			{"src/model/Ledger.java", "alpha(int", "gamma", ""},                       // an overload
-			{"src/model/Ledger.java", "alpha(int", "total", ""},                       // a field may share the name
-			{"src/model/Ledger.java", "total;", "count", "count"},                     // field taken
-			{"src/model/Ledger.java", "Ledger {", "Token", ""},                        // Token exists only nested in Customer
-			{"src/model/Ledger.java", "Ledger {", "Account", "Account"},               // package-private type of the same package
-		} {
-			opened, err := service.OpenDocument(sessionID, item.relative)
-			if err != nil {
-				t.Fatal(err)
-			}
-			line, column := positionOf(t, opened.Content, item.anchor, 1)
-			change, err := service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, item.newName)
-			if item.clash == "" && (err != nil || len(change.Files) == 0) {
-				t.Errorf("%s -> %s must be allowed: %v", item.anchor, item.newName, err)
-			}
-			if item.clash != "" && (err == nil || !strings.Contains(err.Error(), item.clash+" already exists")) {
-				t.Errorf("%s -> %s must be refused, got %v", item.anchor, item.newName, err)
-			}
-		}
+		checkJavaRenameConflicts(ctx, t, service, sessionID)
 	})
 
 	t.Run("second_rename_uses_unsaved_buffers_without_stale_references", func(t *testing.T) {
-		line, column := positionOf(t, document.Content, "Token {", 1)
-		first, err := service.Rename(ctx, sessionID, documentID, line, column, "AccessToken")
-		if err != nil {
-			t.Fatal(err)
-		}
-		updated := javaRenamePreviewFiles(t, files, first)
-		for _, file := range first.Files {
-			opened, err := service.OpenDocument(sessionID, file.RelativePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := service.UpdateDocumentBuffer(sessionID, string(opened.Document.ID), 2, file.NewContent); err != nil {
-				t.Fatal(err)
-			}
-		}
-		line, column = positionOf(t, updated["src/model/Customer.java"], "AccessToken {", 1)
-		second, err := service.Rename(ctx, sessionID, documentID, line, column, "AuthToken")
-		if err != nil {
-			t.Fatal(err)
-		}
-		final := javaRenamePreviewFiles(t, updated, second)
-		for _, relative := range []string{"src/model/Customer.java", "src/app/Consumer.java", "src/model/CustomerTest.java"} {
-			if strings.Contains(final[relative], "AccessToken") || !strings.Contains(final[relative], "AuthToken") {
-				t.Errorf("second rename left stale references in %s:\n%s", relative, final[relative])
-			}
-		}
-		tree := writeJavaRenamePreview(t, root, second)
-		if output, err := compileJavaRenameFixture(ctx, javac, tree); err != nil {
-			t.Fatalf("second rename does not compile: %v\n%s", err, output)
-		}
+		checkJavaSecondRename(ctx, t, service, sessionID, root, javac, document, files)
 	})
 
 	for relative, original := range files {
@@ -195,37 +145,104 @@ func TestJavaClassRenameWithRealJDTLS(t *testing.T) {
 
 	// As the editor applies it: the file moves on disk, the new text stays an unsaved buffer.
 	t.Run("a_renamed_file_can_be_renamed_again_before_saving", func(t *testing.T) {
-		current := "Ledger"
-		for _, next := range []string{"Journal", "Diary"} {
-			opened, err := service.OpenDocument(sessionID, "src/model/"+current+".java")
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := opened.Content
-			if current != "Ledger" {
-				text = strings.ReplaceAll(text, "class Ledger", "class "+current)
-				if err := service.UpdateDocumentBuffer(sessionID, string(opened.Document.ID), 2, text); err != nil {
-					t.Fatal(err)
-				}
-			}
-			line, column := positionOf(t, text, current+" {", 1)
-			change, err := service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, next)
-			for err != nil && ctx.Err() == nil { // JDT LS needs a moment to see the moved file
-				time.Sleep(200 * time.Millisecond)
-				change, err = service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, next)
-			}
-			if err != nil || len(change.Files) != 1 || change.Files[0].RenamedTo != "src/model/"+next+".java" || !strings.Contains(change.Files[0].NewContent, "class "+next+" {") {
-				t.Fatalf("%s -> %s = %+v, %v", current, next, change, err)
-			}
-			if err := service.MovePath(sessionID, change.Files[0].RelativePath, change.Files[0].RenamedTo); err != nil {
-				t.Fatal(err)
-			}
-			if err := service.CloseDocument(sessionID, string(opened.Document.ID)); err != nil {
-				t.Fatal(err)
-			}
-			current = next
-		}
+		checkJavaRenameAfterMove(ctx, t, service, sessionID)
 	})
+}
+
+func checkJavaRenameConflicts(ctx context.Context, t *testing.T, service *Service, sessionID string) {
+	t.Helper()
+	for _, item := range []struct{ relative, anchor, newName, clash string }{
+		{"src/model/Customer.java", "Token {", "Customer", "Customer"},            // nested type named as its enclosing type
+		{"src/model/Customer.java", "Customer {", "CustomerTest", "CustomerTest"}, // type of another file of the package
+		{"src/model/Ledger.java", "alpha(int", "beta", "beta(int)"},               // same signature
+		{"src/model/Ledger.java", "alpha(int", "gamma", ""},                       // an overload
+		{"src/model/Ledger.java", "alpha(int", "total", ""},                       // a field may share the name
+		{"src/model/Ledger.java", "total;", "count", "count"},                     // field taken
+		{"src/model/Ledger.java", "Ledger {", "Token", ""},                        // Token exists only nested in Customer
+		{"src/model/Ledger.java", "Ledger {", "Account", "Account"},               // package-private type of the same package
+	} {
+		opened, err := service.OpenDocument(sessionID, item.relative)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line, column := positionOf(t, opened.Content, item.anchor, 1)
+		change, err := service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, item.newName)
+		if item.clash == "" && (err != nil || len(change.Files) == 0) {
+			t.Errorf("%s -> %s must be allowed: %v", item.anchor, item.newName, err)
+		}
+		if item.clash != "" && (err == nil || !strings.Contains(err.Error(), item.clash+" already exists")) {
+			t.Errorf("%s -> %s must be refused, got %v", item.anchor, item.newName, err)
+		}
+	}
+}
+
+func checkJavaSecondRename(ctx context.Context, t *testing.T, service *Service, sessionID, root, javac string, document OpenDocument, files map[string]string) {
+	t.Helper()
+	documentID := string(document.Document.ID)
+	line, column := positionOf(t, document.Content, "Token {", 1)
+	first, err := service.Rename(ctx, sessionID, documentID, line, column, "AccessToken")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := javaRenamePreviewFiles(t, files, first)
+	for _, file := range first.Files {
+		opened, err := service.OpenDocument(sessionID, file.RelativePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.UpdateDocumentBuffer(sessionID, string(opened.Document.ID), 2, file.NewContent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line, column = positionOf(t, updated["src/model/Customer.java"], "AccessToken {", 1)
+	second, err := service.Rename(ctx, sessionID, documentID, line, column, "AuthToken")
+	if err != nil {
+		t.Fatal(err)
+	}
+	final := javaRenamePreviewFiles(t, updated, second)
+	for _, relative := range []string{"src/model/Customer.java", "src/app/Consumer.java", "src/model/CustomerTest.java"} {
+		if strings.Contains(final[relative], "AccessToken") || !strings.Contains(final[relative], "AuthToken") {
+			t.Errorf("second rename left stale references in %s:\n%s", relative, final[relative])
+		}
+	}
+	tree := writeJavaRenamePreview(t, root, second)
+	if output, err := compileJavaRenameFixture(ctx, javac, tree); err != nil {
+		t.Fatalf("second rename does not compile: %v\n%s", err, output)
+	}
+}
+
+func checkJavaRenameAfterMove(ctx context.Context, t *testing.T, service *Service, sessionID string) {
+	t.Helper()
+	current := "Ledger"
+	for _, next := range []string{"Journal", "Diary"} {
+		opened, err := service.OpenDocument(sessionID, "src/model/"+current+".java")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := opened.Content
+		if current != "Ledger" {
+			text = strings.ReplaceAll(text, "class Ledger", "class "+current)
+			if err := service.UpdateDocumentBuffer(sessionID, string(opened.Document.ID), 2, text); err != nil {
+				t.Fatal(err)
+			}
+		}
+		line, column := positionOf(t, text, current+" {", 1)
+		change, err := service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, next)
+		for err != nil && ctx.Err() == nil { // JDT LS needs a moment to see the moved file
+			time.Sleep(200 * time.Millisecond)
+			change, err = service.Rename(ctx, sessionID, string(opened.Document.ID), line, column, next)
+		}
+		if err != nil || len(change.Files) != 1 || change.Files[0].RenamedTo != "src/model/"+next+".java" || !strings.Contains(change.Files[0].NewContent, "class "+next+" {") {
+			t.Fatalf("%s -> %s = %+v, %v", current, next, change, err)
+		}
+		if err := service.MovePath(sessionID, change.Files[0].RelativePath, change.Files[0].RenamedTo); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.CloseDocument(sessionID, string(opened.Document.ID)); err != nil {
+			t.Fatal(err)
+		}
+		current = next
+	}
 }
 
 func javaClassRenameFixture() map[string]string {
@@ -288,9 +305,7 @@ class Account {}
 func javaRenamePreviewFiles(t *testing.T, original map[string]string, change WorkspaceChange) map[string]string {
 	t.Helper()
 	updated := make(map[string]string, len(original))
-	for relative, content := range original {
-		updated[relative] = content
-	}
+	maps.Copy(updated, original)
 	if len(change.Files) < 3 {
 		t.Fatalf("expected declaration and both dependent files in preview, got %+v", change.Files)
 	}

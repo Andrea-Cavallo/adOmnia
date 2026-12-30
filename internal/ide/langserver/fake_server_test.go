@@ -59,6 +59,19 @@ func (s *scriptedServer) answer(method string, result any) {
 	s.handle(method, func(jsonv1.RawMessage) (any, error) { return result, nil })
 }
 
+// received returns the params of every notification of method so far.
+func (s *scriptedServer) received(method string) []jsonv1.RawMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var found []jsonv1.RawMessage
+	for _, notification := range s.notifications {
+		if notification.method == method {
+			found = append(found, notification.params)
+		}
+	}
+	return found
+}
+
 // waitNotification waits for a notification of method and returns its params.
 func (s *scriptedServer) waitNotification(t *testing.T, method string) jsonv1.RawMessage {
 	t.Helper()

@@ -3,14 +3,24 @@ package langserver
 import (
 	"context"
 	jsonv1 "encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
+
+const (
+	codeInvalidRequest = -32600 // how JDT LS says that the element cannot be renamed
+	settlePoll         = 25 * time.Millisecond
+	settleResend       = 2 * time.Second // longer than the delay JDT LS puts before reading an edit
+)
+
+var errNotRenameable = errors.New("this element cannot be renamed: place the cursor on a name declared in this project")
 
 // PrepareRename verifica che il simbolo sia rinominabile e restituisce il nome corrente.
 func (m *LSPManager) PrepareRename(ctx context.Context, sessionID SessionID, documentID DocumentID, line, column int) (RenameTarget, error) {
@@ -20,12 +30,21 @@ func (m *LSPManager) PrepareRename(ctx context.Context, sessionID SessionID, doc
 	}
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
+	if state, ok := m.forDocument(sessionID, documentID); ok && state.options.SettleBeforeRename {
+		if err := waitSettled(ctx, state); err != nil {
+			return RenameTarget{}, err
+		}
+	}
 	var result *lsp.PrepareRenameResult
 	if err := process.conn.Call(ctx, "textDocument/prepareRename", positionParams(document, line, column), &result); err != nil {
+		var refused *lsp.ResponseError
+		if errors.As(err, &refused) && refused.Code == codeInvalidRequest {
+			return RenameTarget{}, errNotRenameable
+		}
 		return RenameTarget{}, err
 	}
 	if result == nil {
-		return RenameTarget{}, fmt.Errorf("no renameable symbol at this position")
+		return RenameTarget{}, errNotRenameable
 	}
 	target, name := result.Range, result.Placeholder
 	if result.Start != nil && result.End != nil {
@@ -35,7 +54,7 @@ func (m *LSPManager) PrepareRename(ctx context.Context, sessionID SessionID, doc
 		name = textInRange(document.text, target)
 	}
 	if name == "" {
-		return RenameTarget{}, fmt.Errorf("no renameable symbol at this position")
+		return RenameTarget{}, errNotRenameable
 	}
 	return RenameTarget{Version: document.version, Range: editorRange(target), Placeholder: name}, nil
 }
@@ -53,6 +72,11 @@ func (m *LSPManager) Rename(ctx context.Context, sessionID SessionID, documentID
 	ctx, cancel := context.WithTimeout(ctx, 2*defaultRequestTimeout)
 	defer cancel()
 	state, _ := m.forDocument(sessionID, documentID)
+	if state.options.SettleBeforeRename {
+		if err := waitSettled(ctx, state); err != nil {
+			return WorkspaceChange{}, err
+		}
+	}
 	if state.options.UncheckedRename {
 		if err := renameConflict(ctx, process, positionParams(document, line, column), newName); err != nil {
 			return WorkspaceChange{}, err
@@ -67,6 +91,62 @@ func (m *LSPManager) Rename(ctx context.Context, sessionID SessionID, documentID
 		return WorkspaceChange{Label: "Rename", Files: []FileChange{}}, nil
 	}
 	return m.workspaceChange(state, "Rename to "+newName, *edit)
+}
+
+// waitSettled waits until the server has published diagnostics for every edited document: it then knows their
+// current text. JDT LS sometimes drops that report when edits overlap, so the text is sent again after a while.
+// Refusing is the safe outcome, because an edit computed on old text corrupts the source.
+func waitSettled(ctx context.Context, state *lspSession) error {
+	ticker := time.NewTicker(settlePoll)
+	defer ticker.Stop()
+	nextSend := time.Now().Add(settleResend)
+	for len(unsettledDocuments(state)) > 0 {
+		if time.Now().After(nextSend) {
+			if err := resendUnsettled(state); err != nil {
+				return err
+			}
+			nextSend = time.Now().Add(settleResend)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the language server is still reading the latest edits: try the rename again")
+		case <-ticker.C:
+		}
+	}
+	return nil
+}
+
+func unsettledDocuments(state *lspSession) []trackedDocument {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	var documents []trackedDocument
+	for _, document := range state.documents {
+		if document.unsettled {
+			documents = append(documents, *document)
+		}
+	}
+	return documents
+}
+
+// resendUnsettled sends the current text again, unchanged, to make the server read and report it.
+func resendUnsettled(state *lspSession) error {
+	state.documentsMu.Lock() // no other change may get in between: the text would go back in time
+	defer state.documentsMu.Unlock()
+	state.mu.Lock()
+	process := state.synced
+	state.mu.Unlock()
+	if process == nil {
+		return fmt.Errorf("the language server is not ready: try the rename again")
+	}
+	for _, document := range unsettledDocuments(state) {
+		if err := process.conn.Notify("textDocument/didChange", map[string]any{
+			"textDocument":   lsp.VersionedTextDocumentIdentifier{URI: document.uri, Version: document.version},
+			"contentChanges": []lsp.ContentChange{{Text: document.text}},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func textInRange(text string, target lsp.Range) string {

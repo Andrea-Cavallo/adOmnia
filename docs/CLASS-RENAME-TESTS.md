@@ -1,6 +1,6 @@
 # Java class rename validation
 
-Tested on Windows with the installed Eclipse JDT LS and `javac`. These are automated service integration tests; the native window (dialog, preview, tree, tabs, Save All) has not been checked by hand.
+Tested on Windows with the installed Eclipse JDT LS and `javac`. Automated service integration tests, plus one run of the native window on Windows: dialog, preview, tree, tabs and Save All on a public class, and the saved result compiles.
 
 ## Result
 
@@ -11,6 +11,7 @@ Tested on Windows with the installed Eclipse JDT LS and `javac`. These are autom
 | Public class rename | PASS | `Customer` → `Client` updates the references and renames `Customer.java` to `Client.java`; the result compiles. |
 | Conflicting names | PASS | Refused before any change: a sibling type, field or method with the same signature, an enclosing type, a top-level type of the same package. Overloads, and names that exist only in another scope, are allowed. |
 | Second rename with unsaved edits | PASS | `Token` → `AccessToken` → `AuthToken` uses the latest buffers; no stale references, compiles. |
+| Rename right after an edit | PASS | JDT LS could still use the previous text and return wrong ranges (5 of 34 runs, more under load). The host waits for the diagnostics of the edited files and sends the text again if they do not come: 24 of 24 runs pass under load. |
 | Second rename after the file moved | PASS | `Ledger` → `Journal` → `Diary` without saving in between; the file follows each time. |
 
 Known limits: a clash between local variables or parameters is not refused, the editor diagnostics show it. Workspace Undo is not available for a change that renames a file. The file moves on disk when the change is applied, while the text stays unsaved until Save All.
@@ -39,7 +40,3 @@ npx vitest run src/components/code-studio/codeStudioWorkspaceEdits.test.ts src/c
 ```
 
 The frontend tests mock the editor and backend boundaries and do not establish native desktop behavior.
-
-## Still to check
-
-- [ ] The rename dialog, multi-file preview, file tree, open tabs and Save All in the native application.
