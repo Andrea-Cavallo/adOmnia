@@ -16,6 +16,10 @@ import (
 func initializeParams(state *lspSession) map[string]any {
 	state.mu.Lock()
 	defer state.mu.Unlock()
+	resourceOperations := []string{}
+	if state.options.FileOperations {
+		resourceOperations = []string{"create", "rename", "delete"}
+	}
 	return map[string]any{
 		"processId":             nil,
 		"clientInfo":            map[string]any{"name": "adOmnia IDE"},
@@ -26,7 +30,7 @@ func initializeParams(state *lspSession) map[string]any {
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
 			"workspace": map[string]any{
 				"applyEdit": true, "configuration": true, "workspaceFolders": true,
-				"workspaceEdit": map[string]any{"documentChanges": true, "resourceOperations": []string{}},
+				"workspaceEdit": map[string]any{"documentChanges": true, "resourceOperations": resourceOperations},
 				"symbol":        map[string]any{"dynamicRegistration": false},
 			},
 			"window": map[string]any{"workDoneProgress": true, "showMessage": map[string]any{}},

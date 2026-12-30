@@ -25,6 +25,7 @@ var languageToolMethods = []string{
 	"DetectWebProject",
 	// External Libraries: what the project uses, read from the environment of the server.
 	"JavaLibraries", "JavaLibrarySource", "PythonLibraries", "PythonLibrarySource", "NativeLibraries", "NativeLibrarySource",
+	"BloodLibraries", "BloodLibrarySource",
 }
 
 var languageTools = func() map[string]bool {

@@ -194,6 +194,12 @@ func TestRenameAndFormatProduceAPreview(t *testing.T) {
 		t.Fatalf("target = %+v, %v", target, err)
 	}
 
+	h.server.answer("textDocument/prepareRename", lspRange(2, 5, 2, 9)) // JDT LS answers with a plain range
+	target, err = h.manager.PrepareRename(context.Background(), h.session.ID, id, 3, 6)
+	if err != nil || target.Placeholder != "main" || target.Range.StartColumn != 6 {
+		t.Fatalf("plain range target = %+v, %v", target, err)
+	}
+
 	if _, err := h.manager.Rename(context.Background(), h.session.ID, id, 3, 6, "  "); err == nil {
 		t.Fatal("an empty name was accepted")
 	}
@@ -232,7 +238,22 @@ func TestWorkspaceChangeRejectsUnsafeEdits(t *testing.T) {
 	}
 	rename := jsonv1.RawMessage(`{"kind":"rename","oldUri":"a","newUri":"b"}`)
 	if _, err := h.manager.workspaceChange(h.state, "x", lsp.WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{rename}}); err == nil {
-		t.Fatal("a rename operation was accepted")
+		t.Fatal("a rename outside the project was accepted")
+	}
+	writeFixtureFile(t, h.root, "old.go", "package old\n")
+	oldURI, takenURI := lsp.FileURI(filepath.Join(h.root, "old.go")), lsp.FileURI(filepath.Join(h.root, "exists.go"))
+	moveTo := func(uri string) (WorkspaceChange, error) {
+		return h.manager.workspaceChange(h.state, "move", lsp.WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{
+			jsonv1.RawMessage(`{"kind":"rename","oldUri":"` + oldURI + `","newUri":"` + uri + `"}`),
+			jsonv1.RawMessage(`{"textDocument":{"uri":"` + uri + `"},"edits":[{"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":11}},"newText":"new"}]}`),
+		}})
+	}
+	if _, err := moveTo(takenURI); err == nil {
+		t.Fatal("a rename over an existing file was accepted")
+	}
+	moved, err := moveTo(lsp.FileURI(filepath.Join(h.root, "new.go")))
+	if err != nil || len(moved.Files) != 1 || moved.Files[0].RelativePath != "old.go" || moved.Files[0].RenamedTo != "new.go" || moved.Files[0].NewContent != "package new\n" {
+		t.Fatalf("file rename = %+v, %v", moved, err)
 	}
 	fresh := lsp.FileURI(filepath.Join(h.root, "fresh.go"))
 	created := jsonv1.RawMessage(`{"kind":"create","uri":"` + fresh + `"}`)

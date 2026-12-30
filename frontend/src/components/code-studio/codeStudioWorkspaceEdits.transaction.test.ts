@@ -6,15 +6,19 @@ const codeStudio = vi.hoisted(() => ({
     documents: [] as Array<{ document: { id: string; relativePath: string; sessionId: string }; buffer: string }>,
     updateDocument: vi.fn(),
     ensureDocumentLoaded: vi.fn(),
+    activeDocumentBySession: {} as Record<string, string>,
+    closeDocument: vi.fn(),
+    selectDocument: vi.fn(),
+    loadDirectory: vi.fn(),
   },
   setState: vi.fn(),
 }))
 const lsp = vi.hoisted(() => ({ setState: vi.fn() }))
-const api = vi.hoisted(() => ({ createGoIDEFiles: vi.fn() }))
+const api = vi.hoisted(() => ({ createGoIDEFiles: vi.fn(), moveGoIDEPath: vi.fn() }))
 
 vi.mock('@/lib/monacoRef', () => ({ monaco: {}, isMonacoLoaded: () => false }))
 vi.mock('@/lib/code-studio-lsp-api', () => ({}))
-vi.mock('@/lib/code-studio-api', () => ({ createGoIDEFiles: api.createGoIDEFiles }))
+vi.mock('@/lib/code-studio-api', () => ({ createGoIDEFiles: api.createGoIDEFiles, moveGoIDEPath: api.moveGoIDEPath }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: { getState: () => codeStudio.state, setState: codeStudio.setState } }))
 vi.mock('@/stores/codeStudioLsp', () => ({ useCodeStudioLspStore: { setState: lsp.setState } }))
 vi.mock('./codeStudioEditorRegistry', () => ({ activeCodeStudioEditor: () => undefined }))
@@ -114,6 +118,44 @@ describe('multi-file refactoring is all or nothing', () => {
     await applyCodeStudioWorkspaceChange(renameChange(), true)
     expect(codeStudio.state.updateDocument).not.toHaveBeenCalled()
     expect(lastError()).toContain('c.go already exists')
+  })
+
+  describe('when a file is renamed too', () => {
+    const publicClass = () => ({ label: 'Rename to Client', files: [
+      { relativePath: 'm/Customer.java', renamedTo: 'm/Client.java', edits: [edit(1, 7, 15, 'Client')], newContent: 'class Client {}\n' },
+      { relativePath: 'm/Use.java', edits: [edit(1, 1, 9, 'Client')], newContent: 'Client c;\n' },
+    ] }) as unknown as GoIDEWorkspaceChange
+    const buffers = { 'm/Customer.java': 'class Customer {}\n', 'm/Use.java': 'Customer c;\n', 'm/Client.java': 'class Customer {}\n' }
+
+    it('moves the file, reopens it with the new text and closes the old tab', async () => {
+      loadBuffers(buffers)
+      codeStudio.state.activeDocumentBySession = { s1: 'doc-m/Customer.java' }
+      await applyCodeStudioWorkspaceChange(publicClass(), true)
+      expect(api.moveGoIDEPath.mock.calls).toEqual([['s1', 'm/Customer.java', 'm/Client.java']])
+      expect(codeStudio.state.documents.find((item) => item.document.relativePath === 'm/Client.java')?.buffer).toBe('class Client {}\n')
+      expect(codeStudio.state.documents.find((item) => item.document.relativePath === 'm/Use.java')?.buffer).toBe('Client c;\n')
+      expect(codeStudio.state.closeDocument.mock.calls).toEqual([['doc-m/Customer.java']])
+      expect(codeStudio.state.selectDocument).toHaveBeenCalledWith('doc-m/Client.java')
+      expect(codeStudio.state.loadDirectory).toHaveBeenCalledWith('m')
+      expect(useWorkspaceHistory.getState().sessions.s1).toBeUndefined()
+    })
+
+    it('changes no buffer when the file cannot be moved', async () => {
+      loadBuffers(buffers)
+      api.moveGoIDEPath.mockRejectedValueOnce(new Error('Client.java already exists'))
+      await applyCodeStudioWorkspaceChange(publicClass(), true)
+      expect(codeStudio.state.updateDocument).not.toHaveBeenCalled()
+      expect(codeStudio.state.closeDocument).not.toHaveBeenCalled()
+      expect(lastError()).toContain('already exists')
+    })
+
+    it('keeps the old tab, with the new text, when the new path does not open', async () => {
+      loadBuffers({ ...buffers, 'm/Client.java': null })
+      await applyCodeStudioWorkspaceChange(publicClass(), true)
+      expect(codeStudio.state.closeDocument).not.toHaveBeenCalled()
+      expect(codeStudio.state.documents.find((item) => item.document.relativePath === 'm/Customer.java')?.buffer).toBe('class Client {}\n')
+      expect(lastError()).toContain('renamed on disk')
+    })
   })
 
   it('records a text-only change and restores every buffer together', async () => {

@@ -65,40 +65,58 @@ type WorkspaceEdit struct {
 	DocumentChanges []jsonv1.RawMessage   `json:"documentChanges,omitempty"`
 }
 
-// Normalize unisce `changes` e `documentChanges` in una mappa URI → edit e restituisce i file da creare.
-// Sono accettate solo creazioni di file nuovi (es. "Extract declarations to new file"):
-// rename e delete di file sono rifiutati, come le creazioni che sovrascriverebbero.
-func (w WorkspaceEdit) Normalize() (map[string][]TextEdit, []string, bool) {
-	result := make(map[string][]TextEdit, len(w.Changes))
+// Normalize unisce `changes` e `documentChanges` in una mappa URI → edit, con i file da creare e quelli da
+// rinominare (vecchio URI → nuovo). Gli edit restano sul vecchio URI anche quando il server li indirizza al nuovo.
+// Delete, sovrascritture e rename incompleti sono rifiutati.
+func (w WorkspaceEdit) Normalize() (changes map[string][]TextEdit, created []string, renamed map[string]string, ok bool) {
+	changes = make(map[string][]TextEdit, len(w.Changes))
 	for uri, edits := range w.Changes {
-		result[uri] = append(result[uri], edits...)
+		changes[uri] = append(changes[uri], edits...)
 	}
-	var created []string
+	renamed = map[string]string{}
+	previous := map[string]string{} // new URI → old URI
 	for _, raw := range w.DocumentChanges {
-		var operation struct {
-			Kind    string `json:"kind"`
-			URI     string `json:"uri"`
-			Options struct {
-				Overwrite bool `json:"overwrite"`
-			} `json:"options"`
-		}
+		var operation fileOperation
 		if json.Unmarshal(raw, &operation) == nil && operation.Kind != "" {
-			if operation.Kind != "create" || operation.URI == "" || operation.Options.Overwrite {
-				return nil, nil, false
+			uri := operation.URI
+			switch {
+			case operation.Options.Overwrite:
+				return nil, nil, nil, false
+			case operation.Kind == "create" && uri != "":
+				created = append(created, uri)
+			case operation.Kind == "rename" && operation.OldURI != "" && operation.NewURI != "" && previous[operation.OldURI] == "":
+				uri = operation.OldURI
+				renamed[uri] = operation.NewURI
+				previous[operation.NewURI] = uri
+			default:
+				return nil, nil, nil, false
 			}
-			created = append(created, operation.URI)
-			if _, ok := result[operation.URI]; !ok {
-				result[operation.URI] = nil
+			if _, present := changes[uri]; !present {
+				changes[uri] = nil
 			}
 			continue
 		}
 		var edit TextDocumentEdit
 		if err := json.Unmarshal(raw, &edit); err != nil {
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
-		result[edit.TextDocument.URI] = append(result[edit.TextDocument.URI], edit.Edits...)
+		uri := edit.TextDocument.URI
+		if old := previous[uri]; old != "" {
+			uri = old
+		}
+		changes[uri] = append(changes[uri], edit.Edits...)
 	}
-	return result, created, true
+	return changes, created, renamed, true
+}
+
+type fileOperation struct {
+	Kind    string `json:"kind"`
+	URI     string `json:"uri"`
+	OldURI  string `json:"oldUri"`
+	NewURI  string `json:"newUri"`
+	Options struct {
+		Overwrite bool `json:"overwrite"`
+	} `json:"options"`
 }
 
 type Diagnostic struct {
@@ -204,9 +222,13 @@ type CodeAction struct {
 	Data        jsonv1.RawMessage        `json:"data,omitempty"`
 }
 
+// PrepareRenameResult holds both answers a server can give: a plain range (JDT LS: start and end at the top
+// level) or a range with its placeholder (gopls).
 type PrepareRenameResult struct {
-	Range       Range  `json:"range"`
-	Placeholder string `json:"placeholder"`
+	Range       Range     `json:"range"`
+	Placeholder string    `json:"placeholder"`
+	Start       *Position `json:"start,omitempty"`
+	End         *Position `json:"end,omitempty"`
 }
 
 type ApplyWorkspaceEditParams struct {

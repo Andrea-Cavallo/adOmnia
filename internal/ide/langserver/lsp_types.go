@@ -164,6 +164,8 @@ type FileChange struct {
 	OriginalContent string `json:"originalContent,omitempty"`
 	// Created indica un file nuovo: va creato su disco, non esiste un buffer da modificare.
 	Created bool `json:"created,omitzero"`
+	// RenamedTo is the new project-relative path when the change also renames the file (Java: the file of a public class).
+	RenamedTo string `json:"renamedTo,omitempty"`
 }
 
 type WorkspaceChange struct {

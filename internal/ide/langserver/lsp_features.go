@@ -162,10 +162,13 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 		return nil, err
 	}
 	locations := decodeLocations(raw)
+	state, _ := m.forDocument(sessionID, documentID)
+	if fallback := state.options.DefinitionFallback; len(locations) == 0 && kind == "definition" && fallback != nil {
+		locations = fallback(ctx, document.text, lspPosition(line, column))
+	}
 	if len(locations) > maxLocationResults {
 		locations = locations[:maxLocationResults]
 	}
-	state, _ := m.forDocument(sessionID, documentID)
 	result := m.editorLocations(state, locations)
 	if kind == "references" {
 		classifyUsages(m.languages, result, func(location EditorLocation) string { return m.documentText(state, location.URI, location.Path) })
@@ -343,48 +346,6 @@ func (m *LSPManager) readyServers(sessionID SessionID) []readyServer {
 	return result
 }
 
-// PrepareRename verifica che il simbolo sia rinominabile e restituisce il nome corrente.
-func (m *LSPManager) PrepareRename(ctx context.Context, sessionID SessionID, documentID DocumentID, line, column int) (RenameTarget, error) {
-	document, process, err := m.snapshot(sessionID, documentID)
-	if err != nil {
-		return RenameTarget{}, err
-	}
-	ctx, cancel := withRequestTimeout(ctx)
-	defer cancel()
-	var result *lsp.PrepareRenameResult
-	if err := process.conn.Call(ctx, "textDocument/prepareRename", positionParams(document, line, column), &result); err != nil {
-		return RenameTarget{}, err
-	}
-	if result == nil {
-		return RenameTarget{}, fmt.Errorf("no renameable symbol at this position")
-	}
-	return RenameTarget{Version: document.version, Range: editorRange(result.Range), Placeholder: result.Placeholder}, nil
-}
-
-// Rename calcola il rename semantico come anteprima; nessun file viene scritto.
-func (m *LSPManager) Rename(ctx context.Context, sessionID SessionID, documentID DocumentID, line, column int, newName string) (WorkspaceChange, error) {
-	newName = strings.TrimSpace(newName)
-	if newName == "" {
-		return WorkspaceChange{}, fmt.Errorf("the new name cannot be empty")
-	}
-	document, process, err := m.snapshot(sessionID, documentID)
-	if err != nil {
-		return WorkspaceChange{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*defaultRequestTimeout)
-	defer cancel()
-	params := map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}, "position": lspPosition(line, column), "newName": newName}
-	var edit *lsp.WorkspaceEdit
-	if err := process.conn.Call(ctx, "textDocument/rename", params, &edit); err != nil {
-		return WorkspaceChange{}, err
-	}
-	if edit == nil {
-		return WorkspaceChange{Label: "Rename", Files: []FileChange{}}, nil
-	}
-	state, _ := m.forDocument(sessionID, documentID)
-	return m.workspaceChange(state, "Rename to "+newName, *edit)
-}
-
 // Format restituisce gli edit di formattazione gopls/gofmt per il buffer corrente.
 func (m *LSPManager) Format(ctx context.Context, sessionID SessionID, documentID DocumentID) ([]EditorTextEdit, int, error) {
 	document, process, err := m.snapshot(sessionID, documentID)
@@ -559,12 +520,16 @@ func (m *LSPManager) executeCommand(ctx context.Context, state *lspSession, proc
 	state.mu.Unlock()
 	merged := lsp.WorkspaceEdit{Changes: map[string][]lsp.TextEdit{}}
 	for _, edit := range collected {
-		changes, created, ok := edit.Normalize()
+		changes, created, renamed, ok := edit.Normalize()
 		if !ok {
-			return WorkspaceChange{}, fmt.Errorf("the action requires unsupported file operations (renaming or deleting files)")
+			return WorkspaceChange{}, fmt.Errorf("the action requires unsupported file operations (deleting or overwriting files)")
 		}
 		for _, uri := range created {
 			operation, _ := jsonutil.Marshal(map[string]string{"kind": "create", "uri": uri})
+			merged.DocumentChanges = append(merged.DocumentChanges, operation)
+		}
+		for from, to := range renamed {
+			operation, _ := jsonutil.Marshal(map[string]string{"kind": "rename", "oldUri": from, "newUri": to})
 			merged.DocumentChanges = append(merged.DocumentChanges, operation)
 		}
 		for uri, edits := range changes {
@@ -589,9 +554,9 @@ func (m *LSPManager) overlappingDiagnostics(state *lspSession, uri string, reque
 
 // workspaceChange applica in memoria gli edit a buffer sincronizzati o file su disco, confinati al progetto.
 func (m *LSPManager) workspaceChange(state *lspSession, label string, edit lsp.WorkspaceEdit) (WorkspaceChange, error) {
-	changes, created, ok := edit.Normalize()
+	changes, created, renamed, ok := edit.Normalize()
 	if !ok {
-		return WorkspaceChange{}, fmt.Errorf("the change requires unsupported file operations (renaming or deleting files)")
+		return WorkspaceChange{}, fmt.Errorf("the change requires unsupported file operations (deleting or overwriting files)")
 	}
 	result := WorkspaceChange{Label: label, Files: make([]FileChange, 0, len(changes))}
 	for uri, edits := range changes {
@@ -604,6 +569,10 @@ func (m *LSPManager) workspaceChange(state *lspSession, label string, edit lsp.W
 		if _, err := os.Lstat(path); isNew && err == nil {
 			return WorkspaceChange{}, fmt.Errorf("%s already exists: the change does not overwrite it", relative)
 		}
+		renamedTo, err := renameTarget(state.root, path, renamed[uri])
+		if err != nil {
+			return WorkspaceChange{}, err
+		}
 		text := ""
 		if !isNew {
 			text = m.documentText(state, uri, path)
@@ -615,7 +584,7 @@ func (m *LSPManager) workspaceChange(state *lspSession, label string, edit lsp.W
 		state.mu.Lock()
 		documentID := state.documentIDFor(uri)
 		state.mu.Unlock()
-		result.Files = append(result.Files, FileChange{URI: uri, Path: path, RelativePath: relative, DocumentID: documentID, Edits: editorEdits(edits), NewContent: updated, OriginalContent: text, Created: isNew})
+		result.Files = append(result.Files, FileChange{URI: uri, Path: path, RelativePath: relative, DocumentID: documentID, Edits: editorEdits(edits), NewContent: updated, OriginalContent: text, Created: isNew, RenamedTo: renamedTo})
 	}
 	sort.Slice(result.Files, func(left, right int) bool { return result.Files[left].RelativePath < result.Files[right].RelativePath })
 	return result, nil

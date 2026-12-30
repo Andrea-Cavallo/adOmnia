@@ -69,7 +69,7 @@ func TestSubbWorkspaceEditNormalize(t *testing.T) {
 			jsonv1.RawMessage(`{"kind":"create","uri":"file:///new.go"}`),
 		},
 	}
-	changes, created, ok := edit.Normalize()
+	changes, created, _, ok := edit.Normalize()
 	if !ok {
 		t.Fatal("valid edit must normalize")
 	}
@@ -81,12 +81,13 @@ func TestSubbWorkspaceEditNormalize(t *testing.T) {
 	}
 	for _, bad := range []string{
 		`{"kind":"rename","uri":"file:///x"}`,
+		`{"kind":"rename","oldUri":"file:///x","newUri":"file:///y","options":{"overwrite":true}}`,
 		`{"kind":"delete","uri":"file:///x"}`,
 		`{"kind":"create","uri":""}`,
 		`{"kind":"create","uri":"file:///x","options":{"overwrite":true}}`,
 		`"not-an-object"`,
 	} {
-		if _, _, ok := (WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{jsonv1.RawMessage(bad)}}).Normalize(); ok {
+		if _, _, _, ok := (WorkspaceEdit{DocumentChanges: []jsonv1.RawMessage{jsonv1.RawMessage(bad)}}).Normalize(); ok {
 			t.Fatalf("invalid documentChange accepted: %s", bad)
 		}
 	}
