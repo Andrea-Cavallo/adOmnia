@@ -6,14 +6,15 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-## [1.0.42] — Unreleased
+## [1.0.42] — 2026-12-30
 
-- **Request rename stays in sync.** Renaming a saved request updates its name in the collection tree, open request and performance tabs, and detached windows, while preserving unsaved request edits.
-- **Release preparation.** Application manifests, npm lockfiles and Wails metadata are aligned to `1.0.42` on `develop`.
-- **Java class rename in Code Studio.** Renaming a public class also renames its file, the dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
-- **Blood libraries in Code Studio.** External Libraries lists the packages of `package.lock` with their source; Ctrl+click opens dependencies, the standard library and the reference of `derive`.
+- **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
+- **Blood libraries in Code Studio.** External Libraries lists the packages of your project and the standard library. Ctrl+click opens dependencies, the standard library and the reference of `derive`.
+- **Request names stay in sync.** Renaming a request from the tree or from its tab updates the tree, every open tab and detached windows. Unsaved edits stay unsaved.
+- **Calmer Hub.** A cleaner page with new module artwork that reads well on White, Anthracite and Dark, a compact sidebar, and the headline translated in Italian, Chinese, Japanese and Russian.
+- **Safer Java rename.** A rename right after an edit waits until the language server has read it, so the preview is never computed on old text.
 
-Draft notes: [docs/releases/v1.0.42.md](docs/releases/v1.0.42.md). No release tag or publication has been created as part of this preparation.
+Full notes: [docs/releases/v1.0.42.md](docs/releases/v1.0.42.md).
 
 ## [1.0.41] — 2026-12-29
 

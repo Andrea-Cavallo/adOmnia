@@ -163,18 +163,14 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.41
+## What's new in v1.0.42
 
-- **Agent Workspace.** Run up to eight coding agents on one project, each with its own terminal, folder, model and permissions. Sessions keep their agents, history, open requests and environment, and you follow every tool call an agent makes.
-- **Guided MCP setup.** Settings → Agents finds the MCP clients on your computer and connects the ones you choose. Agent CLIs that allow it are connected to `adomnia mcp` for that session only.
-- **AI Studio.** Saved requests and connections, an agent mode that asks before acting, and a stress runner.
-- **New protocol clients.** GraphQL over HTTP and WebSocket, Socket.IO, and Kafka with a schema registry.
-- **Load tests with k6**, OpenAPI sync, a headless CLI with a GitHub Action report, and secret providers backed by the Vault.
-- **Database Studio query tabs** and **live Git activity** with overlap warnings.
-- **Faster Code Studio on large projects.** Go to File covers 100,000 files and answers as you type, files of about 1 MB open faster, and text files over 16 MB open read-only.
-- **Glass theme.** Midnight blue with translucent panels in Code Studio.
+- **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
+- **Blood libraries in Code Studio.** External Libraries lists the packages of your project and the standard library. Ctrl+click opens dependencies, the standard library and the reference of `derive`.
+- **Request names stay in sync.** Renaming a request from the tree or from its tab updates the tree, every open tab and detached windows. Unsaved edits stay unsaved.
+- **Calmer Hub.** A cleaner page with new module artwork that reads well on White, Anthracite and Dark, a compact sidebar, and the headline translated in Italian, Chinese, Japanese and Russian.
 
-[Read the full v1.0.41 release notes](docs/releases/v1.0.41.md).
+[Read the full v1.0.42 release notes](docs/releases/v1.0.42.md).
 
 ## Install
 
