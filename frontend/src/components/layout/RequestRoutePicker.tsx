@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { MonitorUp } from 'lucide-react'
+import { ChevronUp, Monitor } from 'lucide-react'
 import { CodeStudioRemoteSSHDialog } from '@/components/code-studio/CodeStudioRemoteSSHDialog'
 import { subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
 import { useUiTranslation } from '@/lib/uiI18n'
@@ -20,14 +20,17 @@ export function RequestRoutePicker() {
   return (
     <div className={`flex items-center gap-1 ${lost ? 'text-error' : route ? 'text-accent' : 'text-text-3'}`}
       title={tr('API requests, load tests, brokers and network tools start from here. On a server, localhost is the server.')}>
-      <MonitorUp size={11} aria-hidden="true" />
+      <div className="relative flex min-w-0 items-center rounded-lg border border-border-2 bg-surface-1 shadow-sm hover:bg-surface-3 focus-within:ring-1 focus-within:ring-accent">
+      <Monitor size={14} aria-hidden="true" className={`pointer-events-none absolute left-2.5 ${lost ? 'text-error' : route ? 'text-accent' : 'text-success'}`} />
       <select value={route} onChange={(event) => choose(event.target.value)} aria-label={tr('Requests start from')}
-        className="h-5 max-w-56 cursor-pointer truncate rounded border-0 bg-surface-1 px-1 text-[10px] hover:bg-surface-3" style={{ color: 'inherit' }}>
+        className="h-6 max-w-56 cursor-pointer appearance-none truncate rounded-lg border-0 bg-transparent pl-8 pr-7 font-mono text-[11px] text-text-1">
         <option value="">{tr('Requests: this computer')}</option>
         {route && !statuses[route] && <option value={route}>SSH</option>}
         {ready.map((status) => <option key={status.connectionId} value={status.connectionId}>SSH · {status.label}</option>)}
         <option value={CONNECT}>{tr('Connect to an SSH host…')}</option>
       </select>
+      <ChevronUp size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-text-2" />
+      </div>
       {lost && <button type="button" disabled={busy} onClick={() => void reconnect(route)} className="rounded px-1 underline hover:bg-surface-3 disabled:opacity-50">{tr('Reconnect to the server')}</button>}
     </div>
   )
