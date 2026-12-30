@@ -13,6 +13,7 @@ import { Prompt } from '@/components/ui/prompt'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
+import { renameRequest } from '@/lib/renameRequest'
 import { prefetchWorkspace } from '@/lib/workspacePrefetch'
 import { useWorkspaceHydration, useWorkspaceHydrationShell } from '@/hooks/useWorkspaceHydration'
 import { WorkspaceSidebarSkeleton } from '@/components/layout/WorkspaceHydrationShell'
@@ -37,7 +38,6 @@ export function Sidebar() {
   const deleteCollection = useCollectionsStore((s) => s.deleteCollection)
   const deleteNode = useCollectionsStore((s) => s.deleteNode)
   const renameCollection = useCollectionsStore((s) => s.renameCollection)
-  const renameNode = useCollectionsStore((s) => s.renameNode)
   const addFolder = useCollectionsStore((s) => s.addFolder)
   const addRequest = useCollectionsStore((s) => s.addRequest)
   const addQuickRequest = useCollectionsStore((s) => s.addQuickRequest)
@@ -47,7 +47,6 @@ export function Sidebar() {
   const duplicateNode = useCollectionsStore((s) => s.duplicateNode)
   const openTab = useTabsStore((s) => s.openTab)
   const closeRequestTabs = useTabsStore((s) => s.closeRequestTabs)
-  const renameRequestTabs = useTabsStore((s) => s.renameRequestTabs)
   const activeTabId = useTabsStore((s) => s.activeTabId)
   const tabs = useTabsStore((s) => s.tabs)
   const activateWorkspace = useTabsStore((s) => s.activateWorkspace)
@@ -118,11 +117,6 @@ export function Sidebar() {
     closeRequestTabs(nodeId)
   }
 
-  const handleRenameNode = (collectionId: string, nodeId: string, name: string) => {
-    renameNode(collectionId, nodeId, name)
-    renameRequestTabs(nodeId, name)
-  }
-
   return (
     <aside data-workspace-sidebar data-api-rail={activeRail} className="h-full min-h-0 w-full flex-shrink-0 bg-surface-0 border-r border-border-1 flex flex-col">
       <div data-sidebar-context className="flex h-10 flex-shrink-0 items-center gap-1 border-b border-border-1 bg-surface-1/55 px-2 py-1.5">
@@ -155,7 +149,7 @@ export function Sidebar() {
         onDeleteNode={handleDeleteNode}
         onAddCollection={() => setShowAddCollection(true)}
         onRenameCollection={renameCollection}
-        onRenameNode={handleRenameNode}
+        onRenameNode={(collectionId, nodeId, name) => renameRequest(nodeId, name, collectionId)}
         onAddFolder={(collectionId, parentId, name) => addFolder(collectionId, parentId, name)}
         onDuplicateRequest={handleDuplicateRequest}
         onDuplicateNode={duplicateNode}
