@@ -45,7 +45,11 @@ func (s *Service) StartDependencyAction(request DependencyActionRequest) (Execut
 	if err != nil {
 		return Execution{}, err
 	}
+	target := s.runTarget(session, nil)
 	binary, err := s.toolchain.GoBinary(session.ID)
+	if err != nil && target != nil {
+		binary, err = "go", nil // nella distro conta il go del suo PATH
+	}
 	if err != nil {
 		return Execution{}, errors.New("go unavailable: detect or configure the toolchain before changing dependencies")
 	}
@@ -53,10 +57,14 @@ func (s *Service) StartDependencyAction(request DependencyActionRequest) (Execut
 	if err != nil {
 		return Execution{}, err
 	}
-	return s.processes.Start(CommandSpec{
+	spec, err := applyRemote(session, RunRequest{Remote: target}, CommandSpec{
 		SessionID: session.ID, Kind: "dependency", Executable: binary, Arguments: arguments,
 		WorkingDirectory: state.ModuleDirectory, Environment: environment, DisplayCommand: displayCommand("go", arguments),
 	})
+	if err != nil {
+		return Execution{}, err
+	}
+	return s.processes.Start(spec)
 }
 
 func (s *Service) executionEnvironment(id SessionID, languageID string, overrides map[string]string) ([]string, error) {
@@ -167,6 +175,7 @@ func (s *Service) StartRun(request RunRequest) (Execution, error) {
 	if request.Remote != nil && s.refuseRunTargets.Load() {
 		return Execution{}, fmt.Errorf("this configuration runs on %s: in a Remote SSH session choose \"This server\" in its Run target", request.Remote.Label())
 	}
+	request.Remote = s.runTarget(session, request.Remote)
 	request.Environment = s.withSharedEnvironment(request.Environment)
 	kind := strings.ToLower(strings.TrimSpace(request.Kind))
 	switch kind {
