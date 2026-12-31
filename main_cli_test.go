@@ -45,7 +45,7 @@ func TestRunCLIVersionAndHelp(t *testing.T) {
 	if code := runCLI([]string{"--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("help code = %d, stderr %q", code, stderr.String())
 	}
-	for _, want := range []string{"adomnia run", "adomnia openapi check", "adomnia mcp"} {
+	for _, want := range []string{"adomnia run", "adomnia openapi check", "adomnia mcp", "adomnia <folder>"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help output lost %q: %q", want, stdout.String())
 		}

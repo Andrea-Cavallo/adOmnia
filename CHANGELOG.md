@@ -8,7 +8,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 - **`adomnia` command in WSL and Git Bash.** The Windows installer now installs `bin\adomnia` (a POSIX launcher) and `bin\adomnia.cmd` and adds `bin` to the user `Path`, so `adomnia` works in cmd, PowerShell, WSL and Git Bash (the VS Code `bin\code` pattern). In WSL, arguments that name a path in the distribution are rewritten to the `\\wsl.localhost\<distro>\...` form, so the app runs that project's tools inside the distribution. Scoop installs the same launcher next to its shims.
 - **Full CLI through `adomnia.exe`.** The desktop executable now routes every `cmd/adomnia` subcommand: `openapi`, `version` and `help` join `run`, `lint`, `stress` and `mcp`, so the launcher exposes the same commands as the standalone CLI. The OpenAPI commands moved to `internal/adomniacli`, shared by both binaries.
-- **`install.ps1` installs the command too.** The script now writes `bin\adomnia` and `bin\adomnia.cmd` next to `adomnia.exe` and adds `bin` to the user `Path`, like the NSIS installer and scoop.
+- **`install.ps1` installs the command too.** The script now writes `bin\\adomnia` and `bin\\adomnia.cmd` next to `adomnia.exe` and adds `bin` to the user `Path`, like the NSIS installer and scoop.
+- **`adomnia <folder>` opens the project.** The command opens that folder as a project in Code Studio and switches the window to it; in WSL and Git Bash, `adomnia .` opens the current folder. The app is single instance — one window, one workspace — so a second `adomnia <folder>` switches the running app to the new folder instead of opening a second window like VS Code's `code`.
 
 ## [1.0.42] — 2026-12-30
 

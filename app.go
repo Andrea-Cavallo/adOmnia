@@ -20,6 +20,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/dropfiles"
 	"github.com/Andrea-Cavallo/adOmnia/internal/httpexec"
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/launchfolder"
 	"github.com/Andrea-Cavallo/adOmnia/internal/nettools"
 	"github.com/Andrea-Cavallo/adOmnia/internal/panelwindow"
 	"github.com/Andrea-Cavallo/adOmnia/internal/perf"
@@ -48,12 +49,13 @@ type App struct {
 	panelWindows   *panelwindow.Manager
 	mcpClient      *MCPClient
 	agentMode      *AgentMode
+	launchFolder   *launchfolder.Store
 	startupStages  map[string]any
 	shutdownOnce   sync.Once
 }
 
 func NewApp() *App {
-	return &App{}
+	return &App{launchFolder: &launchfolder.Store{}}
 }
 
 // AttachDesktop gives the binding service access to the Wails v3 application.
@@ -238,6 +240,14 @@ func (a *App) ReadDroppedFiles(paths []string) (string, error) {
 		return "", fmt.Errorf("failed to serialize dropped files: %w", err)
 	}
 	return string(out), nil
+}
+
+// ConsumeLaunchFolder returns the project folder the process was launched
+// with (adomnia <folder>) and clears it; the frontend calls it once when it
+// mounts. A later launch reaches the running window as the adomnia:open-folder
+// event instead.
+func (a *App) ConsumeLaunchFolder() string {
+	return a.launchFolder.Consume()
 }
 
 func (a *App) CompareFolders(left, right string, maxFileMB int64) (string, error) {

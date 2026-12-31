@@ -119,7 +119,7 @@ Available artifact groups:
 
 - Installs for your Windows account only, in `%LOCALAPPDATA%\Programs\adOmnia`: no administrator rights, no UAC prompt.
 - Adds a Start menu shortcut and, if you keep the option, a desktop shortcut.
-- Adds the `adomnia` command to your user `Path` (`%LOCALAPPDATA%\Programs\adOmnia\bin`), for cmd, PowerShell, WSL and Git Bash. In WSL and Git Bash, `adomnia .` opens the current folder in the app; in WSL, path arguments are converted so the project's tools run inside the distribution (see [CODE-STUDIO.md](CODE-STUDIO.md)). Open a new terminal after installing.
+- Adds the `adomnia` command to your user `Path` (`%LOCALAPPDATA%\Programs\adOmnia\bin`), for cmd, PowerShell, WSL and Git Bash. `adomnia <folder>` opens the folder as a project in the app — or switches the running app to it, since adOmnia has a single window; in WSL and Git Bash, `adomnia .` opens the current folder. In WSL, path arguments are converted so the project's tools run inside the distribution (see [CODE-STUDIO.md](CODE-STUDIO.md)). Open a new terminal after installing.
 - Registers adOmnia in **Settings → Apps → Installed apps**, with its version and an uninstaller.
 - Running a newer setup over an installed copy upgrades it. Workspaces, collections and settings are kept.
 - If the Microsoft Edge WebView2 Runtime is missing, the installer says so and offers Microsoft's download page.

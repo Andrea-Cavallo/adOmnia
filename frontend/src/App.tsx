@@ -19,6 +19,7 @@ import { useAppInit } from '@/hooks/useAppInit'
 import { useAppearance } from '@/hooks/useAppearance'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { useFileDrop } from '@/hooks/useFileDrop'
+import { useLaunchFolder } from '@/hooks/useLaunchFolder'
 import { useSettingsStore } from '@/stores/settings'
 import { useWorkspaceHydration, useWorkspaceHydrationShell } from '@/hooks/useWorkspaceHydration'
 import { markStartup, reportStartupPerformance } from '@/lib/startupPerformance'
@@ -69,6 +70,7 @@ function App() {
   const addDevLog = useDevLogsStore((s) => s.addEntry)
   useAppearance()
   useKeyboardShortcuts({ setCommandPaletteOpen, setHelpOpen })
+  useLaunchFolder()
 
   const appRootRef = useRef<HTMLDivElement>(null)
 
