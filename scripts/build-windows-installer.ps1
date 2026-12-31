@@ -32,12 +32,23 @@ if (-not $makensis) {
 if (-not $makensis) { throw 'NSIS is not installed: run "winget install NSIS.NSIS" or "choco install nsis".' }
 
 $script = Join-Path $PSScriptRoot '..\build\windows\installer\adomnia.nsi'
+$shimDir = Join-Path $PSScriptRoot '..\build\windows\launchers'
+$adomniaShim = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia')).Path
+$adomniaCmd = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia.cmd')).Path
+# The extension-less launcher backs `adomnia` in WSL and Git Bash and must keep LF
+# endings: a CRLF copy dies on its own shebang. The cmd forwarder wants CRLF.
+if ([IO.File]::ReadAllText($adomniaShim).Contains("`r")) {
+    throw 'build\windows\launchers\adomnia must use LF line endings (check .gitattributes).'
+}
+if (-not [IO.File]::ReadAllText($adomniaCmd).Contains("`r")) {
+    throw 'build\windows\launchers\adomnia.cmd must use CRLF line endings (check .gitattributes).'
+}
 $rgDir = Join-Path $PSScriptRoot '..\build\rg\windows'
 $rgExe = Join-Path $rgDir 'rg.exe'
 if (-not (Test-Path -LiteralPath $rgExe)) {
     try { & node (Join-Path $PSScriptRoot 'fetch-ripgrep.mjs') } catch { Write-Warning "ripgrep not staged: $_" }
 }
-$defines = @("-DVERSION=$normalized", "-DVI_VERSION=$viVersion", "-DAPP_EXE=$exe", "-DOUTFILE=$outFile")
+$defines = @("-DVERSION=$normalized", "-DVI_VERSION=$viVersion", "-DAPP_EXE=$exe", "-DOUTFILE=$outFile", "-DADOMNIA_SHIM=$adomniaShim", "-DADOMNIA_CMD=$adomniaCmd")
 if (Test-Path -LiteralPath $rgExe) {
     $defines += "-DRG_EXE=$((Resolve-Path -LiteralPath $rgExe).Path)"
     $defines += "-DRG_LICENSE_DIR=$((Resolve-Path -LiteralPath $rgDir).Path)"

@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **`adomnia` command in WSL and Git Bash.** The Windows installer now installs `bin\adomnia` (a POSIX launcher) and `bin\adomnia.cmd` and adds `bin` to the user `Path`, so `adomnia` works in cmd, PowerShell, WSL and Git Bash (the VS Code `bin\code` pattern). In WSL, arguments that name a path in the distribution are rewritten to the `\\wsl.localhost\<distro>\...` form, so the app runs that project's tools inside the distribution. Scoop installs the same launcher next to its shims.
+
 ## [1.0.42] — 2026-12-30
 
 - **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
