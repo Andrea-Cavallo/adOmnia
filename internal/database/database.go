@@ -336,7 +336,7 @@ func runSQLQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse, e
 	ctx, cancel := context.WithTimeout(parent, queryTimeout(req.TimeoutMS))
 	defer cancel()
 	var exec sqlRunner = db
-	if req.Connection.ReadOnly && driver != "sqlite" {
+	if req.Connection.ReadOnly && driver != "sqlite" && driver != "duckdb" {
 		// The server enforces read-only too, so a function or trigger cannot write.
 		conn, err := db.Conn(ctx)
 		if err != nil {
@@ -431,6 +431,8 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/restore", databaseRestoreHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
 	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
+	mux.HandleFunc("/database/duckdb/create-local", databaseCreateLocalDuckDBHandler)
+	mux.HandleFunc("/database/duckdb/backup", databaseDuckDBBackupHandler)
 	mux.HandleFunc("/database/audit", databaseAuditHandler)
 }
 
@@ -464,6 +466,9 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 	case "sqlite", "sqlite3":
 		db, err := openSQLite(c)
 		return db, "sqlite", err
+	case "duckdb", "duck":
+		db, err := openDuckDB(c)
+		return db, "duckdb", err
 	case "sqlserver", "mssql":
 		db, err := sql.Open("sqlserver", sqlServerDSN(c))
 		return db, "sqlserver", err
@@ -883,11 +888,11 @@ func statementType(query string) string {
 
 func isResultQuery(query string) bool {
 	t := statementType(query)
-	return t == "SELECT" || t == "WITH" || t == "SHOW" || t == "DESCRIBE" || t == "EXPLAIN" || t == "PRAGMA"
+	return t == "SELECT" || t == "WITH" || t == "SHOW" || t == "DESCRIBE" || t == "EXPLAIN" || t == "PRAGMA" || t == "SUMMARIZE"
 }
 
 func applyLimit(driver, query string, limit int) (string, bool) {
-	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || statementType(query) == "PRAGMA" || strings.EqualFold(strings.TrimSpace(query), "SHOW GLOBAL STATUS") || limitRe.MatchString(query) {
+	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || statementType(query) == "PRAGMA" || statementType(query) == "DESCRIBE" || statementType(query) == "SUMMARIZE" || strings.EqualFold(strings.TrimSpace(query), "SHOW GLOBAL STATUS") || limitRe.MatchString(query) {
 		return query, false
 	}
 	trimmed := strings.TrimRight(strings.TrimSpace(query), ";")
@@ -922,6 +927,11 @@ func explainQuery(driver, query string, analyze bool) (string, error) {
 			return "", errors.New("SQLite has no EXPLAIN ANALYZE: use Explain for the query plan")
 		}
 		return "EXPLAIN QUERY PLAN " + trimmed, nil
+	case "duckdb":
+		if analyze {
+			return "EXPLAIN ANALYZE " + trimmed, nil
+		}
+		return "EXPLAIN " + trimmed, nil
 	default:
 		if analyze {
 			return "", fmt.Errorf("EXPLAIN ANALYZE is not supported for %s", driver)

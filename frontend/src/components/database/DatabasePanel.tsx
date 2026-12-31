@@ -602,7 +602,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
       tab.connectionId = active.id
       setTabs((current) => [...current, tab])
       setActiveTabId(tab.id)
-      if (!active || active.driver === 'sqlite') showEntityNotice(`Pick the connection that owns table ${ref.label}, then run the query.`)
+      if (!active || active.driver === 'sqlite' || active.driver === 'duckdb') showEntityNotice(`Pick the connection that owns table ${ref.label}, then run the query.`)
       return true
     }
     return true
@@ -985,7 +985,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setSchemaLoading(false)
     if (includeCounts) schemaCache.invalidate(target.id)
     const cacheKey = schemaCache.key(target.id, schema, vars)
-    const databaseName = target.database || (target.driver === 'sqlite' ? target.sqlitePath.split(/[\\/]/).pop() || 'SQLite' : DRIVER_META[target.driver].short)
+    const databaseName = target.database || ((target.driver === 'sqlite' || target.driver === 'duckdb') ? target.sqlitePath.split(/[\\/]/).pop() || DRIVER_META[target.driver].short : DRIVER_META[target.driver].short)
     const connectionError = validateConnection(target)
     if (connectionError) { setSchemaError(connectionError); setSchemaItems([]); return }
     const introspection = introspectionQuery(target.driver, schema)
@@ -1070,7 +1070,8 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setError('')
     setRunning(true)
     try {
-      const done = await api('/database/sqlite/backup', { connectionId: active.id }) as { path: string }
+      const endpoint = active.driver === 'duckdb' ? '/database/duckdb/backup' : '/database/sqlite/backup'
+      const done = await api(endpoint, { connectionId: active.id }) as { path: string }
       setMessage(`Backup written: ${done.path}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -1083,12 +1084,15 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
     setError('')
     setRunning(true)
     try {
-      // A typed path (.db/.sqlite/.sqlite3) is created there; otherwise in adOmnia's own folder.
-      const created = await api('/database/sqlite/create-local', { name: `adomnia-${active.id.slice(0, 8)}`, path: active.sqlitePath.trim() }) as { path: string }
+      const isDuck = active.driver === 'duckdb'
+      const endpoint = isDuck ? '/database/duckdb/create-local' : '/database/sqlite/create-local'
+      const defaultName = isDuck ? 'Local DuckDB' : 'Local SQLite'
+      // A typed path (.db/.sqlite/.sqlite3/.duckdb) is created there; otherwise in adOmnia's own folder.
+      const created = await api(endpoint, { name: `adomnia-${active.id.slice(0, 8)}`, path: active.sqlitePath.trim() }) as { path: string }
       const nextActive: DbConnection = {
         ...active,
-        driver: 'sqlite',
-        name: active.name.trim() && active.name !== 'Local SQLite' ? active.name : 'Local SQLite',
+        driver: isDuck ? 'duckdb' : 'sqlite',
+        name: active.name.trim() && active.name !== defaultName ? active.name : defaultName,
         port: 0,
         dsn: '',
         sqlitePath: created.path,
@@ -1516,7 +1520,7 @@ function DatabasePane({ shared, secondary, focused, focus, layout, change, seed,
           onSetLimit={setLimit}
           onSetTimeout={setTimeoutMs}
           onRun={(explain, analyze) => void runQuery(explain, false, analyze)}
-          canAnalyze={engines[active.driver]?.capabilities.analyze ?? (active.driver === 'postgres' || active.driver === 'mysql')}
+          canAnalyze={engines[active.driver]?.capabilities.analyze ?? (active.driver === 'postgres' || active.driver === 'mysql' || active.driver === 'duckdb')}
           onFormat={formatQuery}
           onSave={saveQuery}
           driver={queryKind ?? 'sqlite'}

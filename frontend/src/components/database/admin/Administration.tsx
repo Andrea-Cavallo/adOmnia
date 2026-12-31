@@ -70,6 +70,7 @@ export function Administration({ connection, environment, execute, close }: {
             {result && <span>{result.rows?.length ?? 0}{result.limited ? '+' : ''} rows · {result.durationMs} ms</span>}
           </div>
           {driver === 'sqlite' && <p>SQLite has no server sessions or accounts. Locks shows the locking mode. Statistics requires ANALYZE data.</p>}
+          {driver === 'duckdb' && <p>DuckDB is an embedded analytical database: no server sessions or accounts. Use SUMMARIZE or EXPLAIN ANALYZE for query insights.</p>}
           {driver === 'redis' && <p>Redis shows clients and their last command. ACL categories apply to existing key patterns. SETUSER may create a user.</p>}
           {view === 'Slow queries' && driver === 'postgres' && <p>Requires pg_stat_statements. Sorted by average execution time.</p>}
           {accessView && <fieldset disabled={busy || readOnly} className="space-y-2 rounded border border-border-2 p-3">

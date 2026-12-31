@@ -17,7 +17,7 @@ interface Props {
 export function ConnectionSecurity({ active, safeMode, production, onUpdate }: Props) {
   const ssh = active.ssh ?? {}
   const setSsh = (patch: Partial<DbSshTunnel>) => onUpdate({ ssh: { ...ssh, ...patch } })
-  const local = active.driver === 'sqlite'
+  const local = active.driver === 'sqlite' || active.driver === 'duckdb'
   return (
     <>
       <label className="dbc-check" title="The backend refuses every statement that changes data or structure">

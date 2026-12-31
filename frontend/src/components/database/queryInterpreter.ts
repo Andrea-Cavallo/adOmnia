@@ -12,7 +12,7 @@ import { parseShellDoc } from './mongo/bson'
 
 // ── public API ───────────────────────────────────────────────────────────────
 
-export type DbKind = 'postgres' | 'mysql' | 'sqlite' | 'mongodb' | 'redis' | 'sqlserver' | 'oracle' | 'cassandra' | 'elasticsearch'
+export type DbKind = 'postgres' | 'mysql' | 'sqlite' | 'duckdb' | 'mongodb' | 'redis' | 'sqlserver' | 'oracle' | 'cassandra' | 'elasticsearch'
 export type QueryRisk = 'read' | 'write' | 'destructive'
 
 export interface QuerySchemaTable {

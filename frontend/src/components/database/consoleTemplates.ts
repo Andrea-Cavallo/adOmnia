@@ -513,9 +513,10 @@ export const CONSOLE_TEMPLATES: ConsoleTemplate[] = [
   },
 ]
 
-/** Templates of one driver, optionally narrowed to one category. */
+/** Templates of one driver, optionally narrowed to one category. DuckDB reuses the SQLite templates: same embedded SQL syntax. */
 export function templatesFor(driver: string, category?: ConsoleCategory): ConsoleTemplate[] {
-  return CONSOLE_TEMPLATES.filter((t) => t.driver === driver && (category === undefined || t.category === category))
+  const lookup = driver === 'duckdb' ? 'sqlite' : driver
+  return CONSOLE_TEMPLATES.filter((t) => t.driver === lookup && (category === undefined || t.category === category))
 }
 
 export interface TemplateContext {
