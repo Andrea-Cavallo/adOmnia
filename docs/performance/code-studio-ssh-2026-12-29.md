@@ -64,5 +64,15 @@ Also measured: a 500 MB log shows in 79 ms (1 sample). With gopls off, key to fr
 Because the measurement showed no gain: three terminals open no further ssh connection; listing 1,000
 entries is one request (56 ms at RTT 20 ms); JSON takes 14 ms to encode and decode 8 MiB.
 
+## Follow-up, 2026-12-31
+
+- Go to File: closing the last session on a folder stops its file scan, and a result that arrives after the project
+  changed is dropped. Explorer reads (`explorerList`) and the index scan (`fileIndexBuild`) are counted apart in
+  `GetWorkspaceLoadPerformance`.
+- The helper releases every running request when the connection drops (test with four requests in flight).
+- `go test -race` over `codestudio`, `remotessh`, `eclipsepde` and `adomniacli` on Windows found seven races, all in
+  the OSGi runtime: stopping it cleared the cached explorer in place while the process exit cleared it too. The report
+  is now replaced by a cleared copy.
+
 Repeat: `go test ./internal/codestudio -run '^$' -bench QuickOpen` and, with the fixture up,
 `ADOMNIA_REMOTE_SSH_FIXTURE=1 go test -run PerfSharedConnection -v ./internal/remotessh/client/`.

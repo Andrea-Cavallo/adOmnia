@@ -158,22 +158,16 @@ func (s *Service) StopJavaOsgiRuntime(sessionID string) error {
 // clearJavaOsgiRuntimeOverlay removes the ACTIVE states and the runtime diagnostics from the
 // cached explorer, without building it: the next panel load rebuilds it if needed.
 func (s *Service) clearJavaOsgiRuntimeOverlay(sessionID SessionID) {
-	cached, ok := osgiExplorers.Load(sessionID)
-	if !ok {
-		return
-	}
-	report, valid := cached.(*eclipsepde.ExplorerReport)
-	if !valid {
-		return
-	}
-	report.Runtime = nil
-	report.RuntimeDiagnostics = nil
-	report.Summary.Active = 0
-	report.Summary.Services = 0
-	report.Summary.RuntimeIssues = 0
-	for index := range report.Bundles {
-		report.Bundles[index].RuntimeState = ""
-		report.Bundles[index].ActiveAtMs = 0
+	// Stop and the exit of the process may both clear it: the loser sees the cleared copy and swaps it again.
+	for {
+		cached, ok := osgiExplorers.Load(sessionID)
+		if !ok {
+			return
+		}
+		report, valid := cached.(*eclipsepde.ExplorerReport)
+		if !valid || osgiExplorers.CompareAndSwap(sessionID, cached, report.WithoutRuntime()) {
+			return
+		}
 	}
 }
 

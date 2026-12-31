@@ -7,7 +7,9 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/codestudio"
 	"io"
 	"net"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,6 +64,59 @@ func TestCancelActiveRequest(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("helper leaked worker")
+	}
+}
+
+// A desktop that vanishes mid-work releases every request still running on the helper.
+func TestDisconnectReleasesRunningRequests(t *testing.T) {
+	const running = 4
+	client, server := net.Pipe()
+	if err := client.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{}, running)
+	var released atomic.Int32
+	done := make(chan error, 1)
+	go func() {
+		defer server.Close()
+		done <- serve(server, server, "test", func(*codestudio.Service) invokeFunc {
+			return func(ctx context.Context, _ string, _ jsontext.Value) (jsontext.Value, error) {
+				started <- struct{}{}
+				<-ctx.Done()
+				released.Add(1)
+				return nil, ctx.Err()
+			}
+		})
+	}()
+	stream := protocol.Stream{Reader: client, Writer: client}
+	write := func(kind protocol.Kind, id string) {
+		t.Helper()
+		if err := stream.Write(protocol.Frame{Version: protocol.Version, Kind: kind, ID: id, Generation: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(protocol.Handshake, "")
+	if _, err := stream.Read(); err != nil {
+		t.Fatal(err)
+	}
+	for index := range running {
+		write(protocol.Request, strconv.Itoa(index))
+	}
+	for range running {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("request not started")
+		}
+	}
+	_ = client.Close() // the ssh channel dies: no Close frame
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("helper kept serving a closed connection")
+	}
+	if got := released.Load(); got != running {
+		t.Fatalf("%d of %d running requests released", got, running)
 	}
 }
 

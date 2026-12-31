@@ -214,7 +214,7 @@ func TestCSB2WalkProjectFilesHonorsGitIgnore(t *testing.T) {
 	root := t.TempDir()
 	writeFixtureFile(t, root, ".gitignore", "ignored.go\nignoredir/\n")
 	writeTree(t, root, []string{"kept.go", "ignored.go", "ignoredir/x.go", "sub/kept2.go"})
-	files, err := walkProjectFiles(root)
+	files, err := walkProjectFiles(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
 	}

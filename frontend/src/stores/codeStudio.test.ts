@@ -433,11 +433,37 @@ describe('directory cache', () => {
     expect(useCodeStudioStore.getState().directoryEntries.s1.src.map((entry) => entry.name)).toEqual(['last.go'])
   })
 
+  it('keeps the same folder of two servers apart', async () => {
+    const a = 'ssh~a~s1'
+    const b = 'ssh~b~s1'
+    useCodeStudioStore.setState({ directoryEntries: { [a]: { src: [file('src/a.go')] }, [b]: { src: [file('src/a.go')] } } })
+    mocks.listDirectory.mockResolvedValue([file('src/new.go')])
+    await useCodeStudioStore.getState().handleFilesChanged(a, { changes: [{ path: '/srv/src/new.go', relativePath: 'src/new.go', kind: 1 }], overflow: false, limited: false })
+    expect(mocks.listDirectory).toHaveBeenCalledExactlyOnceWith(a, 'src', false)
+    const entries = useCodeStudioStore.getState().directoryEntries
+    expect(entries[a].src.map((entry) => entry.name)).toEqual(['new.go'])
+    expect(entries[b].src.map((entry) => entry.name)).toEqual(['a.go'])
+  })
+
   it('remembers a folder that cannot be read, until a load succeeds', async () => {
     mocks.listDirectory.mockRejectedValueOnce(new Error('permission denied')).mockResolvedValue([])
     await useCodeStudioStore.getState().loadDirectory('locked')
     expect(useCodeStudioStore.getState().directoryFailed['s1:locked']).toBe(true)
     await useCodeStudioStore.getState().loadDirectory('locked')
     expect(useCodeStudioStore.getState().directoryFailed['s1:locked']).toBe(false)
+  })
+})
+
+describe('Go to File across projects', () => {
+  it('drops the files of a project that is no longer active', async () => {
+    const api = await import('@/lib/code-studio-api')
+    let resolve: (value: Awaited<ReturnType<typeof api.quickOpenGoIDEFiles>>) => void = () => undefined
+    vi.mocked(api.quickOpenGoIDEFiles).mockReturnValueOnce(new Promise((done) => { resolve = done }))
+    useCodeStudioStore.setState({ activeSessionId: 'first', quickOpen: { ...useCodeStudioStore.getState().quickOpen, results: [] } })
+    const search = useCodeStudioStore.getState().searchQuickOpen('main')
+    useCodeStudioStore.setState({ activeSessionId: 'second' })
+    resolve([{ name: 'main.go', relativePath: 'main.go', language: 'go' }])
+    await search
+    expect(useCodeStudioStore.getState().quickOpen.results).toEqual([])
   })
 })

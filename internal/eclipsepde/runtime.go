@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -432,6 +433,23 @@ func ParseDiagnosis(output string) []string {
 		lines = append(lines, trimmed)
 	}
 	return lines
+}
+
+// WithoutRuntime returns a copy of the report without what the stopped framework had said:
+// a cached report is read by other calls, so it is replaced, never cleared in place.
+func (r *ExplorerReport) WithoutRuntime() *ExplorerReport {
+	next := *r
+	next.Runtime = nil
+	next.RuntimeDiagnostics = nil
+	next.Summary.Active = 0
+	next.Summary.Services = 0
+	next.Summary.RuntimeIssues = 0
+	next.Bundles = slices.Clone(r.Bundles)
+	for index := range next.Bundles {
+		next.Bundles[index].RuntimeState = ""
+		next.Bundles[index].ActiveAtMs = 0
+	}
+	return &next
 }
 
 // CorrelateRuntime writes the real states onto the explorer rows and returns the runtime

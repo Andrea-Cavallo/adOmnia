@@ -130,6 +130,10 @@ func TestClearRuntimeOverlayResetsCachedReport(t *testing.T) {
 		report.Bundles[0].ActiveAtMs = 12
 	}
 	server.clearRuntimeOverlay(root)
+	report, _, err = server.osgiReport("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.Runtime != nil || report.Summary.Active != 0 {
 		t.Fatalf("overlay not cleared: %+v", report.Summary)
 	}

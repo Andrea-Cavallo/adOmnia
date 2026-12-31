@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +24,8 @@ type fileIndex struct {
 	// generation cresce a ogni modifica o invalidazione: una costruzione partita prima non salva un elenco vecchio.
 	generation map[string]uint64
 	builds     singleflight.Group
+	// cancels ferma la costruzione in corso di una root quando l'ultimo progetto che la usa si chiude.
+	cancels map[string]context.CancelFunc
 }
 
 // indexedFile tiene due stringhe (una sola se il percorso è già minuscolo): il nome è una porzione del percorso.
@@ -50,6 +53,16 @@ func (m *DocumentManager) InvalidateFileIndex(root string) {
 	m.files.mu.Lock()
 	m.invalidateLocked(root)
 	m.files.mu.Unlock()
+}
+
+// CancelFileIndexBuild interrompe la scansione in corso della root: nessuno aspetterà più il suo elenco.
+func (m *DocumentManager) CancelFileIndexBuild(root string) {
+	m.files.mu.Lock()
+	cancel := m.files.cancels[root]
+	m.files.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 func (m *DocumentManager) invalidateLocked(root string) {
@@ -158,11 +171,19 @@ func (m *DocumentManager) projectFiles(project Project) ([]indexedFile, error) {
 		return cached, nil
 	}
 	built, err, _ := m.files.builds.Do(root, func() (any, error) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
 		m.files.mu.Lock()
 		generation := m.files.generation[root]
+		m.files.cancels[root] = cancel
 		m.files.mu.Unlock()
+		defer func() {
+			m.files.mu.Lock()
+			delete(m.files.cancels, root)
+			m.files.mu.Unlock()
+		}()
 		started := time.Now()
-		files, err := walkProjectFiles(root)
+		files, err := walkProjectFiles(ctx, root)
 		if err != nil {
 			return nil, err
 		}
@@ -182,10 +203,13 @@ func (m *DocumentManager) projectFiles(project Project) ([]indexedFile, error) {
 	return built.([]indexedFile), nil
 }
 
-func walkProjectFiles(root string) ([]indexedFile, error) {
+func walkProjectFiles(ctx context.Context, root string) ([]indexedFile, error) {
 	files := make([]indexedFile, 0, 256)
 	ignore := ideproject.LoadGitIgnore(root)
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 		if walkErr != nil {
 			if entry != nil && entry.IsDir() {
 				return filepath.SkipDir

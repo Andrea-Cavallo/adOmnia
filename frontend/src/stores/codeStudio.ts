@@ -1121,11 +1121,13 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     if (!sessionId) return
     const request = get().quickOpen.request + 1
     set((state) => ({ quickOpen: { ...state.quickOpen, query, loading: true, request } }))
+    // Un progetto cambiato o chiuso nel frattempo non riceve i file del precedente.
+    const current = () => get().quickOpen.request === request && get().activeSessionId === sessionId
     try {
       const results = await quickOpenGoIDEFiles(sessionId, query, 100)
-      if (get().quickOpen.request === request) set((state) => ({ quickOpen: { ...state.quickOpen, loading: false, results } }))
+      if (current()) set((state) => ({ quickOpen: { ...state.quickOpen, loading: false, results } }))
     } catch (error) {
-      if (get().quickOpen.request === request) set((state) => ({ error: errorMessage(error), quickOpen: { ...state.quickOpen, loading: false } }))
+      if (current()) set((state) => ({ error: errorMessage(error), quickOpen: { ...state.quickOpen, loading: false } }))
     }
   },
 
