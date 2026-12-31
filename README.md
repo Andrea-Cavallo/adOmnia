@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://repocult.com/r/Andrea-Cavallo/adOmnia"><img alt="adOmnia on Repocult" src="https://repocult.com/r/Andrea-Cavallo/adOmnia/badge.svg" height="20"></a>
   <a href="https://news.ycombinator.com/item?id=51019822"><img alt="Discuss adOmnia on Hacker News" src="https://img.shields.io/badge/Hacker%20News-Discussion-FF6600?logo=ycombinator&logoColor=white"></a>
   <a href="https://github.com/avelino/awesome-go"><img alt="Listed on Awesome Go" src="https://img.shields.io/badge/Awesome-Go-00ADD8?logo=go&logoColor=white"></a>
   <a href="https://github.com/wailsapp/awesome-wails"><img alt="Listed on Awesome Wails" src="https://img.shields.io/badge/Awesome-Wails-FF3E00?logo=go&logoColor=white"></a>
