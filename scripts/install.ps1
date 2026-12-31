@@ -52,7 +52,31 @@ try {
         throw
     }
     Write-Host "Installed: $Destination"
+    # Command launchers (the VS Code bin\code pattern): bin\adomnia backs the bare
+    # `adomnia` command in WSL and Git Bash — a bare name there never falls back to
+    # adomnia.exe — and bin\adomnia.cmd serves cmd and PowerShell. The script bytes
+    # are build\windows\launchers\adomnia (LF; a CRLF copy dies on its own shebang);
+    # a test keeps this copy in sync.
+    $binDir = Join-Path $directory 'bin'
+    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $binDir 'adomnia'), [Convert]::FromBase64String('IyEvdXNyL2Jpbi9lbnYgc2gKIyBhZE9tbmlhIGNvbW1hbmQgbGF1bmNoZXIgZm9yIFdTTCBhbmQgR2l0IEJhc2guCiMKIyBJbnN0YWxsZWQgYXMgImFkb21uaWEiIHdpdGggbm8gZmlsZSBleHRlbnNpb24sIG5leHQgdG8gdGhlIGxhdW5jaGVycyBvZiB0aGUKIyBXaW5kb3dzIGluc3RhbGwgKCRJTlNURElSXGJpbiwgYWxvbmdzaWRlIGFkb21uaWEuY21kKS4gQSBiYXJlICJhZG9tbmlhIiB0eXBlZAojIGluIFdTTCBvbmx5IHJlc29sdmVzIHRvIGEgZmlsZSBsaXRlcmFsbHkgbmFtZWQgImFkb21uaWEiOiBXU0wgbmV2ZXIgZmFsbHMgYmFjawojIHRvIGFkb21uaWEuZXhlIG9uIHRoZSBQQVRILCB3aGljaCBpcyB3aHkgdGhpcyBzY3JpcHQgZXhpc3RzICh0aGUgc2FtZSB0cmljayBhcwojIFZTIENvZGUncyBiaW5cY29kZSkuIGNtZCBhbmQgUG93ZXJTaGVsbCByZXNvbHZlIGFkb21uaWEuZXhlIG9uIHRoZWlyIG93bi4KIwojIFVuZGVyIFdTTCwgZXZlcnkgYXJndW1lbnQgdGhhdCBuYW1lcyBhIHJlYWwgcGF0aCBpbiB0aGUgZGlzdHJpYnV0aW9uIGlzCiMgcmV3cml0dGVuIHdpdGggd3NscGF0aCwgc28gdGhlIFdpbmRvd3MgYXBwIHJlY2VpdmVzIHRoZQojIFxcd3NsLmxvY2FsaG9zdFw8ZGlzdHJvPlwuLi4gZm9ybSBhbmQgcnVucyB0aGF0IHByb2plY3QncyB0b29scyBpbnNpZGUgdGhlCiMgZGlzdHJpYnV0aW9uIChzZWUgZG9jcy9DT0RFLVNUVURJTy5tZCkuIEV2ZXJ5dGhpbmcgZWxzZSBwYXNzZXMgdGhyb3VnaC4KIwojIE11c3QgYmUgc3RvcmVkIHdpdGggTEYgbGluZSBlbmRpbmdzOiBhIENSTEYgY29weSBkaWVzIG9uIGl0cyBvd24gc2hlYmFuZy4KCnNldCAtdQoKc2VsZj0kMApjYXNlICRzZWxmIGluCiAgKi8qKSA7OwogICopIHNlbGY9JChjb21tYW5kIC12ICIkc2VsZiIgMj4vZGV2L251bGwgfHwgcHJpbnRmICclcycgIiRzZWxmIikgOzsKZXNhYwppZiBjb21tYW5kIC12IHJlYWxwYXRoID4vZGV2L251bGwgMj4mMTsgdGhlbgogIHNlbGY9JChyZWFscGF0aCAiJHNlbGYiIDI+L2Rldi9udWxsIHx8IHByaW50ZiAnJXMnICIkc2VsZiIpCmZpCmRpcj0kKGRpcm5hbWUgIiRzZWxmIikKCmFwcD0KZm9yIGNhbmRpZGF0ZSBpbiBcCiAgIiRkaXIvLi4vYWRvbW5pYS5leGUiIFwKICAiJGRpci9hZG9tbmlhLmV4ZSIgXAogICIkZGlyLy4uL2FwcHMvYWRvbW5pYS9jdXJyZW50L2Fkb21uaWEuZXhlIgpkbwogIGlmIFsgLWYgIiRjYW5kaWRhdGUiIF07IHRoZW4KICAgIGFwcD0kY2FuZGlkYXRlCiAgICBicmVhawogIGZpCmRvbmUKaWYgWyAteiAiJGFwcCIgXSAmJiBjb21tYW5kIC12IGFkb21uaWEuZXhlID4vZGV2L251bGwgMj4mMTsgdGhlbgogIGFwcD1hZG9tbmlhLmV4ZQpmaQppZiBbIC16ICIkYXBwIiBdOyB0aGVuCiAgcHJpbnRmICclc1xuJyAiYWRvbW5pYTogY2Fubm90IGZpbmQgYWRvbW5pYS5leGUgbmV4dCB0byAkMDsgcmVpbnN0YWxsIGFkT21uaWEiID4mMgogIGV4aXQgMTI3CmZpCgppZiBbIC1uICIke1dTTF9ESVNUUk9fTkFNRTotfSIgXSAmJiBjb21tYW5kIC12IHdzbHBhdGggPi9kZXYvbnVsbCAyPiYxOyB0aGVuCiAgZm9yIGFyZyBpbiAiJEAiOyBkbwogICAgaWYgWyAtZSAiJGFyZyIgXTsgdGhlbgogICAgICBhcmc9JCh3c2xwYXRoIC1tIC0tICIkYXJnIiAyPi9kZXYvbnVsbCB8fCBwcmludGYgJyVzJyAiJGFyZyIpCiAgICBmaQogICAgc2V0IC0tICIkQCIgIiRhcmciCiAgICBzaGlmdAogIGRvbmUKZmkKCmV4ZWMgIiRhcHAiICIkQCIK'))
+    $cmdWrapper = @(
+        '@echo off'
+        'rem adOmnia command launcher for cmd and PowerShell (the bin\code.cmd pattern).'
+        'rem Forwards every argument to adomnia.exe one level up and returns its exit code.'
+        'setlocal'
+        '"%~dp0..\adomnia.exe" %*'
+        'exit /b %ERRORLEVEL%'
+    )
+    [IO.File]::WriteAllText((Join-Path $binDir 'adomnia.cmd'), (($cmdWrapper -join "`r`n") + "`r`n"))
+    # The bin folder goes to the user PATH once, so `adomnia` resolves in new terminals.
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @($userPath -split ';' | Where-Object { $_ })
+    if (-not ($parts | Where-Object { $_.TrimEnd('\') -ieq $binDir.TrimEnd('\') })) {
+        [Environment]::SetEnvironmentVariable('Path', (($parts + $binDir) -join ';'), 'User')
+    }
     Write-Host 'Launch adOmnia to verify it. Remove any PATH.adomnia-previous backup only after verification.'
+    Write-Host 'The adomnia command is ready in new terminals (cmd, PowerShell, WSL, Git Bash).'
 }
 finally {
     Remove-Item -LiteralPath $work -Recurse -Force

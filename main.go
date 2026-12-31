@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -68,15 +69,33 @@ var singleInstanceKey = [32]byte{
 }
 
 // isCLICommand reports whether the process runs a headless subcommand instead of the desktop app.
+// The words match cmd/adomnia, so `adomnia <subcommand>` behaves the same through the WSL/Git Bash
+// launcher and the standalone CLI; any other argument (a project folder) opens the desktop app.
 func isCLICommand(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
 	switch args[1] {
-	case "run", "lint", "stress", "mcp":
+	case "run", "lint", "openapi", "stress", "mcp",
+		"version", "--version", "-version", "-v",
+		"help", "--help", "-help", "-h":
 		return true
 	}
 	return false
+}
+
+// runCLI executes a headless subcommand of the desktop executable. Version and help are
+// answered here; everything else dispatches to adomniacli, the same package cmd/adomnia uses.
+func runCLI(args []string, stdout, stderr io.Writer) int {
+	switch args[0] {
+	case "version", "--version", "-version", "-v":
+		fmt.Fprintf(stdout, "adOmnia %s\n", Version)
+		return 0
+	case "help", "--help", "-help", "-h":
+		fmt.Fprint(stdout, adomniacli.Usage)
+		return 0
+	}
+	return adomniacli.Run(args, stdout, stderr)
 }
 
 func main() {
@@ -99,7 +118,7 @@ func main() {
 	}
 	systemtool.RefreshPath() // a launcher may start adOmnia without the user's part of PATH
 	if isCLICommand(os.Args) {
-		os.Exit(adomniacli.Run(os.Args[1:], os.Stdout, os.Stderr))
+		os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
 	}
 
 	databaseFile := filepath.Join(dataDir(), "adomnia", "adomnia.db")

@@ -47,8 +47,12 @@ before downloading the application, and verify SHA-256 against the release's
 for unattended use. An explicit version can also select a prerelease or downgrade;
 there is no automatic version comparison in the scripts.
 
-Close adOmnia first. Scripts do not request elevation, install system dependencies,
-modify PATH, or change workspaces/settings. Linux/macOS require Bash, curl, Python 3,
+Close adOmnia first. Scripts do not request elevation or install system
+dependencies, and do not change workspaces/settings. `install.ps1` also writes the
+`adomnia` command launchers (`bin\adomnia` for WSL and Git Bash, `bin\adomnia.cmd`
+for cmd and PowerShell) next to `adomnia.exe` and adds that `bin` folder to your
+user `Path`: open a new terminal to use `adomnia`, and remove the folder from the
+user `Path` to undo. Linux/macOS require Bash, curl, Python 3,
 unzip and pgrep; Windows requires PowerShell 5.1+. Linux still needs the GTK3 /
 WebKitGTK 4.1 runtime described in the build guide. For system/package-manager
 installations, use that package manager instead.

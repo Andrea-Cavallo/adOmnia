@@ -13,24 +13,13 @@ import (
 // Version is injected by release builds with -ldflags "-X main.Version=...".
 var Version = "dev"
 
-const usage = `adOmnia command-line tools
-
-Usage:
-  adomnia run <collection-folder> [flags]  Run collection requests and test scripts
-  adomnia lint <spec-or-collection>       Lint an OpenAPI document or collection
-  adomnia openapi check <collection-folder> [flags]  Check OpenAPI spec drift
-  adomnia stress <plan> [flags]           Run a flow stress plan
-  adomnia mcp [flags]                     Serve adOmnia tools over MCP stdio
-  adomnia version                         Print the CLI version
-`
-
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+		fmt.Fprint(stderr, adomniacli.Usage)
 		return 2
 	}
 	switch args[0] {
@@ -39,7 +28,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "lint":
 		return adomniacli.Lint(args[1:], stdout, stderr)
 	case "openapi":
-		return runOpenAPI(args[1:], stdout, stderr)
+		return adomniacli.OpenAPI(args[1:], stdout, stderr)
 	case "stress":
 		return adomniacli.Stress(args[1:], stdout, stderr)
 	case "mcp":
@@ -48,10 +37,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "adOmnia %s\n", Version)
 		return 0
 	case "help", "--help", "-help", "-h":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, adomniacli.Usage)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "adomnia: unknown command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(stderr, "adomnia: unknown command %q\n\n%s", args[0], adomniacli.Usage)
 		return 2
 	}
 }

@@ -137,6 +137,31 @@ func TestScoopManifestEmbedsTheLauncher(t *testing.T) {
 	}
 }
 
+// install.ps1 downloads only adomnia.exe, so it embeds the launcher bytes; a stale
+// copy would silently install an outdated command.
+func TestInstallScriptEmbedsTheLauncher(t *testing.T) {
+	script := readFile(t, filepath.Join(repoRoot, "scripts", "install.ps1"))
+	m := regexp.MustCompile(`FromBase64String\('([A-Za-z0-9+/=]+)'\)`).FindSubmatch(script)
+	if m == nil {
+		t.Fatal("scripts/install.ps1 no longer installs the WSL/Git Bash launcher")
+	}
+	embedded, err := base64.StdEncoding.DecodeString(string(m[1]))
+	if err != nil {
+		t.Fatalf("decode embedded launcher: %v", err)
+	}
+	if !bytes.Equal(embedded, readFile(t, launcher)) {
+		t.Fatal("the launcher embedded in scripts/install.ps1 is stale: re-embed build/windows/launchers/adomnia")
+	}
+	for _, want := range []string{
+		`"%~dp0..\adomnia.exe" %*`,
+		`[Environment]::SetEnvironmentVariable('Path'`,
+	} {
+		if !bytes.Contains(script, []byte(want)) {
+			t.Errorf("scripts/install.ps1 lost %q", want)
+		}
+	}
+}
+
 func TestLauncherForwardsArguments(t *testing.T) {
 	dir, sh := layout(t, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
 	got := runLauncher(t, dir, sh, withoutWSL(os.Environ()), "one", "two words", "--flag=value")

@@ -1,4 +1,4 @@
-// Package adomniacli implements the adomnia command-line subcommands: running and stress-testing request collections, linting OpenAPI documents and serving adOmnia as an MCP server over stdio.
+// Package adomniacli implements the adomnia command-line subcommands: running and stress-testing request collections, linting OpenAPI documents, checking OpenAPI spec drift and serving adOmnia as an MCP server over stdio.
 package adomniacli
 
 import (
@@ -74,6 +74,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "mcp" {
 		return MCP(args, os.Stdin, stdout, stderr)
+	}
+	if args[0] == "openapi" {
+		return OpenAPI(args[1:], stdout, stderr)
 	}
 	if args[0] != "run" {
 		return 0
