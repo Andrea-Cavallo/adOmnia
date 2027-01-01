@@ -51,6 +51,17 @@ func TestLoadSavePolicy(t *testing.T) {
 	}
 }
 
+func TestLoadFailsClosedWhenThePolicyCannotBeRead(t *testing.T) {
+	root := t.TempDir()
+	// A directory in place of the file exists but cannot be read, whoever runs the test.
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(File)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := Load(root); got != Off {
+		t.Fatalf("an unreadable policy must mean off, got %q", got)
+	}
+}
+
 func TestAllows(t *testing.T) {
 	cases := []struct {
 		policy string

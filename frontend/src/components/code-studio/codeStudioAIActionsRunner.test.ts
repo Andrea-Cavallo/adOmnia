@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   openWithDraft: vi.fn(),
   notify: vi.fn(),
   relativePath: 'main.go',
+  sessionId: 's1',
 }))
 
 vi.mock('@/lib/monacoRef', () => ({
@@ -40,7 +41,7 @@ vi.mock('@/stores/codeStudioLsp', () => ({
 }))
 vi.mock('@/stores/codeStudioTests', () => ({ useCodeStudioTestsStore: { getState: () => ({ runs: {} }) } }))
 vi.mock('./codeStudioLanguageFeatures', () => ({
-  documentForModel: () => ({ document: { sessionId: 's1', relativePath: mocks.relativePath, id: 'd1', language: 'python' } }),
+  documentForModel: () => ({ document: { sessionId: mocks.sessionId, relativePath: mocks.relativePath, id: 'd1', language: 'python' } }),
 }))
 vi.mock('./codeStudioInlineAssistantSession', () => ({ openInlineAssistant: vi.fn() }))
 vi.mock('@/lib/code-studio/architectureCache', () => ({ architectureFor: vi.fn(), cachedArchitecture: vi.fn() }))
@@ -71,6 +72,15 @@ describe('runCodeStudioAIAction AI exclusions', () => {
       range: { startLine: 4 },
       preview: 'password := "do-not-send"',
     }])
+  })
+
+  it('refuses a folder opened over SSH before reading any context', async () => {
+    mocks.sessionId = 'ssh~host~1'
+    await runCodeStudioAIAction(editor, CODE_STUDIO_AI_ACTIONS[0])
+    mocks.sessionId = 's1'
+    expect(mocks.openWithDraft).not.toHaveBeenCalled()
+    expect(mocks.locations).not.toHaveBeenCalled()
+    expect(mocks.notify).toHaveBeenLastCalledWith({ message: expect.stringContaining('opened over SSH') })
   })
 
   it('does not open a draft containing a cross-file reference excluded by aiignore', async () => {

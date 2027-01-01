@@ -68,17 +68,23 @@ func loadIgnorePatterns(root string) ContextFilter {
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		if pattern := ignorePattern(line); pattern != "" && !strings.HasPrefix(line, "#") {
-			patterns = append(patterns, pattern)
+		pattern := ignorePattern(line)
+		if pattern == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		patterns = append(patterns, pattern)
+		if !strings.HasSuffix(pattern, "/**") {
+			// The name may be a directory: like gitignore, its contents are excluded too.
+			patterns = append(patterns, pattern+"/**")
 		}
 	}
 	return ContextFilter{patterns: patterns, blockAll: scanner.Err() != nil}
 }
 
 // ignorePattern normalizes an aiignore line: "dir/" means the whole directory, like "dir/**", and a
-// leading "**/" adds nothing because patterns already match at any depth.
+// leading "**/", "/" or "./" adds nothing because every pattern matches at any depth.
 func ignorePattern(line string) string {
-	pattern := strings.TrimPrefix(strings.TrimPrefix(filepath.ToSlash(line), "/"), "**/")
+	pattern := strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(filepath.ToSlash(line), "./"), "/"), "**/")
 	if strings.HasSuffix(pattern, "/") {
 		pattern += "**"
 	}
@@ -93,7 +99,6 @@ func (f ContextFilter) Excluded(relativePath string) bool {
 		return true
 	}
 	relative := strings.ToLower(strings.TrimPrefix(filepath.ToSlash(relativePath), "./"))
-	name := path.Base(relative)
 	for _, pattern := range f.patterns {
 		pattern = strings.ToLower(pattern)
 		if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
@@ -102,14 +107,23 @@ func (f ContextFilter) Excluded(relativePath string) bool {
 			}
 			continue
 		}
-		if matched, _ := path.Match(pattern, name); matched {
-			return true
-		}
-		if matched, _ := path.Match(pattern, relative); matched {
+		if matchesPathEnd(relative, pattern) {
 			return true
 		}
 	}
 	return false
+}
+
+// matchesPathEnd reports whether the last segments of relative match the glob: "*.pem" and
+// "config/*.json" exclude a file at any depth.
+func matchesPathEnd(relative, glob string) bool {
+	segments := strings.Split(relative, "/")
+	start := len(segments) - strings.Count(glob, "/") - 1
+	if start < 0 {
+		return false
+	}
+	matched, _ := path.Match(glob, strings.Join(segments[start:], "/"))
+	return matched
 }
 
 // insideDirectory reports whether relative lies in a directory whose path, at any depth, matches the

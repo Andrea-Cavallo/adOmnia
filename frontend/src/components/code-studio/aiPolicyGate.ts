@@ -1,7 +1,9 @@
 import { getGoIDEAIPolicy, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 
 /** null se il file può essere inviato all'AI; altrimenti il motivo del rifiuto (.adomnia/aiignore, policy). */
 export async function blockedByPolicy(sessionId: string, relativePath: string, local: boolean): Promise<string | null> {
+  if (isRemoteSessionId(sessionId)) return 'AI is not available for folders opened over SSH'
   const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], local)
   if (!excluded.includes(relativePath)) return null
   const policy = await getGoIDEAIPolicy(sessionId).catch(() => 'allowed')

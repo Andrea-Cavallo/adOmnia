@@ -24,8 +24,9 @@ const SENSITIVE_KEY = '(?:password|passwd|passphrase|secret|token|apikey|api[_-]
 const SENSITIVE_QUOTED = new RegExp(`(["'\`]?[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*["'\`]?\\s*(?::=|=|:)\\s*)(["'\`])([^"'\`\\n]{4,})\\2`, 'gi')
 
 // Inizio di un commento o di un elenco: //, #, *, -, --, ; e combinazioni ("// - "). Dopo * e - serve
-// uno spazio: "*token = next()" è codice.
-const LINE_MARKERS = '(?:(?://+!?|#+|--|;+|/\\*+|\\*+(?=[ \\t])|[-+](?=[ \\t]))[ \\t]*)*'
+// uno spazio: "*token = next()" è codice. Ogni serie di #, / o ; si prende intera (lookahead negativo): divisa in
+// più modi, una riga "########" richiederebbe un tempo esponenziale.
+const LINE_MARKERS = '(?:(?://+(?!/)!?|#+(?!#)|--|;+(?!;)|/\\*+|\\*+(?=[ \\t])|[-+](?=[ \\t]))[ \\t]*)*'
 
 // Valore nudo su una riga (.env / YAML), anche commentata: PASSWORD=value, // - password: value. Il valore non può iniziare
 // con una virgoletta né con '=' / ':', così non ri-redatta un segnaposto già quotato e non spezza ":= ".

@@ -30,6 +30,12 @@ func TestContextFilterDirectoryPatterns(t *testing.T) {
 		{"**/fixtures/", []string{"fixtures/a.json", "internal/api/fixtures/b.json"}, []string{"fixtures.go"}},
 		{"build-*/", []string{"build-linux/out.txt", "ci/build-mac/a/b.txt"}, []string{"build/out.txt", "build-notes.md"}},
 		{"app/[id]/**", []string{"app/[id]/page.tsx"}, []string{"app/page.tsx"}},
+		{"./customers/", []string{"customers/a.csv"}, []string{"main.go"}},
+		{"private", []string{"private", "private/a.go", "apps/private/b/c.go"}, []string{"private.go", "myprivate/a.go"}},
+		{"data/private", []string{"data/private/a.go", "apps/data/private/b.go"}, []string{"private/a.go"}},
+		{"**/config/prod.yaml", []string{"config/prod.yaml", "services/config/prod.yaml", "a/b/config/prod.yaml"}, []string{"config/dev.yaml", "prod.yaml"}},
+		{"**/config/*.json", []string{"app/config/a.json"}, []string{"app/config/a.yaml", "app/a.json"}},
+		{".env.local", []string{".env.local", "web/.env.local"}, []string{"env.local"}},
 		{"# customers/", nil, []string{"customers/a.csv"}},
 		{"/", nil, []string{"main.go", "customers/a.csv"}},
 	} {

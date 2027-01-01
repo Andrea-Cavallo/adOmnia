@@ -69,6 +69,13 @@ describe('createAIRedactor', () => {
     expect(redactor.count()).toBe(0)
   })
 
+  it.each(['#', '/', ';', '-', '*', '# ', '- ', '/*'])('stays fast on a long separator line made of %j', (mark) => {
+    const line = mark.repeat(2000)
+    const start = performance.now()
+    expect(createAIRedactor().redact(`before\n${line}\nafter`)).toBe(`before\n${line}\nafter`)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
   it('keeps its placeholders when a text passes twice', () => {
     const redactor = createAIRedactor()
     const once = redactor.redact('PASSWORD=value-1')
