@@ -59,6 +59,9 @@ func AgentQueryScoped(parent context.Context, projectRoot, connectionID, query s
 	if engErr != nil || !eng.Available {
 		return nil, fmt.Errorf("unsupported database driver: %s", config.Driver)
 	}
+	if eng.Kind == "sql" && !eng.Capabilities.ReadOnlyTransactions {
+		return nil, fmt.Errorf("agent queries are not available for %s: read-only access cannot be enforced", eng.Label)
+	}
 	// NoSQL engines (document, key-value, search, wide-column) don't have
 	// database/sql read-only transactions: they go through their own runner
 	// with the same read-only classification as the console policy.

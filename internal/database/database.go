@@ -953,6 +953,19 @@ func backslashEscapesStrings(driver string) bool {
 	return strings.EqualFold(driver, "mysql") || strings.EqualFold(driver, "mariadb")
 }
 
+// isEscapeString reports whether the quote at i opens an E'…' literal (PostgreSQL, DuckDB),
+// where a backslash escapes the next character whatever the driver's default.
+func isEscapeString(query string, i int) bool {
+	if i == 0 || (query[i-1] != 'E' && query[i-1] != 'e') {
+		return false
+	}
+	if i == 1 {
+		return true
+	}
+	p := query[i-2]
+	return p != '_' && p != '$' && p < 0x80 && (p < '0' || p > '9') && (p|0x20 < 'a' || p|0x20 > 'z')
+}
+
 // maskSQLNonCode blanks string literals, quoted identifiers, comments and
 // dollar-quoted bodies so keyword checks never match inside them. Length is kept.
 func maskSQLNonCode(query string, backslashEscapes bool) string {
@@ -986,8 +999,9 @@ func maskSQLNonCode(query string, backslashEscapes bool) string {
 			i = j
 		case c == '\'' || c == '"' || c == '`':
 			j := i + 1
+			escapes := backslashEscapes || isEscapeString(query, i)
 			for j < n {
-				if c == '\'' && backslashEscapes && query[j] == '\\' {
+				if c == '\'' && escapes && query[j] == '\\' {
 					j += 2
 					continue
 				}

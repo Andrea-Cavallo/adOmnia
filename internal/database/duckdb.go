@@ -16,41 +16,42 @@ import (
 
 // DuckDB is an embedded analytical database: the file is the database, like
 // SQLite but columnar and OLAP-focused. The DSN is the file path; :memory:
-// opens an ephemeral in-memory database. Read-only mode appends access_mode=read_only.
+// opens an ephemeral in-memory database.
 
 // errDuckDBUnavailable is what a build without -tags duckdb answers instead of "unknown driver".
-var errDuckDBUnavailable = errors.New("DuckDB is not included in this build of adOmnia")
+var errDuckDBUnavailable error = serverError("DuckDB is not included in this build of adOmnia")
 
-func openDuckDBDriver(dsn string) (*sql.DB, error) {
+func openDuckDBDriver(path string, readOnly bool) (*sql.DB, error) {
 	if !duckdbAvailable {
 		return nil, errDuckDBUnavailable
+	}
+	dsn, err := duckdbDSN(path, readOnly)
+	if err != nil {
+		return nil, err
 	}
 	return sql.Open("duckdb", dsn)
 }
 
 var duckdbExtensions = []string{".db", ".duckdb", ".ddb"}
 
-// duckdbDSN builds the connection string. The path goes through SanitizeDuckDBPath
-// first; read-only connections append access_mode=read_only so the engine itself
-// refuses writes, matching what SQLite does with mode=ro + query_only.
-func duckdbDSN(path string, readOnly bool) string {
+// duckdbDSN builds the connection string. DuckDB takes the path verbatim (no percent
+// decoding), so it must not be escaped. Read-only files open with access_mode=read_only and
+// the engine refuses writes; DuckDB has no read-only mode for an empty :memory: database.
+func duckdbDSN(path string, readOnly bool) (string, error) {
 	if path == ":memory:" {
-		if readOnly {
-			return ":memory:?access_mode=read_only"
-		}
-		return ":memory:"
+		return path, nil
 	}
-	slashed := filepath.ToSlash(path)
-	if !strings.HasPrefix(slashed, "/") {
-		slashed = "/" + slashed // C:/x.duckdb → /C:/x.duckdb
-	}
-	u := &url.URL{Scheme: "file", Path: slashed}
+	dsn := filepath.ToSlash(path)
 	if readOnly {
-		q := u.Query()
-		q.Set("access_mode", "read_only")
-		u.RawQuery = q.Encode()
+		dsn += "?access_mode=read_only"
 	}
-	return u.String()
+	// The driver reads the options with url.Parse: a path that hides them (#, ?) or that it
+	// cannot parse (a stray %) must fail here instead of opening the file writable.
+	u, err := url.Parse(dsn)
+	if err != nil || strings.Contains(path, "?") || (readOnly && u.Query().Get("access_mode") != "read_only") {
+		return "", serverError("DuckDB cannot open this path: rename the file or folder without the characters ? # %")
+	}
+	return dsn, nil
 }
 
 // SanitizeDuckDBPath validates local DuckDB targets before opening a database.
@@ -97,10 +98,10 @@ func openDuckDB(c dbConnectionRequest) (*sql.DB, error) {
 	if safePath != ":memory:" {
 		// Without this check DuckDB would silently create an empty file for a typo.
 		if info, statErr := os.Stat(safePath); statErr != nil || info.IsDir() {
-			return nil, errors.New("DuckDB file not found: create it first or check the path")
+			return nil, serverError("DuckDB file not found: create it first or check the path")
 		}
 	}
-	db, err := openDuckDBDriver(duckdbDSN(safePath, c.ReadOnly))
+	db, err := openDuckDBDriver(safePath, c.ReadOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +126,7 @@ func createDuckDBFile(raw string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", fmt.Errorf("create database directory: %w", err)
 	}
-	db, err := openDuckDBDriver(duckdbDSN(path, false))
+	db, err := openDuckDBDriver(path, false)
 	if err != nil {
 		return "", err
 	}
@@ -137,8 +138,7 @@ func createDuckDBFile(raw string) (string, error) {
 	return path, nil
 }
 
-// backupDuckDB writes a consistent copy. DuckDB supports COPY DATABASE … TO 'file'
-// for a physical backup; the target must not exist.
+// backupDuckDB writes a consistent copy to a new file with COPY FROM DATABASE.
 func backupDuckDB(c dbConnectionRequest, target string) (string, error) {
 	source := strings.TrimSpace(c.SQLitePath)
 	if source == "" {
@@ -162,21 +162,58 @@ func backupDuckDB(c dbConnectionRequest, target string) (string, error) {
 	if _, err := os.Stat(safeTarget); err == nil {
 		return "", errors.New("the backup file already exists")
 	}
-	safeSource, err := SanitizeDuckDBPath(source)
-	if err != nil {
+	if err := copyDuckDB(c, source, safeTarget); err != nil {
 		return "", err
-	}
-	db, err := openDuckDBDriver(duckdbDSN(safeSource, true))
-	if err != nil {
-		return "", err
-	}
-	defer db.Close()
-	// EXPORT DATABASE writes schema + data to a directory; COPY DATABASE copies the file.
-	if _, err := db.Exec("COPY FROM DATABASE " + quoteDuckDBString(safeSource) + " TO " + quoteDuckDBString(safeTarget)); err != nil {
-		return "", fmt.Errorf("backup DuckDB database: %w", err)
 	}
 	_ = os.Chmod(safeTarget, 0o600)
 	return safeTarget, nil
+}
+
+// copyDuckDB attaches the new file next to the source and copies everything into it.
+// A writable source is opened like the live connection, because DuckDB refuses a second
+// configuration for a file the process already has open. A read-only instance cannot attach
+// a writable file, so that source is attached read-only to an in-memory database instead.
+func copyDuckDB(c dbConnectionRequest, source, target string) (err error) {
+	open := c
+	if c.ReadOnly {
+		open = dbConnectionRequest{Driver: "duckdb", SQLitePath: ":memory:"}
+	}
+	db, err := openDuckDB(open)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	from := ""
+	if c.ReadOnly {
+		safeSource, err := SanitizeDuckDBPath(source)
+		if err != nil {
+			return err
+		}
+		from = "adomnia_source"
+		if err := execDuckDB(db, "ATTACH "+quoteDuckDBString(safeSource)+" AS "+from+" (READ_ONLY)"); err != nil {
+			return err
+		}
+	} else if err := db.QueryRow("SELECT current_database()").Scan(&from); err != nil {
+		return fmt.Errorf("backup DuckDB database: %w", err)
+	}
+	if err := execDuckDB(db, "ATTACH "+quoteDuckDBString(target)+" AS adomnia_backup"); err != nil {
+		return err
+	}
+	// The instance may be shared with the live connection: always detach, and drop a partial copy.
+	defer func() {
+		err = errors.Join(err, execDuckDB(db, "DETACH adomnia_backup"))
+		if err != nil {
+			_ = os.Remove(target) // created by the ATTACH above
+		}
+	}()
+	return execDuckDB(db, "COPY FROM DATABASE "+quoteSQLIdent("duckdb", from)+" TO adomnia_backup")
+}
+
+func execDuckDB(db *sql.DB, statement string) error {
+	if _, err := db.Exec(statement); err != nil { // NOSONAR nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query -- ATTACH/COPY take no bind parameters; paths and names are quoted by the caller
+		return fmt.Errorf("backup DuckDB database: %w", err)
+	}
+	return nil
 }
 
 func quoteDuckDBString(s string) string {
@@ -233,7 +270,7 @@ func createLocalDuckDB(baseDir, rawName string) (string, error) {
 		return "", fmt.Errorf("create database directory: %w", err)
 	}
 	path := filepath.Join(baseDir, name+".duckdb")
-	db, err := openDuckDBDriver(duckdbDSN(path, false))
+	db, err := openDuckDBDriver(path, false)
 	if err != nil {
 		return "", fmt.Errorf("create DuckDB database: %w", err)
 	}

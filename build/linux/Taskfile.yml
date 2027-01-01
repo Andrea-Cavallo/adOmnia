@@ -17,7 +17,7 @@ tasks:
       - glib-compile-resources internal/nativeicon/icons.gresource.xml --sourcedir=assets/icons/linux --target=internal/nativeicon/icons.gresource
       # Local builds use Wails' default GTK4/WebKitGTK 6 backend.
       # Packaging can explicitly select the GTK3 compatibility backend.
-      - go build -buildvcs=false -trimpath -tags '{{.LINUX_BUILD_TAGS | default "production"}}' -ldflags="-s -w {{.LD_VERSION}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
+      - go build -buildvcs=false -trimpath -tags '{{.LINUX_BUILD_TAGS | default "production"}}{{.EXTRA_BUILD_TAGS}}' -ldflags="-s -w {{.LD_VERSION}}" -o {{.BIN_DIR}}/{{.APP_NAME}} .
 
   package:
     summary: Build native Wails 3 Linux tarballs.

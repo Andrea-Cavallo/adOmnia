@@ -68,6 +68,8 @@ func openTunnel(ctx context.Context, c dbConnectionRequest) (dbConnectionRequest
 	switch {
 	case eng.ID == "sqlite":
 		return c, nil, errors.New("SSH tunnel: SQLite files are local")
+	case eng.ID == "duckdb":
+		return c, nil, errors.New("SSH tunnel: DuckDB files are local")
 	case strings.TrimSpace(c.DSN) != "":
 		return c, nil, errors.New("SSH tunnel: use host and port instead of a connection string")
 	case c.SRV:
