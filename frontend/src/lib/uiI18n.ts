@@ -9,6 +9,8 @@ import type { Lang } from '@/lib/i18n'
  * small while still making missing Italian entries a compile-time error.
  */
 export const ITALIAN_UI_MESSAGES = {
+  'Copy a Markdown verification report (status, time, checks) to paste into a pull request': 'Copia un report di verifica in Markdown (stato, tempo, controlli) da incollare in una pull request',
+  'Copy for PR': 'Copia per la PR',
   "Good morning.": "Buongiorno.",
   "How-To Guide (Shift+?)": "Guida How-To (Shift+?)",
   "Help": "Guida",

@@ -197,6 +197,8 @@ export const RU_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Copied": "Скопировано",
   "Expand response": "Развернуть ответ",
   "Expand": "Развернуть",
+  "Copy a Markdown verification report (status, time, checks) to paste into a pull request": "Скопировать отчёт о проверке в Markdown (статус, время, проверки) для вставки в pull request",
+  "Copy for PR": "Копировать для PR",
   "Find in response (Ctrl+F)": "Найти в ответе (Ctrl+F)",
   "Compare with another response": "Сравнить с другим ответом",
   "Beautify response body": "Форматировать тело ответа",

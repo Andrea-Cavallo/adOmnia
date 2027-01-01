@@ -197,6 +197,8 @@ export const ZH_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Copied": "已复制",
   "Expand response": "展开响应",
   "Expand": "展开",
+  "Copy a Markdown verification report (status, time, checks) to paste into a pull request": "复制 Markdown 验证报告（状态、耗时、检查项），以便粘贴到 pull request",
+  "Copy for PR": "复制用于 PR",
   "Find in response (Ctrl+F)": "在响应中查找 (Ctrl+F)",
   "Compare with another response": "与另一个响应比较",
   "Beautify response body": "格式化响应体",

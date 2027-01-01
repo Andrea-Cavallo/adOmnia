@@ -197,6 +197,8 @@ export const JA_UI_MESSAGES_B: Partial<Record<UiMessage, string>> = {
   "Copied": "コピーしました",
   "Expand response": "レスポンスを展開",
   "Expand": "展開",
+  "Copy a Markdown verification report (status, time, checks) to paste into a pull request": "検証レポート（ステータス、時間、チェック）を Markdown でコピーして pull request に貼り付ける",
+  "Copy for PR": "PR 用にコピー",
   "Find in response (Ctrl+F)": "レスポンス内を検索 (Ctrl+F)",
   "Compare with another response": "他のレスポンスと比較",
   "Beautify response body": "レスポンスボディを整形",

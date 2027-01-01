@@ -840,10 +840,10 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
             </span>
             {request && (
               <button type="button" onClick={copyReport}
-                title="Copy a Markdown verification report (status, time, checks) to paste into a pull request"
+                title={tr('Copy a Markdown verification report (status, time, checks) to paste into a pull request')}
                 className={cn('flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-3', copiedReport ? 'text-success' : 'text-text-3 hover:text-text-1')}>
                 {copiedReport ? <Check size={11} aria-hidden="true" /> : <ClipboardCheck size={11} aria-hidden="true" />}
-                {copiedReport ? 'Copied' : 'Copy for PR'}
+                {copiedReport ? tr('Copied') : tr('Copy for PR')}
               </button>
             )}
             {headerActions}
