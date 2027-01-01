@@ -1,6 +1,7 @@
 package codestudio
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -54,6 +55,9 @@ func TestApplyRemoteKeepsHeuristicAndAllowsPlainKeysOnSSH(t *testing.T) {
 
 // A project opened from a WSL share builds in that distro; an explicit target and a Remote SSH session win.
 func TestRunTargetDefaultsToWSLShareDistro(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("WSL shares are Windows paths")
+	}
 	s := &Service{}
 	share := Session{Project: Project{RootPath: `\\wsl.localhost\Ubuntu\home\me\project`}}
 	if got := s.runTarget(share, nil); got == nil || got.Kind != remote.KindWSL || got.Name != "Ubuntu" {
