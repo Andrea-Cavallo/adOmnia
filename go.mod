@@ -42,7 +42,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/tetratelabs/wazero v1.12.0
-	github.com/tidwall/gjson v1.22.1
+	github.com/tidwall/gjson v1.22.2
 	github.com/tidwall/sjson v1.2.12
 	github.com/twmb/avro v1.11.0
 	github.com/twmb/franz-go/pkg/sr v1.9.0
