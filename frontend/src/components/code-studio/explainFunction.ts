@@ -8,7 +8,6 @@ import { writeExplanation } from '@/lib/code-studio/explainCache'
 import { EXPLAIN_MAX_TOKENS, buildExplainPrompt, parseExplanation, type Explanation } from '@/lib/code-studio/explainPrompt'
 import { explainKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { headRange } from '@/lib/code-studio/headRange'
-import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useSettingsStore } from '@/stores/settings'
 import { blockedByPolicy, pathForAI } from './aiPolicyGate'
 import { sourceNotes } from './contextSource'
@@ -64,8 +63,6 @@ async function commitMessages({ sessionId, relativePath, lines, target }: Explai
 /** Chiede all'AI cosa fa la funzione e perché esiste. Parte solo da un click dell'utente. */
 export async function explainFunction(input: ExplainInput): Promise<Explanation> {
   const { sessionId, projectPath, relativePath, language, lines, target, callerItems } = input
-  // Il codice di un server non va mai a un provider AI da questo computer.
-  if (isRemoteSessionId(sessionId)) throw new Error('Not sent: AI is not available for folders opened over SSH.')
   const ai = useSettingsStore.getState().settings.ai
   const local = isLocalAIProvider(ai)
   const blocked = await blockedByPolicy(sessionId, relativePath, local)
