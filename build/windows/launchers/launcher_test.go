@@ -12,6 +12,7 @@ package launchers
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -245,7 +246,8 @@ func TestLauncherSubcommandsKeepTheTerminalUnderWSL(t *testing.T) {
 	cmd := exec.Command(sh, filepath.Join(dir, "bin", launcher), "version")
 	cmd.Env = append(withoutWSL(os.Environ()), "WSL_DISTRO_NAME=Test")
 	out, err := cmd.CombinedOutput()
-	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 7 {
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 7 {
 		t.Fatalf("exit = %v, want code 7", err)
 	}
 	if string(out) != "version\n" {

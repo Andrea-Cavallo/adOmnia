@@ -43,7 +43,12 @@ const work = (name: string) => {
 
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 20) }) })
 const buttons = (label: string) => [...document.querySelectorAll('button')].filter((item) => (item.getAttribute('aria-label') ?? item.textContent) === label)
-const click = async (label: string, index = 0) => { act(() => buttons(label)[index].click()); await settle() }
+// ponytail: a fixed 20 ms settle races the async overview on a loaded CI runner; wait for the target instead.
+const click = async (label: string, index = 0) => {
+  await vi.waitFor(() => { expect(buttons(label)[index]).toBeDefined() })
+  act(() => buttons(label)[index].click())
+  await settle()
+}
 
 it('gives each session back its own requests and filters without starting anything', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -83,7 +88,7 @@ it('restores the last agent per session and keeps the terminal mounted during na
     act(() => host.querySelectorAll<HTMLButtonElement>(selector)[index].click())
     await settle()
   }
-  expect(selected()).toBe('Reader')
+  await vi.waitFor(() => { expect(selected()).toBe('Reader') })
   expect(host.querySelector('.aw-terminals')?.getAttribute('data-single')).toBe('true')
   expect(host.querySelectorAll('.aw-folder-head')).toHaveLength(1)
   expect(host.querySelector('.aw-folder-head small')?.textContent).toBe('2')
