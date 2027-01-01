@@ -83,16 +83,17 @@ interface ExplainCardProps { editor: monaco.editor.IStandaloneCodeEditor | null;
 export function CodeStudioExplainCard({ editor, document }: ExplainCardProps) {
   const active = useSyncExternalStore(subscribeCodeStudioEditor, activeCodeStudioEditor)
   // Qui e non nella scheda: il modale resta aperto anche se il cursore lascia la funzione.
-  const [history, setHistory] = useState<{ document: GoIDEEditorDocument; range: HeadRange } | null>(null)
+  const [history, setHistory] = useState<{ document: GoIDEEditorDocument; range: HeadRange; line: number } | null>(null)
   return <>
-    {editor && active === editor && <ActiveExplainCard editor={editor} document={document} onShowHistory={(range) => setHistory({ document, range })} />}
-    {history && <Suspense fallback={null}><CodeStudioGitHistoryDialog open document={history.document} range={history.range} onClose={() => setHistory(null)} /></Suspense>}
+    {editor && active === editor && <ActiveExplainCard editor={editor} document={document} onShowHistory={(range, line) => setHistory({ document, range, line })} />}
+    {history && <Suspense fallback={null}><CodeStudioGitHistoryDialog open document={history.document} range={history.range} line={history.line} onClose={() => setHistory(null)} /></Suspense>}
   </>
 }
 
 interface ActiveExplainCardProps extends ExplainCardProps {
   editor: monaco.editor.IStandaloneCodeEditor
-  onShowHistory: (range: HeadRange) => void
+  /** line: dove sta la funzione nel testo attuale. */
+  onShowHistory: (range: HeadRange, line: number) => void
 }
 
 function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCardProps) {
@@ -144,11 +145,15 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
   }
   const showHistory = async (find: () => Promise<HeadRange | null>) => {
     keepFocusInCard()
+    const focused = window.document.activeElement
     const range = await find()
-    if (!range) return
+    const now = window.document.activeElement
+    // Chi nel frattempo è passato ad altro non si ritrova il modale davanti.
+    const stillHere = now === focused || slotRef.current?.contains(now) || editor.getDomNode()?.contains(now)
+    if (!range || !stillHere) return
     // Chiudendosi, il modale ridà il focus a chi lo aveva all'apertura.
     editor.focus()
-    onShowHistory(range)
+    onShowHistory(range, shown.line)
   }
   // Un click sui pulsanti non toglie il focus al codice; il testo resta selezionabile.
   const keepEditorFocus = (event: MouseEvent) => { if ((event.target as Element).closest('button')) event.preventDefault() }

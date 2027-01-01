@@ -34,13 +34,28 @@ describe('headRange', () => {
   it('does not reach a neighbour deleted in the same edit', () =>
     expect(headRange(head, text('package shop', '', 'func Add() {', '\tedited()', '}'), 3)).toEqual({ start: 3, end: 5 }))
 
-  it('tells identical declarations apart by order, only when none was added or removed', () => {
+  it('tells identical declarations apart by what contains them', () => {
     const type = (name: string, body: string) => [`class ${name} {`, '  close() {', `    ${body}()`, '  }', '}']
     const two = text(...type('A', 'a'), ...type('B', 'b'))
     expect(headRange(two, `// note\n${two}`, 3)).toEqual({ start: 2, end: 4 })
     expect(headRange(two, `// note\n${two}`, 8)).toEqual({ start: 7, end: 9 })
-    expect(headRange(two, text(...type('B', 'b')), 2)).toBeNull()
+    expect(headRange(two, text(...type('B', 'b')), 2)).toEqual({ start: 7, end: 9 })
+    expect(headRange(text(...type('A', 'a')), two, 2)).toEqual({ start: 2, end: 4 })
     expect(headRange(text(...type('A', 'a')), two, 7)).toBeNull()
+    expect(headRange(text(...type('A', 'a')), text(...type('B', 'b')), 2)).toBeNull()
+    expect(headRange(text(...type('A', 'a')), text('class A {', '}', ...type('B', 'b')), 4)).toBeNull()
+  })
+
+  it('reads the container above a brace, a label or a comment', () => {
+    const type = (name: string) => [`class ${name}`, '    : public Base', '{', '// note', 'public:', '    void close()', '    {', '        run();', '    }', '};']
+    expect(headRange(text(...type('A')), text(...type('B')), 6)).toBeNull()
+    expect(headRange(text(...type('A'), ...type('B')), text(...type('B')), 6)).toEqual({ start: 16, end: 19 })
+  })
+
+  it('tells identical declarations in the same container apart by order, only when none was added or removed', () => {
+    const twice = text('class A {', '  close() {', '    a()', '  }', '  close() {', '    b()', '  }', '}')
+    expect(headRange(twice, `// note\n${twice}`, 6)).toEqual({ start: 5, end: 7 })
+    expect(headRange(twice, text('class A {', '  close() {', '    b()', '  }', '}'), 2)).toBeNull()
   })
 
   it.each([
@@ -53,6 +68,8 @@ describe('headRange', () => {
     ['a function before a bare block', [...ADD, '{', '\tother()', '}'], 3],
     ['else at the level of the declaration', ['if ready {', '\ta()', '} else {', '\tb()', '}', ...SUB], 5],
     ['a Ruby method', ['def add', '  1', 'end', 'def sub', 'end'], 3],
+    ['a Python block before a variable named end', ['if ready:', '    run()', 'end = 5', 'stop = 1'], 2],
+    ['a Lua function closed by "end)"', ['add(function()', '  run()', 'end)', 'sub()'], 3],
     ['an arrow function', ['export const add = (a: number) => {', '  return a', '}', '', 'export const sub = () => {', '}'], 3],
     ['an arrow function with parameters on several lines', ['const add = async <T,>(', '  a: T,', '): Promise<T> => {', '  return a', '}', 'const sub = 1'], 5],
     ['an arrow function without braces', ['const add = (a: number) =>', '  a + 1', '', 'const sub = 1'], 2],

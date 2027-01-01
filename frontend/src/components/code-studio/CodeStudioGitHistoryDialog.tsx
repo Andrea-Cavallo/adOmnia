@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { DiffEditor } from '@monaco-editor/react'
+import { DiffEditor, type MonacoDiffEditor } from '@monaco-editor/react'
 import { AlertCircle, GitCommitHorizontal } from 'lucide-react'
 import { getGoIDEFileAtRevision, getGoIDEFileHistory, getGoIDELineHistory, type GoIDEVCSCommit } from '@/lib/code-studio-vcs-api'
 import { activeCodeStudioEditor } from './codeStudioEditorRegistry'
@@ -14,6 +14,8 @@ interface CodeStudioGitHistoryDialogProps {
   lines?: boolean
   /** Righe (1-based) in HEAD di cui mostrare i commit: vincono sulla selezione. */
   range?: { start: number; end: number }
+  /** Riga nell'editor attuale a cui si apre il confronto; senza, l'inizio della selezione. */
+  line?: number
   onClose: () => void
 }
 
@@ -31,7 +33,7 @@ function errorMessage(error: unknown): string {
 }
 
 /** Cronologia Git del file: ogni commit si confronta con l'editor attuale (anche con modifiche non salvate). */
-export function CodeStudioGitHistoryDialog({ document, open, lines = false, range: givenRange, onClose }: CodeStudioGitHistoryDialogProps) {
+export function CodeStudioGitHistoryDialog({ document, open, lines = false, range: givenRange, line, onClose }: CodeStudioGitHistoryDialogProps) {
   const theme = useCodeStudioEditorTheme()
   const [commits, setCommits] = useState<GoIDEVCSCommit[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -66,6 +68,15 @@ export function CodeStudioGitHistoryDialog({ document, open, lines = false, rang
     getGoIDEFileAtRevision(sessionId, relativePath, selected).then(setContent).catch((reason: unknown) => setError(errorMessage(reason)))
   }, [open, relativePath, selected, sessionId])
 
+  // Le righe allineate tra i due lati arrivano con il confronto, e spostano quelle sotto.
+  const revealLine = line ?? (givenRange ? undefined : range?.start)
+  const reveal = (diff: MonacoDiffEditor) => {
+    if (!revealLine) return
+    const show = () => diff.getModifiedEditor().revealLineNearTop(revealLine, 1)
+    show()
+    diff.onDidUpdateDiff(show)
+  }
+
   if (!open || !document) return null
   const lineNote = givenRange ? ' · line numbers refer to HEAD' : range && document.dirty ? ' · line numbers refer to the saved file' : ''
 
@@ -97,7 +108,7 @@ export function CodeStudioGitHistoryDialog({ document, open, lines = false, rang
         <div className="flex min-w-0 flex-1 flex-col">
           {error && <div className="p-4"><CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert></div>}
           {content !== null && (
-            <DiffEditor original={content} modified={document.buffer} language={document.document.language} theme={theme} beforeMount={beforeCodeStudioMount}
+            <DiffEditor original={content} modified={document.buffer} language={document.document.language} theme={theme} beforeMount={beforeCodeStudioMount} onMount={reveal}
               originalModelPath={`inmemory://git-history/revision/${relativePath}`} modifiedModelPath={`inmemory://git-history/current/${relativePath}`}
               keepCurrentOriginalModel keepCurrentModifiedModel
               options={{ automaticLayout: true, renderSideBySide: true, readOnly: true, minimap: { enabled: false }, fontSize: 12.5 }} />

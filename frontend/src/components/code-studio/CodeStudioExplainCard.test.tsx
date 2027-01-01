@@ -752,6 +752,32 @@ describe('CodeStudioExplainCard', () => {
     expect(fake.mock.focus).not.toHaveBeenCalled()
   })
 
+  it('does not open the history over what the user moved to meanwhile', async () => {
+    window.document.body.append(fake.domNode)
+    fake.domNode.tabIndex = 0
+    const elsewhere = window.document.body.appendChild(window.document.createElement('input'))
+    await show()
+    await wait(1000)
+    button('History')!.focus()
+    const first = pendingHead()
+    await click(button('History'))
+    elsewhere.focus()
+    fake.mock.focus.mockClear()
+    await first.resolve()
+    expect(await historyDialog()).toBeNull()
+    expect(fake.mock.focus).not.toHaveBeenCalled()
+    expect(window.document.activeElement).toBe(elsewhere)
+    // Passare dalla scheda all'editor non è andarsene.
+    button('History')!.focus()
+    const second = pendingHead()
+    await click(button('History'))
+    fake.domNode.focus()
+    await second.resolve()
+    expect(await historyDialog()).not.toBeNull()
+    elsewhere.remove()
+    fake.domNode.remove()
+  })
+
   it('keeps the lookup of the new function when the old one fails late', async () => {
     useCodeStudioLspStore.setState({ message: null })
     const first = pendingHead()
