@@ -145,6 +145,8 @@ On the server:
   so the desktop build embeds them. The manifest digest is verified before any byte is sent; a present but corrupt
   embedded manifest is an error, never a silent fallback to disk. Dev and test builds without embedded helpers fall
   back to `bin/remote-ssh`.
+- `~/.adomnia-server/bin/adomnia` — symbolic link to the helper, renewed in one step when a helper starts. Started with
+  that name the helper runs `internal/adomniacli` instead of the frame protocol, so there is no second binary to send.
 - Toolchains (`InstallToolchain`) go to `~/.adomnia-server/toolchains`; `gopls` and Delve (`go install`) to
   `~/.adomnia-server/tools`. Only after the user confirms the command.
 - Update: a new desktop build embeds a new helper version, installed next to the old one; the old one is kept until

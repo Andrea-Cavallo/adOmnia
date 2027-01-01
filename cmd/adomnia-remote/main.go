@@ -19,6 +19,9 @@ import (
 var Version = "dev"
 
 func main() {
+	if filepath.Base(os.Args[0]) == commandName {
+		os.Exit(command(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	showVersion := flag.Bool("version", false, "print helper and protocol versions")
 	flag.Parse()
 	if *showVersion {
@@ -32,6 +35,9 @@ func main() {
 	toolchains := ""
 	if home, err := os.UserHomeDir(); err == nil {
 		toolchains = filepath.Join(home, ".adomnia-server", "toolchains")
+		if err := linkCommand(filepath.Join(home, ".adomnia-server")); err != nil {
+			log.Printf("the adomnia command of this server was not updated: %v", err)
+		}
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)

@@ -34,10 +34,10 @@ func TestSeedLaunchFolderRemembersTheFolder(t *testing.T) {
 	store := &launchfolder.Store{}
 
 	seedLaunchFolder(store, []string{"adomnia.exe", "--verbose", dir})
-	if got := store.Consume(); got != filepath.Clean(dir) {
+	if got := store.Consume().Folder; got != filepath.Clean(dir) {
 		t.Fatalf("seeded folder = %q, want %q", got, filepath.Clean(dir))
 	}
-	if got := store.Consume(); got != "" {
+	if got := store.Consume().Folder; got != "" {
 		t.Fatalf("second Consume = %q, want \"\"", got)
 	}
 }
@@ -47,7 +47,7 @@ func TestSeedLaunchFolderWithoutFolder(t *testing.T) {
 	seedLaunchFolder(store, []string{"adomnia.exe"})
 	seedLaunchFolder(store, []string{"adomnia.exe", "--help"})
 	seedLaunchFolder(store, []string{"adomnia.exe", "not-a-directory"})
-	if got := store.Consume(); got != "" {
+	if got := store.Consume().Folder; got != "" {
 		t.Fatalf("Consume = %q, want \"\" (no folder in any launch)", got)
 	}
 }
@@ -65,8 +65,8 @@ func TestHandleSecondLaunchSwitchesToTheFolder(t *testing.T) {
 	if _, ok := win.events[openFolderEvent]; !ok {
 		t.Fatalf("no %s event was emitted: %v", openFolderEvent, win.events)
 	}
-	// The frontend takes the folder with App.ConsumeLaunchFolder.
-	if got := store.Consume(); got != filepath.Clean(dir) {
+	// The frontend takes the folder with App.ConsumeLaunchTarget.
+	if got := store.Consume().Folder; got != filepath.Clean(dir) {
 		t.Fatalf("stored folder = %q, want %q", got, filepath.Clean(dir))
 	}
 }
@@ -84,7 +84,7 @@ func TestHandleSecondLaunchWithoutFolderOnlyFocuses(t *testing.T) {
 	if len(win.events) != 0 {
 		t.Fatalf("events = %v, want none without a folder", win.events)
 	}
-	if got := store.Consume(); got != "" {
+	if got := store.Consume().Folder; got != "" {
 		t.Fatalf("Consume = %q, want \"\"", got)
 	}
 }

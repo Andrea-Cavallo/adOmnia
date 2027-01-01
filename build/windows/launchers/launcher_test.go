@@ -7,7 +7,7 @@
 // command in WSL and Git Bash (the VS Code bin\code pattern). Under WSL it
 // rewrites path arguments with wslpath so the app sees \\wsl.localhost\<distro>\…
 // and runs the project's tools inside the distribution.
-package bintest
+package launchers
 
 import (
 	"bytes"
@@ -201,6 +201,29 @@ func TestLauncherTranslatesExistingPathsUnderWSL(t *testing.T) {
 	}
 	if got, want := runLauncher(t, dir, sh, env, "run", "run"), "run\nWIN:run\n"; got != want {
 		t.Fatalf("subcommand arguments = %q, want %q", got, want)
+	}
+}
+
+// install-cli writes the path of a portable adomnia.exe in the launcher, with any file name.
+func TestLauncherUsesTheInstalledPath(t *testing.T) {
+	sh := requireShell(t)
+	dir := t.TempDir()
+	app := filepath.Join(dir, "my apps", "adomnia-1.0.0-windows-amd64.exe")
+	if err := os.Mkdir(filepath.Dir(app), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app, []byte("#!/bin/sh\nprintf 'portable %s\\n' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := strings.Replace(Shell, "\ninstalled=\n", "\ninstalled='"+filepath.ToSlash(app)+"'\n", 1)
+	path := filepath.Join(dir, "adomnia")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(sh, path, "version")
+	cmd.Env = withoutWSL(os.Environ())
+	if out, err := cmd.CombinedOutput(); err != nil || string(out) != "portable version\n" {
+		t.Fatalf("launcher = %q, %v", out, err)
 	}
 }
 

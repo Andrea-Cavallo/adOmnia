@@ -15,6 +15,7 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/activity"
 	"github.com/Andrea-Cavallo/adOmnia/internal/bootstrap"
+	"github.com/Andrea-Cavallo/adOmnia/internal/clilauncher"
 	"github.com/Andrea-Cavallo/adOmnia/internal/collectionsstore"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
 	"github.com/Andrea-Cavallo/adOmnia/internal/dropfiles"
@@ -242,12 +243,30 @@ func (a *App) ReadDroppedFiles(paths []string) (string, error) {
 	return string(out), nil
 }
 
-// ConsumeLaunchFolder returns the project folder the process was launched
-// with (adomnia <folder>) and clears it; the frontend calls it once when it
+// ConsumeLaunchTarget returns the project folder, and the file in it, the process was launched
+// with (adomnia <folder>, adomnia <file>) and clears it; the frontend calls it once when it
 // mounts. A later launch reaches the running window as the adomnia:open-folder
 // event instead.
-func (a *App) ConsumeLaunchFolder() string {
+func (a *App) ConsumeLaunchTarget() launchfolder.Target {
 	return a.launchFolder.Consume()
+}
+
+// InstallTerminalCommand adds the adomnia command to the user's terminals, like `adomnia install-cli`.
+func (a *App) InstallTerminalCommand() (string, error) {
+	executable, err := os.Executable() // not resolved: Scoop updates the folder behind its link
+	if err != nil {
+		return "", err
+	}
+	return clilauncher.Install(executable)
+}
+
+// InstallWSLCommand adds the adomnia command inside every WSL distribution, like `adomnia install-wsl-cli`.
+func (a *App) InstallWSLCommand() (string, error) {
+	executable, err := os.Executable() // not resolved: Scoop updates the folder behind its link
+	if err != nil {
+		return "", err
+	}
+	return clilauncher.WSL(executable, "", false)
 }
 
 func (a *App) CompareFolders(left, right string, maxFileMB int64) (string, error) {

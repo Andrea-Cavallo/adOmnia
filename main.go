@@ -28,10 +28,12 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/adomniacli"
 	"github.com/Andrea-Cavallo/adOmnia/internal/browser"
+	"github.com/Andrea-Cavallo/adOmnia/internal/clilauncher"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
 	"github.com/Andrea-Cavallo/adOmnia/internal/docker"
 	"github.com/Andrea-Cavallo/adOmnia/internal/launchfolder"
 	"github.com/Andrea-Cavallo/adOmnia/internal/plugins"
+	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/templates"
 	"github.com/Andrea-Cavallo/adOmnia/internal/themes"
@@ -83,24 +85,28 @@ func isCLICommand(args []string) bool {
 		"help", "--help", "-help", "-h":
 		return true
 	}
-	return false
+	return clilauncher.Handles(args[1])
 }
 
-// runCLI executes a headless subcommand of the desktop executable. Version and help are
-// answered here; everything else dispatches to adomniacli, the same package cmd/adomnia uses.
-func runCLI(args []string, stdout, stderr io.Writer) int {
-	switch args[0] {
-	case "version", "--version", "-version", "-v":
-		fmt.Fprintf(stdout, "adOmnia %s\n", Version)
-		return 0
-	case "help", "--help", "-help", "-h":
-		fmt.Fprint(stdout, adomniacli.Usage)
-		// The desktop-only form stays out of adomniacli.Usage: the standalone CLI
-		// cannot open the app.
-		fmt.Fprint(stdout, "  adomnia <folder>                       Open the folder as a project in the desktop app\n")
-		return 0
+// runCLI executes a headless subcommand of the desktop executable: the commands of adomniacli,
+// shared with cmd/adomnia, plus the ones only the desktop has.
+func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if clilauncher.Handles(args[0]) {
+		executable, err := os.Executable() // not resolved: Scoop updates the folder behind its link
+		if err != nil {
+			fmt.Fprintf(stderr, "adomnia: %v\n", err)
+			return 1
+		}
+		return clilauncher.Run(executable, args, stdout, stderr)
 	}
-	return adomniacli.Run(args, stdout, stderr)
+	code := adomniacli.Execute(Version, args, stdin, stdout, stderr)
+	switch args[0] {
+	case "help", "--help", "-help", "-h":
+		// Not in adomniacli.Usage: the standalone CLI cannot open the app.
+		fmt.Fprint(stdout, clilauncher.Usage+"  adomnia <folder>                       Open the folder as a project in the desktop app\n"+
+			"  adomnia <file>                         Open the file in its project in the desktop app\n")
+	}
+	return code
 }
 
 // openFolderEvent asks the frontend to switch the window to a project folder.
@@ -114,16 +120,16 @@ type launchWindow interface {
 	EmitEvent(name string, data ...any) bool
 }
 
-// seedLaunchFolder remembers the folder the process was started with
+// seedLaunchFolder remembers the folder or file the process was started with
 // (`adomnia <folder>`, after the CLI dispatch). The frontend asks for it with
-// App.ConsumeLaunchFolder when it mounts, so the folder survives the gap
+// App.ConsumeLaunchTarget when it mounts, so the folder survives the gap
 // between launch and first frame.
 func seedLaunchFolder(store *launchfolder.Store, args []string) {
 	if len(args) < 2 {
 		return
 	}
-	if folder := launchfolder.FromArgs("", args[1:]); folder != "" {
-		store.Set(folder)
+	if target := launchfolder.FromArgs("", args[1:]); target.Folder != "" {
+		store.Set(target)
 	}
 }
 
@@ -138,11 +144,11 @@ func handleSecondLaunch(win launchWindow, store *launchfolder.Store, args []stri
 	if len(args) < 2 {
 		return
 	}
-	folder := launchfolder.FromArgs(workingDir, args[1:])
-	if folder == "" {
+	target := launchfolder.FromArgs(workingDir, args[1:])
+	if target.Folder == "" {
 		return
 	}
-	store.Set(folder) // the frontend takes it from here, when it mounts or when the event wakes it
+	store.Set(target) // the frontend takes it from here, when it mounts or when the event wakes it
 	win.EmitEvent(openFolderEvent)
 }
 
@@ -166,7 +172,8 @@ func main() {
 	}
 	systemtool.RefreshPath() // a launcher may start adOmnia without the user's part of PATH
 	if isCLICommand(os.Args) {
-		os.Exit(runCLI(os.Args[1:], os.Stdout, os.Stderr))
+		procutil.AttachParentConsole()
+		os.Exit(runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 
 	databaseFile := filepath.Join(dataDir(), "adomnia", "adomnia.db")

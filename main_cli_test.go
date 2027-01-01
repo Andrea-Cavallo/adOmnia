@@ -22,6 +22,8 @@ func TestIsCLICommand(t *testing.T) {
 		"version flag":    {[]string{"adomnia.exe", "--version"}, true},
 		"help":            {[]string{"adomnia.exe", "help"}, true},
 		"help flag":       {[]string{"adomnia.exe", "-h"}, true},
+		"install command": {[]string{"adomnia.exe", "install-cli"}, true},
+		"install in WSL":  {[]string{"adomnia.exe", "install-wsl-cli"}, true},
 		"update hand-off": {[]string{"adomnia.exe", "--adomnia-update-helper", "x"}, false},
 	}
 	for name, tc := range cases {
@@ -35,17 +37,17 @@ func TestIsCLICommand(t *testing.T) {
 // adomniacli, so the WSL/Git Bash launcher exposes the same commands as cmd/adomnia.
 func TestRunCLIVersionAndHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runCLI([]string{"version"}, &stdout, &stderr); code != 0 {
+	if code := runCLI([]string{"version"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("version code = %d, stderr %q", code, stderr.String())
 	}
 	if got := stdout.String(); got != "adOmnia "+Version+"\n" {
 		t.Errorf("version output = %q", got)
 	}
 	stdout.Reset()
-	if code := runCLI([]string{"--help"}, &stdout, &stderr); code != 0 {
+	if code := runCLI([]string{"--help"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("help code = %d, stderr %q", code, stderr.String())
 	}
-	for _, want := range []string{"adomnia run", "adomnia openapi check", "adomnia mcp", "adomnia <folder>"} {
+	for _, want := range []string{"adomnia run", "adomnia openapi check", "adomnia mcp", "adomnia <folder>", "adomnia <file>", "adomnia install-wsl-cli"} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("help output lost %q: %q", want, stdout.String())
 		}
@@ -54,7 +56,7 @@ func TestRunCLIVersionAndHelp(t *testing.T) {
 
 func TestRunCLIRoutesLint(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := runCLI([]string{"lint"}, &stdout, &stderr); code != 2 {
+	if code := runCLI([]string{"lint"}, strings.NewReader(""), &stdout, &stderr); code != 2 {
 		t.Fatalf("lint without a target code = %d", code)
 	}
 	if !strings.Contains(stderr.String(), "usage: adomnia lint") {

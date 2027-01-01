@@ -64,6 +64,21 @@ Script installs do **not** have automatic startup rollback. SHA-256 downloaded
 from the same release detects corruption, not compromise of the release account;
 unlike the in-app updater, these scripts do not verify the Ed25519 manifest.
 
+## The `adomnia` command without an installer
+
+The Windows installer, `install.ps1` and Scoop add the command for you. In the other cases:
+
+| You have | Do this | What it writes |
+|---|---|---|
+| Portable `.exe` | `.\adomnia-<version>-windows-amd64.exe install-cli`, or **Settings → General → Terminal command** | Launchers in `%LOCALAPPDATA%\adOmnia\bin`, added to your user `Path` |
+| WSL with `appendWindowsPath=false` | `adomnia install-wsl-cli [distribution]` from Windows (all distributions when you name none) | `~/.local/bin/adomnia` in the distribution |
+| A Linux or macOS copy outside your `PATH` | `<path to adomnia> install-cli` | `~/.local/bin/adomnia` |
+| A server used with Remote SSH | `~/.adomnia-server/bin/adomnia install-cli` on the server | `~/.local/bin/adomnia`; see [REMOTE-SSH.md](REMOTE-SSH.md#the-adomnia-command-on-the-server) |
+
+Add `--remove` to undo. A file named `adomnia` that adOmnia did not write is never
+replaced. The launchers hold the path of the executable: run the command again after
+you move it. WSL must be allowed to start Windows programs (`[interop] enabled`, on by default).
+
 ## Updates inside adOmnia
 
 adOmnia checks GitHub Releases at startup and every six hours while open
@@ -119,7 +134,7 @@ Available artifact groups:
 
 - Installs for your Windows account only, in `%LOCALAPPDATA%\Programs\adOmnia`: no administrator rights, no UAC prompt.
 - Adds a Start menu shortcut and, if you keep the option, a desktop shortcut.
-- Adds the `adomnia` command to your user `Path` (`%LOCALAPPDATA%\Programs\adOmnia\bin`), for cmd, PowerShell, WSL and Git Bash. `adomnia <folder>` opens the folder as a project in the app — or switches the running app to it, since adOmnia has a single window; in WSL and Git Bash, `adomnia .` opens the current folder. In WSL, path arguments are converted so the project's tools run inside the distribution (see [CODE-STUDIO.md](CODE-STUDIO.md)). Open a new terminal after installing.
+- Adds the `adomnia` command to your user `Path` (`%LOCALAPPDATA%\Programs\adOmnia\bin`), for cmd, PowerShell, WSL and Git Bash. `adomnia <folder>` opens the folder as a project in the app — or switches the running app to it, since adOmnia has a single window; `adomnia .` opens the current folder. `adomnia <file>` opens the file in its Git repository, or in its own folder when it is in none. In WSL, path arguments are converted so the project's tools run inside the distribution (see [CODE-STUDIO.md](CODE-STUDIO.md)). Open a new terminal after installing.
 - Registers adOmnia in **Settings → Apps → Installed apps**, with its version and an uninstaller.
 - Running a newer setup over an installed copy upgrades it. Workspaces, collections and settings are kept.
 - If the Microsoft Edge WebView2 Runtime is missing, the installer says so and offers Microsoft's download page.

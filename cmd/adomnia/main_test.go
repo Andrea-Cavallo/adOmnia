@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/adomniacli"
 )
 
 func TestRunUsageVersionAndUnknownCommand(t *testing.T) {
@@ -23,7 +25,7 @@ func TestRunUsageVersionAndUnknownCommand(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := run(test.args, strings.NewReader(""), &stdout, &stderr)
+			code := adomniacli.Execute(Version, test.args, strings.NewReader(""), &stdout, &stderr)
 			if code != test.wantCode {
 				t.Fatalf("code = %d, want %d (stderr %q)", code, test.wantCode, stderr.String())
 			}

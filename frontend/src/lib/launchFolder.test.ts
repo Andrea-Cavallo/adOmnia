@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const api = vi.hoisted(() => ({ ConsumeLaunchFolder: vi.fn() }))
+const api = vi.hoisted(() => ({ ConsumeLaunchTarget: vi.fn() }))
 const app = vi.hoisted(() => ({ setActiveRail: vi.fn() }))
-const studio = vi.hoisted(() => ({ initialized: true, initialize: vi.fn(), openProject: vi.fn() }))
+const studio = vi.hoisted(() => ({ initialized: true, initialize: vi.fn(), openProject: vi.fn(), openDocument: vi.fn(), error: null as string | null }))
 const events = vi.hoisted(() => ({ On: vi.fn() }))
 const panelWindows = vi.hoisted(() => ({ detachedPanelOfThisWindow: vi.fn((): string | null => null) }))
 
-vi.mock('@/wailsjs/go/main/App', () => api)
+vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/app', () => api)
 vi.mock('@/stores/app', () => ({ useAppStore: { getState: () => app } }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: { getState: () => studio } }))
 vi.mock('@wailsio/runtime', () => ({ Events: events }))
@@ -18,8 +18,9 @@ describe('adomnia <folder> opens the project', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     studio.initialized = true
+    studio.error = null
     panelWindows.detachedPanelOfThisWindow.mockReturnValue(null)
-    api.ConsumeLaunchFolder.mockResolvedValue('')
+    api.ConsumeLaunchTarget.mockResolvedValue({ folder: '', file: '' })
   })
 
   it('switches to Code Studio and opens the folder as a project', async () => {
@@ -27,6 +28,18 @@ describe('adomnia <folder> opens the project', () => {
     expect(studio.initialize).not.toHaveBeenCalled()
     expect(app.setActiveRail).toHaveBeenCalledWith('codestudio')
     expect(studio.openProject).toHaveBeenCalledWith('C:\\work\\api')
+  })
+
+  it('opens the file in its project, unless the project did not open', async () => {
+    api.ConsumeLaunchTarget.mockResolvedValue({ folder: 'C:\\work\\api', file: 'cmd/main.go' })
+    await consumeLaunchFolder()
+    expect(studio.openProject).toHaveBeenCalledWith('C:\\work\\api')
+    expect(studio.openDocument).toHaveBeenCalledWith('cmd/main.go')
+
+    studio.openDocument.mockClear()
+    studio.openProject.mockImplementationOnce(async () => { studio.error = 'not readable' })
+    await consumeLaunchFolder()
+    expect(studio.openDocument).not.toHaveBeenCalled()
   })
 
   it('initializes the studio store before opening when it is not ready', async () => {
@@ -46,16 +59,16 @@ describe('adomnia <folder> opens the project', () => {
   })
 
   it('pulls the launch folder from the backend once at startup', async () => {
-    api.ConsumeLaunchFolder.mockResolvedValue('\\\\wsl.localhost\\Ubuntu\\home\\me\\api')
+    api.ConsumeLaunchTarget.mockResolvedValue({ folder: '\\\\wsl.localhost\\Ubuntu\\home\\me\\api', file: '' })
     await consumeLaunchFolder()
-    expect(api.ConsumeLaunchFolder).toHaveBeenCalledOnce()
+    expect(api.ConsumeLaunchTarget).toHaveBeenCalledOnce()
     expect(studio.openProject).toHaveBeenCalledWith('\\\\wsl.localhost\\Ubuntu\\home\\me\\api')
   })
 
   it('does not steal the launch folder from a detached module window', async () => {
     panelWindows.detachedPanelOfThisWindow.mockReturnValue('collections')
     await consumeLaunchFolder()
-    expect(api.ConsumeLaunchFolder).not.toHaveBeenCalled()
+    expect(api.ConsumeLaunchTarget).not.toHaveBeenCalled()
     expect(studio.openProject).not.toHaveBeenCalled()
   })
 
@@ -65,9 +78,9 @@ describe('adomnia <folder> opens the project', () => {
     expect(listenForLaunchFolder()).toBe(dispose)
     const [name, listener] = events.On.mock.calls[0] as [string, () => void]
     expect(name).toBe(OPEN_FOLDER_EVENT)
-    api.ConsumeLaunchFolder.mockResolvedValue('D:\\other')
+    api.ConsumeLaunchTarget.mockResolvedValue({ folder: 'D:\\other', file: '' })
     listener()
     await vi.waitFor(() => expect(studio.openProject).toHaveBeenCalledWith('D:\\other'))
-    expect(api.ConsumeLaunchFolder).toHaveBeenCalledOnce()
+    expect(api.ConsumeLaunchTarget).toHaveBeenCalledOnce()
   })
 })

@@ -1,4 +1,4 @@
-# Adds or removes one folder in the user Path (HKCU\Environment). Used by the NSIS installer:
+# Adds or removes one folder in the user Path (HKCU\Environment). Used by `adomnia install-cli` and the NSIS installer:
 # NSIS strings stop at 1024 characters, so editing a longer Path there would destroy it.
 # The raw value is read and written back, so entries such as %USERPROFILE%\bin stay unexpanded.
 param(
@@ -19,5 +19,7 @@ try {
         $updated = @($current -split ';' | Where-Object { $_.TrimEnd('\') -ine $entry }) -join ';'
     }
     $registry.SetValue('Path', $updated, 'ExpandString')
+    # Clearing an unused variable makes .NET tell the running programs: new terminals see the Path at once.
+    if ($Key -eq 'Environment') { [Environment]::SetEnvironmentVariable('ADOMNIA_PATH_CHANGED', $null, 'User') }
 }
 finally { $registry.Close() }

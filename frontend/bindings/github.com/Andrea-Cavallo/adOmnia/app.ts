@@ -22,6 +22,9 @@ import * as devlog$0 from "./internal/devlog/models.js";
 import * as diagrams$0 from "./internal/diagrams/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as launchfolder$0 from "./internal/launchfolder/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as markdown$0 from "./internal/markdown/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -134,18 +137,20 @@ export function ConfirmUpdateStartup(): $CancellablePromise<void> {
 }
 
 /**
- * ConsumeLaunchFolder returns the project folder the process was launched
- * with (adomnia <folder>) and clears it; the frontend calls it once when it
+ * ConsumeLaunchTarget returns the project folder, and the file in it, the process was launched
+ * with (adomnia <folder>, adomnia <file>) and clears it; the frontend calls it once when it
  * mounts. A later launch reaches the running window as the adomnia:open-folder
  * event instead.
  */
-export function ConsumeLaunchFolder(): $CancellablePromise<string> {
-    return $Call.ByID(3273199562);
+export function ConsumeLaunchTarget(): $CancellablePromise<launchfolder$0.Target> {
+    return $Call.ByID(2034810659).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 export function CreateMarkdownFile(root: string, relPath: string, content: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(3160060858, root, relPath, content).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -176,7 +181,7 @@ export function DetachRequestAndResponse(tabID: string, snapshotJSON: string, ti
  */
 export function DiagramFromMarkdown(markdown: string): $CancellablePromise<diagrams$0.Blueprint> {
     return $Call.ByID(702456015, markdown).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -245,7 +250,7 @@ export function GetDevLogs(): $CancellablePromise<string> {
  */
 export function GetDevLogsSince(offset: number): $CancellablePromise<devlog$0.Chunk> {
     return $Call.ByID(3157841597, offset).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -254,7 +259,7 @@ export function GetDevLogsSince(offset: number): $CancellablePromise<devlog$0.Ch
  */
 export function GetNetworkActivity(): $CancellablePromise<netpolicy$0.Event[]> {
     return $Call.ByID(2699211190).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -263,7 +268,7 @@ export function GetNetworkActivity(): $CancellablePromise<netpolicy$0.Event[]> {
  */
 export function GetNetworkSettings(): $CancellablePromise<netpolicy$0.Settings> {
     return $Call.ByID(1026796858).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -294,7 +299,7 @@ export function GetVaultTimeout(): $CancellablePromise<number> {
 
 export function ImportMarkdownFolderToWorkspace(sourceRoot: string): $CancellablePromise<markdown$0.WorkspaceInfo> {
     return $Call.ByID(421526873, sourceRoot).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -304,6 +309,20 @@ export function InspectPSD2Certificate(path: string, password: string): $Cancell
 
 export function InspectSigningCertificateBase64(reqJSON: string): $CancellablePromise<string> {
     return $Call.ByID(3125294382, reqJSON);
+}
+
+/**
+ * InstallTerminalCommand adds the adomnia command to the user's terminals, like `adomnia install-cli`.
+ */
+export function InstallTerminalCommand(): $CancellablePromise<string> {
+    return $Call.ByID(3414301993);
+}
+
+/**
+ * InstallWSLCommand adds the adomnia command inside every WSL distribution, like `adomnia install-wsl-cli`.
+ */
+export function InstallWSLCommand(): $CancellablePromise<string> {
+    return $Call.ByID(3736651635);
 }
 
 /**
@@ -318,13 +337,13 @@ export function IsDevMode(): $CancellablePromise<boolean> {
  */
 export function ListLogFiles(): $CancellablePromise<devlog$0.FileInfo[]> {
     return $Call.ByID(2963318464).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
 export function ListMarkdownFiles(root: string): $CancellablePromise<markdown$0.FileEntry[]> {
     return $Call.ByID(2340622615, root).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -333,7 +352,7 @@ export function ListMarkdownFiles(root: string): $CancellablePromise<markdown$0.
  */
 export function ListPanelWindows(): $CancellablePromise<string[]> {
     return $Call.ByID(998307998).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -343,13 +362,13 @@ export function ListPanelWindows(): $CancellablePromise<string[]> {
  */
 export function LoadBootstrapState(): $CancellablePromise<bootstrap$0.State> {
     return $Call.ByID(705221870).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
 export function LoadBootstrapStateV2(): $CancellablePromise<bootstrap$0.StateV2> {
     return $Call.ByID(1584322926).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -367,7 +386,7 @@ export function LoadCollectionWorkspace(workspaceID: string): $CancellablePromis
  */
 export function LoadCollectionWorkspaceV2(workspaceID: string): $CancellablePromise<collectionsstore$0.WorkspacePayload> {
     return $Call.ByID(1596975798, workspaceID).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType18($result);
     });
 }
 
@@ -481,7 +500,7 @@ export function RemoveActivity(): $CancellablePromise<void> {
 
 export function RenameMarkdownFile(root: string, oldRelPath: string, newRelPath: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(3235207952, root, oldRelPath, newRelPath).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -505,7 +524,7 @@ export function SaveCollectionWorkspaces(indexJSON: string, workspaceJSON: strin
 
 export function SaveMarkdownFileAs(defaultName: string, content: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(305697395, defaultName, content).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -514,7 +533,7 @@ export function SaveMarkdownFileAs(defaultName: string, content: string): $Cance
  */
 export function SaveNetworkSettings(settings: netpolicy$0.Settings): $CancellablePromise<netpolicy$0.Settings> {
     return $Call.ByID(1280426947, settings).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -601,13 +620,13 @@ export function StorageGet(bucket: string, key: string): $CancellablePromise<str
 
 export function StorageGetAll(bucket: string): $CancellablePromise<$models.StorageEntry[]> {
     return $Call.ByID(2257741921, bucket).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
 export function StorageList(bucket: string, prefix: string): $CancellablePromise<string[]> {
     return $Call.ByID(3840110650, bucket, prefix).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType15($result);
     });
 }
 
@@ -636,19 +655,20 @@ const $$createType0 = activity$0.Snapshot.createFrom;
 const $$createType1 = $models.AgentConnectInfo.createFrom;
 const $$createType2 = update$0.UpdateInfo.createFrom;
 const $$createType3 = update$0.State.createFrom;
-const $$createType4 = markdown$0.FileEntry.createFrom;
-const $$createType5 = diagrams$0.Blueprint.createFrom;
-const $$createType6 = devlog$0.Chunk.createFrom;
-const $$createType7 = netpolicy$0.Event.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = netpolicy$0.Settings.createFrom;
-const $$createType10 = markdown$0.WorkspaceInfo.createFrom;
-const $$createType11 = devlog$0.FileInfo.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = $Create.Array($$createType4);
-const $$createType14 = $Create.Array($Create.Any);
-const $$createType15 = bootstrap$0.State.createFrom;
-const $$createType16 = bootstrap$0.StateV2.createFrom;
-const $$createType17 = collectionsstore$0.WorkspacePayload.createFrom;
-const $$createType18 = $models.StorageEntry.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType4 = launchfolder$0.Target.createFrom;
+const $$createType5 = markdown$0.FileEntry.createFrom;
+const $$createType6 = diagrams$0.Blueprint.createFrom;
+const $$createType7 = devlog$0.Chunk.createFrom;
+const $$createType8 = netpolicy$0.Event.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = netpolicy$0.Settings.createFrom;
+const $$createType11 = markdown$0.WorkspaceInfo.createFrom;
+const $$createType12 = devlog$0.FileInfo.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = $Create.Array($$createType5);
+const $$createType15 = $Create.Array($Create.Any);
+const $$createType16 = bootstrap$0.State.createFrom;
+const $$createType17 = bootstrap$0.StateV2.createFrom;
+const $$createType18 = collectionsstore$0.WorkspacePayload.createFrom;
+const $$createType19 = $models.StorageEntry.createFrom;
+const $$createType20 = $Create.Array($$createType19);

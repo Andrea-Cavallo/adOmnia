@@ -168,7 +168,8 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 ## What's new in v1.0.43
 
 - **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
-- **`adomnia <folder>` opens the project.** The folder opens in Code Studio; in WSL and Git Bash, `adomnia .` opens the current folder. If the app is already open, its window switches to that folder.
+- **`adomnia <folder>` and `adomnia <file>` open in Code Studio.** `adomnia .` opens the current folder, and a file opens in its project. If the app is already open, its window switches to it.
+- **The command for portable copies, WSL and servers.** `install-cli` adds `adomnia` for the portable executable, `install-wsl-cli` for WSL without the Windows `Path`, and Remote SSH servers get `run`, `lint`, `stress`, `openapi` and `mcp`.
 - **WSL projects use the tools of their distribution.** Build, run, test and `go get` on a project opened from `\\wsl.localhost` now run inside that distribution, with the `PATH` of your login shell.
 - **DuckDB in Database Studio, for builds from source.** Local files and `:memory:`, read-only mode, plans, create and backup. The downloads do not include it: build with the `duckdb` tag.
 
