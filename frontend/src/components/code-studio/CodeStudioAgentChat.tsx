@@ -286,6 +286,11 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
       return
     }
     const message = draft.trim() || 'Review the attached files.'
+    // Clear the draft before the turn starts: the composer stays usable while the agent
+    // answers, and clearing only at the end would wipe whatever was typed in between.
+    setDraft('')
+    // Sending with the mouse leaves focus on the button (which busy then replaces): keep it in the composer.
+    requestAnimationFrame(() => draftRef.current?.focus())
     const sent = await store.getState().sendChat(root, message, {
       documentId: document?.document.id,
       selection: includeSelection ? selectedRange(document ?? null) : null,
@@ -295,8 +300,10 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
       attachments,
     })
     if (sent) {
-      if (activeRoot.current === root) setDraft('')
       setAttachmentsByRoot(current => ({ ...current, [root]: [] }))
+    } else if (activeRoot.current === root && !draftRef.current?.value) {
+      // The turn never started or failed: give the message back, unless the user is already typing the next one.
+      setDraft(message)
     }
   }
 
@@ -383,12 +390,14 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
           finally { setReadingFiles(false) }
         }} />
         {commandSuggestions.length > 0 && <SlashPalette commands={commandSuggestions} active={activeCommand} onPick={pickCommand} prefix={modelRows.length ? '' : '/'} label={modelRows.length ? 'Models' : 'Agent commands'} />}
+        {/* Enabled while busy on purpose: a disabled textarea is blurred by the browser, so
+            disabling it on send would drop the composer focus the moment the turn starts. */}
         <textarea
           ref={draftRef}
           value={draft}
           onChange={(event) => { setDraft(event.target.value); setCommandsDismissed(false); setCommandIndex(0) }}
           onKeyDown={onComposerKeyDown}
-          disabled={!ready || busy}
+          disabled={!ready}
           rows={3}
           placeholder={ready ? (busy ? `${name} is answering…` : `Ask ${name}, or type / for a command`) : `Enable ${name} to chat`}
           aria-label={`Message ${name}`}
