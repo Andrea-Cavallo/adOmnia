@@ -18,10 +18,19 @@ function symbolScope(symbols: GoIDESymbolNode[], chain: GoIDESymbolNode[], targe
   }).join('/')
 }
 
-function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string): ScopedExplainTarget | null {
-  const chain = symbolPathAt(symbols, line, column)
-  const target = explainTargetAt(chain, buffer.split(/\r?\n/))
-  return target && { ...target, scope: symbolScope(symbols, chain, target) }
+function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string, language: string): ScopedExplainTarget | null {
+  const lines = buffer.split(/\r?\n/)
+  const at = (position: number) => {
+    const chain = symbolPathAt(symbols, line, position)
+    const target = explainTargetAt(chain, lines, language)
+    return target && { ...target, scope: symbolScope(symbols, chain, target) }
+  }
+  const target = at(column)
+  if (target?.line === line) return target
+  // "export const f = …": il simbolo comincia dal nome, ma tutta la riga è la sua dichiarazione.
+  const end = lines[line - 1]?.length ?? 0
+  const declared = at(end + 1) ?? at(end) // Senza il punto e virgola finale.
+  return declared?.line === line && column <= declared.column ? declared : target
 }
 
 function sameTarget(a: ScopedExplainTarget | null | undefined, b: ScopedExplainTarget | null | undefined): boolean {
@@ -37,6 +46,7 @@ function sameTarget(a: ScopedExplainTarget | null | undefined, b: ScopedExplainT
  */
 export function useExplainTarget(editor: monaco.editor.IStandaloneCodeEditor | null, document: GoIDEEditorDocument): ScopedExplainTarget | null | undefined {
   const { buffer } = document
+  const { language } = document.document
   const uri = editorModelUri(document.document)
   const symbols = useCurrentCodeStudioSymbols(document)
   const [caret, setCaret] = useState<{ uri: string; line: number; column: number } | null>(null)
@@ -62,8 +72,8 @@ export function useExplainTarget(editor: monaco.editor.IStandaloneCodeEditor | n
   }, [editor, uri])
 
   const found = useMemo(
-    () => symbols && caret?.uri === uri ? scopedTargetAt(symbols, caret.line, caret.column, buffer) : undefined,
-    [symbols, caret, uri, buffer],
+    () => symbols && caret?.uri === uri ? scopedTargetAt(symbols, caret.line, caret.column, buffer, language) : undefined,
+    [symbols, caret, uri, buffer, language],
   )
   const [target, setTarget] = useState(found)
   if (sameTarget(target, found)) return target

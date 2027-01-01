@@ -31,6 +31,7 @@ import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
+import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 import { useSettingsStore } from '@/stores/settings'
 import { EXPLAIN_CACHE_KEY, writeExplanation } from '@/lib/code-studio/explainCache'
 import { explainKey } from '@/lib/code-studio/explainTarget'
@@ -240,6 +241,31 @@ describe('CodeStudioExplainCard', () => {
     await moveTo(7)
     await wait(500)
     expect(card()).toBeNull()
+  })
+
+  it('shows a TypeScript constant that holds a function from anywhere on its first line, with its history', async () => {
+    const source = ['export const ship = (weight: number) => {', '  return weight * 2', '}', 'export const double = (n: number) => n * 2;', ''].join('\n')
+    const constant = (name: string, startLine: number, endLine: number, endColumn: number): GoIDESymbolNode => ({
+      name, kind: 14, range: { startLine, startColumn: 14, endLine, endColumn }, selectionRange: { startLine, startColumn: 14, endLine: startLine, endColumn: 14 + name.length },
+    })
+    api.requestDocumentSymbols.mockImplementation(() => cancellable(Promise.resolve({ version: 1, symbols: [constant('ship', 1, 3, 2), constant('double', 4, 4, 43)] })))
+    useIdeLanguageServersStore.setState({ servers: { s: { typescript: { state: 'ready' } } } })
+    ai.headFile.mockResolvedValue(source)
+    fake.view.line = 1
+    const show = (document: GoIDEEditorDocument) => act(async () => {
+      useCodeStudioStore.setState({ documents: [document] })
+      root.render(<Harness document={document} />)
+    })
+    const go = documentWith(source)
+    await show({ ...go, document: { ...go.document, language: 'typescript' } })
+    await wait(1000)
+    expect(card()?.textContent).toContain('ship')
+    await click(button('History'))
+    await historyDialog()
+    expect(ai.lineHistory).toHaveBeenCalledWith('s', 'order.go', 1, 3)
+    await moveTo(4)
+    await wait(1000)
+    expect(card()?.textContent).toContain('double')
   })
 
   it('opens Function Explorer from the counts', async () => {

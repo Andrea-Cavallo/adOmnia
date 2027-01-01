@@ -1,4 +1,5 @@
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
+import { isJsCallback, isJsFunctionValue } from './jsFunctionSymbols'
 
 export interface ExplainTarget {
   name: string
@@ -17,11 +18,24 @@ export interface ScopedExplainTarget extends ExplainTarget { scope: string }
 
 // SymbolKind LSP dei simboli che si possono spiegare.
 const CALLABLE = new Map<number, ExplainTarget['kind']>([[6, 'method'], [9, 'constructor'], [12, 'function']])
+// Variabili e campi: solo in JavaScript e TypeScript, e solo se contengono una funzione.
+const JS_VALUE = new Map<number, ExplainTarget['kind']>([[7, 'method'], [8, 'method'], [13, 'function'], [14, 'function']])
+const JS_LANGUAGES = new Set(['typescript', 'javascript'])
+
+function callableKind(node: GoIDESymbolNode, lines: string[], language: string): ExplainTarget['kind'] | undefined {
+  if (!JS_LANGUAGES.has(language)) return CALLABLE.get(node.kind)
+  if (isJsCallback(node.name)) return undefined
+  const kind = JS_VALUE.get(node.kind)
+  if (!kind) return CALLABLE.get(node.kind)
+  const { startLine, startColumn } = node.selectionRange
+  const declaration = lines.slice(startLine - 1, node.range.endLine).join('\n').slice(startColumn - 1)
+  return isJsFunctionValue(node.name, declaration) ? kind : undefined
+}
 
 /** La funzione più interna della catena di simboli (dal più esterno al più interno) attorno al cursore. */
-export function explainTargetAt(chain: GoIDESymbolNode[], lines: string[]): ExplainTarget | null {
-  const node = chain.findLast((item) => CALLABLE.has(item.kind))
-  const kind = node && CALLABLE.get(node.kind)
+export function explainTargetAt(chain: GoIDESymbolNode[], lines: string[], language: string): ExplainTarget | null {
+  const node = chain.findLast((item) => callableKind(item, lines, language))
+  const kind = node && callableKind(node, lines, language)
   if (!node || !kind) return null
   const { startLine, endLine } = node.range
   return {

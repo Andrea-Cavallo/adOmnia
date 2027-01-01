@@ -53,6 +53,10 @@ describe('headRange', () => {
     ['a function before a bare block', [...ADD, '{', '\tother()', '}'], 3],
     ['else at the level of the declaration', ['if ready {', '\ta()', '} else {', '\tb()', '}', ...SUB], 5],
     ['a Ruby method', ['def add', '  1', 'end', 'def sub', 'end'], 3],
+    ['an arrow function', ['export const add = (a: number) => {', '  return a', '}', '', 'export const sub = () => {', '}'], 3],
+    ['an arrow function with parameters on several lines', ['const add = async <T,>(', '  a: T,', '): Promise<T> => {', '  return a', '}', 'const sub = 1'], 5],
+    ['an arrow function without braces', ['const add = (a: number) =>', '  a + 1', '', 'const sub = 1'], 2],
+    ['a wrapped component', ['export const Card = forwardRef<HTMLDivElement, Props>((props, ref) => {', '  return null', '})', '', 'const sub = 1'], 3],
     ['a function on one line', ['func Add() int { return 1 }', 'func Sub() int { return 2 }'], 1],
     ['a function without a following line', ['func Add() {', '\tadd()', '}'], 3],
   ])('finds the end of %s', (_case, lines, end) => {
