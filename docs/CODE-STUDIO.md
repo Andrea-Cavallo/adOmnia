@@ -168,7 +168,7 @@ explicit operations. Sessions keep separate server connections and unsaved
 overlays, including when they open the same workspace root.
 
 - **View:** Sticky Scopes (on by default), Explanation Card (on by default, see [Explanation card](#explanation-card)), Font Ligatures, Preview Tab, Zoom (Ctrl+= / Ctrl+- / Ctrl+0, including the `+` key of Italian layouts and the numeric keypad) and Zen Mode (Alt+Shift+Z: only the code; leaving it restores the panes as they were).
-- **Docs** (the button above the editor): the documentation of the symbol at the caret, beside the code. It is closed by default; once you open it, it stays open in the next files and sessions (`adomnia.codeStudio.contextDocs`).
+- **Docs** (the button above the editor): the documentation of the symbol at the caret, beside the code. It is closed by default. Once you open it, the choice is remembered (`adomnia.codeStudio.contextDocs`): in later sessions it opens by itself when the editor is wide enough and not split, except for HTML files and the compare view. In those layouts the button still opens it.
 - **Preview Tab** (off by default): a single click in Project opens the file in an italic tab that the next click replaces. Editing it or double-clicking the file keeps it open.
 - **Code → Type Hints:** the inferred types of `:=` and `range`, composite literal types and constant values, on top of parameter hints.
 - **File → Save Files on Focus Change:** saves modified files when adOmnia goes to the background or you switch file, never while you type.

@@ -31,6 +31,8 @@ export interface ExplainCardViewProps {
   /** Dove va il codice se si preme Explain o Regenerate. */
   explainTitle: string
   historyDisabledReason: string | null
+  /** Si sta cercando la funzione in HEAD. */
+  historyBusy?: boolean
   onExplain: () => void
   onRegenerate: () => void
   /** Senza handler il pulsante non c'è. */
@@ -42,7 +44,7 @@ export interface ExplainCardViewProps {
 }
 
 export function ExplainCardView(props: ExplainCardViewProps) {
-  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
+  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, historyBusy = false, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
   const loading = status === 'loading'
   const explainLabel = { idle: 'Explain', loading: 'Explaining…', error: 'Try again' }[status]
   return <>
@@ -66,7 +68,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
     {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
     {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
       {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} title={explainTitle} onClick={onExplain}>{explainLabel}</button>}
-      {onHistory && <button type="button" className="cs-card-action" disabled={historyDisabledReason !== null} title={historyDisabledReason ?? undefined} onClick={onHistory}>History</button>}
+      {onHistory && <button type="button" className="cs-card-action" disabled={historyBusy || historyDisabledReason !== null} aria-busy={historyBusy} title={historyDisabledReason ?? undefined} onClick={onHistory}>{historyBusy ? 'Opening…' : 'History'}</button>}
       {onAsk && <button type="button" className="cs-card-action" onClick={onAsk}>Ask</button>}
     </footer>}
   </>
@@ -105,7 +107,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
   const server = useCodeStudioSymbolServer(sessionId, language)
   const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
   const { explanation, status, error, explain } = useExplanation(document, shown)
-  const { find: findHistory, disabledReason: historyDisabledReason } = useFunctionHistory(document, shown)
+  const { find: findHistory, disabledReason: historyDisabledReason, busy: historyBusy } = useFunctionHistory(document, shown)
   const ai = useSettingsStore((state) => state.settings.ai)
   const slotRef = useRef<HTMLDivElement>(null)
   const placement = useExplainPlacement(editor, slotRef, shown, open === true)
@@ -124,8 +126,9 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
     explain?.()
   }
   const showHistory = async (find: () => Promise<HeadRange | null>) => {
+    keepFocusInCard()
     const range = await find()
-    if (!range) return keepFocusInCard()
+    if (!range) return
     // Chiudendosi, il modale ridà il focus a chi lo aveva all'apertura.
     editor.focus()
     onShowHistory(range)
@@ -168,6 +171,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
             canExplain={explain !== null && isAICompanionAvailable(ai)}
             explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
             historyDisabledReason={historyDisabledReason}
+            historyBusy={historyBusy}
             onExplain={startExplain}
             onRegenerate={startExplain}
             onHistory={findHistory ? () => void showHistory(findHistory) : undefined}

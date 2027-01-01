@@ -436,8 +436,8 @@ const GUIDES_IT: Record<HelpSectionId, SectionHelpGuide> = {
         detail: 'Seleziona la root del repository: adOmnia rileva automaticamente moduli, language server (LSP), target di esecuzione e test.',
       },
       {
-        title: 'Naviga con LSP e pannello Docs',
-        detail: 'Usa go-to-definition, hover, outline dei simboli e il pannello Docs laterale per ispezionare tipi e documentazione.',
+        title: 'Naviga con LSP e Docs',
+        detail: 'Usa go-to-definition, hover, outline dei simboli e il pulsante Docs sopra l’editor per ispezionare tipi e documentazione.',
       },
       {
         title: 'Avvia Run, Debug o Test in locale',

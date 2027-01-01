@@ -56,10 +56,6 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
     resize.observe(host.current)
     return () => resize.disconnect()
   }, [hasFile])
-  function toggleDocs(open: boolean) {
-    setDocs(open ? (wide ? null : true) : false)
-    saveDocsOpen(open)
-  }
   const [compare, setCompare] = useState(false)
   const [cursorPos, setCursorPos] = useState<{ line: number; column: number }>({ line: 1, column: 1 })
   const handleCursor = (line: number, column: number) => { setCursorPos({ line, column }); onCursor(line, column) }
@@ -112,7 +108,13 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
   if (!active) return <CodeStudioEditorEmpty documents={documents} onRequestClose={onRequestClose} />
 
   const canRead = !isImageDocument(active) && !isLargeTextDocument(active) && !isMarkdownDocument(active) && !previewTabShown && !isCertificateDocument(active.document.relativePath, active.buffer)
-  const open = canRead && (docs ?? (wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)))
+  // Dove Docs si apre da solo; altrove lo apre solo il suo pulsante.
+  const docsHasRoom = wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)
+  const open = canRead && (docs ?? docsHasRoom)
+  const toggleDocs = (next: boolean) => {
+    setDocs(next && docsHasRoom ? null : next)
+    saveDocsOpen(next)
+  }
   const main = (
     <section aria-label="Editor" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <CodeStudioEditorTabs

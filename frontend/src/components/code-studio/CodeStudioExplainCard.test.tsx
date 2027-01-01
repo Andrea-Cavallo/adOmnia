@@ -622,4 +622,61 @@ describe('CodeStudioExplainCard', () => {
     expect(runAIAction).toHaveBeenCalledWith(fake.editor, expect.objectContaining({ id: 'explain-code' }), expect.objectContaining({ startLine: 3, endLine: 5, line: 3, column: 6 }))
     expect(ai.complete).not.toHaveBeenCalled()
   })
+
+  /** La lettura di HEAD resta in attesa finché il test non la conclude. */
+  const pendingHead = () => {
+    let resolve: (text: string) => void = noop
+    let reject: (error: Error) => void = noop
+    ai.headFile.mockReturnValueOnce(new Promise<string>((done, fail) => { resolve = done; reject = fail }))
+    return { resolve: () => act(async () => resolve(buffer)), reject: () => act(async () => reject(new Error('late'))) }
+  }
+
+  it('shows that the history is being looked up and ignores more clicks', async () => {
+    const head = pendingHead()
+    await show()
+    await wait(1000)
+    const history = button('History')!
+    history.focus()
+    await act(async () => { history.click(); history.click() })
+    expect(ai.headFile).toHaveBeenCalledTimes(1)
+    expect(button('Opening…')!.disabled).toBe(true)
+    expect(window.document.activeElement).toBe(card())
+    await head.resolve()
+    expect(await historyDialog()).not.toBeNull()
+    expect(button('History')!.disabled).toBe(false)
+  })
+
+  it.each([
+    ['the caret moved to another function', async () => { await moveTo(9); await wait(1000) }],
+    ['the card was closed', async () => { await click(closeButton()) }],
+  ])('drops a late answer when %s', async (_case, leave) => {
+    useCodeStudioLspStore.setState({ message: null })
+    const head = pendingHead()
+    await show()
+    await wait(1000)
+    await click(button('History'))
+    await leave()
+    fake.mock.focus.mockClear()
+    await head.resolve()
+    expect(await historyDialog()).toBeNull()
+    expect(fake.mock.focus).not.toHaveBeenCalled()
+  })
+
+  it('keeps the lookup of the new function when the old one fails late', async () => {
+    useCodeStudioLspStore.setState({ message: null })
+    const first = pendingHead()
+    const second = pendingHead()
+    await show()
+    await wait(1000)
+    await click(button('History'))
+    await moveTo(9)
+    await wait(1000)
+    await click(button('History'))
+    await first.reject()
+    expect(useCodeStudioLspStore.getState().message).toBeNull()
+    expect(button('Opening…')).toBeDefined()
+    await second.resolve()
+    await historyDialog()
+    expect(subtitle()).toContain('order.go:8-10')
+  })
 })
