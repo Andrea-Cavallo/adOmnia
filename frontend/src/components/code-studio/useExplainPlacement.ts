@@ -1,27 +1,31 @@
-import { useLayoutEffect, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { monaco } from '@/lib/monacoSetup'
-import { placeExplainCard, type Placement } from '@/lib/code-studio/explainPlacement'
+import { placeExplainCard, type Placement, type VisibleLine } from '@/lib/code-studio/explainPlacement'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
 
 export const EXPLAIN_CARD_WIDTH = 300
 
 type CodeEditor = monaco.editor.IStandaloneCodeEditor
 
-/** Bordo destro del codice visibile, in pixel dall'inizio dell'area del testo. */
-function longestVisibleLine(editor: CodeEditor, contentWidth: number): number {
+/** Le righe in vista con il bordo destro del codice. Le larghezze sono già in cache in Monaco: una lettura per riga. */
+function visibleLines(editor: CodeEditor, contentWidth: number): VisibleLine[] {
   const model = editor.getModel()
-  if (!model) return contentWidth
-  let longest = 0
+  if (!model) return []
+  const scrollTop = editor.getScrollTop()
+  const scrollLeft = editor.getScrollLeft()
+  const lines: VisibleLine[] = []
   for (const { startLineNumber, endLineNumber } of editor.getVisibleRanges()) {
     // Una riga in più per lato: getVisibleRanges salta quelle visibili solo in parte.
     for (let line = Math.max(1, startLineNumber - 1); line <= Math.min(model.getLineCount(), endLineNumber + 1); line++) {
+      const top = editor.getTopForLineNumber(line)
       // Una riga a capo automatico occupa già tutta la larghezza.
-      if (editor.getTopForPosition(line, model.getLineMaxColumn(line)) > editor.getTopForPosition(line, 1)) return contentWidth
+      const wrapped = editor.getTopForPosition(line, model.getLineMaxColumn(line)) > editor.getTopForPosition(line, 1)
       // Larghezza disegnata davvero: tab, caratteri larghi, inlay hint e diagnostiche in linea compresi.
-      longest = Math.max(longest, editor.getWidthOfLine(line))
+      const right = wrapped ? contentWidth : editor.getWidthOfLine(line) - scrollLeft
+      lines.push({ top: top - scrollTop, bottom: editor.getBottomForLineNumber(line) - scrollTop, right })
     }
   }
-  return Math.max(0, longest - editor.getScrollLeft())
+  return lines
 }
 
 /** Le intestazioni fissate in alto (sticky scroll). Monaco non ne espone l'altezza: senza il widget vale 0. */
@@ -29,55 +33,67 @@ function pinnedHeaders(editor: CodeEditor): HTMLElement | null {
   return editor.getDomNode()?.querySelector<HTMLElement>('.sticky-widget') ?? null
 }
 
-// Sotto questa altezza la scheda non mostra più nemmeno nome e dati.
-const MIN_CARD_HEIGHT = 80
+/** Altezza della scheda intera, anche mentre maxHeight la limita e il testo scorre: altrimenti il limite oscillerebbe. */
+function naturalHeight(slot: HTMLElement): number {
+  const text = slot.querySelector('.cs-card-text')
+  return slot.offsetHeight + slot.scrollHeight - slot.clientHeight + (text ? text.scrollHeight - text.clientHeight : 0)
+}
 
-function measure(editor: CodeEditor, slot: HTMLElement, target: ExplainTarget, forced: boolean): Placement | null {
+// Sotto questa altezza la scheda non mostra più nemmeno nome, dati e pulsanti.
+const MIN_CARD_HEIGHT = 120
+
+interface Measure { placement: Placement; functionTop: number; caretTop: number }
+
+function measure(editor: CodeEditor, slot: HTMLElement, target: ExplainTarget, forced: boolean, previous: Measure | null): Measure | null {
   const position = editor.getPosition()
   const caret = position && editor.getScrolledVisiblePosition(position)
   if (!caret) return null
   const layout = editor.getLayoutInfo()
-  // L'area utile comincia sotto le intestazioni: tutte le altezze sono relative a quel punto.
-  const inset = pinnedHeaders(editor)?.offsetHeight ?? 0
-  const scrolled = editor.getScrollTop() + inset
+  const scrollTop = editor.getScrollTop()
   const contentWidth = layout.contentWidth - layout.verticalScrollbarWidth
-  const place = (caretTop: number, lineHeight: number) => placeExplainCard({
+  const functionTop = editor.getTopForLineNumber(target.startLine) - scrollTop
+  const input = {
     contentWidth,
-    viewportHeight: layout.height - layout.horizontalScrollbarHeight - inset,
-    longestLinePx: longestVisibleLine(editor, contentWidth),
-    functionTop: editor.getTopForLineNumber(target.startLine) - scrolled,
-    caretTop,
-    lineHeight,
+    viewportHeight: layout.height - layout.horizontalScrollbarHeight,
+    inset: pinnedHeaders(editor)?.offsetHeight ?? 0,
+    lines: visibleLines(editor, contentWidth),
+    functionTop,
+    functionBottom: editor.getBottomForLineNumber(target.endLine) - scrollTop,
     cardWidth: EXPLAIN_CARD_WIDTH,
-    // Altezza del contenuto intero, anche mentre maxHeight lo limita: altrimenti il limite oscillerebbe.
-    cardHeight: slot.scrollHeight + slot.offsetHeight - slot.clientHeight,
+    cardHeight: naturalHeight(slot),
     forced,
-  })
+    previous,
+  }
   // La riga attiva intera, anche quando va a capo su più righe visive.
   const lineTop = editor.getTopForLineNumber(position.lineNumber)
-  let placement = place(lineTop - scrolled, editor.getBottomForLineNumber(position.lineNumber) - lineTop)
+  const lineHeight = editor.getBottomForLineNumber(position.lineNumber) - lineTop
+  const caretTop = lineTop - scrollTop
+  const placement = placeExplainCard({ ...input, caretTop, lineHeight })
   // Una riga che riempie l'editor non lascia posto: almeno la riga visiva del cursore resta leggibile.
-  if (placement.maxHeight !== undefined && placement.maxHeight < MIN_CARD_HEIGHT) placement = place(caret.top - inset, caret.height)
-  return { ...placement, top: placement.top + inset }
+  const cramped = placement.maxHeight !== undefined && placement.maxHeight < MIN_CARD_HEIGHT && caret.height < lineHeight
+  return { placement: cramped ? placeExplainCard({ ...input, caretTop: caret.top, lineHeight: caret.height }) : placement, functionTop, caretTop }
 }
 
-interface Placed { target: ExplainTarget; forced: boolean; placement: Placement }
+interface Placed extends Measure { target: ExplainTarget }
 
 /** Posizione della scheda, aggiornata al massimo una volta per frame; null finché non è misurata. */
 export function useExplainPlacement(editor: CodeEditor, slotRef: RefObject<HTMLElement | null>, target: ExplainTarget | null, forced: boolean): Placement | null {
-  const [placed, setPlaced] = useState<Placed | null>(null)
+  const [placed, setPlaced] = useState<Pick<Placed, 'target' | 'placement'> | null>(null)
+  const last = useRef<Placed | null>(null)
   useLayoutEffect(() => {
     const slot = slotRef.current
     if (!target || !slot) return
     let frame = 0
     const update = () => {
       frame = 0
-      const placement = measure(editor, slot, target, forced)
-      if (!placement) return
+      const measured = measure(editor, slot, target, forced, last.current?.target === target ? last.current : null)
+      if (!measured) return
+      last.current = { ...measured, target }
+      const { placement } = measured
       setPlaced((previous) => {
-        const same = previous?.target === target && previous.forced === forced && previous.placement.mode === placement.mode
+        const same = previous?.target === target && previous.placement.mode === placement.mode
           && previous.placement.top === placement.top && previous.placement.maxHeight === placement.maxHeight
-        return same ? previous : { target, forced, placement }
+        return same ? previous : { target, placement }
       })
     }
     const schedule = () => { frame ||= requestAnimationFrame(update) }
@@ -99,5 +115,5 @@ export function useExplainPlacement(editor: CodeEditor, slotRef: RefObject<HTMLE
       subscriptions.forEach((subscription) => subscription.dispose())
     }
   }, [editor, slotRef, target, forced])
-  return placed?.target === target && placed?.forced === forced ? placed.placement : null
+  return placed?.target === target ? placed.placement : null
 }

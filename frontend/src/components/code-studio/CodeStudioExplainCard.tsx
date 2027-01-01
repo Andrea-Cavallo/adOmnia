@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
+import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { isLocalAIProvider } from '@/lib/code-studio-api'
@@ -59,13 +59,15 @@ export function ExplainCardView(props: ExplainCardViewProps) {
       {counts.callers !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.callers, 'caller')}</button>}
       {counts.calls !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.calls, 'call')}</button>}
     </div>
-    {explanation && <>
-      <h4 className="cs-section-label">WHAT IT DOES</h4>
-      <p>{explanation.what}</p>
-      <h4 className="cs-section-label">WHY IT EXISTS</h4>
-      <p>{explanation.why ?? 'No comment, caller or commit explains why it exists.'}</p>
-    </>}
-    {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
+    {(explanation || (status === 'error' && error)) && <div className="cs-card-text">
+      {explanation && <>
+        <h4 className="cs-section-label">WHAT IT DOES</h4>
+        <p>{explanation.what}</p>
+        <h4 className="cs-section-label">WHY IT EXISTS</h4>
+        <p>{explanation.why ?? 'No comment, caller or commit explains why it exists.'}</p>
+      </>}
+      {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
+    </div>}
     {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
       {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} title={explainTitle} onClick={onExplain}>{explainLabel}</button>}
       {onHistory && <button type="button" className="cs-card-action" disabled={historyBusy || historyDisabledReason !== null} aria-busy={historyBusy} title={historyDisabledReason ?? undefined} onClick={onHistory}>{historyBusy ? 'Opening…' : 'History'}</button>}
@@ -111,18 +113,31 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
   const ai = useSettingsStore((state) => state.settings.ai)
   const slotRef = useRef<HTMLDivElement>(null)
   const placement = useExplainPlacement(editor, slotRef, shown, open === true)
+  const focusWhenShown = useRef(false)
+  const mode = placement?.mode ?? 'measuring'
+  useLayoutEffect(() => {
+    // Una scheda che non si vede più non può tenere il focus.
+    if (mode !== 'card') {
+      if (slotRef.current?.contains(window.document.activeElement)) editor.focus()
+      return
+    }
+    if (focusWhenShown.current) slotRef.current?.focus()
+    focusWhenShown.current = false
+  }, [mode, editor])
   if (!shown || !scope) return null
 
   const close = () => { setChoice({ scope, open: false }); editor.focus() }
   const expand = (event: MouseEvent) => {
     setChoice({ scope, open: true })
-    // detail 0: attivata da tastiera, il focus resta nella scheda invece di perdersi con l'icona.
-    if (event.detail === 0) slotRef.current?.focus()
+    // detail 0: attivata da tastiera, il focus passa alla scheda invece di perdersi con l'icona.
+    focusWhenShown.current = event.detail === 0
   }
   // Il pulsante premuto si disattiva o sparisce: il focus da tastiera resta nella scheda.
   const keepFocusInCard = () => { if (slotRef.current?.contains(window.document.activeElement)) slotRef.current.focus() }
   const startExplain = () => {
     keepFocusInCard()
+    // Con la risposta la scheda cresce: chi l'ha chiesta la deve vedere, non ritrovarsi l'icona.
+    setChoice({ scope, open: true })
     explain?.()
   }
   const showHistory = async (find: () => Promise<HeadRange | null>) => {
@@ -142,43 +157,43 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
   }
   // La scheda sta sopra il codice: se non ha altro da scorrere, la rotella scorre l'editor.
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {
-    const { scrollHeight, clientHeight } = event.currentTarget
-    if (event.ctrlKey || scrollHeight > clientHeight) return
+    const scrolls = (element: Element | null) => !!element && element.scrollHeight > element.clientHeight
+    if (event.ctrlKey || scrolls(event.currentTarget) || scrolls(event.currentTarget.querySelector('.cs-card-text'))) return
     editor.setScrollPosition({ scrollTop: editor.getScrollTop() + event.deltaY, scrollLeft: editor.getScrollLeft() + event.deltaX })
   }
-  const icon = placement?.mode === 'icon'
-  return (
+  return <>
+    {mode === 'icon' && <button type="button" className="cs-card-slot cs-card-opener" style={{ top: placement?.top }} aria-label="Show explanation card" title={`About ${shown.name}`}
+      onMouseDown={keepEditorFocus} onKeyDown={onKeyDown} onClick={expand}><Lightbulb size={15} /></button>}
+    {/* Resta disegnata anche quando non si vede: la sua altezza decide dove può stare. */}
     <div
       ref={slotRef}
       role="complementary"
       aria-label={`About ${shown.name}`}
       tabIndex={-1}
-      className={icon ? 'cs-card-slot' : 'cs-card-slot cs-card'}
-      data-measuring={placement === null}
-      style={{ top: placement?.top ?? 0, maxHeight: placement?.maxHeight, width: icon ? undefined : EXPLAIN_CARD_WIDTH }}
+      className="cs-card-slot cs-card"
+      data-measuring={mode !== 'card'}
+      style={{ top: mode === 'card' ? placement?.top : 0, maxHeight: placement?.maxHeight, width: EXPLAIN_CARD_WIDTH }}
       onMouseDown={keepEditorFocus}
       onKeyDown={onKeyDown}
       onWheel={onWheel}
     >
-      {icon
-        ? <button type="button" className="cs-card-opener" aria-label="Show explanation card" title={`About ${shown.name}`} onClick={expand}><Lightbulb size={15} /></button>
-        : <ExplainCardView
-            target={shown}
-            counts={counts}
-            explanation={explanation}
-            status={status}
-            error={error}
-            canExplain={explain !== null && isAICompanionAvailable(ai)}
-            explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
-            historyDisabledReason={historyDisabledReason}
-            historyBusy={historyBusy}
-            onExplain={startExplain}
-            onRegenerate={startExplain}
-            onHistory={findHistory ? () => void showHistory(findHistory) : undefined}
-            onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
-            onAsk={() => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
-            onClose={close}
-          />}
+      <ExplainCardView
+        target={shown}
+        counts={counts}
+        explanation={explanation}
+        status={status}
+        error={error}
+        canExplain={explain !== null && isAICompanionAvailable(ai)}
+        explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
+        historyDisabledReason={historyDisabledReason}
+        historyBusy={historyBusy}
+        onExplain={startExplain}
+        onRegenerate={startExplain}
+        onHistory={findHistory ? () => void showHistory(findHistory) : undefined}
+        onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
+        onAsk={() => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
+        onClose={close}
+      />
     </div>
-  )
+  </>
 }

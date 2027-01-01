@@ -1,5 +1,7 @@
 /* Componenti minimi per spiegare il codice: scheda, pillola, etichetta di sezione. */
 .cs-card {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   padding: var(--spacing-md);
   overflow-y: auto;
@@ -15,8 +17,11 @@
 .cs-card-slot { position: absolute; right: 20px; z-index: 5; }
 .cs-card-slot:focus { outline: none; }
 .cs-card-slot:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
-/* Disegnata per misurarla, non ancora al suo posto. */
-.cs-card-slot[data-measuring=true] { opacity: 0; pointer-events: none; }
+/* Disegnata solo per misurarla: non ancora al suo posto, ridotta a icona o con la funzione fuori vista. */
+.cs-card[data-measuring=true] { visibility: hidden; }
+/* Nello spazio basso scorre solo il testo: nome, dati e pulsanti restano in vista. */
+.cs-card > * { flex: none; }
+.cs-card > .cs-card-text { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .cs-card p { margin: 0; white-space: pre-wrap; user-select: text; }
 .cs-card .cs-card-error { margin-top: var(--spacing-sm); color: var(--color-error); }
 

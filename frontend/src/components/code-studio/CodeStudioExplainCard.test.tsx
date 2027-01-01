@@ -80,6 +80,14 @@ describe('ExplainCardView', () => {
     expect(html).not.toContain('>Explain<')
   })
 
+  it('scrolls only the explanation: name, data and actions stay in view', () => {
+    const view = window.document.createElement('div')
+    view.innerHTML = renderToStaticMarkup(<ExplainCardView {...props} onHistory={noop} explanation={{ what: 'Adds.', why: null }} />)
+    const text = view.querySelector('.cs-card-text')!
+    expect(text.textContent).toContain('Adds.')
+    for (const fixed of ['header', 'footer', '.cs-pill']) expect(text.contains(view.querySelector(fixed))).toBe(false)
+  })
+
   it('shows only the actions that have a handler', () => {
     const without = renderToStaticMarkup(<ExplainCardView {...props} />)
     expect(without).not.toContain('>History<')
@@ -113,7 +121,7 @@ const EVENTS = ['onDidChangeCursorPosition', 'onDidChangeModel', 'onDidChangeMod
 /** Le sole parti dell'editor che la scheda usa; `view` si cambia durante il test. */
 function fakeEditor() {
   const listeners = new Map<string, Set<() => void>>(EVENTS.map((name) => [name, new Set()]))
-  const view = { line: 4, widths: 200, scrollLeft: 0, scrollTop: 0, wrapped: false, height: 400, sessionId: 's' }
+  const view = { line: 4, widths: 200, from: 3, to: 20, scrollLeft: 0, scrollTop: 0, wrapped: false, height: 400, sessionId: 's' }
   const top = (line: number) => (line - 1) * 20
   const domNode = window.document.createElement('div')
   const editor = {
@@ -121,11 +129,11 @@ function fakeEditor() {
       listeners.get(name)!.add(listener)
       return { dispose: () => { listeners.get(name)!.delete(listener) } }
     }])),
-    getModel: () => ({ uri: { toString: () => editorModelUri(documentWith('', view.sessionId).document) }, getLineCount: () => 11, getLineMaxColumn: () => 20 }),
+    getModel: () => ({ uri: { toString: () => editorModelUri(documentWith('', view.sessionId).document) }, getLineCount: () => 20, getLineMaxColumn: () => 20 }),
     getPosition: () => ({ lineNumber: view.line, column: 1 }),
     getLayoutInfo: () => ({ contentWidth: 810, verticalScrollbarWidth: 10, height: view.height, horizontalScrollbarHeight: 0 }),
-    getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 11 }],
-    getWidthOfLine: (line: number) => (line === 7 ? view.widths : 50),
+    getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 20 }],
+    getWidthOfLine: (line: number) => (line >= view.from && line <= view.to ? view.widths : 50),
     getTopForPosition: (line: number, column: number) => top(line) + (view.wrapped && column > 1 ? 20 : 0),
     getTopForLineNumber: top,
     getScrolledVisiblePosition: () => ({ top: top(view.line) - view.scrollTop, left: 0, height: 20 }),
@@ -197,6 +205,8 @@ describe('CodeStudioExplainCard', () => {
     useCodeStudioVCSStore.setState({ status: { s: { available: true, head: 'h1' } } } as never)
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    // happy-dom non impagina: la scheda è alta cinque righe.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('cs-card') ? 100 : this.classList.contains('sticky-widget') ? 46 : 0 })
     host = window.document.body.appendChild(window.document.createElement('div'))
     root = createRoot(host)
     fake = fakeEditor()
@@ -211,6 +221,7 @@ describe('CodeStudioExplainCard', () => {
     host.remove()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     vi.resetAllMocks()
   })
 
@@ -268,6 +279,47 @@ describe('CodeStudioExplainCard', () => {
     expect(icon()).not.toBeNull()
   })
 
+  it('ignores long lines it would not overlap, and keeps its place while the caret moves', async () => {
+    fake.view.widths = 600
+    fake.view.from = fake.view.to = 3
+    await show()
+    await wait(1000)
+    // Sotto la dichiarazione lunga (40..60 px), non un'icona.
+    expect((card() as HTMLElement).style.top).toBe('60px')
+    fake.view.to = 1
+    await moveTo(5)
+    await wait(1000)
+    expect((card() as HTMLElement).style.top).toBe('60px')
+  })
+
+  it.each([false, true])('goes away with its function and comes back with it (forced: %s)', async (forced) => {
+    if (forced) fake.view.widths = 600
+    await show()
+    await wait(1000)
+    if (forced) await click(icon())
+    await wait(50)
+    expect(card()).not.toBeNull()
+    const scrollTo = async (top: number) => { fake.view.scrollTop = top; await act(async () => fake.fire('onDidScrollChange')); await wait(50) }
+    await scrollTo(1000)
+    expect(card()).toBeNull()
+    expect(icon()).toBeNull()
+    await scrollTo(0)
+    expect(card()).not.toBeNull()
+  })
+
+  it('stays open when the answer makes it too tall for the free space', async () => {
+    fake.view.widths = 600
+    fake.view.from = fake.view.to = 11
+    ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(350)
+    await act(async () => fake.fire('onDidScrollChange'))
+    await wait(50)
+    expect(card()?.textContent).toContain('Places it.')
+  })
+
   it('counts the horizontal scroll and wrapped lines', async () => {
     fake.view.widths = 600
     fake.view.scrollLeft = 300
@@ -321,7 +373,6 @@ describe('CodeStudioExplainCard', () => {
   it('starts below the pinned headers when the function begins above the viewport', async () => {
     const pinned = window.document.createElement('div')
     pinned.className = 'sticky-widget'
-    Object.defineProperty(pinned, 'offsetHeight', { value: 46 })
     fake.domNode.append(pinned)
     fake.view.scrollTop = 50
     await show()
