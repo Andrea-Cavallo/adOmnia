@@ -2,7 +2,6 @@ import { Events } from '@wailsio/runtime'
 import { ConsumeLaunchFolder } from '@/wailsjs/go/main/App'
 import { detachedPanelOfThisWindow } from '@/lib/panel-windows-api'
 import { useAppStore } from '@/stores/app'
-import { useCodeStudioStore } from '@/stores/codeStudio'
 
 /** Emitted by the Go side when a second `adomnia <folder>` launch switches the running window. */
 export const OPEN_FOLDER_EVENT = 'adomnia:open-folder'
@@ -14,6 +13,8 @@ export const OPEN_FOLDER_EVENT = 'adomnia:open-folder'
  */
 export async function openLaunchFolder(path: string): Promise<void> {
   if (!path || detachedPanelOfThisWindow() !== null) return
+  // Loaded only when there is a folder: the store stays out of the startup bundle (check:startup budget).
+  const { useCodeStudioStore } = await import('@/stores/codeStudio')
   const studio = useCodeStudioStore.getState()
   if (!studio.initialized) await studio.initialize()
   useAppStore.getState().setActiveRail('codestudio')
