@@ -347,6 +347,7 @@ function PanelHeader({ category, drill, searching, resultCount, header, headerIn
           title={headerAvailable === true ? undefined : headerAvailable}
           className={`csm-header-action ${active ? 'is-active' : ''} ${headerAvailable === true ? '' : 'is-disabled'}`}
           onClick={() => onActivate(header)}
+          data-a11y-click-exempt
         >
           <CommandIcon command={headerCommand} />
           {headerCommand.label}

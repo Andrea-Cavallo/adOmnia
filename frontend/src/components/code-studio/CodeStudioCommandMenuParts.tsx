@@ -76,6 +76,7 @@ export function RowView({ row, index, active, query, state, onHover, onActivate,
       className={`csm-row ${active ? 'is-active' : ''} ${disabled ? 'is-disabled' : ''}`}
       onMouseMove={() => { if (!active) onHover(index) }}
       onClick={() => onActivate(row)}
+      data-a11y-click-exempt
     >
       <RowBody row={row} query={query} state={state} onTogglePin={onTogglePin} />
     </div>
