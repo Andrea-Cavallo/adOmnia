@@ -6,6 +6,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **`adomnia` in WSL returns the prompt at once.** Opening a folder from WSL no longer ties the terminal to the app: the window is detached, keeps its own session and stays open when the terminal closes, even from a one-shot `wsl adomnia <folder>`. Headless commands (`run`, `lint`, `mcp`, ...) still run in the terminal, with their output and exit code.
+
 ## [1.0.43] — 2027-01-01
 
 - **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
