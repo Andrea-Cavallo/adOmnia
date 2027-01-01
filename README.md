@@ -165,14 +165,14 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.42
+## What's new in v1.0.43
 
-- **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
-- **Blood libraries in Code Studio.** External Libraries lists the packages of your project and the standard library. Ctrl+click opens dependencies, the standard library and the reference of `derive`.
-- **Request names stay in sync.** Renaming a request from the tree or from its tab updates the tree, every open tab and detached windows. Unsaved edits stay unsaved.
-- **Calmer Hub.** A cleaner page with new module artwork that reads well on White, Anthracite and Dark, a compact sidebar, and the headline translated in Italian, Chinese, Japanese and Russian.
+- **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
+- **`adomnia <folder>` opens the project.** The folder opens in Code Studio; in WSL and Git Bash, `adomnia .` opens the current folder. If the app is already open, its window switches to that folder.
+- **WSL projects use the tools of their distribution.** Build, run, test and `go get` on a project opened from `\\wsl.localhost` now run inside that distribution, with the `PATH` of your login shell.
+- **DuckDB in Database Studio, for builds from source.** Local files and `:memory:`, read-only mode, plans, create and backup. The downloads do not include it: build with the `duckdb` tag.
 
-[Read the full v1.0.42 release notes](docs/releases/v1.0.42.md).
+[Read the full v1.0.43 release notes](docs/releases/v1.0.43.md).
 
 ## Install
 
