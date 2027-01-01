@@ -164,15 +164,15 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.43
+## What's new in v1.0.44
 
-- **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
-- **`adomnia <folder>` and `adomnia <file>` open in Code Studio.** `adomnia .` opens the current folder, and a file opens in its project. If the app is already open, its window switches to it.
-- **The command for portable copies, WSL and servers.** `install-cli` adds `adomnia` for the portable executable, `install-wsl-cli` for WSL without the Windows `Path`, and Remote SSH servers get `run`, `lint`, `stress`, `openapi` and `mcp`.
-- **WSL projects use the tools of their distribution.** Build, run, test and `go get` on a project opened from `\\wsl.localhost` now run inside that distribution, with the `PATH` of your login shell.
-- **DuckDB in Database Studio, for builds from source.** Local files and `:memory:`, read-only mode, plans, create and backup. The downloads do not include it: build with the `duckdb` tag.
+- **A new main menu in Code Studio.** The ☰ button opens one floating menu with search, pinned and recent commands, categories and a page per language. It replaces the cascading submenus, and everything works from the keyboard.
+- **Menus follow your project.** The languages of the open projects come first, and a `pom.xml` or Gradle build promotes its build group, titled Maven or Gradle.
+- **Plugins reach Code Studio.** Plugins add status bar items, skins and web views. An installable example is in `examples/plugins/hello-adomnia`.
+- **`adomnia` in WSL returns the prompt at once.** The window is detached from the terminal and stays open when the terminal closes. Headless commands still print their output and exit code. Thanks to @scoutme.
+- **Open with adOmnia in File Explorer (Windows).** Right-click any file or folder, or pick adOmnia in the **Open with** list of source and text files.
 
-[Read the full v1.0.43 release notes](docs/releases/v1.0.43.md).
+[Read the full v1.0.44 release notes](docs/releases/v1.0.44.md).
 
 ## Install
 

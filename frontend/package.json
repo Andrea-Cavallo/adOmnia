@@ -2,7 +2,7 @@
   "name": "adomnia-frontend",
   "private": true,
   "license": "MIT",
-  "version": "1.0.43",
+  "version": "1.0.44",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"

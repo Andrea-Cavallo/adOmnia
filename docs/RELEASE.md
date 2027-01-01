@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.44 — New Code Studio menu, plugins in Code Studio, WSL launcher
+
+[Release notes](releases/v1.0.44.md). One searchable Code Studio main menu with pinned and recent commands and language pages built from the open projects; plugin status items, skins and web views; `adomnia` in WSL returns the prompt at once; Open with adOmnia in File Explorer; `install.ps1` keeps the user `Path` expandable; vulnerable test and tooling dependencies updated. Covered by automated tests and Remote SSH fixtures; macOS and Linux desktop acceptance remains manual.
+
 ## v1.0.43 — The adomnia command in every terminal, WSL toolchains, DuckDB builds
 
 [Release notes](releases/v1.0.43.md). `adomnia` in cmd, PowerShell, Git Bash and WSL, with every CLI command and `adomnia <folder>`; WSL projects build, run and test inside their distribution; DuckDB engine only with the `duckdb` build tag; Quick Open and OSGi fixes. Covered by automated tests; the Windows installer, the DuckDB screens and macOS/Linux desktop acceptance remain manual.
