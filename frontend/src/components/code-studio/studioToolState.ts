@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 import { useCallback, type SetStateAction } from 'react'
 
-export const STUDIO_TOOLS = ['run', 'logs', 'terminal', 'copilot', 'milk', 'claude', 'local', 'pi'] as const
+export const STUDIO_TOOLS = ['run', 'logs', 'terminal', 'copilot', 'milk', 'claude', 'local', 'pi', 'opencode', 'vibe', 'gemini', 'qwen', 'goose', 'kimi', 'codex', 'hermes'] as const
 export type StudioTool = typeof STUDIO_TOOLS[number]
 export type ToolPlacement = 'bottom' | 'left' | 'right'
-export const toolTitle: Record<StudioTool, string> = { run: 'Run output', logs: 'Service logs', terminal: 'Terminal', copilot: 'Copilot Chat', milk: 'milk', claude: 'Claude Code', local: 'Local LLM', pi: 'Pi' }
+export const toolTitle: Record<StudioTool, string> = { run: 'Run output', logs: 'Service logs', terminal: 'Terminal', copilot: 'Copilot Chat', milk: 'milk', claude: 'Claude Code', local: 'Local LLM', pi: 'Pi', opencode: 'OpenCode', vibe: 'Mistral Vibe', gemini: 'Gemini CLI', qwen: 'Qwen Code', goose: 'Goose', kimi: 'Kimi CLI', codex: 'Codex', hermes: 'Hermes Agent' }
 export const toolKey = (session: string, tool: StudioTool) => `tool-${session}-${tool}`
 export function toolContext(search = typeof window === 'undefined' ? '' : window.location.search) {
   const params = new URLSearchParams(search)

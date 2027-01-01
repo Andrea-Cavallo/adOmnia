@@ -16,6 +16,7 @@ const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light
 // Resource sampling and its exporters are not needed for the first frame: keep
 // them out of the startup graph and mount them a tick later.
 const HubContext = lazy(() => import('./HubStudio').then(m => ({ default: m.HubContext })))
+const PluginStatusItems = lazy(() => import('@/components/plugins/PluginStatusItems').then((module) => ({ default: module.PluginStatusItems })))
 const ResourceStatus = lazy(() => import('./ResourceStatus').then((module) => ({ default: module.ResourceStatus })))
 
 const RequestRoutePicker = lazy(() => import('./RequestRoutePicker').then((module) => ({ default: module.RequestRoutePicker })))
@@ -151,6 +152,7 @@ export function StatusBar() {
         {(mockRunning || proxyRunning) && (
           <span className="h-3 w-px bg-border-2" />
         )}
+        <Suspense fallback={null}><PluginStatusItems /></Suspense>
         {/* Quick appearance buttons make the available skins discoverable; the
             keyboard shortcut cycles the same set. */}
         <div ref={appearanceRef} className="relative flex items-center gap-1" role="group" aria-label={tr('Appearance')}>

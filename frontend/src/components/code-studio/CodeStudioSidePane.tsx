@@ -1,10 +1,10 @@
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { Suspense, lazy, useState, type ComponentType } from 'react'
 import { useCodeStudioRuntimeContext } from '@/stores/codeStudioRuntimeContext'
-import { Braces, Crosshair, FolderTree, Minus, Sparkles } from 'lucide-react'
+import { Braces, Crosshair, Minus } from 'lucide-react'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
-import { CodeStudioProjectOverview } from './CodeStudioProjectOverview'
+import { AiAssistantMark } from './AiAssistantMark'
 import { CodeStudioStructure } from './CodeStudioStructure'
 import { CodeStudioLineContext } from './CodeStudioLineContext'
 import { CodeStudioAiHubPanel } from './CodeStudioAiHubPanel'
@@ -16,7 +16,7 @@ import { toolKey, useStudioTools } from './studioToolState'
 
 const AICompanion = lazy(() => import('@/components/assistant/AICompanion').then((module) => ({ default: module.AICompanion })))
 
-type SidePaneTab = 'structure' | 'context' | 'project' | 'ai'
+type SidePaneTab = 'structure' | 'context' | 'ai'
 
 interface CodeStudioSidePaneProps {
   session: GoIDESession
@@ -28,8 +28,7 @@ interface CodeStudioSidePaneProps {
 const TABS: ReadonlyArray<{ id: SidePaneTab; label: string; icon: ComponentType<{ size?: number }> }> = [
   { id: 'structure', label: 'Structure', icon: Braces },
   { id: 'context', label: 'Context', icon: Crosshair },
-  { id: 'project', label: 'Project', icon: FolderTree },
-  { id: 'ai', label: 'AI Assistant', icon: Sparkles },
+  { id: 'ai', label: 'AI Assistant', icon: AiAssistantMark },
 ]
 
 export function CodeStudioSidePane({ session, document }: CodeStudioSidePaneProps) {
@@ -65,15 +64,13 @@ export function CodeStudioSidePane({ session, document }: CodeStudioSidePaneProp
         : <CodeStudioAiHubPanel session={session} document={document} />
       : visibleTab === 'structure'
         ? <CodeStudioStructure sessionId={session.id} document={document} />
-        : visibleTab === 'context'
-          ? <CodeStudioLineContext session={session} document={document} />
-          : <CodeStudioProjectOverview session={session} />
+        : <CodeStudioLineContext session={session} document={document} />
   return (
-    <aside aria-label={assistantOpen ? 'AI Assistant' : 'Structure, project overview and AI assistant'} className="flex h-full min-h-0 min-w-0 flex-col">
+    <aside aria-label={assistantOpen ? 'AI Assistant' : 'Structure and AI assistant'} className="flex h-full min-h-0 min-w-0 flex-col">
       <div role="tablist" className="code-studio-tool-header min-w-0 shrink-0 gap-1 overflow-x-auto pl-2">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" role="tab" aria-selected={visibleTab === id} onClick={() => selectTab(id)} className={`relative flex h-9 shrink-0 items-center gap-1.5 px-2 text-[12px] ${visibleTab === id ? 'font-semibold text-text-1' : 'text-text-3 hover:text-text-1'}`}>
-            <Icon size={13} /> {label}
+            <span className={id === 'ai' ? 'text-accent' : undefined}><Icon size={13} /></span> {label}
             {visibleTab === id && <span className="absolute inset-x-1.5 bottom-0 h-0.5 rounded-full bg-accent" aria-hidden="true" />}
           </button>
         ))}

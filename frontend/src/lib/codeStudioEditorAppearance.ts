@@ -15,6 +15,8 @@ export function codeStudioSyntaxRules(light: boolean): editor.ITokenThemeRule[] 
       { token: 'method', foreground: 'A6C1D8' },
       { token: 'delimiter', foreground: '919198' },
     ]),
+    // Monarch appends the language id, so this reaches .blood files only.
+    { token: 'entity.name.function.blood', foreground: light ? 'B42332' : 'F47171' },
     { token: 'invalid', foreground: light ? 'B42332' : 'FF8994', fontStyle: 'underline' },
   ]
 }

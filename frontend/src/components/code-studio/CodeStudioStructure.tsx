@@ -30,8 +30,10 @@ function SymbolLabel({ node }: { node: GoIDESymbolNode }) {
   if (signature) {
     return (
       <span className="flex min-w-0 items-baseline gap-1.5">
-        <span className="min-w-0 truncate"><span className="text-text-1">{node.name}</span><span className="text-text-3">{signature.params}</span></span>
-        {signature.result && <span className="shrink-0 truncate font-mono text-[10px] text-text-4">{signature.result}</span>}
+        {/* Il nome non si restringe mai: una firma lunga (effetti Blood, generics) si tronca al suo posto. */}
+        <span className="shrink-0 text-text-1">{node.name}</span>
+        <span className="-ml-1.5 min-w-0 truncate text-text-3">{signature.params}</span>
+        {signature.result && <span className="min-w-0 shrink-[4] truncate font-mono text-[10px] text-text-4">{signature.result}</span>}
       </span>
     )
   }

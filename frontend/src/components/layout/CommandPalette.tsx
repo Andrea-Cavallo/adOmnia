@@ -22,6 +22,11 @@ import { useDevContextStore } from '@/stores/devcontext'
 import { useDevSessionStore, useLiveCore } from '@/stores/devSession'
 import { devSessionCommands } from '@/lib/devsession/paletteCommands'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { Puzzle } from 'lucide-react'
+import { ExecuteAction } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/pluginmanager'
+import { getPluginContributions } from '@/lib/pluginAssets'
+import { usePluginsStore } from '@/stores/plugins'
+import type { Contribution } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/plugins/models'
 
 interface CommandPaletteProps {
   open: boolean
@@ -63,6 +68,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const nav = useNavigationTranslation()
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [pluginCommands, setPluginCommands] = useState<Contribution[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const collections = useCollectionsStore((s) => s.collections)
   const activeWorkspaceId = useCollectionsStore((s) => s.activeWorkspaceId)
@@ -118,6 +124,25 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   useLiveCore()
   const devSession = useDevSessionStore((state) => state)
+
+  // Commands contributed by enabled plugins (contributes.commands) join the palette.
+  useEffect(() => {
+    let cancelled = false
+    const load = () => {
+      void getPluginContributions().then(all => {
+        if (!cancelled) setPluginCommands(all.filter(c => c.kind === 'command' && c.action))
+      })
+    }
+    load()
+    const unsubscribe = usePluginsStore.subscribe((state, previous) => {
+      if (state.plugins !== previous.plugins) load()
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
+
   const commands = useMemo<PaletteCommand[]>(() => {
     const actions: PaletteCommand[] = [
       {
@@ -192,8 +217,21 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     const projectEntries = snapshot ? entityPaletteItems(snapshot).map(toCommand(tr('Project'))) : []
     const symbolEntries = goSessionId ? symbolPaletteItems(symbols, goSessionId).map(toCommand(tr('Symbols'))) : []
     const liveEntries = devSessionCommands(devSession).map<PaletteCommand>((command) => ({ ...command, group: 'Live session', icon: ArrowRight }))
-    return [...liveEntries, ...actions, ...deepLinks, ...panels, ...recentRequests, ...collectionEntries, ...environmentEntries, ...projectEntries, ...symbolEntries]
-  }, [devSession, activeEnvId, activeWorkspaceId, collections, environments, featureFlags, goSessionId, nav, newTab, openTab, setActiveEnv, setActiveRail, snapshot, symbols, tabs, tr])
+    const pluginEntries: PaletteCommand[] = pluginCommands.map((c) => ({
+      id: `plugin:${c.pluginId}:${c.id}`,
+      title: c.title,
+      subtitle: c.pluginName,
+      group: 'Plugins',
+      keywords: `${c.title} ${c.pluginName} plugin`,
+      icon: Puzzle,
+      run: () => {
+        void ExecuteAction(c.pluginId, c.action ?? '', {})
+          .then((result) => { if (!result.success) console.error(`[plugin-command] ${c.pluginId}/${c.id}:`, result.error) })
+          .catch((error) => console.error(`[plugin-command] ${c.pluginId}/${c.id}:`, error))
+      },
+    }))
+    return [...liveEntries, ...actions, ...deepLinks, ...panels, ...recentRequests, ...collectionEntries, ...environmentEntries, ...projectEntries, ...symbolEntries, ...pluginEntries]
+  }, [devSession, activeEnvId, activeWorkspaceId, collections, environments, featureFlags, goSessionId, nav, newTab, openTab, pluginCommands, setActiveEnv, setActiveRail, snapshot, symbols, tabs, tr])
 
   const results = useMemo(() => {
     if (actionRef) {

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>About Hello adOmnia</title>
+</head>
+<body style="margin:0;padding:24px;font-family:'Segoe UI',system-ui,sans-serif;background:#150533;color:#F2EFFF">
+  <h1 style="font-size:18px;color:#00E5FF">Hello adOmnia</h1>
+  <p style="font-size:13px;color:#CFC4F5">Example plugin dialog — a sandboxed web view mounted as a modal.</p>
+  <p style="font-size:12px;color:#A494D6">plugin: <code id="pid" style="color:#00E5FF"></code></p>
+  <button id="confirm" style="background:#00E5FF;color:#0D0221;border:0;border-radius:6px;padding:6px 14px;font-weight:600;cursor:pointer">
+    Ask ui.confirm
+  </button>
+  <pre id="out" style="margin-top:12px;padding:10px;background:#0D0221;border-radius:6px;font-size:12px;color:#3DFFA8;min-height:1em"></pre>
+  <script>
+    document.getElementById('pid').textContent = adomnia.pluginId
+    document.getElementById('confirm').onclick = () =>
+      adomnia.ui.confirm('Hello adOmnia', 'This confirm dialog is hosted by adOmnia, not by the plugin page.')
+        .then(answer => { document.getElementById('out').textContent = 'answer: ' + answer })
+        .catch(error => { document.getElementById('out').textContent = 'ERROR: ' + error.message })
+  </script>
+</body>
+</html>

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { GoIDESession } from '@/lib/code-studio-api'
 vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn(() => () => undefined) }))
-vi.mock('./CodeStudioProjectOverview', () => ({ CodeStudioProjectOverview: () => null }))
 vi.mock('./CodeStudioStructure', () => ({ CodeStudioStructure: () => null }))
 vi.mock('./CodeStudioLineContext', () => ({ CodeStudioLineContext: () => null }))
 vi.mock('./CodeStudioAiHubPanel', () => ({ CodeStudioAiHubPanel: () => <div>AI providers</div> }))
@@ -30,14 +29,14 @@ function sessionWith(units: Array<{ language: string; kind: string; manifest: st
 const session = sessionWith([{ language: 'go', kind: 'module', manifest: 'C:/work/app/go.mod' }])
 
 describe('Structure and AI navigation in the same pane', () => {
-  it('always shows the AI Assistant tab next to Structure, Context and Project', () => {
+  it('always shows the AI Assistant tab next to Structure and Context', () => {
     useCodeStudioAssistantStore.getState().close()
     const html = renderToStaticMarkup(<CodeStudioSidePane session={session} document={null} />)
-    expect(html.match(/role="tab"/g)).toHaveLength(4)
+    expect(html.match(/role="tab"/g)).toHaveLength(3)
     expect(html).toContain('Structure')
     expect(html).toContain('Context')
-    expect(html).toContain('Project')
     expect(html).toContain('AI Assistant')
+    expect(html).not.toContain('Project')
   })
   it('does not mount the assistants, which work on local folders, for a project on a server', () => {
     useCodeStudioAssistantStore.getState().open('claude')
@@ -51,10 +50,9 @@ describe('Structure and AI navigation in the same pane', () => {
     useCodeStudioAssistantStore.getState().open('claude')
     try {
       const html = renderToStaticMarkup(<CodeStudioSidePane session={session} document={null} />)
-      expect(html.match(/role="tab"/g)).toHaveLength(4)
+      expect(html.match(/role="tab"/g)).toHaveLength(3)
       expect(html).toContain('AI providers')
       expect(html).toContain('Structure')
-      expect(html).toContain('Project')
     } finally {
       useCodeStudioAssistantStore.getState().close()
     }
@@ -63,9 +61,8 @@ describe('Structure and AI navigation in the same pane', () => {
     useCodeStudioAssistantStore.getState().close()
     const java = sessionWith([{ language: 'java', kind: 'maven', manifest: 'C:/work/app/pom.xml' }])
     const html = renderToStaticMarkup(<CodeStudioSidePane session={java} document={null} />)
-    expect(html.match(/role="tab"/g)).toHaveLength(3)
+    expect(html.match(/role="tab"/g)).toHaveLength(2)
     expect(html).toContain('Structure')
-    expect(html).toContain('Project')
     expect(html).toContain('AI Assistant')
     expect(html).not.toContain('Context')
   })

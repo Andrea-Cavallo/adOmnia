@@ -167,8 +167,16 @@ export function applyAgentChatEvent(threads: Record<string, AgentChatThread>, ev
   return { ...threads, [root]: next }
 }
 
+/** The user's Stop is not a failure: the assistant message is marked stopped, with no error banner. */
+function stoppedThread(thread: AgentChatThread, token: string): AgentChatThread {
+  return { ...thread, busyToken: null, error: null, messages: thread.messages.map((entry) => (entry.id === `${token}-assistant` ? { ...entry, stopped: true } : entry)) }
+}
+
 export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
   let subscribed = false
+  // Turns the user stopped: the agent answers a cancel with an error ("Cancelled by user", a JSON-RPC
+  // cancel code…) that must not reach the chat as a failure. Cleared when the turn's call returns.
+  const stopped = new Set<string>()
 
   return create<AgentChatState>((set, get) => {
     const run = async (action: () => Promise<void>): Promise<boolean> => {
@@ -200,7 +208,9 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
           subscribed = true
           api.subscribe({
             status: (status) => set({ status }),
-            chat: (event) => set((state) => ({ chatThreads: applyAgentChatEvent(state.chatThreads, event) })),
+            chat: (event) => set((state) => ({
+              chatThreads: applyAgentChatEvent(state.chatThreads, event.kind === 'error' && stopped.has(event.token) ? { ...event, kind: 'end', stopReason: 'cancelled', error: undefined } : event),
+            })),
             permission: (event) => set((state) => ({ permissions: [...state.permissions, event] })),
             permissionResolved: (requestId) => set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) })),
             commands: (event) => set((state) => ({ commandsByRoot: { ...state.commandsByRoot, [event.root]: event.commands } })),
@@ -270,6 +280,7 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
           })
           if (get().chatThreads[root]?.busyToken !== token) return false
           await api.prompt({ token, root, message: prepared.message, images: (chatContext.attachments ?? []).filter(item => item.kind === 'image').map(item => ({ name: item.name, mimeType: item.mimeType, data: item.data ?? '' })) })
+          stopped.delete(token)
           // The turn is over even if the agent never sent its closing update.
           set((state) => {
             const current = state.chatThreads[root]
@@ -279,10 +290,11 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
           return true
         } catch (error) {
           const text = messageOf(error)
+          const stoppedByUser = stopped.delete(token)
           set((state) => {
             const current = state.chatThreads[root]
             if (!current || current.busyToken !== token) return state
-            return { chatThreads: { ...state.chatThreads, [root]: { ...current, busyToken: null, error: text } } }
+            return { chatThreads: { ...state.chatThreads, [root]: stoppedByUser ? stoppedThread(current, token) : { ...current, busyToken: null, error: text } } }
           })
           return false
         }
@@ -291,12 +303,12 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
       stopChat: async (root) => {
         const token = get().chatThreads[root]?.busyToken
         if (!token) return
+        stopped.add(token)
         await api.cancelPrompt(token).catch(() => undefined)
         set((state) => {
           const current = state.chatThreads[root]
           if (!current || current.busyToken !== token) return state
-          const messages = current.messages.map((entry) => (entry.id === `${token}-assistant` ? { ...entry, stopped: true } : entry))
-          return { chatThreads: { ...state.chatThreads, [root]: { ...current, messages, busyToken: null } } }
+          return { chatThreads: { ...state.chatThreads, [root]: stoppedThread(current, token) } }
         })
       },
 

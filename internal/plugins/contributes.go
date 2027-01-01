@@ -24,6 +24,14 @@ type PluginContributes struct {
 	Languages []ContributedLanguage `json:"languages,omitempty"`
 	// Adapters teach service detection about frameworks, brokers and databases by Go module path.
 	Adapters []ContributedAdapter `json:"adapters,omitempty"`
+	// Skins are data-only visual themes: a theme JSON plus an optional stylesheet,
+	// both inside the plugin directory. No code runs for a skin.
+	Skins []ContributedSkin `json:"skins,omitempty"`
+	// Views are plugin UIs: a web page of the package hosted in a sandboxed
+	// iframe, talking to the host through the adomnia bridge.
+	Views []ContributedView `json:"views,omitempty"`
+	// StatusBar items live in the app status bar; clicking one runs Action.
+	StatusBar []ContributedStatusBar `json:"statusBar,omitempty"`
 }
 
 // ContributedCommand runs Action with the IDE context (project, file, selection).
@@ -90,6 +98,40 @@ type ContributedAdapter struct {
 	TopicMethods []string `json:"topicMethods,omitempty"`
 	// Database hints (kind=database): query methods whose string argument is SQL.
 	SQLMethods []string `json:"sqlMethods,omitempty"`
+}
+
+// ContributedSkin is a data-only visual skin: Theme is the theme JSON inside the
+// plugin directory (same shape as the themes module), Styles an optional stylesheet
+// whose rules key off [data-skin='<id>'], like the built-in skin stylesheets.
+type ContributedSkin struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Theme  string `json:"theme"`
+	Styles string `json:"styles,omitempty"`
+}
+
+// ContributedView is a plugin UI: Web is an HTML page inside the plugin
+// directory, hosted in a sandboxed iframe (opaque origin, no network) that
+// talks to the host through the window.adomnia bridge. Location selects where
+// the view mounts: "panel" in the plugin panel area, "dialog" as a modal.
+// More locations (code-studio tool windows) join as their host UI lands.
+type ContributedView struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Location string `json:"location"`
+	Web      string `json:"web"`
+}
+
+// viewLocations are the mount points a contributed view can declare.
+var viewLocations = map[string]bool{"panel": true, "dialog": true}
+
+// ContributedStatusBar is a status bar item: Text is shown in the app status
+// bar and clicking the item runs Action, which must be a declared action.
+type ContributedStatusBar struct {
+	ID      string `json:"id"`
+	Text    string `json:"text"`
+	Tooltip string `json:"tooltip,omitempty"`
+	Action  string `json:"action"`
 }
 
 var (
@@ -178,6 +220,27 @@ func validateContributes(manifest *PluginManifest) error {
 			return err
 		}
 	}
+	for i := range c.Skins {
+		if err := v.validateSkin(c.Skins[i]); err != nil {
+			return err
+		}
+		if strings.TrimSpace(c.Skins[i].Name) == "" {
+			c.Skins[i].Name = c.Skins[i].ID
+		}
+	}
+	for i := range c.Views {
+		if err := v.validateView(c.Views[i]); err != nil {
+			return err
+		}
+		if strings.TrimSpace(c.Views[i].Title) == "" {
+			c.Views[i].Title = c.Views[i].ID
+		}
+	}
+	for i := range c.StatusBar {
+		if err := v.validateStatusBar(c.StatusBar[i]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -188,9 +251,71 @@ func (v *contributesValidator) validateTemplate(template ContributedTemplate) er
 	if !contributionIDPattern.MatchString(template.ID) || strings.TrimSpace(template.Name) == "" {
 		return fmt.Errorf("contributes.templates: id and name are required")
 	}
-	clean := strings.ReplaceAll(template.Directory, "\\", "/")
-	if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, ":") || strings.Split(clean, "/")[0] == ".." || strings.Contains(clean, "/../") {
+	if _, ok := cleanPluginRelativePath(template.Directory); !ok {
 		return fmt.Errorf("contributes.templates %s: directory must be a relative path inside the plugin", template.ID)
+	}
+	return nil
+}
+
+// cleanPluginRelativePath validates a manifest path that must stay inside the
+// plugin directory: relative, no drive letters, no traversal segments.
+func cleanPluginRelativePath(path string) (string, bool) {
+	clean := strings.ReplaceAll(path, "\\", "/")
+	if clean == "" || strings.HasPrefix(clean, "/") || strings.Contains(clean, ":") || strings.Split(clean, "/")[0] == ".." || strings.Contains(clean, "/../") {
+		return "", false
+	}
+	return clean, true
+}
+
+// validateSkin checks a data-only skin contribution: unique id, a theme JSON
+// and an optional stylesheet, both relative paths inside the plugin directory.
+func (v *contributesValidator) validateSkin(skin ContributedSkin) error {
+	if err := v.unique("skins", skin.ID); err != nil {
+		return err
+	}
+	if !contributionIDPattern.MatchString(skin.ID) {
+		return fmt.Errorf("contributes.skins: invalid id %q", skin.ID)
+	}
+	theme, ok := cleanPluginRelativePath(skin.Theme)
+	if !ok || !strings.HasSuffix(strings.ToLower(theme), ".json") {
+		return fmt.Errorf("contributes.skins %s: theme must be a .json file inside the plugin", skin.ID)
+	}
+	if skin.Styles != "" {
+		styles, ok := cleanPluginRelativePath(skin.Styles)
+		if !ok || !strings.HasSuffix(strings.ToLower(styles), ".css") {
+			return fmt.Errorf("contributes.skins %s: styles must be a .css file inside the plugin", skin.ID)
+		}
+	}
+	return nil
+}
+
+// validateView checks a web view contribution: unique id, a known mount
+// location and an HTML page inside the plugin directory.
+func (v *contributesValidator) validateView(view ContributedView) error {
+	if err := v.unique("views", view.ID); err != nil {
+		return err
+	}
+	if !contributionIDPattern.MatchString(view.ID) {
+		return fmt.Errorf("contributes.views: invalid id %q", view.ID)
+	}
+	if !viewLocations[view.Location] {
+		return fmt.Errorf("contributes.views %s: location must be one of panel, dialog", view.ID)
+	}
+	web, ok := cleanPluginRelativePath(view.Web)
+	if !ok || !strings.HasSuffix(strings.ToLower(web), ".html") {
+		return fmt.Errorf("contributes.views %s: web must be an .html file inside the plugin", view.ID)
+	}
+	return nil
+}
+
+// validateStatusBar checks a status bar contribution: unique id, non-empty
+// text and a declared action to run on click.
+func (v *contributesValidator) validateStatusBar(item ContributedStatusBar) error {
+	if err := v.needsAction("statusBar", item.ID, item.Action); err != nil {
+		return err
+	}
+	if strings.TrimSpace(item.Text) == "" {
+		return fmt.Errorf("contributes.statusBar %s: text is required", item.ID)
 	}
 	return nil
 }
@@ -265,7 +390,7 @@ func (v *contributesValidator) validateAdapter(adapter ContributedAdapter) error
 type Contribution struct {
 	PluginID   string `json:"pluginId"`
 	PluginName string `json:"pluginName"`
-	// Kind is command, codeAction, analyzer, template, language or adapter.
+	// Kind is command, codeAction, analyzer, template, language, adapter, skin, view or statusBar.
 	Kind         string                     `json:"kind"`
 	ID           string                     `json:"id"`
 	Title        string                     `json:"title"`
@@ -283,6 +408,16 @@ type Contribution struct {
 	Broker       string                     `json:"broker,omitempty"`
 	TopicMethods []string                   `json:"topicMethods,omitempty"`
 	SQLMethods   []string                   `json:"sqlMethods,omitempty"`
+	// Skin contributions: Theme and Styles are relative paths inside the plugin
+	// directory, read through PluginManager.ReadPluginAsset.
+	Theme  string `json:"theme,omitempty"`
+	Styles string `json:"styles,omitempty"`
+	// View contributions: Web is the HTML page inside the plugin directory and
+	// Location its mount point (panel or dialog).
+	Web      string `json:"web,omitempty"`
+	Location string `json:"location,omitempty"`
+	// Status bar contributions: Tooltip is the hover text; Action runs on click.
+	Tooltip string `json:"tooltip,omitempty"`
 }
 
 // GetContributions lists what the enabled, healthy plugins add to the IDE, in a stable order.
@@ -329,6 +464,24 @@ func (pm *PluginManager) GetContributions() []Contribution {
 			item.Kind, item.ID, item.Title, item.AdapterKind, item.Modules = "adapter", c.ID, c.Name, c.Kind, c.Modules
 			item.HandlerTypes, item.RouteMethods = c.HandlerTypes, c.RouteMethods
 			item.Broker, item.TopicMethods, item.SQLMethods = c.Broker, c.TopicMethods, c.SQLMethods
+			add(item)
+		}
+		for _, c := range m.Contributes.Skins {
+			item := base
+			item.Kind, item.ID, item.Title = "skin", c.ID, c.Name
+			item.Theme, item.Styles = c.Theme, c.Styles
+			add(item)
+		}
+		for _, c := range m.Contributes.Views {
+			item := base
+			item.Kind, item.ID, item.Title = "view", c.ID, c.Title
+			item.Web, item.Location = c.Web, c.Location
+			add(item)
+		}
+		for _, c := range m.Contributes.StatusBar {
+			item := base
+			item.Kind, item.ID, item.Title = "statusBar", c.ID, c.Text
+			item.Action, item.Tooltip = c.Action, c.Tooltip
 			add(item)
 		}
 	}

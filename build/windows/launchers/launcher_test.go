@@ -12,6 +12,7 @@ package launchers
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -154,7 +156,7 @@ func TestInstallScriptEmbedsTheLauncher(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"%~dp0..\adomnia.exe" %*`,
-		`[Environment]::SetEnvironmentVariable('Path'`,
+		`[Microsoft.Win32.RegistryValueKind]::ExpandString`,
 	} {
 		if !bytes.Contains(script, []byte(want)) {
 			t.Errorf("scripts/install.ps1 lost %q", want)
@@ -172,7 +174,12 @@ func TestLauncherForwardsArguments(t *testing.T) {
 }
 
 func TestLauncherTranslatesExistingPathsUnderWSL(t *testing.T) {
-	dir, sh := layout(t, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+	if runtime.GOOS == "windows" {
+		t.Skip("MSYS setsid cannot exec the shell-script stand-in for adomnia.exe; runs on Linux")
+	}
+	// A detached launch leaves nothing on the terminal, so the fake app also
+	// records its arguments in a file.
+	dir, sh := layout(t, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$ARG_LOG\"\nprintf '%s\\n' \"$@\"\n")
 	stubDir := filepath.Join(dir, "stub")
 	if err := os.Mkdir(stubDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -185,13 +192,28 @@ func TestLauncherTranslatesExistingPathsUnderWSL(t *testing.T) {
 	if err := os.WriteFile(existing, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	log := filepath.Join(dir, "args.log")
 	env := append(withoutWSL(os.Environ()),
 		"WSL_DISTRO_NAME=Test",
+		"ARG_LOG="+log,
 		"PATH="+stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	got := runLauncher(t, dir, sh, env, existing, "missing", "--flag")
+	if got := runLauncher(t, dir, sh, env, existing, "missing", "--flag"); got != "" {
+		t.Fatalf("detached launch wrote to the terminal: %q", got)
+	}
 	want := "WIN:" + existing + "\nmissing\n--flag\n"
-	if got != want {
-		t.Fatalf("translated arguments = %q, want %q", got, want)
+	deadline := time.Now().Add(10 * time.Second)
+	var got string
+	for {
+		if data, err := os.ReadFile(log); err == nil {
+			got = string(data)
+			if got == want {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("translated arguments = %q, want %q", got, want)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 
 	// `adomnia run exists.txt` stays a subcommand in a folder that contains "run".
@@ -201,6 +223,35 @@ func TestLauncherTranslatesExistingPathsUnderWSL(t *testing.T) {
 	}
 	if got, want := runLauncher(t, dir, sh, env, "run", "run"), "run\nWIN:run\n"; got != want {
 		t.Fatalf("subcommand arguments = %q, want %q", got, want)
+	}
+}
+
+// WSL waits for every process it started: with exec, a desktop launch held the
+// terminal for the whole life of the app, which is the reported bug. The
+// detached launch returns at once, even while the app is still running.
+func TestLauncherDesktopLaunchUnderWSLReturnsAtOnce(t *testing.T) {
+	dir, sh := layout(t, "#!/bin/sh\nsleep 5\n")
+	env := append(withoutWSL(os.Environ()), "WSL_DISTRO_NAME=Test")
+	start := time.Now()
+	runLauncher(t, dir, sh, env)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("the launcher held the terminal for %v", elapsed)
+	}
+}
+
+// Headless subcommands keep the terminal under WSL as everywhere else: their
+// output and exit code must reach the shell.
+func TestLauncherSubcommandsKeepTheTerminalUnderWSL(t *testing.T) {
+	dir, sh := layout(t, "#!/bin/sh\nprintf '%s\\n' \"$@\"\nexit 7\n")
+	cmd := exec.Command(sh, filepath.Join(dir, "bin", launcher), "version")
+	cmd.Env = append(withoutWSL(os.Environ()), "WSL_DISTRO_NAME=Test")
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 7 {
+		t.Fatalf("exit = %v, want code 7", err)
+	}
+	if string(out) != "version\n" {
+		t.Fatalf("output = %q", out)
 	}
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bloodRunRequest, findBloodTargets } from './codeStudioBloodTargets'
+import { bloodRunRequest, findBloodTargets, isBloodRun } from './codeStudioBloodTargets'
 import { findRunTargets } from './codeStudioRunTargets'
 
 const source = '/// Preview app\nnamespace shop.main\n\n/// Entry\npub fn main() -> u8 {\n    0\n}\n'
@@ -29,5 +29,20 @@ describe('Blood run targets', () => {
   it('runs a loose file by name', () => {
     const [target] = findBloodTargets('try/x.blood', source)
     expect(bloodRunRequest({ rootPath: 'C:\\work\\shop', units: [] }, target)).toEqual({ language: 'blood', target: 'blood', workingDirectory: 'try', programArguments: ['run', 'x.blood'] })
+  })
+})
+
+describe('isBloodRun', () => {
+  const run = (command: string, kind = 'command', workingDirectory = 'C:\\work\\shop') => isBloodRun({ kind, command, workingDirectory }, project)
+
+  it('accepts a running program, not tests, builds or other tools', () => {
+    for (const command of ['blood run', 'blood run shop.main.main', 'blood --quiet run x.blood', 'C:\\Blood\\bin\\blood.exe run', '"C:\\My Tools\\blood.exe" run']) expect(run(command), command).toBe(true)
+    for (const command of ['blood --json test', 'blood build --dev', 'blood runner', 'go run .', 'npm run blood run']) expect(run(command), command).toBe(false)
+  })
+
+  it('accepts the built program of a Blood unit only', () => {
+    expect(run('build/shop.exe', 'binary')).toBe(true)
+    expect(run('build/shop.exe', 'binary', 'C:\\work\\shop\\src')).toBe(false)
+    expect(run('blood-helper.exe', 'command')).toBe(false)
   })
 })

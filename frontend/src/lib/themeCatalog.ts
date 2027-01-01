@@ -17,14 +17,15 @@ export function dedupeThemes(themes: Theme[]): Theme[] {
 }
 
 export async function loadAvailableThemes(): Promise<Theme[]> {
-  const [builtins, extended, projectThemes, userThemes, skinThemes] = await Promise.all([
+  const [builtins, extended, projectThemes, userThemes, skinThemes, pluginSkins] = await Promise.all([
     getBuiltinThemes(),
     getExtendedBuiltinThemes(),
     scanProjectThemesDirectory(),
     getThemes(),
     scanSkinsDirectory(),
+    import('@/lib/pluginSkins').then((module) => module.loadPluginSkins()),
   ])
-  return dedupeThemes([...builtins, ...extended, ...projectThemes, ...userThemes, ...skinThemes])
+  return dedupeThemes([...builtins, ...extended, ...projectThemes, ...userThemes, ...skinThemes, ...pluginSkins])
 }
 
 export function inferThemeMode(theme?: Theme | null): 'dark' | 'light' {

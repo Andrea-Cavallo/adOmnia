@@ -32,7 +32,8 @@ func binFolder(executable string) (folder string, bundled bool, err error) {
 	return filepath.Join(local, "adOmnia", "bin"), false, nil
 }
 
-// Install adds the command to cmd, PowerShell, Git Bash and the WSL distributions that see the Windows Path.
+// Install adds the command to cmd, PowerShell, Git Bash and the WSL distributions that see the Windows Path,
+// and "Open with adOmnia" to File Explorer.
 func Install(executable string) (string, error) {
 	folder, bundled, err := binFolder(executable)
 	if err != nil {
@@ -53,7 +54,10 @@ func Install(executable string) (string, error) {
 	if err := editUserPath("Add", folder); err != nil {
 		return "", err
 	}
-	return "Added " + folder + " to your Path. Open a new terminal and type adomnia.", nil
+	if err := registerExplorer(classesRoot, executable); err != nil {
+		return "", fmt.Errorf("added %s to your Path, but not \"Open with adOmnia\" to File Explorer: %w", folder, err)
+	}
+	return "Added " + folder + " to your Path and \"Open with adOmnia\" to File Explorer. Open a new terminal and type adomnia.", nil
 }
 
 // Remove undoes Install. The launchers of an installed copy stay: its uninstaller owns them.
@@ -63,6 +67,9 @@ func Remove(executable string) (string, error) {
 		return "", err
 	}
 	if err := editUserPath("Remove", folder); err != nil {
+		return "", err
+	}
+	if err := unregisterExplorer(classesRoot, executable); err != nil {
 		return "", err
 	}
 	if !bundled {
@@ -77,7 +84,7 @@ func Remove(executable string) (string, error) {
 		}
 		_ = os.Remove(folder) // only when empty
 	}
-	return "Removed " + folder + " from your Path.", nil
+	return "Removed " + folder + " from your Path and \"Open with adOmnia\" from File Explorer.", nil
 }
 
 // shellLauncher is the WSL and Git Bash launcher, with the path of executable written in it.

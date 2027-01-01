@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo } from 'reac
 import type { Theme } from '@/stores/themes'
 import { useThemesStore } from '@/stores/themes'
 import { useSettingsStore } from '@/stores/settings'
+import { usePluginsStore } from '@/stores/plugins'
 import { getActiveThemeId, setActiveThemeId } from '@/lib/themes-api'
 import { getAppIconForTheme } from '@/lib/brandAssets'
 import { inferThemeMode, loadAvailableThemes } from '@/lib/themeCatalog'
@@ -36,7 +37,12 @@ function injectThemeVariables(theme: Theme) {
   document.documentElement.toggleAttribute('data-custom-accent', validAccent(customAccent))
   root.setProperty('--brand-palette-filter', validAccent(customAccent) ? `hue-rotate(${accentHue(customAccent) - 190}deg)` : 'none')
   const syntax = jsonColorTokens(store.settings.appearance.jsonColors?.[effectiveMode(theme)])
-  const colors = { ...personalColors(theme.colors, chosen, inferThemeMode(theme)), ...syntax }
+  // A theme can opt out of the personal accent/base derivation
+  // (meta.personalOverride = "false"): its own colors win, which is what a
+  // full-look skin expects. Without the opt-out the personal colors override
+  // the theme's surfaces, text and borders.
+  const personal = theme.meta?.personalOverride === 'false' ? {} : chosen
+  const colors = { ...personalColors(theme.colors, personal, inferThemeMode(theme)), ...syntax }
   document.documentElement.toggleAttribute('data-custom-base', validAccent(chosen.baseColor))
   // API Core has its own defaults. Explicit token choices still take precedence.
   for (const [token, value] of Object.entries(syntax)) colors[`api-${token}`] = value
@@ -108,6 +114,35 @@ function effectiveMode(theme: Theme): 'dark' | 'light' {
   return validAccent(base) ? (luminance(base) > .179 ? 'light' : 'dark') : inferThemeMode(theme)
 }
 
+let pluginSkinStyleEl: HTMLStyleElement | null = null
+let pluginSkinToken = 0
+
+// Plugin skins ship their stylesheet inside the plugin package: load it through
+// ReadPluginAsset and keep exactly one <style> in the document, the active
+// skin's. The package CSS keys off [data-skin='<contribution id>'], like the
+// built-in skin stylesheets. The token drops late responses when the theme
+// changed while the asset was in flight.
+async function applyPluginSkinStyles(theme: Theme) {
+  const token = ++pluginSkinToken
+  pluginSkinStyleEl?.remove()
+  pluginSkinStyleEl = null
+  const pluginId = theme.meta?.pluginId
+  const styles = theme.meta?.pluginStyles
+  if (!pluginId || !styles) return
+  try {
+    const { readPluginAssetText } = await import('@/lib/pluginAssets')
+    const css = await readPluginAssetText(pluginId, styles)
+    if (token !== pluginSkinToken) return
+    const el = document.createElement('style')
+    el.setAttribute('data-plugin-skin', `${pluginId}:${theme.meta?.skin ?? ''}`)
+    el.textContent = css
+    document.head.appendChild(el)
+    pluginSkinStyleEl = el
+  } catch (error) {
+    console.error('[ThemeProvider] Plugin skin styles failed to load', error)
+  }
+}
+
 function syncDocumentMode(theme: Theme) {
   const html = document.documentElement
   html.setAttribute('data-theme', theme.id)
@@ -124,6 +159,7 @@ function syncDocumentMode(theme: Theme) {
   void loadSkinStyles(skin).catch(error => console.error('[ThemeProvider] Skin styles failed to load', error))
   if (skin) html.setAttribute('data-skin', skin)
   else html.removeAttribute('data-skin')
+  void applyPluginSkinStyles(theme)
   // Canvas-based consumers (Monaco) cannot read CSS variables: tell them to re-sample.
   window.dispatchEvent(new Event('adomnia:theme-tokens'))
 }
@@ -175,6 +211,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // If the theme list cannot be read the built-in look from the stylesheet stays in place.
     void loadInitial().catch(() => undefined)
   }, [setThemes, setStoreActiveId, settingsLoaded, settingsThemeId, updateAppearance])
+
+  // Plugin skins join and leave the catalog when plugins are enabled, disabled
+  // or reinstalled (the plugins store is refreshed by the Plugin Manager).
+  useEffect(() => {
+    return usePluginsStore.subscribe((state, previous) => {
+      if (state.plugins !== previous.plugins) void loadAvailableThemes().then(setThemes)
+    })
+  }, [setThemes])
 
   useEffect(() => {
     if (!activeThemeId) return

@@ -33,4 +33,5 @@ export const PYTHON_LANGUAGE: IdeLanguageContribution = {
   semanticTokens: true,
   providedServer: true,
   menu: { id: 'python', label: 'Python' },
+  menuHeaderCommand: 'python.selectInterpreter',
 }

@@ -1,3 +1,5 @@
+import { ACP_AGENTS, isAcpAgent } from '@/lib/acpAgentCatalog'
+import { ACP_AGENT_STORES } from '@/stores/acpAgents'
 import { Events } from '@wailsio/runtime'
 import * as AppBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/app'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -22,7 +24,7 @@ const SNAPSHOT = 'studio-tool:snapshot'
 interface Request { session: string; tool: StudioTool; id: string; action: string; args: unknown[] }
 type Snapshot = ReturnType<typeof snapshot>
 /** ACP agent chats (internal/milk on the backend): same store shape, same forwarding. */
-const agentStore = (tool: StudioTool): AgentChatStore | null => tool === 'milk' ? useMilkStore : tool === 'claude' ? useClaudeCodeStore : tool === 'pi' ? usePiAgentStore : null
+const agentStore = (tool: StudioTool): AgentChatStore | null => tool === 'milk' ? useMilkStore : tool === 'claude' ? useClaudeCodeStore : tool === 'pi' ? usePiAgentStore : isAcpAgent(tool) ? ACP_AGENT_STORES[tool] : null
 let ownerStarted = false
 let clientStarted = false
 const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>()
@@ -82,19 +84,21 @@ export function startStudioToolOwner() {
       for (const tool of changed) if (tools.includes(toolKey(session.id, tool))) void Events.Emit(SNAPSHOT, snapshot(session.id, tool))
     }
   }
+  const ACP_IDS = ACP_AGENTS.map((agent) => agent.id)
   const schedule = (tools: readonly StudioTool[]) => { tools.forEach((tool) => dirty.add(tool)); timer ??= setTimeout(send, 100) }
   // An AI token never retransmits a large Run buffer. Only changed tool
   // domains are refreshed, and high-volume output is batched at 100 ms.
   useCodeStudioStore.subscribe((state, previous) => {
     if (state.sessions !== previous.sessions) schedule(STUDIO_TOOLS)
     if (state.executions !== previous.executions || state.consoleByRun !== previous.consoleByRun || state.activeRunBySession !== previous.activeRunBySession) schedule(['run', 'logs'])
-    if (state.documents !== previous.documents || state.activeDocumentBySession !== previous.activeDocumentBySession) schedule(['copilot', 'milk', 'claude', 'pi'])
+    if (state.documents !== previous.documents || state.activeDocumentBySession !== previous.activeDocumentBySession) schedule(['copilot', 'milk', 'claude', 'pi', ...ACP_IDS])
   })
   usePiAgentStore.subscribe(() => schedule(['pi']))
   useMilkStore.subscribe(() => schedule(['milk']))
   useClaudeCodeStore.subscribe(() => schedule(['claude']))
   useCopilotStore.subscribe(() => schedule(['copilot']))
-  useCodeStudioAssistantStore.subscribe(() => schedule(['milk', 'claude', 'copilot', 'pi']))
+  for (const id of ACP_IDS) ACP_AGENT_STORES[id].subscribe(() => schedule([id]))
+  useCodeStudioAssistantStore.subscribe(() => schedule(['milk', 'claude', 'copilot', 'pi', ...ACP_IDS]))
   useCodeStudioLspStore.subscribe((state, previous) => { if (state.terminalRequest !== previous.terminalRequest) schedule(['terminal']) })
   useStudioTools.subscribe((state, previous) => {
     if (state.detached !== previous.detached) schedule(STUDIO_TOOLS)

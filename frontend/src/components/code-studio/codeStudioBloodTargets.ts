@@ -35,3 +35,12 @@ export function bloodRunRequest(project: ProjectRef, target: CodeStudioBloodRunT
   const slash = target.relativePath.lastIndexOf('/')
   return { language: 'blood', target: 'blood', workingDirectory: slash < 0 ? '' : target.relativePath.slice(0, slash), programArguments: ['run', target.relativePath.slice(slash + 1)] }
 }
+
+/** `blood run …`, also with a path, `.exe` or global flags before the subcommand: not `blood test` or `blood build`. */
+const BLOOD_RUN = /^(?:"?[^"]*[\\/])?blood(?:\.exe)?"?(?:\s+-\S+)*\s+run(?:\s|$)/i
+
+/** Is this execution a Blood program: `blood run`, or the built program of a Blood unit (*Executable*). */
+export function isBloodRun(execution: { kind: string; command: string; workingDirectory: string }, project: ProjectRef | null | undefined): boolean {
+  if (BLOOD_RUN.test(execution.command)) return true
+  return execution.kind === 'binary' && unitForPath(project, execution.workingDirectory)?.language === 'blood'
+}

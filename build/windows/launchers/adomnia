@@ -12,6 +12,14 @@
 # \\wsl.localhost\<distro>\... form and runs that project's tools inside the
 # distribution (see docs/CODE-STUDIO.md). Everything else passes through.
 #
+# A desktop launch under WSL is detached: WSL waits for every process it
+# started, and adOmnia stays open, so exec would hold the terminal for the
+# whole life of the window. setsid gives the app its own session, so it keeps
+# running after this WSL session ends, even when this script is the last thing
+# running; the redirects let go of the terminal's stdio. This is what the VS
+# Code window does when its terminal closes. Headless subcommands (run, lint,
+# mcp, ...) keep the terminal: they print, exit, and need its exit code.
+#
 # Must be stored with LF line endings: a CRLF copy dies on its own shebang.
 
 set -u
@@ -69,6 +77,28 @@ if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
     set -- "$@" "$arg"
     shift
   done
+fi
+
+# Headless subcommands run in this terminal: they end on their own, and the
+# shell needs their output and exit code. The words match cmd/adomnia and
+# isCLICommand in main.go, so `adomnia <word>` behaves the same everywhere.
+case ${1-} in
+  run|lint|openapi|stress|mcp|version|--version|-version|-v|help|--help|-help|-h|install-cli|install-wsl-cli)
+    exec "$app" "$@"
+    ;;
+esac
+
+# Desktop launch under WSL: hand the app to the background in its own session.
+# WSL kills the processes of a session that ends right after launch; setsid
+# keeps the app alive then, and when the user closes the terminal later.
+# Without setsid the best effort is a plain background job.
+if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$app" "$@" </dev/null >/dev/null 2>&1 &
+  else
+    "$app" "$@" </dev/null >/dev/null 2>&1 &
+  fi
+  exit 0
 fi
 
 exec "$app" "$@"

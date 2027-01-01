@@ -1,4 +1,6 @@
+import type { AcpAgentId } from '@/lib/acpAgentCatalog'
 import { ChatConnectionDetails, ChatContext, ChatSessionOptions, useCodeStudioChatHeader } from './CodeStudioChatChrome'
+import { MODEL_COMMAND, isModelCommand, localModelControl, modelChoices, modelFilter, type ModelChoice } from './chatModelCommand'
 import { ProjectRulesToggle } from './ProjectRulesToggle'
 import { CodeStudioAgentReviewBar } from './CodeStudioAgentReviewBar'
 import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type MouseEvent } from 'react'
@@ -26,7 +28,7 @@ import { permissionCategoryLabel } from './AgentPermissionRules'
 export interface ChatAgent {
   sessionControls?: (root: string) => Promise<AgentSessionControls>
   setSessionControl?: (root: string, id: string, value: unknown) => Promise<AgentSessionControls>
-  tool: 'milk' | 'claude' | 'pi'
+  tool: 'milk' | 'claude' | 'pi' | AcpAgentId
   name: string
   store: AgentChatStore
   Logo: ComponentType<{ size?: number }>
@@ -98,12 +100,12 @@ function ToolList({ tools }: { tools: AgentToolActivity[] }) {
 }
 
 /** Slash commands come from the agent itself (ACP available_commands_update). */
-function SlashPalette({ commands, active, onPick }: { commands: MilkCommand[]; active: number; onPick: (command: MilkCommand) => void }) {
+function SlashPalette({ commands, active, onPick, prefix = '/', label = 'Agent commands' }: { commands: MilkCommand[]; active: number; onPick: (command: MilkCommand) => void; prefix?: string; label?: string }) {
   return (
-    <div className="milk-commands" role="listbox" aria-label="Agent commands">
+    <div className="milk-commands" role="listbox" aria-label={label}>
       {commands.map((command, index) => (
         <button
-          key={command.name}
+          key={`${command.name}:${command.description}`}
           type="button"
           role="option"
           aria-selected={index === active}
@@ -112,7 +114,7 @@ function SlashPalette({ commands, active, onPick }: { commands: MilkCommand[]; a
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onPick(command)}
         >
-          <span className="milk-command-name">/{command.name}</span>
+          <span className="milk-command-name">{prefix}{command.name}</span>
           {command.hint && <span className="milk-command-hint">{command.hint}</span>}
           <span className="milk-command-desc">{command.description}</span>
         </button>
@@ -122,8 +124,9 @@ function SlashPalette({ commands, active, onPick }: { commands: MilkCommand[]; a
 }
 
 // Memoizzata: durante lo streaming cambia solo l'ultimo messaggio, i precedenti non rifanno il parsing markdown.
-const Reply = memo(function Reply({ agent, message, command }: { agent: ChatAgent; message: AgentChatMessage; command: boolean }) {
-  const waiting = !message.content && !message.stopped
+const Reply = memo(function Reply({ agent, message, command, pending }: { agent: ChatAgent; message: AgentChatMessage; command: boolean; pending: boolean }) {
+  // Only the turn still running is thinking: a failed turn has no text either, and its error is shown below.
+  const waiting = pending && !message.content && !message.stopped
   const { Logo } = agent
   return (
     <article className="milk-reply" aria-label={agent.name}>
@@ -213,11 +216,18 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
   const attachments = attachmentsByRoot[root] ?? []
   const currentControls = controls?.root === root ? controls : null
   // The live event wins; the value embedded in session controls covers the first mount.
-  const commands = advertisedCommands?.length ? advertisedCommands : currentControls?.commands ?? []
+  const agentCommands = advertisedCommands?.length ? advertisedCommands : currentControls?.commands ?? []
+  // Without a /model of the agent, the chat switches the model itself instead of sending "/model" to it.
+  const modelControl = localModelControl(currentControls, agentCommands)
+  const commands = modelControl ? [...agentCommands, MODEL_COMMAND] : agentCommands
   const commandPrefix = /^\/([a-z0-9-]*)$/i.exec(draft)
-  const commandSuggestions = commandPrefix && !commandsDismissed
-    ? commands.filter((command) => command.name.toLowerCase().startsWith(commandPrefix[1].toLowerCase()))
-    : []
+  const typedModelFilter = modelControl ? modelFilter(draft) : null
+  const modelRows: ModelChoice[] = modelControl && typedModelFilter !== null && !commandsDismissed ? modelChoices(modelControl, typedModelFilter) : []
+  const commandSuggestions = modelRows.length
+    ? modelRows.map((choice): MilkCommand => ({ name: choice.name, description: choice.value, hint: choice.current ? 'current' : undefined }))
+    : commandPrefix && !commandsDismissed
+      ? commands.filter((command) => command.name.toLowerCase().startsWith(commandPrefix[1].toLowerCase()))
+      : []
   const activeCommand = commandSuggestions.length ? Math.min(commandIndex, commandSuggestions.length - 1) : 0
   const imageMode = currentControls?.imageMode
   useEffect(() => { setControls(null); setControlsError(''); setAttachmentError('') }, [root, tool])
@@ -240,7 +250,16 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
     finally { if (activeRoot.current === root) setControlsBusy(false) }
   }
 
+  const pickModel = (value: string) => {
+    if (!modelControl) return
+    setDraft('')
+    setCommandIndex(0)
+    void changeControl(modelControl.id, value)
+    requestAnimationFrame(() => draftRef.current?.focus())
+  }
+
   const pickCommand = (command: MilkCommand) => {
+    if (modelRows.length) return pickModel(command.description)
     setDraft(`/${command.name} `)
     setCommandIndex(0)
     setCommandsDismissed(false)
@@ -259,6 +278,13 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
 
   const send = async () => {
     if (!ready || busy || controlsBusy || readingFiles || (!draft.trim() && !attachments.length)) return
+    if (modelControl && isModelCommand(draft)) {
+      // Never a prompt: one match switches, otherwise the model list stays open to choose from.
+      const matches = modelChoices(modelControl, modelFilter(`${draft.trim()} `) ?? '')
+      if (matches.length === 1) pickModel(matches[0].value)
+      else { setDraft(`${draft.trim()} `); setCommandsDismissed(false) }
+      return
+    }
     const message = draft.trim() || 'Review the attached files.'
     const sent = await store.getState().sendChat(root, message, {
       documentId: document?.document.id,
@@ -310,7 +336,7 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
           <div className="milk-thread">
             {messages.map((message, index) => message.role === 'user'
               ? <div key={message.id}><p className="milk-ask">{message.content}</p>{!!message.context?.length && <p className="break-words px-2 text-[10px] text-text-4">Attached: {message.context.join(' · ')}</p>}</div>
-              : <Reply key={message.id} agent={agent} message={message} command={messages[index - 1]?.content.trimStart().startsWith('/') ?? false} />)}
+              : <Reply key={message.id} agent={agent} message={message} command={messages[index - 1]?.content.trimStart().startsWith('/') ?? false} pending={busy && index === messages.length - 1} />)}
             {thread?.error && <div role="alert" className="milk-error">{thread.error}</div>}
           </div>
         )}
@@ -356,7 +382,7 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
           } catch (error) { setAttachmentError(error instanceof Error ? error.message : String(error)) }
           finally { setReadingFiles(false) }
         }} />
-        {commandSuggestions.length > 0 && <SlashPalette commands={commandSuggestions} active={activeCommand} onPick={pickCommand} />}
+        {commandSuggestions.length > 0 && <SlashPalette commands={commandSuggestions} active={activeCommand} onPick={pickCommand} prefix={modelRows.length ? '' : '/'} label={modelRows.length ? 'Models' : 'Agent commands'} />}
         <textarea
           ref={draftRef}
           value={draft}

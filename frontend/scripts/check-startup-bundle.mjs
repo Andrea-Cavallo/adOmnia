@@ -37,10 +37,12 @@ const report = {
 }
 console.log(JSON.stringify(report, null, 2))
 if (!process.argv.includes('--report-only')) {
+  // 665 kB (was 660): the plugin host (2027-01-01) keeps its bindings, status items and skins lazy, but the
+  // shared themes-api chunk it splits off and the ThemeProvider skin hook still cost ~1 kB at boot.
   // 660 kB (was 655): the environment matrix entry points (2026-12-17) add eager UI strings and the
   // standard-stage seed (~1 kB). Before that, 655 kB (was 650) for the lazy Code Studio tool windows' preload map.
-  if (report.initialJavaScriptBytes > 660_000 || report.deferredModulesStillOnStartup.length || report.eagerOptionalStyles.length) {
-    console.error('Startup budget failed: keep initial JavaScript below 660 kB and optional tools/skin styles outside the static entry graph.')
+  if (report.initialJavaScriptBytes > 665_000 || report.deferredModulesStillOnStartup.length || report.eagerOptionalStyles.length) {
+    console.error('Startup budget failed: keep initial JavaScript below 665 kB and optional tools/skin styles outside the static entry graph.')
     process.exitCode = 1
   }
 }
