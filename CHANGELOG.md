@@ -6,11 +6,16 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
-- **Code Studio bleeds while a Blood program runs.** Run a Blood project and blood drips over the whole IDE; Stop, or the end of the program, drains it. It never blocks clicks.
+## [1.0.44] — 2027-01-01
 
-- **Open with adOmnia in File Explorer (Windows).** Right-click any file or folder, or pick adOmnia in the **Open with** list of source and text files (`.md`, `.java`, `.py`, `.blood`, …). The installer adds it (ticked by default), portable copies get it from `install-cli`; default apps stay as they are.
+- **A new main menu in Code Studio.** The ☰ button opens one floating menu with search, pinned and recent commands, categories and a page per language. It replaces the cascading submenus, and everything works from the keyboard.
+- **Menus follow your project.** The languages of the open projects come first, and a `pom.xml` or Gradle build promotes its build group, titled Maven or Gradle.
+- **Plugins reach Code Studio.** Plugins add status bar items, skins and web views. An installable example is in `examples/plugins/hello-adomnia`.
+- **`adomnia` in WSL returns the prompt at once.** The window is detached from the terminal and stays open when the terminal closes. Headless commands still print their output and exit code. Thanks to @scoutme.
+- **Open with adOmnia in File Explorer (Windows).** Right-click any file or folder, or pick adOmnia in the **Open with** list of source and text files.
+- **Fixes.** `/model` in the Pi chat opens the local model picker, Stop no longer leaves a "cancelled by user" banner, Blood function names are red in `.blood` files, `install.ps1` keeps the user `Path` expandable, and vulnerable test and tooling dependencies are updated.
 
-- **`adomnia` in WSL returns the prompt at once.** Opening a folder from WSL no longer ties the terminal to the app: the window is detached, keeps its own session and stays open when the terminal closes, even from a one-shot `wsl adomnia <folder>`. Headless commands (`run`, `lint`, `mcp`, ...) still run in the terminal, with their output and exit code.
+Full notes: [docs/releases/v1.0.44.md](docs/releases/v1.0.44.md).
 
 ## [1.0.43] — 2027-01-01
 
