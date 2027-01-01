@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { ResourceDetails, useResourceSample } from '@/components/layout/ResourceStatus'
-import { Braces, Bug, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Cable, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, Sparkles, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { Braces, Bug, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Cable, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { diagnosticCounts, mergedReports, useCodeStudioLspStore, type GoIDEToolWindow } from '@/stores/codeStudioLsp'
 import { selectedTestRun, useCodeStudioTestsStore } from '@/stores/codeStudioTests'
@@ -10,6 +10,7 @@ import { selectDebugState } from './codeStudioDebugCommands'
 import { isChatPane, useCodeStudioAssistantStore, type CodeStudioAssistantPane } from '@/stores/codeStudioAssistant'
 import { aiProviderBadge, aiProviderTooltip, providerLabel } from './codeStudioAiHub'
 import { useAiProviders } from './useAiProviders'
+import { AiAssistantMark } from './AiAssistantMark'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { isRunning } from '@/lib/code-studio/livePreview'
@@ -161,7 +162,7 @@ export function CodeStudioRightStripe({ onDependencies }: CodeStudioRightStripeP
       <StripeButton label="Structure · Alt+7" icon={Braces} pressed={structureOpen && !assistantPane} onClick={() => { useCodeStudioAssistantStore.getState().close(); updateLayout({ structureOpen: !!assistantPane || !structureOpen }) }} />
       <StripeButton
         label={`AI Assistant · ${providerLabel(lastProvider)} · Alt+2`}
-        icon={Sparkles}
+        icon={AiAssistantMark}
         pressed={structureOpen && isChatPane(assistantPane)}
         badge={aiProviderBadge(providers[lastProvider].tone)}
         tooltip={aiProviderTooltip(providers[lastProvider].tone, providers[lastProvider].message, providerLabel(lastProvider))}

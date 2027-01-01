@@ -1,0 +1,10 @@
+/* Neon Nights example skin. Rules key off [data-skin='neon'], where "neon" is
+   the contribution id declared in manifest.json (contributes.skins). */
+html[data-skin='neon'] { color-scheme: dark; }
+[data-skin='neon'] ::selection { background: #00E5FF; color: #0D0221; }
+[data-skin='neon'] :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #00E5FF;
+  outline-offset: 2px;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.35);
+}
+[data-skin='neon'] .bg-accent { box-shadow: 0 0 16px rgba(0, 229, 255, 0.25); }

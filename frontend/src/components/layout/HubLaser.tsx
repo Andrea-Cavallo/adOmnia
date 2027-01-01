@@ -1,8 +1,5 @@
 import { useEffect, useRef } from 'react'
-
-const VERTEX = `#version 300 es
-in vec2 position;
-void main() { gl_Position = vec4(position, 0.0, 1.0); }`
+import { createFullscreenShader } from '@/lib/webglFullscreen'
 
 /** One beam falling on a horizontal surface. All sizes are CSS pixels, y grows downward. */
 const FRAGMENT = `#version 300 es
@@ -95,30 +92,6 @@ export function laserTint(accent: string | undefined): [number, number, number] 
   return [chosen[0], chosen[1], chosen[2]]
 }
 
-function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
-  const shader = gl.createShader(type)
-  if (!shader) return null
-  gl.shaderSource(shader, source)
-  gl.compileShader(shader)
-  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader
-  console.warn('[HubLaser] shader:', gl.getShaderInfoLog(shader))
-  gl.deleteShader(shader)
-  return null
-}
-
-function buildProgram(gl: WebGL2RenderingContext): WebGLProgram | null {
-  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX)
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT)
-  const program = gl.createProgram()
-  if (!vertex || !fragment || !program) return null
-  gl.attachShader(program, vertex)
-  gl.attachShader(program, fragment)
-  gl.linkProgram(program)
-  gl.deleteShader(vertex)
-  gl.deleteShader(fragment)
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null
-}
-
 /**
  * Decorative beam behind the Hub, dark themes only: additive light does not show on white.
  * Without WebGL2 the Hub simply has no effect. It draws at 30 fps at most, stops while the Hub is
@@ -132,17 +105,9 @@ export function HubLaser() {
     const page = canvas?.parentElement
     const gl = canvas?.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
     if (!canvas || !page || !gl) return undefined
-    const program = buildProgram(gl)
-    if (!program) return undefined
-
-    const buffer = gl.createBuffer()
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-    const position = gl.getAttribLocation(program, 'position')
-    gl.enableVertexAttribArray(position)
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
-    // oxlint-disable-next-line react/rules-of-hooks -- WebGL's useProgram, not a React hook
-    gl.useProgram(program)
+    const shader = createFullscreenShader(gl, FRAGMENT, 'HubLaser')
+    if (!shader) return undefined
+    const { program } = shader
     const uniform = (name: string) => gl.getUniformLocation(program, name)
     const uniforms = { size: uniform('size'), pixelRatio: uniform('pixelRatio'), time: uniform('time'), beamX: uniform('beamX'), surfaceY: uniform('surfaceY'), intro: uniform('intro'), tint: uniform('tint') }
 
@@ -215,8 +180,7 @@ export function HubLaser() {
       resize.disconnect()
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('adomnia:theme-tokens', onTheme)
-      gl.deleteBuffer(buffer)
-      gl.deleteProgram(program)
+      shader.dispose()
     }
   }, [])
 

@@ -19,6 +19,14 @@ export function ApplyEventJSON(eventType: string, payloadJSON: string): $Cancell
 }
 
 /**
+ * CapabilityRiskFor returns the display risk of a capability. Exposed as a
+ * binding so the frontend renders the same table the backend enforces.
+ */
+export function CapabilityRiskFor(capability: string): $CancellablePromise<string> {
+    return $Call.ByID(843140002, capability);
+}
+
+/**
  * ClearPluginLogs empties a plugin's log.
  */
 export function ClearPluginLogs(id: string): $CancellablePromise<void> {
@@ -147,6 +155,15 @@ export function GetTrustedPluginKeys(): $CancellablePromise<string[]> {
 }
 
 /**
+ * HasCapability reports whether an enabled, healthy plugin is granted a
+ * capability. It is the single enforcement point for host APIs that serve
+ * plugin web views and contributions.
+ */
+export function HasCapability(pluginID: string, capability: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1683753988, pluginID, capability);
+}
+
+/**
  * Init scans the plugin directory, loads manifests, and registers hooks for enabled plugins.
  */
 export function Init(): $CancellablePromise<void> {
@@ -198,6 +215,52 @@ export function LinkDevPlugin(sourceDir: string): $CancellablePromise<plugins$0.
  */
 export function LoadPluginState(): $CancellablePromise<void> {
     return $Call.ByID(2700767946);
+}
+
+/**
+ * NotifyPlugin shows a desktop notification on behalf of an enabled plugin.
+ * It is the web view bridge's equivalent of the ui.notify host function and is
+ * gated by the same "notifications" permission.
+ */
+export function NotifyPlugin(pluginID: string, title: string, message: string, kind: string): $CancellablePromise<void> {
+    return $Call.ByID(1709173120, pluginID, title, message, kind);
+}
+
+/**
+ * PluginStorageDelete removes a key from the plugin's own persistent storage,
+ * gated by the "storage" permission like the storage.delete host function.
+ */
+export function PluginStorageDelete(pluginID: string, key: string): $CancellablePromise<void> {
+    return $Call.ByID(1465043181, pluginID, key);
+}
+
+/**
+ * PluginStorageGet reads a key from the plugin's own persistent storage,
+ * gated by the "storage" permission like the storage.get host function.
+ */
+export function PluginStorageGet(pluginID: string, key: string): $CancellablePromise<string> {
+    return $Call.ByID(4093446974, pluginID, key);
+}
+
+/**
+ * PluginStorageSet writes a key in the plugin's own persistent storage,
+ * gated by the "storage" permission like the storage.set host function.
+ */
+export function PluginStorageSet(pluginID: string, key: string, value: string): $CancellablePromise<void> {
+    return $Call.ByID(1644895138, pluginID, key, value);
+}
+
+/**
+ * ReadPluginAsset returns the base64-encoded contents of a file inside an
+ * enabled, healthy plugin's directory. The path must stay inside the plugin
+ * directory and may not cross symbolic links; the file must be regular and
+ * within the size cap. The desktop layer uses it to serve package files (skin
+ * themes, stylesheets, web view pages and their assets) without exposing the
+ * host filesystem to the frontend. Base64 keeps the transport explicit for
+ * both text and binary assets.
+ */
+export function ReadPluginAsset(pluginID: string, relativePath: string): $CancellablePromise<string> {
+    return $Call.ByID(1412380015, pluginID, relativePath);
 }
 
 /**

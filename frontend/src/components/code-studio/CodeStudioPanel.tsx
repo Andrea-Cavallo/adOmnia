@@ -48,6 +48,7 @@ import { useCodeStudioWindowsStore } from '@/stores/codeStudioWindows'
 import { closeGoIDESessionWindow } from '@/lib/code-studio-window-api'
 import { CodeStudioWorkspace } from './CodeStudioWorkspace'
 import { CodeStudioMenuBar, type CodeStudioCommandState } from './CodeStudioMenuBar'
+import { ideLanguageForEditor } from '@/components/ide/languages'
 import { CodeStudioWorkspaceSwitcher } from './CodeStudioWorkspaceSwitcher'
 import { currentActiveDocument, currentSessionDocuments, selectPanelState } from './codeStudioPanelState'
 import { scheduleLintOnSave, withRaceDetector } from './codeStudioPanelRun'
@@ -95,6 +96,7 @@ import { startJavaMain } from '@/lib/code-studio-debug-api'
 import { isPythonTarget } from './codeStudioPythonTargets'
 import { isRustTarget, isRustTestTarget } from './codeStudioRustTargets'
 import { bloodRunRequest, isBloodTarget } from './codeStudioBloodTargets'
+import { CodeStudioBloodRun } from './CodeStudioBloodRun'
 import { isNativeTarget } from './codeStudioNativeTargets'
 import { listGoIDERunTargets, type GoIDERunConfiguration, type GoIDERunTarget } from '@/lib/code-studio-api'
 import { useCodeStudioCloseFlow } from './useCodeStudioCloseFlow'
@@ -1088,7 +1090,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
 
   const openRealPaths = new Set(localSessions(store.sessions).map((session) => session.project.realPath))
   const recentNotOpen = store.recentProjects.filter((project) => !openRealPaths.has(project.realPath))
-  const mainMenu = <CodeStudioMenuBar state={commandState} recentProjects={store.recentProjects} openProjectPaths={localSessions(workspaceSessions).map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
+  const mainMenu = <CodeStudioMenuBar state={commandState} languageContext={() => ({ activeLanguageId: summary.activeLanguage ? ideLanguageForEditor(summary.activeLanguage)?.id : undefined, units: workspaceSessions.flatMap((session) => session.project.units ?? []), registered: store.capabilities?.languages })} recentProjects={store.recentProjects} openProjectPaths={localSessions(workspaceSessions).map((session) => session.project.realPath)} onCommand={runCommand} onOpenRecent={(path) => void store.openProject(path)} />
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
   const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
@@ -1118,6 +1120,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       {windowError}
       {!zen && <CodeStudioWorkspaceBar goSessionId={activeSession.id} />}
       <CodeStudioToasts />
+      <CodeStudioBloodRun sessionId={activeSession.id} />
       <CodeStudioSnapshots sessionId={activeSession.id} />
       <CodeStudioStartupAnalyzer sessionId={activeSession.id} />
       <CodeStudioRecoveryBanner sessionId={activeSession.id} />

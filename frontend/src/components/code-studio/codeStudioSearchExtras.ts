@@ -71,3 +71,24 @@ export function rememberCommand(id: string): string[] {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* solo locale */ }
   return next
 }
+
+const PINNED_KEY = 'adomnia.codestudio.pinnedCommands'
+const PINNED_LIMIT = 12
+
+/** Commands pinned from the main menu, in pin order; kept apart from recent commands and recent projects. */
+export function readPinnedCommands(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(PINNED_KEY) ?? '[]')
+    return Array.isArray(parsed) ? [...new Set(parsed.filter((item): item is string => typeof item === 'string'))].slice(0, PINNED_LIMIT) : []
+  } catch {
+    return []
+  }
+}
+
+/** Pins the command, or unpins it when already pinned. */
+export function togglePinnedCommand(id: string): string[] {
+  const current = readPinnedCommands()
+  const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id].slice(-PINNED_LIMIT)
+  try { localStorage.setItem(PINNED_KEY, JSON.stringify(next)) } catch { /* solo locale */ }
+  return next
+}

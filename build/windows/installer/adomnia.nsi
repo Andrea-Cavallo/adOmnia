@@ -214,6 +214,17 @@ Section "Start menu shortcut" SecStartMenu
   CreateShortCut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE_NAME}" "" "$INSTDIR\${APP_EXE_NAME}" 0
 SectionEnd
 
+; Right-click "Open with adOmnia" on files and folders, and adOmnia in the "Open with" list of source
+; and text files. install-cli owns these registry entries (HKCU\Software\Classes), shared with
+; portable copies; the Path it also checks is already set above.
+Section "Open with adOmnia in File Explorer" SecExplorer
+  nsExec::ExecToLog '"$INSTDIR\${APP_EXE_NAME}" install-cli'
+  Pop $0
+  ${If} $0 != 0
+    DetailPrint "File Explorer entries not added ($0)."
+  ${EndIf}
+SectionEnd
+
 Section "Desktop shortcut" SecDesktop
   CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE_NAME}" "" "$INSTDIR\${APP_EXE_NAME}" 0
 SectionEnd
@@ -223,6 +234,9 @@ SectionEnd
 Section "-un.${APP_NAME}"
   Call un.WaitForAppClosed
   !insertmacro EditUserPath Remove
+  ; Before the executable goes: it removes its own File Explorer entries.
+  nsExec::ExecToLog '"$INSTDIR\${APP_EXE_NAME}" install-cli --remove'
+  Pop $0
   Delete "$INSTDIR\${APP_EXE_NAME}"
   Delete "$INSTDIR\${UPDATER_STAGED}"
   Delete "$INSTDIR\bin\adomnia"

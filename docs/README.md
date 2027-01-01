@@ -37,6 +37,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Eclipse RCP / PDE](RCP-PDE.md) | Target platforms, bundles, p2, and export |
 | [Local LLM chat](LOCAL-LLM.md) | Loopback models such as Ollama or LM Studio |
 | [Pi agent](PI-AGENT.md) | Pi in the Code Studio AI hub |
+| [Plugin system](PLUGINS.md) | Install and write plugins: skins, web views, commands, capabilities, bridge API |
 
 ## Build, contribute, and architecture
 

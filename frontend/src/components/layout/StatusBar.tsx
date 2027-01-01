@@ -11,6 +11,7 @@ import { AccentColorSetting } from '@/components/settings/AccentColorSetting'
 import { useSettingsStore } from '@/stores/settings'
 import { luminance, validAccent } from '@/lib/accentPalette'
 import { ANTHRACITE_THEME_ID } from '@/lib/anthracitePalette'
+import { PluginStatusItems } from '@/components/plugins/PluginStatusItems'
 
 const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light: ['#FFFFFF', '#F8FAFC', '#FAF7F0', '#EEF2F7'] } as const
 // Resource sampling and its exporters are not needed for the first frame: keep
@@ -151,6 +152,7 @@ export function StatusBar() {
         {(mockRunning || proxyRunning) && (
           <span className="h-3 w-px bg-border-2" />
         )}
+        <PluginStatusItems />
         {/* Quick appearance buttons make the available skins discoverable; the
             keyboard shortcut cycles the same set. */}
         <div ref={appearanceRef} className="relative flex items-center gap-1" role="group" aria-label={tr('Appearance')}>

@@ -36,6 +36,11 @@ vi.mock('@/stores/piAgent', async () => {
   const { create } = await import('zustand')
   return { usePiAgentStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], sendChat: transport.sendChat })) }
 })
+vi.mock('@/stores/acpAgents', async () => {
+  const { create } = await import('zustand')
+  const store = () => create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], sendChat: transport.sendChat }))
+  return { ACP_AGENT_STORES: { opencode: store(), vibe: store(), gemini: store(), qwen: store(), goose: store(), kimi: store(), codex: store(), hermes: store() } }
+})
 vi.mock('@/stores/claudeCode', async () => {
   const { create } = await import('zustand')
   return { useClaudeCodeStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [] })) }

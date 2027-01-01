@@ -70,7 +70,7 @@ The Windows installer, `install.ps1` and Scoop add the command for you. In the o
 
 | You have | Do this | What it writes |
 |---|---|---|
-| Portable `.exe` | `.\adomnia-<version>-windows-amd64.exe install-cli`, or **Settings → General → Terminal command** | Launchers in `%LOCALAPPDATA%\adOmnia\bin`, added to your user `Path` |
+| Portable `.exe` | `.\adomnia-<version>-windows-amd64.exe install-cli`, or **Settings → General → Terminal command** | Launchers in `%LOCALAPPDATA%\adOmnia\bin`, added to your user `Path`; **Open with adOmnia** in File Explorer |
 | WSL with `appendWindowsPath=false` | `adomnia install-wsl-cli [distribution]` from Windows (all distributions when you name none) | `~/.local/bin/adomnia` in the distribution |
 | A Linux or macOS copy outside your `PATH` | `<path to adomnia> install-cli` | `~/.local/bin/adomnia` |
 | A server used with Remote SSH | `~/.adomnia-server/bin/adomnia install-cli` on the server | `~/.local/bin/adomnia`; see [REMOTE-SSH.md](REMOTE-SSH.md#the-adomnia-command-on-the-server) |
@@ -78,6 +78,16 @@ The Windows installer, `install.ps1` and Scoop add the command for you. In the o
 Add `--remove` to undo. A file named `adomnia` that adOmnia did not write is never
 replaced. The launchers hold the path of the executable: run the command again after
 you move it. WSL must be allowed to start Windows programs (`[interop] enabled`, on by default).
+
+### Open with adOmnia in File Explorer (Windows)
+
+The installer (option ticked by default) and `install-cli` add, for your account only
+(`HKCU\Software\Classes`): **Open with adOmnia** when you right-click any file, a folder
+or the empty space of a folder, and adOmnia in the **Open with** list of source and text
+files (`.md`, `.java`, `.py`, `.blood`, `.go`, `.ts`, `.json`, `.yaml`, …). Your default apps do not
+change. A file opens in its Git project, or in its own folder. On Windows 11 the
+right-click entry is under **Show more options** (Shift+F10); **Open with** is in the
+first menu. `install-cli --remove` and the uninstaller remove exactly these entries.
 
 ## Updates inside adOmnia
 

@@ -36,6 +36,15 @@ export interface IdeLanguageContribution {
   languageServer?: string
   /** Menu proprio del linguaggio nella barra dei menu. */
   menu?: { id: string; label: string }
+  /** Command shown at the top right of this language's page in the main menu (e.g. Select JDK…). */
+  menuHeaderCommand?: string
+  /** Shared commands (Run, View, Code…) that this language's page lists too, by id → section. */
+  menuCommands?: Readonly<Record<string, string>>
+  /**
+   * Adapts the language page to the detected project units, from the metadata already loaded
+   * (manifests): renamed sections and sections shown first and expanded (Maven project → Maven).
+   */
+  menuContext?: (units: readonly IdeMenuUnit[]) => IdeMenuContext
   /**
    * Funzioni tarate sul server di Go (colori semantici, inlay hints, Code Vision). Falso per i
    * linguaggi che non le hanno ancora verificate con il proprio server; default vero.
@@ -73,6 +82,20 @@ export interface IdeLanguageContribution {
   exceptionFilters?: readonly ExceptionFilterSpec[]
   /** Caratteri, oltre al punto, che aprono da soli la lista di completamento (Rust: `:` per `Vec::`). */
   completionTriggerCharacters?: readonly string[]
+}
+
+/** A detected project unit as the main menu sees it (`project.Unit` without its root). */
+export interface IdeMenuUnit {
+  language: string
+  kind?: string
+  manifest?: string
+}
+
+export interface IdeMenuContext {
+  /** Section or subgroup name → label to show instead. */
+  labels?: Readonly<Record<string, string>>
+  /** Sections or subgroups to list first, with their commands expanded. */
+  promote?: readonly string[]
 }
 
 export interface ExceptionFilterSpec {

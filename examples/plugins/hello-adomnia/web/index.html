@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Hello adOmnia</title>
+  <!--
+    Example plugin web view. The host injects the CSP and the window.adomnia
+    bridge before this page's scripts. The page has no network: load package
+    files through adomnia.asset() and turn them into data: URLs or inline text.
+  -->
+</head>
+<body>
+  <main>
+    <h1>Hello from a plugin web view</h1>
+    <p class="dim">Sandboxed iframe · opaque origin · no network · bridge: <code>window.adomnia</code></p>
+    <p>plugin: <code id="pid"></code> · view: <code id="vid"></code></p>
+
+    <section>
+      <h2>Action (JS runtime)</h2>
+      <input id="name" value="adOmnia" placeholder="name">
+      <button id="greet">Call greet</button>
+      <pre id="greetOut"></pre>
+    </section>
+
+    <section>
+      <h2>Notification</h2>
+      <button id="notify">Notify (needs "notifications" permission)</button>
+    </section>
+
+    <section>
+      <h2>Storage</h2>
+      <button id="storage">Storage roundtrip (needs "storage" permission)</button>
+      <pre id="storageOut"></pre>
+    </section>
+
+    <section>
+      <h2>Package asset</h2>
+      <button id="asset">Load style.css via adomnia.asset</button>
+      <pre id="assetOut"></pre>
+    </section>
+
+    <section>
+      <h2>Host dialogs</h2>
+      <button id="confirm">ui.confirm</button>
+      <button id="pick">ui.pick</button>
+      <pre id="uiOut"></pre>
+    </section>
+
+    <section>
+      <h2>Project &amp; editor (needs project.read / editor.read)</h2>
+      <button id="projects">project.list</button>
+      <button id="editor">editor.document</button>
+      <pre id="hostOut"></pre>
+    </section>
+  </main>
+  <script>
+    document.getElementById('pid').textContent = adomnia.pluginId
+    document.getElementById('vid').textContent = adomnia.viewId
+
+    const out = (id, value) => {
+      document.getElementById(id).textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+    }
+    const run = (id, fn) => fn().then(v => out(id, v)).catch(e => out(id, 'ERROR: ' + e.message))
+
+    document.getElementById('greet').onclick = () =>
+      run('greetOut', () => adomnia.call('greet', { name: document.getElementById('name').value }))
+    document.getElementById('notify').onclick = () =>
+      run('greetOut', () => adomnia.notify('Hello adOmnia', 'Notification from the plugin web view', 'info').then(() => 'notified'))
+    document.getElementById('storage').onclick = () =>
+      run('storageOut', async () => {
+        await adomnia.storage.set('greeting', 'stored from the web view')
+        return await adomnia.storage.get('greeting')
+      })
+    document.getElementById('asset').onclick = () =>
+      run('assetOut', async () => {
+        const base64 = await adomnia.asset('web/style.css')
+        const css = new TextDecoder().decode(Uint8Array.from(atob(base64), c => c.charCodeAt(0)))
+        const style = document.createElement('style')
+        style.textContent = css
+        document.head.appendChild(style)
+        return 'style.css applied (' + css.length + ' bytes)'
+      })
+    document.getElementById('confirm').onclick = () =>
+      run('uiOut', () => adomnia.ui.confirm('Hello adOmnia', 'Confirm from the plugin web view'))
+    document.getElementById('pick').onclick = () =>
+      run('uiOut', () => adomnia.ui.pick('Pick a fruit', [
+        { key: 'apple', label: 'Apple', description: 'crisp' },
+        { key: 'pear', label: 'Pear' },
+      ]))
+    document.getElementById('projects').onclick = () =>
+      run('hostOut', () => adomnia.project.list())
+    document.getElementById('editor').onclick = () =>
+      run('hostOut', async () => {
+        const doc = await adomnia.editor.document()
+        return { relativePath: doc.relativePath, language: doc.language, bytes: doc.text.length }
+      })
+  </script>
+</body>
+</html>

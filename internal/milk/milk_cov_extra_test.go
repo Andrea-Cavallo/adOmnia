@@ -520,7 +520,7 @@ func TestMilkCovExtraAgents(t *testing.T) {
 
 //nolint:gocyclo // linear list of independent assertions
 func TestMilkCovExtraConnAndHandler(t *testing.T) {
-	if got := (&rpcError{Code: 1, Message: "m"}).Error(); got != "milk error 1: m" {
+	if got := (&rpcError{Code: 1, Message: "m"}).Error(); got != "agent error 1: m" {
 		t.Fatalf("rpcError = %q", got)
 	}
 	// Closed conn rejects Call.
@@ -556,7 +556,7 @@ func TestMilkCovExtraConnAndHandler(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := pair.conn.Call(ctx, "a", map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "milk error") {
+	if err := pair.conn.Call(ctx, "a", map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "agent error") {
 		t.Fatalf("error response = %v", err)
 	}
 	var out struct {
@@ -970,6 +970,19 @@ func TestMilkCovExtraSessionControlsImagesAndPermissions(t *testing.T) {
 	for _, tc := range cases {
 		if got := combinePermission(tc[0], tc[1]); got != tc[2] {
 			t.Errorf("combinePermission(%q,%q) = %q want %q", tc[0], tc[1], got, tc[2])
+		}
+	}
+}
+
+func TestRPCErrorProviderHint(t *testing.T) {
+	for message, want := range map[string]string{
+		`402: {"message":"Insufficient Balance","type":"insufficient_balance_error"}`: "HTTP 402",
+		`401: unauthorized`: "HTTP 401",
+		`429: too many`:     "HTTP 429",
+		`boom`:              "agent error -32603: boom",
+	} {
+		if got := (&rpcError{Code: -32603, Message: message}).Error(); !strings.Contains(got, want) {
+			t.Errorf("%q -> %q, want %q", message, got, want)
 		}
 	}
 }

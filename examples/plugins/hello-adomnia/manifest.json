@@ -1,0 +1,45 @@
+{
+  "id": "hello-adomnia",
+  "name": "Hello adOmnia",
+  "version": "1.1.0",
+  "author": "adOmnia",
+  "description": "Example plugin: a Neon skin, sandboxed web views (panel + dialog), a status bar item and a JS action, showing the plugin contribution points.",
+  "runtime": "js",
+  "entryPoint": "main.js",
+  "permissions": ["notifications", "storage", "project.read", "editor.read", "editor.write"],
+  "actions": [
+    { "id": "greet", "name": "Greet", "description": "Returns a greeting for the given name." }
+  ],
+  "contributes": {
+    "skins": [
+      {
+        "id": "neon",
+        "name": "Neon Nights",
+        "theme": "skins/neon.json",
+        "styles": "skins/neon.css"
+      }
+    ],
+    "views": [
+      {
+        "id": "hello",
+        "title": "Hello Panel",
+        "location": "panel",
+        "web": "web/index.html"
+      },
+      {
+        "id": "about",
+        "title": "About Hello",
+        "location": "dialog",
+        "web": "web/about.html"
+      }
+    ],
+    "statusBar": [
+      {
+        "id": "hello-status",
+        "text": "Hello",
+        "tooltip": "Run the Hello action",
+        "action": "greet"
+      }
+    ]
+  }
+}

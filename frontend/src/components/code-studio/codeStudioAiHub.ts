@@ -1,4 +1,5 @@
 import type { CodeStudioChatPane } from '@/stores/codeStudioAssistant'
+import { ACP_AGENTS } from '@/lib/acpAgentCatalog'
 
 /**
  * Hub AI di Code Studio: un solo bottone, tre provider (Copilot, milk, Claude Code).
@@ -11,6 +12,7 @@ export const AI_PROVIDERS: ReadonlyArray<{ id: CodeStudioChatPane; label: string
   { id: 'milk', label: 'milk' },
   { id: 'claude', label: 'Claude Code' },
   { id: 'pi', label: 'Pi' },
+  ...ACP_AGENTS.map(({ id, label }) => ({ id, label })),
   { id: 'local', label: 'Local LLM' },
 ]
 

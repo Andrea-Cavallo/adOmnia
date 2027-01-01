@@ -1,0 +1,28 @@
+/* Loaded on demand by web/index.html through adomnia.asset('web/style.css'). */
+body {
+  margin: 0;
+  padding: 24px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #150533;
+  color: #F2EFFF;
+}
+main { max-width: 640px; margin: 0 auto; }
+h1 { font-size: 20px; color: #00E5FF; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #A494D6; margin-bottom: 6px; }
+section { margin-top: 20px; padding: 14px; border: 1px solid #2E1A5E; border-radius: 10px; background: #1E0A45; }
+.dim { color: #A494D6; font-size: 12px; }
+code { color: #00E5FF; }
+input {
+  background: #0D0221; color: #F2EFFF; border: 1px solid #4B2E8C;
+  border-radius: 6px; padding: 6px 10px; margin-right: 8px;
+}
+button {
+  background: #00E5FF; color: #0D0221; border: 0; border-radius: 6px;
+  padding: 6px 14px; font-weight: 600; cursor: pointer;
+}
+button:hover { background: #4DEDFF; }
+pre {
+  margin-top: 10px; padding: 10px; background: #0D0221; border-radius: 6px;
+  font-size: 12px; white-space: pre-wrap; word-break: break-word; color: #3DFFA8;
+  min-height: 1em;
+}

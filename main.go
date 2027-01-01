@@ -215,6 +215,8 @@ func main() {
 	milkService.manager.SetTurnObserver(goIDE.agentReview)
 	claudeService.manager.SetTurnObserver(goIDE.agentReview)
 	piService.manager.SetTurnObserver(goIDE.agentReview)
+	acpAgents := NewACPAgents()
+	acpAgents.setTurnObserver(goIDE.agentReview)
 	agentTasks := NewAgentTasks(milkService.manager, claudeService.manager, piService.manager)
 	agentTasks.configure(filepath.Join(dataDir(), "code-studio", "worktrees"), goIDE.service)
 	collabService := NewCollab(goIDE.sessionRoot)
@@ -273,6 +275,7 @@ func main() {
 			application.NewService(milkService),
 			application.NewService(claudeService),
 			application.NewService(piService),
+			application.NewService(acpAgents),
 			application.NewService(agentTasks),
 			application.NewService(collabService),
 			application.NewService(loadTest),
@@ -327,6 +330,7 @@ func main() {
 	milkService.attachDesktop(desktopApp)
 	claudeService.attachDesktop(desktopApp)
 	piService.attachDesktop(desktopApp)
+	acpAgents.attachDesktop(desktopApp)
 	agentTasks.attachDesktop(desktopApp)
 	collabService.attachDesktop(desktopApp)
 	loadTest.attachDesktop(desktopApp)

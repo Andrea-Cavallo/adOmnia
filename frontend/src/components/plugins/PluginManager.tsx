@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, Power, AlertTriangle, ChevronDown, ChevronRight, Trash2, Cpu, LayoutPanelLeft, ArrowLeft, Upload, FileJson, Code2, X } from 'lucide-react'
+import { Plus, Power, AlertTriangle, ChevronDown, ChevronRight, Trash2, Cpu, LayoutPanelLeft, ArrowLeft, Upload, FileJson, Code2, X, AppWindow } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { usePluginsStore, type PluginInstance } from '@/stores/plugins'
 import {
@@ -15,6 +15,10 @@ import {
 import { PluginSettings } from './PluginSettings'
 import { PluginDevTools } from './PluginDevTools'
 import { PluginPanel } from './PluginPanel'
+import { PluginWebView } from './PluginWebView'
+import { getPluginContributions } from '@/lib/pluginAssets'
+import { capabilityRisk } from '@/lib/capabilities'
+import type { Contribution } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/plugins/models'
 
 // ─── Install modal (3 modes) ──────────────────────────────────────────────────
 
@@ -428,14 +432,31 @@ export function PluginManager() {
   const [installMode, setInstallMode] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [activePanelPlugin, setActivePanelPlugin] = useState<PluginInstance | null>(null)
+  const [activeViewId, setActiveViewId] = useState<string | null>(null)
+  const [activeDialogView, setActiveDialogView] = useState<Contribution | null>(null)
+  const [contributions, setContributions] = useState<Contribution[]>([])
   const [loadError, setLoadError] = useState('')
+
+  const openPanel = (plugin: PluginInstance | null) => {
+    setActivePanelPlugin(plugin)
+    setActiveViewId(null)
+  }
+
+  // Web views a plugin declares for the panel area (contributes.views, location "panel").
+  const panelViewsFor = (pluginId: string) =>
+    contributions.filter(c => c.kind === 'view' && c.location === 'panel' && c.pluginId === pluginId)
+
+  // Web views a plugin declares as modals (contributes.views, location "dialog").
+  const dialogViewsFor = (pluginId: string) =>
+    contributions.filter(c => c.kind === 'view' && c.location === 'dialog' && c.pluginId === pluginId)
 
   const loadPlugins = useCallback(async () => {
     setLoading(true)
     setLoadError('')
     try {
-      const all = await getPlugins()
+      const [all, contribs] = await Promise.all([getPlugins(), getPluginContributions()])
       setPlugins(all)
+      setContributions(contribs)
     } catch (err) {
       setPlugins([])
       setLoadError(err instanceof Error ? err.message : 'Could not load the installed plugins.')
@@ -464,27 +485,53 @@ export function PluginManager() {
     setExpandedId(null)
   }
 
-  // If a plugin panel is active, render it instead of the plugin list
+  // If a plugin panel is active, render it instead of the plugin list.
+  // A plugin with declared web views shows them (tabs when several); the
+  // actions panel remains for plugins that only declare ui_slots "panel".
   if (activePanelPlugin) {
+    const views = panelViewsFor(activePanelPlugin.manifest.id)
+    const activeView = views.find(v => v.id === activeViewId) ?? views[0]
     return (
       <div className="flex-1 flex flex-col min-h-0 bg-surface-0">
         <div className="h-8 flex items-center gap-2 px-3 border-b border-border-1 bg-surface-1 flex-shrink-0">
           <button
-            onClick={() => setActivePanelPlugin(null)}
+            onClick={() => openPanel(null)}
             className="flex items-center gap-1.5 px-2 py-1 text-xs text-text-3 hover:text-text-1 transition-colors"
           >
             <ArrowLeft size={12} />
             Back to Plugins
           </button>
+          {views.length > 1 && (
+            <div className="flex items-center gap-1 ml-2">
+              {views.map(v => (
+                <button
+                  key={v.id}
+                  onClick={() => setActiveViewId(v.id)}
+                  className={cn(
+                    'px-2 py-1 text-xs rounded transition-colors',
+                    activeView?.id === v.id
+                      ? 'bg-accent/10 text-accent'
+                      : 'text-text-3 hover:text-text-1',
+                  )}
+                >
+                  {v.title || v.id}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        <PluginPanel plugin={activePanelPlugin} />
+        {activeView ? (
+          <PluginWebView key={`${activeView.pluginId}:${activeView.id}`} contribution={activeView} />
+        ) : (
+          <PluginPanel plugin={activePanelPlugin} />
+        )}
       </div>
     )
   }
 
-  // Plugins that declare "panel" in ui_slots
+  // Plugins that declare "panel" in ui_slots or a panel web view
   const panelPlugins = plugins.filter(
-    (p) => p.enabled && p.manifest.ui_slots?.includes('panel')
+    (p) => p.enabled && (p.manifest.ui_slots?.includes('panel') || panelViewsFor(p.manifest.id).length > 0)
   )
 
   return (
@@ -538,7 +585,7 @@ export function PluginManager() {
               {panelPlugins.map((p) => (
                 <button
                   key={p.manifest.id}
-                  onClick={() => setActivePanelPlugin(p)}
+                  onClick={() => openPanel(p)}
                   className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-border-1 bg-surface-1 hover:bg-surface-2 hover:border-accent/30 transition-all text-left"
                 >
                   <div className="w-7 h-7 rounded-md bg-surface-2 flex items-center justify-center flex-shrink-0">
@@ -694,14 +741,23 @@ export function PluginManager() {
                             Permissions
                           </h5>
                           <div className="flex flex-wrap gap-1">
-                            {plugin.manifest.permissions.map((perm) => (
-                              <span
-                                key={perm}
-                                className="px-1.5 py-0.5 text-[10px] font-medium bg-surface-2 text-text-3 rounded"
-                              >
-                                {perm}
-                              </span>
-                            ))}
+                            {plugin.manifest.permissions.map((perm) => {
+                              const risk = capabilityRisk(perm)
+                              return (
+                                <span
+                                  key={perm}
+                                  title={`${perm} — ${risk} risk`}
+                                  className={cn(
+                                    'px-1.5 py-0.5 text-[10px] font-medium rounded border',
+                                    risk === 'high' && 'bg-error/10 text-error border-error/30',
+                                    risk === 'medium' && 'bg-warning/10 text-warning border-warning/30',
+                                    (risk === 'low' || risk === 'unknown') && 'bg-surface-2 text-text-3 border-border-1',
+                                  )}
+                                >
+                                  {perm}
+                                </span>
+                              )
+                            })}
                           </div>
                         </div>
                       )}
@@ -730,13 +786,22 @@ export function PluginManager() {
                       )}
 
                       <div className="flex items-center justify-between pt-2 border-t border-border-1">
-                        {plugin.manifest.ui_slots?.includes('panel') && (
+                        {(plugin.manifest.ui_slots?.includes('panel') || panelViewsFor(plugin.manifest.id).length > 0) && (
                           <button
-                            onClick={() => setActivePanelPlugin(plugin)}
+                            onClick={() => openPanel(plugin)}
                             className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-accent hover:text-accent/80 transition-colors"
                           >
                             <LayoutPanelLeft size={11} />
                             Open Panel
+                          </button>
+                        )}
+                        {dialogViewsFor(plugin.manifest.id).length > 0 && (
+                          <button
+                            onClick={() => setActiveDialogView(dialogViewsFor(plugin.manifest.id)[0])}
+                            className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-accent hover:text-accent/80 transition-colors ml-2"
+                          >
+                            <AppWindow size={11} />
+                            Open Dialog
                           </button>
                         )}
                         <div className="flex-1" />
@@ -782,6 +847,35 @@ export function PluginManager() {
           onClose={() => setInstallMode(false)}
           onInstalled={loadPlugins}
         />
+      )}
+
+      {activeDialogView && (
+        <div
+          className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-6"
+          onMouseDown={() => setActiveDialogView(null)}
+        >
+          <div
+            className="w-full max-w-3xl h-[70vh] flex flex-col rounded-lg border border-border-1 bg-surface-0 shadow-2xl overflow-hidden"
+            onMouseDown={event => event.stopPropagation()}
+          >
+            <div className="h-9 flex items-center justify-between px-3 border-b border-border-1 bg-surface-1 flex-shrink-0">
+              <span className="text-xs font-medium text-text-1 truncate">
+                {activeDialogView.title || activeDialogView.id}
+              </span>
+              <button
+                onClick={() => setActiveDialogView(null)}
+                className="text-text-4 hover:text-text-1 transition-colors"
+                aria-label="Close"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <PluginWebView
+              key={`${activeDialogView.pluginId}:${activeDialogView.id}`}
+              contribution={activeDialogView}
+            />
+          </div>
+        </div>
       )}
     </div>
   )

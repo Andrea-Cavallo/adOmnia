@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -29,7 +30,31 @@ type rpcError struct {
 	Data    jsonv1.RawMessage `json:"data,omitempty"`
 }
 
-func (e *rpcError) Error() string { return fmt.Sprintf("milk error %d: %s", e.Code, e.Message) }
+// Error is shared by every ACP agent (milk, Pi, OpenCode, Claude Code): no agent name in the prefix, and the
+// HTTP errors of the model provider behind the agent read as what to do, not as raw JSON.
+func (e *rpcError) Error() string {
+	if hint := providerHint(e.Message); hint != "" {
+		return hint
+	}
+	return fmt.Sprintf("agent error %d: %s", e.Code, e.Message)
+}
+
+// providerHint riconosce gli errori HTTP del provider ("402: {...}") che l'agente inoltra così come sono.
+// ponytail: match testuale sui casi comuni (401/402/403/429); gli altri restano col messaggio originale.
+func providerHint(message string) string {
+	lower := strings.ToLower(message)
+	switch {
+	case strings.HasPrefix(lower, "402") || strings.Contains(lower, "insufficient_balance") || strings.Contains(lower, "insufficient balance") || strings.Contains(lower, "insufficient_quota"):
+		return "The model provider has no credit left on this account (HTTP 402). Top up the account, or pick another model from the model menu above the chat (or type /model)."
+	case strings.HasPrefix(lower, "401") || strings.Contains(lower, "invalid api key") || strings.Contains(lower, "invalid_api_key"):
+		return "The model provider rejected the API key (HTTP 401). Check the key, or pick another model from the model menu above the chat (or type /model)."
+	case strings.HasPrefix(lower, "403"):
+		return "The model provider refused the request (HTTP 403): this key cannot use the selected model. Pick another one from the model menu above the chat (or type /model)."
+	case strings.HasPrefix(lower, "429") || strings.Contains(lower, "rate limit"):
+		return "The model provider is rate limiting this key (HTTP 429). Wait a moment and retry, or pick another model from the model menu above the chat (or type /model)."
+	}
+	return ""
+}
 
 type wireMessage struct {
 	JSONRPC string            `json:"jsonrpc"`

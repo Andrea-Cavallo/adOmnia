@@ -1,9 +1,10 @@
 import { create } from 'zustand'
+import { isAcpAgent, type AcpAgentId } from '@/lib/acpAgentCatalog'
 
-export type CodeStudioAssistantPane = 'copilot' | 'milk' | 'claude' | 'local' | 'pi' | 'a0' | null
 /** Chat panes: they live in the side pane and can be detached into their own window. */
-export type CodeStudioChatPane = 'copilot' | 'milk' | 'claude' | 'local' | 'pi'
-export const isChatPane = (pane: string | null): pane is CodeStudioChatPane => pane === 'copilot' || pane === 'milk' || pane === 'claude' || pane === 'local' || pane === 'pi'
+export type CodeStudioChatPane = 'copilot' | 'milk' | 'claude' | 'local' | 'pi' | AcpAgentId
+export type CodeStudioAssistantPane = CodeStudioChatPane | 'a0' | null
+export const isChatPane = (pane: string | null): pane is CodeStudioChatPane => pane === 'copilot' || pane === 'milk' || pane === 'claude' || pane === 'local' || pane === 'pi' || isAcpAgent(pane)
 
 /** Ultimo provider aperto dal bottone AI unico: riapre dove si era rimasti, anche dopo il riavvio. */
 export const LAST_PROVIDER_KEY = 'adomnia.codestudio.ai.lastProvider.v1'

@@ -3919,6 +3919,38 @@ export const PendingDefer = golang$0.PendingDefer;
 export type PendingDefer = golang$0.PendingDefer;
 
 /**
+ * PluginHostProject is one open, trusted Code Studio project as seen by a plugin.
+ */
+export class PluginHostProject {
+    "sessionId": string;
+    "name": string;
+    "rootPath": string;
+
+    /** Creates a new PluginHostProject instance. */
+    constructor($$source: Partial<PluginHostProject> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("rootPath" in $$source)) {
+            this["rootPath"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PluginHostProject instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PluginHostProject {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PluginHostProject($$parsedSource as Partial<PluginHostProject>);
+    }
+}
+
+/**
  * PomManagedVersion è la versione che il pom non scrive ma eredita; Owner dice da dove arriva ("inherited"
  * da un parent o da un BOM importato, "managed" dal dependencyManagement del pom stesso).
  */

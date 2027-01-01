@@ -1,0 +1,43 @@
+{
+  "id": "neon",
+  "name": "Neon Nights",
+  "author": "adOmnia",
+  "version": "1.0.0",
+  "description": "Example plugin skin: deep violet surfaces with electric cyan and magenta accents.",
+  "colors": {
+    "surface-0": "#0D0221",
+    "surface-1": "#150533",
+    "surface-2": "#1E0A45",
+    "surface-3": "#271057",
+    "surface-4": "#31166B",
+    "text-1": "#F2EFFF",
+    "text-2": "#CFC4F5",
+    "text-3": "#A494D6",
+    "text-4": "#8577B8",
+    "border-1": "#2E1A5E",
+    "border-2": "#4B2E8C",
+    "border-3": "#6B45B8",
+    "accent": "#00E5FF",
+    "accent-hover": "#4DEDFF",
+    "accent-light": "#99F3FF",
+    "accent-dark": "#00B8CC",
+    "accent-glow": "rgba(0, 229, 255, 0.18)",
+    "on-accent": "#0D0221",
+    "success": "#3DFFA8",
+    "warning": "#FFD23D",
+    "error": "#FF3D8A",
+    "info": "#00E5FF"
+  },
+  "fonts": {
+    "sans": "'Inter', 'Segoe UI', sans-serif",
+    "mono": "'JetBrains Mono', monospace",
+    "serif": "'Georgia', serif"
+  },
+  "spacing": {},
+  "radii": { "sm": "4px", "md": "6px", "lg": "10px", "xl": "14px" },
+  "shadows": {},
+  "meta": {
+    "mode": "dark",
+    "personalOverride": "false"
+  }
+}

@@ -259,6 +259,8 @@ export const OpenSessionWindow: typeof Local.OpenSessionWindow = (...args) => ro
 export const OpenTerminal: typeof Local.OpenTerminal = (...args) => routeGoIDE('OpenTerminal', Local.OpenTerminal, args)
 export const OrganizeImports: typeof Local.OrganizeImports = (...args) => routeGoIDE('OrganizeImports', Local.OrganizeImports, args)
 export const PackageHeatmap: typeof Local.PackageHeatmap = (...args) => routeGoIDE('PackageHeatmap', Local.PackageHeatmap, args)
+export const PluginHostProjects: typeof Local.PluginHostProjects = (...args) => routeGoIDE('PluginHostProjects', Local.PluginHostProjects, args)
+export const PluginHostReadFile: typeof Local.PluginHostReadFile = (...args) => routeGoIDE('PluginHostReadFile', Local.PluginHostReadFile, args)
 export const PomDependencies: typeof Local.PomDependencies = (...args) => routeGoIDE('PomDependencies', Local.PomDependencies, args)
 export const PomManagedVersions: typeof Local.PomManagedVersions = (...args) => routeGoIDE('PomManagedVersions', Local.PomManagedVersions, args)
 export const PomVersions: typeof Local.PomVersions = (...args) => routeGoIDE('PomVersions', Local.PomVersions, args)

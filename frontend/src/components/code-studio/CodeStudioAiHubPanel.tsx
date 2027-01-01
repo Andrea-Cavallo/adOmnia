@@ -12,6 +12,9 @@ import { CodeStudioCopilotChat } from './CodeStudioCopilotChat'
 import { CodeStudioPiChat } from './CodeStudioPiChat'
 import { CodeStudioMilkChat } from './CodeStudioMilkChat'
 import { CodeStudioAgentTasks } from './CodeStudioAgentTasks'
+import { CodeStudioAcpAgentChat } from './CodeStudioAcpAgentChat'
+import { ACP_AGENT_ICONS } from './acpAgentIcons'
+import { isAcpAgent } from '@/lib/acpAgentCatalog'
 import { AI_PROVIDERS, AI_PROVIDER_TONE_CLASS, aiProviderPower, aiProviderTooltip } from './codeStudioAiHub'
 import { ensureAiProviders, setAiProviderEnabled, useAiProviders } from './useAiProviders'
 import type { CodeStudioChatPane } from '@/stores/codeStudioAssistant'
@@ -24,6 +27,7 @@ const PROVIDER_ICONS: Record<CodeStudioChatPane, ComponentType<{ size?: number }
   claude: ClaudeLogo,
   local: Cpu,
   pi: Terminal,
+  ...ACP_AGENT_ICONS,
 }
 
 interface CodeStudioAiHubPanelProps {
@@ -58,7 +62,7 @@ export function CodeStudioAiHubPanel({ session, document }: CodeStudioAiHubPanel
       <CodeStudioChatHeader.Provider value={chrome}>
       {tasksOpen && <header className="studio-chat-header">{chrome}</header>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {active === 'local' && !tasksOpen ? <Suspense fallback={<p role="status" className="p-3 text-xs text-text-3">Loading local chat…</p>}><LocalLlmChat key={session.id} session={session} document={document} /></Suspense> : tasksOpen ? <CodeStudioAgentTasks session={session} document={document} /> : active === 'pi' ? <CodeStudioPiChat session={session} document={document} /> : active === 'copilot' ? <CodeStudioCopilotChat session={session} document={document} /> : active === 'milk' ? <CodeStudioMilkChat session={session} document={document} /> : <CodeStudioClaudeChat session={session} document={document} />}
+        {active === 'local' && !tasksOpen ? <Suspense fallback={<p role="status" className="p-3 text-xs text-text-3">Loading local chat…</p>}><LocalLlmChat key={session.id} session={session} document={document} /></Suspense> : tasksOpen ? <CodeStudioAgentTasks session={session} document={document} /> : isAcpAgent(active) ? <CodeStudioAcpAgentChat agent={active} session={session} document={document} /> : active === 'pi' ? <CodeStudioPiChat session={session} document={document} /> : active === 'copilot' ? <CodeStudioCopilotChat session={session} document={document} /> : active === 'milk' ? <CodeStudioMilkChat session={session} document={document} /> : <CodeStudioClaudeChat session={session} document={document} />}
       </div>
       </CodeStudioChatHeader.Provider>
     </div>

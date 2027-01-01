@@ -263,6 +263,75 @@ export class ContributedLanguageServer {
 }
 
 /**
+ * ContributedSkin is a data-only visual skin: Theme is the theme JSON inside the
+ * plugin directory (same shape as the themes module), Styles an optional stylesheet
+ * whose rules key off [data-skin='<id>'], like the built-in skin stylesheets.
+ */
+export class ContributedSkin {
+    "id": string;
+    "name": string;
+    "theme": string;
+    "styles"?: string;
+
+    /** Creates a new ContributedSkin instance. */
+    constructor($$source: Partial<ContributedSkin> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("theme" in $$source)) {
+            this["theme"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContributedSkin instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ContributedSkin {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ContributedSkin($$parsedSource as Partial<ContributedSkin>);
+    }
+}
+
+/**
+ * ContributedStatusBar is a status bar item: Text is shown in the app status
+ * bar and clicking the item runs Action, which must be a declared action.
+ */
+export class ContributedStatusBar {
+    "id": string;
+    "text": string;
+    "tooltip"?: string;
+    "action": string;
+
+    /** Creates a new ContributedStatusBar instance. */
+    constructor($$source: Partial<ContributedStatusBar> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("action" in $$source)) {
+            this["action"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContributedStatusBar instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ContributedStatusBar {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ContributedStatusBar($$parsedSource as Partial<ContributedStatusBar>);
+    }
+}
+
+/**
  * ContributedTemplate is a project template: Directory (inside the plugin) is copied into the new project.
  */
 export class ContributedTemplate {
@@ -296,6 +365,46 @@ export class ContributedTemplate {
 }
 
 /**
+ * ContributedView is a plugin UI: Web is an HTML page inside the plugin
+ * directory, hosted in a sandboxed iframe (opaque origin, no network) that
+ * talks to the host through the window.adomnia bridge. Location selects where
+ * the view mounts: "panel" in the plugin panel area, "dialog" as a modal.
+ * More locations (code-studio tool windows) join as their host UI lands.
+ */
+export class ContributedView {
+    "id": string;
+    "title": string;
+    "location": string;
+    "web": string;
+
+    /** Creates a new ContributedView instance. */
+    constructor($$source: Partial<ContributedView> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("location" in $$source)) {
+            this["location"] = "";
+        }
+        if (!("web" in $$source)) {
+            this["web"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContributedView instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ContributedView {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ContributedView($$parsedSource as Partial<ContributedView>);
+    }
+}
+
+/**
  * Contribution is one contributed item with the plugin that owns it, as the IDE consumes it.
  */
 export class Contribution {
@@ -303,7 +412,7 @@ export class Contribution {
     "pluginName": string;
 
     /**
-     * Kind is command, codeAction, analyzer, template, language or adapter.
+     * Kind is command, codeAction, analyzer, template, language, adapter, skin, view or statusBar.
      */
     "kind": string;
     "id": string;
@@ -322,6 +431,25 @@ export class Contribution {
     "broker"?: string;
     "topicMethods"?: string[];
     "sqlMethods"?: string[];
+
+    /**
+     * Skin contributions: Theme and Styles are relative paths inside the plugin
+     * directory, read through PluginManager.ReadPluginAsset.
+     */
+    "theme"?: string;
+    "styles"?: string;
+
+    /**
+     * View contributions: Web is the HTML page inside the plugin directory and
+     * Location its mount point (panel or dialog).
+     */
+    "web"?: string;
+    "location"?: string;
+
+    /**
+     * Status bar contributions: Tooltip is the hover text; Action runs on click.
+     */
+    "tooltip"?: string;
 
     /** Creates a new Contribution instance. */
     constructor($$source: Partial<Contribution> = {}) {
@@ -557,6 +685,23 @@ export class PluginContributes {
      */
     "adapters"?: ContributedAdapter[];
 
+    /**
+     * Skins are data-only visual themes: a theme JSON plus an optional stylesheet,
+     * both inside the plugin directory. No code runs for a skin.
+     */
+    "skins"?: ContributedSkin[];
+
+    /**
+     * Views are plugin UIs: a web page of the package hosted in a sandboxed
+     * iframe, talking to the host through the adomnia bridge.
+     */
+    "views"?: ContributedView[];
+
+    /**
+     * StatusBar items live in the app status bar; clicking one runs Action.
+     */
+    "statusBar"?: ContributedStatusBar[];
+
     /** Creates a new PluginContributes instance. */
     constructor($$source: Partial<PluginContributes> = {}) {
 
@@ -573,6 +718,9 @@ export class PluginContributes {
         const $$createField3_0 = $$createType11;
         const $$createField4_0 = $$createType13;
         const $$createField5_0 = $$createType15;
+        const $$createField6_0 = $$createType17;
+        const $$createField7_0 = $$createType19;
+        const $$createField8_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commands" in $$parsedSource) {
             $$parsedSource["commands"] = $$createField0_0($$parsedSource["commands"]);
@@ -591,6 +739,15 @@ export class PluginContributes {
         }
         if ("adapters" in $$parsedSource) {
             $$parsedSource["adapters"] = $$createField5_0($$parsedSource["adapters"]);
+        }
+        if ("skins" in $$parsedSource) {
+            $$parsedSource["skins"] = $$createField6_0($$parsedSource["skins"]);
+        }
+        if ("views" in $$parsedSource) {
+            $$parsedSource["views"] = $$createField7_0($$parsedSource["views"]);
+        }
+        if ("statusBar" in $$parsedSource) {
+            $$parsedSource["statusBar"] = $$createField8_0($$parsedSource["statusBar"]);
         }
         return new PluginContributes($$parsedSource as Partial<PluginContributes>);
     }
@@ -702,9 +859,9 @@ export class PluginInstance {
      * Creates a new PluginInstance instance from a string or object.
      */
     static createFrom($$source: any = {}): PluginInstance {
-        const $$createField0_0 = $$createType16;
-        const $$createField2_0 = $$createType17;
-        const $$createField6_0 = $$createType19;
+        const $$createField0_0 = $$createType22;
+        const $$createField2_0 = $$createType23;
+        const $$createField6_0 = $$createType25;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("manifest" in $$parsedSource) {
             $$parsedSource["manifest"] = $$createField0_0($$parsedSource["manifest"]);
@@ -834,11 +991,11 @@ export class PluginManifest {
      */
     static createFrom($$source: any = {}): PluginManifest {
         const $$createField9_0 = $$createType0;
-        const $$createField10_0 = $$createType21;
-        const $$createField11_0 = $$createType23;
+        const $$createField10_0 = $$createType27;
+        const $$createField11_0 = $$createType29;
         const $$createField14_0 = $$createType0;
-        const $$createField15_0 = $$createType25;
-        const $$createField16_0 = $$createType26;
+        const $$createField15_0 = $$createType31;
+        const $$createField16_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("permissions" in $$parsedSource) {
             $$parsedSource["permissions"] = $$createField9_0($$parsedSource["permissions"]);
@@ -1026,14 +1183,20 @@ const $$createType12 = ContributedLanguage.createFrom;
 const $$createType13 = $Create.Array($$createType12);
 const $$createType14 = ContributedAdapter.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = PluginManifest.createFrom;
-const $$createType17 = $Create.Map($Create.Any, $Create.Any);
-const $$createType18 = PluginSignature.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = PluginHook.createFrom;
+const $$createType16 = ContributedSkin.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = ContributedView.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = ContributedStatusBar.createFrom;
 const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = PluginSetting.createFrom;
-const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = PluginAction.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = PluginContributes.createFrom;
+const $$createType22 = PluginManifest.createFrom;
+const $$createType23 = $Create.Map($Create.Any, $Create.Any);
+const $$createType24 = PluginSignature.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = PluginHook.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = PluginSetting.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = PluginAction.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = PluginContributes.createFrom;

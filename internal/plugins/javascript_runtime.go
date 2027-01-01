@@ -272,12 +272,9 @@ func invokeHostFunction(ctx context.Context, vm *goja.Runtime, plugin PluginInst
 	return vm.ToValue(decoded), nil
 }
 
+// hasPluginPermission is the legacy flat-permission check; it now delegates to
+// the capability model so scoped grants (fs subtrees, net wildcards) work for
+// the JS runtime host functions too.
 func hasPluginPermission(permissions []string, wanted string) bool {
-	for _, permission := range permissions {
-		permission = strings.ToLower(strings.TrimSpace(permission))
-		if permission == wanted || permission == "*" {
-			return true
-		}
-	}
-	return false
+	return hasCapability(permissions, wanted)
 }

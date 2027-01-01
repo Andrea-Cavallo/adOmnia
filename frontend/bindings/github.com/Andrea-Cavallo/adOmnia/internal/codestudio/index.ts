@@ -136,6 +136,7 @@ export {
     PathComparison,
     PathDifference,
     PendingDefer,
+    PluginHostProject,
     PomManagedVersion,
     Preview,
     PreviewConfig,

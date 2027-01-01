@@ -33,6 +33,7 @@ export const RUST_LANGUAGE: IdeLanguageContribution = {
   ],
   completionTriggerCharacters: [':'],
   menu: { id: 'rust', label: 'Rust' },
+  menuHeaderCommand: 'rust.selectToolchain',
   editorLanguages: ['rust'],
   languageServer: 'rust-analyzer',
   heavyFeatures: false,
