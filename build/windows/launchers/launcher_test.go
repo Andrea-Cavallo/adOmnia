@@ -154,7 +154,7 @@ func TestInstallScriptEmbedsTheLauncher(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"%~dp0..\adomnia.exe" %*`,
-		`[Environment]::SetEnvironmentVariable('Path'`,
+		`[Microsoft.Win32.RegistryValueKind]::ExpandString`,
 	} {
 		if !bytes.Contains(script, []byte(want)) {
 			t.Errorf("scripts/install.ps1 lost %q", want)

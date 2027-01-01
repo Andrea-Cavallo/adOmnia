@@ -73,8 +73,36 @@ try {
     # Read it raw: the expanded value would freeze entries such as %USERPROFILE%\bin.
     $userPath = (Get-Item -LiteralPath 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
     $parts = @($userPath -split ';' | Where-Object { $_ })
-    if (-not ($parts | Where-Object { $_.TrimEnd('\') -ieq $binDir.TrimEnd('\') })) {
-        [Environment]::SetEnvironmentVariable('Path', (($parts + $binDir) -join ';'), 'User')
+    $pathPresent = [bool]($parts | Where-Object { $_.TrimEnd('\') -ieq $binDir.TrimEnd('\') })
+    # The 1.0.43 script saved Path as a plain string. Restore expansion on update.
+    $repairPath = $false
+    if ($pathPresent -and $userPath -match '%[^%]+%') {
+        $pathKind = (Get-Item -LiteralPath 'HKCU:\Environment').GetValueKind('Path')
+        $repairPath = $pathKind -eq [Microsoft.Win32.RegistryValueKind]::String
+    }
+    if (-not $pathPresent -or $repairPath) {
+        $updatedPath = if ($pathPresent) { [string]$userPath } else { ($parts + $binDir) -join ';' }
+        # Keep the value expandable so entries such as %USERPROFILE%\bin still work.
+        # Environment.SetEnvironmentVariable would save it as a plain string.
+        if (-not ('AdOmnia.EnvironmentBroadcast' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace AdOmnia {
+    public static class EnvironmentBroadcast {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
+    }
+}
+'@
+        }
+        $environmentKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+        try {
+            $environmentKey.SetValue('Path', $updatedPath, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        }
+        finally { $environmentKey.Close() }
+        $broadcastResult = [UIntPtr]::Zero
+        [void][AdOmnia.EnvironmentBroadcast]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 2, 1000, [ref]$broadcastResult)
     }
     Write-Host 'Launch adOmnia to verify it. Remove any PATH.adomnia-previous backup only after verification.'
     Write-Host 'The adomnia command is ready in new terminals (cmd, PowerShell, WSL, Git Bash).'
