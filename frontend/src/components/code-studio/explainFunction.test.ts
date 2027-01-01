@@ -1,21 +1,21 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), policy: vi.fn(), lineHistory: vi.fn(), configure: vi.fn() }))
+const mocks = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), policy: vi.fn(), lineHistory: vi.fn(), configure: vi.fn(), headText: vi.fn(), ai: { provider: 'ollama', model: 'm', baseURL: '' } }))
 vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: mocks.complete }))
 vi.mock('@/lib/code-studio-api', () => ({
   listGoIDEAIExcludedPaths: mocks.excluded, getGoIDEAIPolicy: mocks.policy, isLocalAIProvider: (ai: { provider: string }) => ai.provider === 'ollama',
 }))
-vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: mocks.lineHistory }))
+vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: mocks.lineHistory, getGoIDEFileAtRevision: mocks.headText }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: mocks.configure }))
-vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ settings: { ai: { provider: 'ollama' } } }) } }))
+vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ settings: { ai: mocks.ai } }) } }))
 
 import type { GoIDEHierarchyItem } from '@/lib/code-studio-lsp-api'
 import { EXPLAIN_CACHE_KEY, readExplanation } from '@/lib/code-studio/explainCache'
 import { explainKey } from '@/lib/code-studio/explainTarget'
-import { explainFunction, type ExplainInput } from './explainFunction'
+import { CALLERS_TIMEOUT_MS, explainFunction, type ExplainInput } from './explainFunction'
 
-const { complete, excluded, policy, lineHistory, configure } = mocks
+const { complete, excluded, policy, lineHistory, configure, headText } = mocks
 const caller = (relativePath: string, name: string): GoIDEHierarchyItem => ({
   name, kind: 12, token: name, location: { uri: '', path: `/home/me/${relativePath}`, relativePath, external: !relativePath },
 }) as unknown as GoIDEHierarchyItem
@@ -23,13 +23,13 @@ const withBody = (body: string, comment = '// Adds two numbers.'): Pick<ExplainI
   const code = body.split('\n')
   return {
     lines: [comment, ...code],
-    target: { name: 'Add', kind: 'function', line: 2, column: 6, startLine: 2, endLine: 1 + code.length, body },
+    target: { name: 'Add', scope: 'Add#0', kind: 'function', line: 2, column: 6, startLine: 2, endLine: 1 + code.length, body },
   }
 }
 const input: ExplainInput = {
-  sessionId: 's', projectPath: '/shop', relativePath: 'math/add.go', language: 'go', dirty: false,
+  sessionId: 's', projectPath: '/shop', relativePath: 'math/add.go', language: 'go',
   ...withBody('func Add(a, b int) int {\n\treturn a + b\n}'),
-  callerItems: [caller('secret/a.go', 'Hidden'), caller('api/order.go', 'Total')],
+  callerItems: Promise.resolve([caller('secret/a.go', 'Hidden'), caller('api/order.go', 'Total')]),
 }
 const sentPrompt = () => String(complete.mock.calls[0][1])
 
@@ -39,6 +39,8 @@ beforeEach(() => {
   excluded.mockImplementation(async (_session: string, paths: string[]) => paths.filter((path) => path.startsWith('secret/')))
   policy.mockResolvedValue('allowed')
   lineHistory.mockResolvedValue([{ message: 'Support totals' }])
+  headText.mockResolvedValue(input.lines.join('\n'))
+  mocks.ai = { provider: 'ollama', model: 'm', baseURL: '' }
   configure.mockResolvedValue(undefined)
   complete.mockResolvedValue('WHAT: Adds.\nWHY: Totals need it.')
 })
@@ -72,7 +74,7 @@ describe('explainFunction', () => {
 
   it('sends at most ten callers and five commits, none from outside the project', async () => {
     lineHistory.mockResolvedValue(Array.from({ length: 7 }, (_, index) => ({ message: `commit-${index}` })))
-    await explainFunction({ ...input, callerItems: [caller('', 'Outside'), ...Array.from({ length: 12 }, (_, index) => caller(`api/f${index}.go`, 'Use'))] })
+    await explainFunction({ ...input, callerItems: Promise.resolve([caller('', 'Outside'), ...Array.from({ length: 12 }, (_, index) => caller(`api/f${index}.go`, 'Use'))]) })
     expect(sentPrompt().match(/: Use$/gm)).toHaveLength(10)
     expect(sentPrompt().match(/commit-/g)).toHaveLength(5)
     expect(sentPrompt()).not.toContain('Outside')
@@ -86,8 +88,11 @@ describe('explainFunction', () => {
 
   it('redacts secrets and never stores them', async () => {
     complete.mockImplementation(async (_system: string, user: string) => `WHAT: Uses ${/ADOMNIA_REDACTED_\d+/.exec(user)?.[0]}.\nWHY: UNKNOWN`)
-    lineHistory.mockResolvedValue([{ message: 'set token = "commit-secret"' }])
-    await explainFunction({ ...input, ...withBody('func Add() {\n\tpassword := "hunter2222"\n}', '// password: "comment-secret"') })
+    lineHistory.mockResolvedValue([{ message: 'PASSWORD=commit-secret' }])
+    const code = withBody('func Add() {\n\tpassword := "hunter2222"\n}', '// PASSWORD=comment-secret')
+    headText.mockResolvedValue(code.lines.join('\n'))
+    await explainFunction({ ...input, ...code })
+    expect(sentPrompt()).toContain('- PASSWORD=ADOMNIA_REDACTED_')
     for (const secret of ['hunter2222', 'commit-secret', 'comment-secret']) expect(sentPrompt()).not.toContain(secret)
     expect(localStorage.getItem(EXPLAIN_CACHE_KEY)).toContain('ADOMNIA_REDACTED_')
     expect(localStorage.getItem(EXPLAIN_CACHE_KEY)).not.toContain('hunter2222')
@@ -104,10 +109,56 @@ describe('explainFunction', () => {
     await expect(explainFunction(input)).resolves.toMatchObject({ what: 'Adds.' })
   })
 
-  it('skips history for unsaved files', async () => {
-    await explainFunction({ ...input, dirty: true })
+  it('asks for the history of the lines the function has in HEAD', async () => {
+    headText.mockResolvedValue(`// gone\n// gone too\n${input.lines.join('\n')}`)
+    await explainFunction(input)
+    expect(lineHistory).toHaveBeenCalledWith('s', 'math/add.go', 4, 6)
+    expect(headText).toHaveBeenCalledWith('s', 'math/add.go', 'HEAD')
+  })
+
+  it('keeps the history of an edited function', async () => {
+    headText.mockResolvedValue(input.lines.join('\n').replace('a + b', 'b + a'))
+    await explainFunction(input)
+    expect(lineHistory).toHaveBeenCalledWith('s', 'math/add.go', 2, 4)
+  })
+
+  it.each([
+    ['a new function', () => headText.mockResolvedValue('func Other() {\n\tother()\n}\n')],
+    ['a file absent from HEAD', () => headText.mockResolvedValue('')],
+    ['an unreadable HEAD', () => headText.mockRejectedValue(new Error('no HEAD'))],
+  ])('sends no commits for %s', async (_case, arrange) => {
+    arrange()
+    await explainFunction(input)
     expect(lineHistory).not.toHaveBeenCalled()
-    expect(complete).toHaveBeenCalledTimes(1)
+    expect(sentPrompt()).not.toContain('Recent commits')
+  })
+
+  it('waits for the callers', async () => {
+    let answer = (_items: GoIDEHierarchyItem[]) => {}
+    const running = explainFunction({ ...input, callerItems: new Promise((resolve) => { answer = resolve }) })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(complete).not.toHaveBeenCalled()
+    answer([caller('api/late.go', 'Late')])
+    await running
+    expect(sentPrompt()).toContain('api/late.go: Late')
+  })
+
+  it('goes on without callers when the lookup fails or never ends', async () => {
+    await explainFunction({ ...input, callerItems: Promise.reject(new Error('server stopped')) })
+    expect(sentPrompt()).not.toContain('Callers')
+    vi.useFakeTimers()
+    try {
+      const running = explainFunction({ ...input, callerItems: new Promise(() => {}) })
+      await vi.advanceTimersByTimeAsync(CALLERS_TIMEOUT_MS)
+      await running
+    } finally { vi.useRealTimers() }
+    expect(complete).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([{ provider: 'openai' }, { model: 'other' }, { baseURL: 'https://example.com' }])('sends nothing when the AI settings change meanwhile: %o', async (change) => {
+    configure.mockImplementation(async () => { mocks.ai = { ...mocks.ai, ...change } })
+    await expect(explainFunction(input)).rejects.toThrow('the AI settings changed')
+    expect(complete).not.toHaveBeenCalled()
   })
 
   it('fails on an unreadable answer without caching it', async () => {

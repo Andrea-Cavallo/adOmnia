@@ -23,8 +23,8 @@ export interface ExplainCardViewProps {
   status: 'idle' | 'loading' | 'error'
   error: string | null
   canExplain: boolean
-  /** Dove va il codice se si preme Explain. */
-  explainTitle?: string
+  /** Dove va il codice se si preme Explain o Regenerate. */
+  explainTitle: string
   historyDisabledReason: string | null
   onExplain: () => void
   onRegenerate: () => void
@@ -43,7 +43,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
   return <>
     <header className="cs-card-header">
       <strong title={target.name}>{target.name}</strong>
-      {canExplain && explanation && <button type="button" className="cs-card-icon-button" aria-label="Regenerate explanation" title="Regenerate explanation" disabled={loading} onClick={onRegenerate}><RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /></button>}
+      {canExplain && explanation && <button type="button" className="cs-card-icon-button" aria-label="Regenerate explanation" title={`Regenerate explanation · ${explainTitle}`} disabled={loading} onClick={onRegenerate}><RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /></button>}
       <button type="button" className="cs-card-icon-button" aria-label="Close explanation card" title="Close" onClick={onClose}><X size={14} /></button>
     </header>
     <div className="cs-card-row">
@@ -89,7 +89,7 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
 
   const server = useCodeStudioSymbolServer(sessionId, language)
   const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
-  const { explanation, status, error, explain } = useExplanation(document, shown, counts.callerItems)
+  const { explanation, status, error, explain } = useExplanation(document, shown)
   const ai = useSettingsStore((state) => state.settings.ai)
   const slotRef = useRef<HTMLDivElement>(null)
   const placement = useExplainPlacement(editor, slotRef, shown, open === true)

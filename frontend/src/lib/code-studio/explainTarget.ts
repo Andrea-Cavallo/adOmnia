@@ -12,6 +12,9 @@ export interface ExplainTarget {
   body: string
 }
 
+/** scope identifica la funzione nel file e resta uguale se le righe si spostano. */
+export interface ScopedExplainTarget extends ExplainTarget { scope: string }
+
 // SymbolKind LSP dei simboli che si possono spiegare.
 const CALLABLE = new Map<number, ExplainTarget['kind']>([[6, 'method'], [9, 'constructor'], [12, 'function']])
 
@@ -41,7 +44,7 @@ function hash(text: string): string {
   return (value >>> 0).toString(36)
 }
 
-/** Chiave della spiegazione: non contiene la riga, così resta valida se la funzione si sposta. */
-export function explainKey(projectPath: string, relativePath: string, target: ExplainTarget): string {
-  return [projectPath, relativePath, target.name, hash(target.body)].join('\u0000')
+/** Chiave della spiegazione: distingue funzioni identiche nello stesso file e non contiene la riga, così resta valida se la funzione si sposta. */
+export function explainKey(projectPath: string, relativePath: string, target: ScopedExplainTarget): string {
+  return [projectPath, relativePath, target.scope, hash(target.body)].join('\u0000')
 }

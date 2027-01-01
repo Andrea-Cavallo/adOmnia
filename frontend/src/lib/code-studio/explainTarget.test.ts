@@ -31,13 +31,18 @@ describe('explainTargetAt', () => {
 })
 
 describe('explainKey', () => {
+  const scoped = { ...target, scope: 'Cart#0/total#0' }
+
   it('keeps the key when the function only moves', () =>
-    expect(explainKey('/p', 'a.go', target)).toBe(explainKey('/p', 'a.go', { ...target, line: 90, startLine: 90, endLine: 92 })))
+    expect(explainKey('/p', 'a.go', scoped)).toBe(explainKey('/p', 'a.go', { ...scoped, line: 90, startLine: 90, endLine: 92 })))
+
+  it('separates identical functions with the same name', () =>
+    expect(explainKey('/p', 'a.go', { ...scoped, scope: 'Order#0/total#0' })).not.toBe(explainKey('/p', 'a.go', scoped)))
 
   it('changes the key with the body, file or project', () => {
-    const key = explainKey('/p', 'a.go', target)
-    expect(explainKey('/p', 'a.go', { ...target, body: target.body + ' ' })).not.toBe(key)
-    expect(explainKey('/p', 'b.go', target)).not.toBe(key)
-    expect(explainKey('/q', 'a.go', target)).not.toBe(key)
+    const key = explainKey('/p', 'a.go', scoped)
+    expect(explainKey('/p', 'a.go', { ...scoped, body: scoped.body + ' ' })).not.toBe(key)
+    expect(explainKey('/p', 'b.go', scoped)).not.toBe(key)
+    expect(explainKey('/q', 'a.go', scoped)).not.toBe(key)
   })
 })

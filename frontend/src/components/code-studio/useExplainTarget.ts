@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { monaco } from '@/lib/monacoSetup'
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
-import { explainTargetAt, type ExplainTarget } from '@/lib/code-studio/explainTarget'
+import { explainTargetAt, type ExplainTarget, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { editorModelUri } from './codeStudioModelUri'
 import { symbolPathAt, useCurrentCodeStudioSymbols } from './codeStudioSymbols'
 
 // Più del ritardo di codeStudioBufferSync: allo scadere il buffer dello store contiene già le modifiche.
 const SETTLE_MS = 400
-
-/** scope identifica la funzione nel file e resta uguale se le righe si spostano. */
-export interface ScopedExplainTarget extends ExplainTarget { scope: string }
 
 /** Percorso dei nomi fino alla funzione, con l'ordinale tra i fratelli omonimi. */
 function symbolScope(symbols: GoIDESymbolNode[], chain: GoIDESymbolNode[], target: ExplainTarget): string {

@@ -35,13 +35,23 @@ export async function loadCallCounts(sessionId: string, documentId: string, targ
   }
 }
 
+/** La richiesta di ogni funzione mostrata, anche non ancora conclusa. */
+const lookups = new WeakMap<ExplainTarget, Promise<CallCounts>>()
+
+/** I chiamanti della funzione appena arrivano; nessuno se il language server non è stato interrogato. */
+export async function callerItemsOf(target: ExplainTarget): Promise<GoIDEHierarchyItem[]> {
+  return (await lookups.get(target))?.callerItems ?? []
+}
+
 /** Una sola richiesta per funzione; la risposta vale solo per il target che l'ha chiesta. */
 export function useCallCounts(sessionId: string, documentId: string, target: ExplainTarget | null, ready: boolean): CallCounts {
   const [loaded, setLoaded] = useState<{ target: ExplainTarget; counts: CallCounts } | null>(null)
   useEffect(() => {
     if (!target || !ready) return
     let stale = false
-    void loadCallCounts(sessionId, documentId, target).then((counts) => { if (!stale) setLoaded({ target, counts }) })
+    const lookup = loadCallCounts(sessionId, documentId, target)
+    lookups.set(target, lookup)
+    void lookup.then((counts) => { if (!stale) setLoaded({ target, counts }) })
     return () => { stale = true }
   }, [sessionId, documentId, target, ready])
   return ready && loaded && loaded.target === target ? loaded.counts : NO_COUNTS

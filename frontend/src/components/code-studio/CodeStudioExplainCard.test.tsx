@@ -17,7 +17,7 @@ vi.mock('@/lib/code-studio-api', () => ({
   subscribeGoIDEEvents: vi.fn(() => () => undefined), listGoIDEAIExcludedPaths: ai.excluded, getGoIDEAIPolicy: async () => 'allowed',
   isLocalAIProvider: ({ provider }: { provider: string }) => provider === 'ollama',
 }))
-vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: ai.lineHistory }))
+vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: ai.lineHistory, getGoIDEFileAtRevision: async () => '' }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: async () => undefined }))
 vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: ai.complete }))
 vi.mock('./codeStudioCodeVision', () => ({ openFunctionExplorer }))
@@ -39,7 +39,7 @@ const cancellable = <T,>(promise: Promise<T>) => Object.assign(promise, { cancel
 const props: ExplainCardViewProps = {
   target: { name: 'PlaceOrder', kind: 'function', line: 30, column: 6, startLine: 30, endLine: 40, body: 'func PlaceOrder() {}' },
   counts: { callers: 3, calls: 5, callerItems: [] },
-  explanation: null, status: 'idle', error: null, canExplain: true, historyDisabledReason: null,
+  explanation: null, status: 'idle', error: null, canExplain: true, explainTitle: 'Sends this function to openai', historyDisabledReason: null,
   onExplain: noop, onRegenerate: noop, onCalls: noop, onClose: noop,
 }
 
@@ -53,6 +53,9 @@ describe('ExplainCardView', () => {
     expect(html).not.toContain('>Explain<')
     expect(renderToStaticMarkup(<ExplainCardView {...props} />)).toContain('>Explain<')
   })
+
+  it('says where the code goes on Regenerate too', () =>
+    expect(renderToStaticMarkup(<ExplainCardView {...props} explanation={{ what: 'Adds.', why: null }} />)).toContain('title="Regenerate explanation · Sends this function to openai"'))
 
   it('omits unavailable counts', () => {
     const html = renderToStaticMarkup(<ExplainCardView {...props} counts={{ callers: null, calls: null, callerItems: [] }} />)
@@ -93,7 +96,7 @@ const node = (name: string, startLine: number, endLine: number): GoIDESymbolNode
 })
 const symbols = (shift = 0) => [node('PlaceOrder', 3 + shift, 5 + shift), node('Cancel', 8 + shift, 10 + shift)]
 const documentWith = (text: string, sessionId = 's') => ({
-  document: { id: 'd', sessionId, uri: 'file:///shop/order.go', relativePath: 'order.go', language: 'go', readOnly: false }, buffer: text, dirty: false,
+  document: { id: 'd', sessionId, uri: 'file:///shop/order.go', relativePath: 'order.go', language: 'go', readOnly: false }, buffer: text,
 }) as unknown as GoIDEEditorDocument
 
 const EVENTS = ['onDidChangeCursorPosition', 'onDidChangeModel', 'onDidChangeModelContent', 'onDidScrollChange', 'onDidLayoutChange', 'onDidContentSizeChange', 'onDidChangeModelDecorations'] as const
@@ -386,6 +389,19 @@ describe('CodeStudioExplainCard', () => {
     expect(button('Explain')).toBeUndefined()
   })
 
+  it('sends the callers even when Explain is clicked before they arrive', async () => {
+    let roots = (_items: { token: string }[]) => {}
+    api.requestPrepareHierarchy.mockReturnValue(new Promise((resolve) => { roots = resolve }))
+    api.requestExpandHierarchy.mockResolvedValue([{ name: 'checkout', token: 't', location: { relativePath: 'api/pay.go', external: false } }])
+    ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    expect(ai.complete).not.toHaveBeenCalled()
+    await act(async () => roots([{ token: 'root' }]))
+    expect(ai.complete.mock.calls[0][1]).toContain('api/pay.go: checkout')
+  })
+
   it('says when the model is local', async () => {
     setAI({ provider: 'ollama', connectionProvider: 'ollama' })
     await show()
@@ -470,7 +486,7 @@ describe('CodeStudioExplainCard', () => {
 
   it('shows a cached explanation without AI', async () => {
     setAI({ enabled: false })
-    writeExplanation(explainKey(project, 'order.go', { name: 'PlaceOrder', kind: 'function', line: 3, column: 6, startLine: 3, endLine: 5, body: 'func PlaceOrder() {\n\treturn\n}' }), { what: 'Saved earlier.', why: null })
+    writeExplanation(explainKey(project, 'order.go', { name: 'PlaceOrder', scope: 'PlaceOrder#0', kind: 'function', line: 3, column: 6, startLine: 3, endLine: 5, body: 'func PlaceOrder() {\n\treturn\n}' }), { what: 'Saved earlier.', why: null })
     await show()
     await wait(1000)
     expect(card()!.textContent).toContain('Saved earlier.')
