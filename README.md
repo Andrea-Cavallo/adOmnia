@@ -14,6 +14,7 @@
   <a href="https://github.com/wailsapp/awesome-wails"><img alt="Listed on Awesome Wails" src="https://img.shields.io/badge/Awesome-Wails-FF3E00?logo=go&logoColor=white"></a>
   <a href="https://github.com/mrmykey/awesome-http-clients/tree/main"><img alt="Listed on Awesome HTTP Clients" src="https://img.shields.io/badge/Awesome-HTTP_Clients-4285F4?logo=googlechrome&logoColor=white"></a>
   <a href="https://mcpservers.org/servers/andrea-cavallo/adomnia"><img alt="Listed on mcpservers.org" src="https://mcpservers.org/badge.svg"></a>
+  <a href="https://repocult.com/r/Andrea-Cavallo/adOmnia?via=readme"><img alt="Repocult" src="https://repocult.com/r/Andrea-Cavallo/adOmnia/badge.svg" height="20"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia"></a>
   <a href="https://pkg.go.dev/github.com/Andrea-Cavallo/adOmnia"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/Andrea-Cavallo/adOmnia.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
@@ -191,6 +192,12 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 | `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz` | Requires GTK 3 and WebKitGTK 4.1 |
 
 ### Package managers
+
+**Windows, with WinGet:**
+
+```powershell
+winget install AndreaCavallo.adOmnia
+```
 
 **macOS, with Homebrew:**
 
