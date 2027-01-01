@@ -4,6 +4,8 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/aipolicy"
 
 	"bufio"
+	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -23,7 +25,7 @@ var builtinSensitivePatterns = []string{
 // ContextFilter decide se un file del progetto può essere mostrato a Copilot.
 type ContextFilter struct {
 	patterns []string
-	// blockAll: la politica AI del progetto non permette questo provider.
+	// blockAll: la politica AI del progetto non permette questo provider, o aiignore non si legge.
 	blockAll bool
 }
 
@@ -36,7 +38,7 @@ func LoadContextFilter(root string) ContextFilter {
 // LoadContextFilterFor applica anche la politica AI del progetto per un provider locale o cloud.
 func LoadContextFilterFor(root string, localProvider bool) ContextFilter {
 	filter := loadIgnorePatterns(root)
-	filter.blockAll = !aipolicy.Allows(aipolicy.Load(root), localProvider)
+	filter.blockAll = filter.blockAll || !aipolicy.Allows(aipolicy.Load(root), localProvider)
 	return filter
 }
 
@@ -55,18 +57,32 @@ func ExcludedPaths(root string, relativePaths []string, localProvider bool) []st
 func loadIgnorePatterns(root string) ContextFilter {
 	patterns := append([]string(nil), builtinSensitivePatterns...)
 	file, err := os.Open(filepath.Join(root, filepath.FromSlash(AIIgnoreFile)))
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return ContextFilter{patterns: patterns}
+	}
+	if err != nil {
+		// The project has rules that cannot be read: nothing may leave until they can.
+		return ContextFilter{patterns: patterns, blockAll: true}
 	}
 	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
-		if line != "" && !strings.HasPrefix(line, "#") {
-			patterns = append(patterns, strings.TrimPrefix(filepath.ToSlash(line), "/"))
+		if pattern := ignorePattern(line); pattern != "" && !strings.HasPrefix(line, "#") {
+			patterns = append(patterns, pattern)
 		}
 	}
-	return ContextFilter{patterns: patterns}
+	return ContextFilter{patterns: patterns, blockAll: scanner.Err() != nil}
+}
+
+// ignorePattern normalizes an aiignore line: "dir/" means the whole directory, like "dir/**", and a
+// leading "**/" adds nothing because patterns already match at any depth.
+func ignorePattern(line string) string {
+	pattern := strings.TrimPrefix(strings.TrimPrefix(filepath.ToSlash(line), "/"), "**/")
+	if strings.HasSuffix(pattern, "/") {
+		pattern += "**"
+	}
+	return pattern
 }
 
 // Excluded vale per il percorso relativo al progetto (con /) o per il solo nome del file.
@@ -81,7 +97,7 @@ func (f ContextFilter) Excluded(relativePath string) bool {
 	for _, pattern := range f.patterns {
 		pattern = strings.ToLower(pattern)
 		if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
-			if relative == prefix || strings.HasPrefix(relative, prefix+"/") || strings.Contains("/"+relative, "/"+prefix+"/") {
+			if relative == prefix || strings.Contains("/"+relative, "/"+prefix+"/") || insideDirectory(relative, prefix) {
 				return true
 			}
 			continue
@@ -90,6 +106,19 @@ func (f ContextFilter) Excluded(relativePath string) bool {
 			return true
 		}
 		if matched, _ := path.Match(pattern, relative); matched {
+			return true
+		}
+	}
+	return false
+}
+
+// insideDirectory reports whether relative lies in a directory whose path, at any depth, matches the
+// glob ("build-*", "apps/*/private").
+func insideDirectory(relative, glob string) bool {
+	segments := strings.Split(relative, "/")
+	size := strings.Count(glob, "/") + 1
+	for start := 0; start+size < len(segments); start++ {
+		if matched, _ := path.Match(glob, strings.Join(segments[start:start+size], "/")); matched {
 			return true
 		}
 	}
