@@ -323,8 +323,8 @@ github.com/tklauser/go-sysconf v0.4.0 h1:7H0uAN+7RkwWRaxhYXDLqa5V3LPrJeV8wmD9dRU
 github.com/tklauser/go-sysconf v0.4.0/go.mod h1:8mTNWyog7H+MpKijp4VmKJAd2bbYQ2zuUwkYRbUArPI=
 github.com/tklauser/numcpus v0.12.0 h1:NR85qdvHA9pFse3x3weVZ0r0ST8R6l5RHbZrlRaqob4=
 github.com/tklauser/numcpus v0.12.0/go.mod h1:ABHeXzJnr/qqwguhClkZKT1/8VABcYrsyUiUGobwWJg=
-github.com/twmb/avro v1.11.0 h1:aRdITUiA/dlL2ZLAfFg5jNJ7xl3G84fpbbF8a0EYnRE=
-github.com/twmb/avro v1.11.0/go.mod h1:TUQS96Ptl8tDRyK0Jw91FXIVCoPKz4sXxvUSShiG5FA=
+github.com/twmb/avro v1.12.0 h1:39I+d8nMVQu0IC1mZ646N9R8+U6Y//HDOHm4WHqS9ww=
+github.com/twmb/avro v1.12.0/go.mod h1:qMfCRmCkvhSZjzk7G9YlaMx97BWisiYPZ9YNfjbrdAU=
 github.com/twmb/franz-go/pkg/sr v1.9.0 h1:5E/hQM7K94d5dyzwC2wyrGRm9KvdUZNQxbJSdwheB2k=
 github.com/twmb/franz-go/pkg/sr v1.9.0/go.mod h1:0e5hm0JSPT4vq7CDAvOLpaKuGAVrV06sWS34RnpRfz4=
 github.com/u-root/gobusybox/src v0.0.0-20250101170133-2e884e4509c7 h1:dtiVT4SeBUc/vHtwI2HjDZN+FCKTstQBxugIxJEGo9g=

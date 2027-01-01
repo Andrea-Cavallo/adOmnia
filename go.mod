@@ -44,7 +44,7 @@ require (
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/tidwall/gjson v1.22.1
 	github.com/tidwall/sjson v1.2.12
-	github.com/twmb/avro v1.11.0
+	github.com/twmb/avro v1.12.0
 	github.com/twmb/franz-go/pkg/sr v1.9.0
 	github.com/ulikunitz/xz v0.5.17
 	github.com/wI2L/jsondiff v0.7.2
