@@ -32,6 +32,11 @@ if (-not $makensis) {
 if (-not $makensis) { throw 'NSIS is not installed: run "winget install NSIS.NSIS" or "choco install nsis".' }
 
 $script = Join-Path $PSScriptRoot '..\build\windows\installer\adomnia.nsi'
+
+# Regenerate the Nothing-style bitmap assets (welcome panel, header, dot tile).
+& node (Join-Path $PSScriptRoot 'generate-installer-assets.mjs')
+if ($LASTEXITCODE -ne 0) { throw 'generate-installer-assets.mjs failed.' }
+
 $shimDir = Join-Path $PSScriptRoot '..\build\windows\launchers'
 $adomniaShim = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia')).Path
 $adomniaCmd = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia.cmd')).Path
