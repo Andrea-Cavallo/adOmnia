@@ -14,20 +14,22 @@ import (
 )
 
 type openAIProvider struct {
+	// name is the configured provider: several ones speak the OpenAI API.
+	name    Provider
 	apiKey  string
 	model   string
 	baseURL string
 	client  *http.Client
 }
 
-func newOpenAIProvider(apiKey, model, baseURL string) *openAIProvider {
+func newOpenAIProvider(name Provider, apiKey, model, baseURL string) *openAIProvider {
 	if model == "" {
 		model = "gpt-6-sol"
 	}
-	return &openAIProvider{apiKey: apiKey, model: model, baseURL: baseURL, client: netpolicy.Client("ai", 0)}
+	return &openAIProvider{name: name, apiKey: apiKey, model: model, baseURL: baseURL, client: netpolicy.Client("ai", 0)}
 }
 
-func (p *openAIProvider) Name() string { return "openai" }
+func (p *openAIProvider) Name() string { return string(p.name) }
 
 func (p *openAIProvider) Complete(ctx context.Context, req CompletionRequest) (CompletionResponse, error) {
 	maxTok := req.MaxTokens
@@ -54,7 +56,7 @@ func (p *openAIProvider) Complete(ctx context.Context, req CompletionRequest) (C
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return CompletionResponse{}, fmt.Errorf("openai http: %w", err)
+		return CompletionResponse{}, fmt.Errorf("%s http: %w", p.name, err)
 	}
 	defer resp.Body.Close()
 
@@ -73,10 +75,10 @@ func (p *openAIProvider) Complete(ctx context.Context, req CompletionRequest) (C
 		} `json:"error"`
 	}
 	if err := json.UnmarshalRead(resp.Body, &out); err != nil {
-		return CompletionResponse{}, fmt.Errorf("openai decode: %w", err)
+		return CompletionResponse{}, fmt.Errorf("%s decode: %w", p.name, err)
 	}
 	if out.Error != nil {
-		return CompletionResponse{}, fmt.Errorf("openai API: %s", out.Error.Message)
+		return CompletionResponse{}, fmt.Errorf("%s API: %s", p.name, out.Error.Message)
 	}
 	text := ""
 	if len(out.Choices) > 0 {

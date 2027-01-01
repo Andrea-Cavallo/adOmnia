@@ -9,8 +9,6 @@ func newOllamaProvider(model, baseURL string) *ollamaProvider {
 		model = "qwen3.5"
 	}
 	return &ollamaProvider{
-		openAIProvider: newOpenAIProvider("ollama", model, baseURL+"/v1"),
+		openAIProvider: newOpenAIProvider(ProviderOllama, "ollama", model, baseURL+"/v1"),
 	}
 }
-
-func (p *ollamaProvider) Name() string { return "ollama" }

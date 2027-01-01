@@ -267,7 +267,7 @@ func buildProvider(cfg Config) (AIProvider, error) {
 		if base == "" {
 			base = "https://api.openai.com/v1"
 		}
-		return newOpenAIProvider(cfg.APIKey, cfg.Model, base), nil
+		return newOpenAIProvider(cfg.Provider, cfg.APIKey, cfg.Model, base), nil
 	case ProviderGemini:
 		return newGeminiProvider(cfg.APIKey, cfg.Model), nil
 	case ProviderDeepSeek:
@@ -275,7 +275,7 @@ func buildProvider(cfg Config) (AIProvider, error) {
 		if base == "" {
 			base = "https://api.deepseek.com"
 		}
-		return newOpenAIProvider(cfg.APIKey, cfg.Model, base), nil
+		return newOpenAIProvider(cfg.Provider, cfg.APIKey, cfg.Model, base), nil
 	case ProviderOllama:
 		base := cfg.BaseURL
 		if base == "" {
@@ -287,13 +287,13 @@ func buildProvider(cfg Config) (AIProvider, error) {
 		if base == "" {
 			base = "https://router.huggingface.co/v1"
 		}
-		return newOpenAIProvider(cfg.APIKey, cfg.Model, base), nil
+		return newOpenAIProvider(cfg.Provider, cfg.APIKey, cfg.Model, base), nil
 	case ProviderOpenAICompatible:
 		base := cfg.BaseURL
 		if base == "" {
 			base = "http://localhost:1234/v1"
 		}
-		return newOpenAIProvider(cfg.APIKey, cfg.Model, base), nil
+		return newOpenAIProvider(cfg.Provider, cfg.APIKey, cfg.Model, base), nil
 	default:
 		return nil, fmt.Errorf("unknown provider: %s", cfg.Provider)
 	}
