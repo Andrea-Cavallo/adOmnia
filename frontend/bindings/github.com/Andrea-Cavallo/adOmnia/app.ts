@@ -133,6 +133,16 @@ export function ConfirmUpdateStartup(): $CancellablePromise<void> {
     return $Call.ByID(164742475);
 }
 
+/**
+ * ConsumeLaunchFolder returns the project folder the process was launched
+ * with (adomnia <folder>) and clears it; the frontend calls it once when it
+ * mounts. A later launch reaches the running window as the adomnia:open-folder
+ * event instead.
+ */
+export function ConsumeLaunchFolder(): $CancellablePromise<string> {
+    return $Call.ByID(3273199562);
+}
+
 export function CreateMarkdownFile(root: string, relPath: string, content: string): $CancellablePromise<markdown$0.FileEntry> {
     return $Call.ByID(3160060858, root, relPath, content).then(($result: any) => {
         return $$createType4($result);

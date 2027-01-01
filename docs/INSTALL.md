@@ -47,8 +47,12 @@ before downloading the application, and verify SHA-256 against the release's
 for unattended use. An explicit version can also select a prerelease or downgrade;
 there is no automatic version comparison in the scripts.
 
-Close adOmnia first. Scripts do not request elevation, install system dependencies,
-modify PATH, or change workspaces/settings. Linux/macOS require Bash, curl, Python 3,
+Close adOmnia first. Scripts do not request elevation or install system
+dependencies, and do not change workspaces/settings. `install.ps1` also writes the
+`adomnia` command launchers (`bin\adomnia` for WSL and Git Bash, `bin\adomnia.cmd`
+for cmd and PowerShell) next to `adomnia.exe` and adds that `bin` folder to your
+user `Path`: open a new terminal to use `adomnia`, and remove the folder from the
+user `Path` to undo. Linux/macOS require Bash, curl, Python 3,
 unzip and pgrep; Windows requires PowerShell 5.1+. Linux still needs the GTK3 /
 WebKitGTK 4.1 runtime described in the build guide. For system/package-manager
 installations, use that package manager instead.
@@ -115,6 +119,7 @@ Available artifact groups:
 
 - Installs for your Windows account only, in `%LOCALAPPDATA%\Programs\adOmnia`: no administrator rights, no UAC prompt.
 - Adds a Start menu shortcut and, if you keep the option, a desktop shortcut.
+- Adds the `adomnia` command to your user `Path` (`%LOCALAPPDATA%\Programs\adOmnia\bin`), for cmd, PowerShell, WSL and Git Bash. `adomnia <folder>` opens the folder as a project in the app — or switches the running app to it, since adOmnia has a single window; in WSL and Git Bash, `adomnia .` opens the current folder. In WSL, path arguments are converted so the project's tools run inside the distribution (see [CODE-STUDIO.md](CODE-STUDIO.md)). Open a new terminal after installing.
 - Registers adOmnia in **Settings → Apps → Installed apps**, with its version and an uninstaller.
 - Running a newer setup over an installed copy upgrades it. Workspaces, collections and settings are kept.
 - If the Microsoft Edge WebView2 Runtime is missing, the installer says so and offers Microsoft's download page.

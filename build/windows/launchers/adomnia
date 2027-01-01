@@ -1,0 +1,58 @@
+#!/usr/bin/env sh
+# adOmnia command launcher for WSL and Git Bash.
+#
+# Installed as "adomnia" with no file extension, next to the launchers of the
+# Windows install ($INSTDIR\bin, alongside adomnia.cmd). A bare "adomnia" typed
+# in WSL only resolves to a file literally named "adomnia": WSL never falls back
+# to adomnia.exe on the PATH, which is why this script exists (the same trick as
+# VS Code's bin\code). cmd and PowerShell resolve adomnia.exe on their own.
+#
+# Under WSL, every argument that names a real path in the distribution is
+# rewritten with wslpath, so the Windows app receives the
+# \\wsl.localhost\<distro>\... form and runs that project's tools inside the
+# distribution (see docs/CODE-STUDIO.md). Everything else passes through.
+#
+# Must be stored with LF line endings: a CRLF copy dies on its own shebang.
+
+set -u
+
+self=$0
+case $self in
+  */*) ;;
+  *) self=$(command -v "$self" 2>/dev/null || printf '%s' "$self") ;;
+esac
+if command -v realpath >/dev/null 2>&1; then
+  self=$(realpath "$self" 2>/dev/null || printf '%s' "$self")
+fi
+dir=$(dirname "$self")
+
+app=
+for candidate in \
+  "$dir/../adomnia.exe" \
+  "$dir/adomnia.exe" \
+  "$dir/../apps/adomnia/current/adomnia.exe"
+do
+  if [ -f "$candidate" ]; then
+    app=$candidate
+    break
+  fi
+done
+if [ -z "$app" ] && command -v adomnia.exe >/dev/null 2>&1; then
+  app=adomnia.exe
+fi
+if [ -z "$app" ]; then
+  printf '%s\n' "adomnia: cannot find adomnia.exe next to $0; reinstall adOmnia" >&2
+  exit 127
+fi
+
+if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
+  for arg in "$@"; do
+    if [ -e "$arg" ]; then
+      arg=$(wslpath -m -- "$arg" 2>/dev/null || printf '%s' "$arg")
+    fi
+    set -- "$@" "$arg"
+    shift
+  done
+fi
+
+exec "$app" "$@"

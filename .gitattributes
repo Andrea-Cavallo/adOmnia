@@ -4,6 +4,10 @@ go.mod text eol=lf
 go.sum text eol=lf
 # Shell scripts must stay LF: CRLF breaks them on Linux/macOS (shellcheck SC1017).
 *.sh text eol=lf
+# The WSL/Git Bash launcher has no extension but the same constraint: a CRLF copy
+# dies on its own shebang. The cmd forwarder wants CRLF like any cmd script.
+build/windows/launchers/adomnia text eol=lf
+build/windows/launchers/*.cmd text eol=crlf
 assets/images/export-1791702740230.mp4 filter=lfs diff=lfs merge=lfs -text
 assets/images/export-1791702820789.gif filter=lfs diff=lfs merge=lfs -text
 # Parser fixtures are compared byte-for-byte with generated LF output.
