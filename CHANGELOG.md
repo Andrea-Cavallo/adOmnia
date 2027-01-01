@@ -10,6 +10,9 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **From the first launch to a breakpoint in under two minutes.** Until you open something, the Hub offers one action, **Open a folder**, plus **Try the demo project** (a small Go orders API created in `~/adOmnia-demo`). The project opens in Code Studio with its route map on screen.
 - **Routes tool window in Code Studio.** Every HTTP route of the project, in one list. Click a Go route and adOmnia puts a breakpoint on the handler, starts the service under Delve, sends the request and stops there. Send and Go to handler work for every detected framework. Open it from the tool stripe or **View → Routes**.
 - **A focused sidebar for new installs.** Code Studio, API Core and Agents stay up front; Database, Messaging, Diagrams, Security and the Power Tools move under **Tools**. Existing installs keep their sidebar; **Settings → Feature Surface → Focused sidebar** switches either way.
+- **Agents can check dependencies.** The new MCP tool `project_scan_dependencies` checks go.mod, pom.xml, Gradle, Cargo.toml and Python manifests against public advisories and returns a Markdown report with the fixed versions. It starts no process; only package names and versions leave the machine.
+- **Verify what your agent wrote, step by step.** `docs/MCP.md` has a five-step guide for Claude Code, setup for GitHub Copilot (VS Code and CLI) and OpenCode, and ready-to-paste verification prompts.
+- **Install with Scoop.** `scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket` then `scoop install adomnia`; the bucket follows every stable release on its own. WinGet updates are now opened by the release build.
 
 ## [1.0.44] — 2027-01-01
 

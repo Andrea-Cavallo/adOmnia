@@ -50,11 +50,11 @@ Obiettivo: dal primo avvio al breakpoint in meno di 2 minuti.
 
 ### Fase 2: installazione senza attrito (settimane 3-6)
 
-- [ ] Firma e notarizzazione macOS.
-- [ ] Firma del codice Windows.
-- [ ] Homebrew cask. (La release pubblica già `adomnia.rb`: va verificato il tap.)
-- [ ] winget e scoop. (La release pubblica già il manifest winget `AndreaCavallo.adOmnia.yaml`: va inviato a winget-pkgs.)
-- [ ] Un comando di installazione in cima al README.
+- [ ] ~~Firma e notarizzazione macOS.~~ Rinviata: certificati a pagamento, scelta di non comprarli. Il README spiega il primo avvio (Gatekeeper).
+- [ ] ~~Firma del codice Windows.~~ Rinviata per lo stesso motivo; il README spiega SmartScreen.
+- [x] Homebrew cask: `andrea-cavallo/tap/adomnia`, aggiornato da ogni release (verificato alla 1.0.44).
+- [x] winget e scoop. winget: `AndreaCavallo.adOmnia` accettato (1.0.38), PR 1.0.44 aperta, le prossime le apre la release (serve il secret `WINGET_TOKEN`). scoop: bucket `Andrea-Cavallo/scoop-bucket`, si aggiorna da solo.
+- [x] Un comando di installazione in cima al README (winget e Homebrew; scoop nella sezione Install).
 
 **Misura:** download per release, prima e dopo.
 
@@ -62,11 +62,11 @@ Obiettivo: dal primo avvio al breakpoint in meno di 2 minuti.
 
 L'utente non arriva dal README, arriva dal suo agente.
 
-- [ ] Tool MCP mirati: elenca route, esegui richiesta, avvia debug, scansiona dipendenze.
-- [ ] Guida "adOmnia + Claude Code" in 5 passi.
-- [ ] Guide analoghe per Copilot e OpenCode.
-- [ ] Registra il server nelle directory MCP pubbliche.
-- [ ] Prompt d'esempio: "verifica con adOmnia che l'endpoint funzioni".
+- [x] Tool MCP mirati: `project_list_routes`, `collection_run`, `ide_debug_start`, e il nuovo `project_scan_dependencies`.
+- [x] Guida "adOmnia + Claude Code" in 5 passi (`docs/MCP.md` → Verify what your agent wrote).
+- [x] Guide analoghe per Copilot (VS Code e CLI) e OpenCode, nella stessa pagina.
+- [x] Registra il server nelle directory MCP pubbliche: MCP Registry ufficiale (aggiornato da ogni release, 1.0.44) e mcpservers.org. Le directory che leggono il Registry (PulseMCP e simili) lo prendono da lì.
+- [x] Prompt d'esempio: "verifica con adOmnia che l'endpoint funzioni" (README e `docs/MCP.md`).
 
 **Misura:** numero di avvii di `adomnia mcp` (contatore locale, opt-in, nessuna telemetria nascosta).
 

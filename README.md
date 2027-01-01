@@ -43,6 +43,11 @@
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><strong>Download for Linux (.tar.gz)</strong></a>
 </p>
 
+```bash
+winget install AndreaCavallo.adOmnia                  # Windows
+brew install --cask andrea-cavallo/tap/adomnia        # macOS
+```
+
 <p align="center">
   <a href="https://www.adomnia-dev.com/">Website</a> ·
   <a href="https://www.youtube.com/watch?v=tefwLUadRr8">Watch the demo</a> ·
@@ -130,7 +135,11 @@ For Claude Desktop, Cursor, Windsurf, and Cline (VS Code uses `"servers"` instea
 }
 ```
 
-Verify with `claude mcp list`, then try asking:
+Verify with `claude mcp list`, then ask it to check its own work:
+
+> Verify with adOmnia that the endpoint you just wrote works: list the routes, create a collection with a `dev` environment where `baseUrl=http://localhost:8080`, run it and fix what fails.
+
+More prompts, plus GitHub Copilot and OpenCode setup: [Verify what your agent wrote](docs/MCP.md#verify-what-your-agent-wrote). Other things to try:
 
 > Read the routes in `C:\src\my-service`, create an adOmnia collection with a `dev` environment where `baseUrl=http://localhost:8080`, and run it.
 
@@ -197,6 +206,13 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 
 ```powershell
 winget install AndreaCavallo.adOmnia
+```
+
+**Windows, with Scoop:**
+
+```powershell
+scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket
+scoop install adomnia
 ```
 
 **macOS, with Homebrew:**

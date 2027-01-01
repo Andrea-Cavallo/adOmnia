@@ -404,7 +404,7 @@ jobs:
       tag: ${{ inputs.tag }}
     secrets:
       PACKAGING_PAT: ${{ secrets.PACKAGING_PAT }}
-      SCOOP_BUCKET_REPO: ${{ secrets.SCOOP_BUCKET_REPO }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
   # SLSA build provenance of every release asset, attached as adomnia.intoto.jsonl
   # (OpenSSF Signed-Releases scores 10 with provenance). Subjects are the hashes this run

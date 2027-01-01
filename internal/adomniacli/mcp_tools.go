@@ -94,6 +94,7 @@ func mcpTools() []mcpTool {
 			"task":           str("Replace the arguments of a command build (e.g. 'clean build'). Fixed-tool units such as Go and Cargo ignore it."),
 			"timeoutSeconds": map[string]any{"type": "integer", "description": "Timeout per unit in seconds (default 900, max 3600)."},
 		}, "project"), local},
+		{"project_scan_dependencies", "Scan project dependencies", "Check the dependencies declared in the project's manifests (go.mod, pom.xml, Gradle, Cargo.toml, Python) against public advisories (OSV, with EPSS and KEV) and return a summary plus a Markdown report with each finding and its fixed version. Starts no process; only package names and versions leave the machine. offline=true uses the local advisory cache only.", object(map[string]any{"project": project, "offline": map[string]any{"type": "boolean", "description": "Use only the local advisory cache: nothing leaves the machine."}}, "project"), map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}},
 		{"performance_report", "Full performance report (Markdown)", "Run startup benchmark, collection benchmark and/or stress test (the stress test requires --write) then generate a complete Markdown report. Saves to outputDir if provided. Includes an IDE Code Studio checklist for manual entries. Use this as the main sprint/release performance gate.", object(map[string]any{
 			"title":      str("Report title (default: 'adOmnia Performance')."),
 			"collection": collection,
@@ -182,6 +183,7 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		Request     jsonv1.RawMessage `json:"request"`
 		Environment jsonv1.RawMessage `json:"environment"`
 		Merge       bool              `json:"merge"`
+		Offline     bool              `json:"offline"`
 		Pre         *string           `json:"pre"`
 		Post        *string           `json:"post"`
 		Tests       *string           `json:"tests"`
@@ -258,6 +260,8 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		return s.projectBuildPlan(args.Project)
 	case "project_build":
 		return s.projectBuild(args.Project, args.Task, args.TimeoutSecs, args.Unit)
+	case "project_scan_dependencies":
+		return s.projectScanDependencies(args.Project, args.Offline)
 	case "performance_report":
 		return s.performanceReport(perfReportParams{
 			Title:      args.Title,
