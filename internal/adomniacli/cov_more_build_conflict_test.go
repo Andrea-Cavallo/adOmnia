@@ -47,7 +47,7 @@ func TestCovMoreConflictPreviewTruncatesBothSides(t *testing.T) {
 	var current, proposed strings.Builder
 	current.WriteString("common prefix\n")
 	proposed.WriteString("common prefix\n")
-	for index := 0; index < differingLines; index++ {
+	for index := range differingLines {
 		fmt.Fprintf(&current, "current-%02d\r\n", index)
 		fmt.Fprintf(&proposed, "proposed-%02d\r\n", index)
 	}

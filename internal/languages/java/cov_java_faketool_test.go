@@ -1,6 +1,7 @@
 package java
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func TestCovJavaPreviewQuarkusExtensionRejectsOversizedMavenOutput(t *testing.T)
 	t.Setenv("PATH", bin)
 	environment := []string{
 		fakeToolEnv + "=1",
-		fakePomEnv + "=" + strings.Repeat("x", maxManifestBytes+1),
+		fakePomSizeEnv + "=" + strconv.Itoa(maxManifestBytes+1),
 		fakeExitEnv + "=0",
 	}
 	if _, err := PreviewQuarkusExtension(t.Context(), quarkusPom, "rest", environment); err == nil || !strings.Contains(err.Error(), "invalid Maven output") {

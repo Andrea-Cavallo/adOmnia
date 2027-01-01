@@ -15,6 +15,9 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ai/connections"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 type covRequestRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f covRequestRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -71,7 +74,7 @@ func covRequestDirectRequest() SavedRequest {
 func TestCovRequestCompleteRejectsNilContextAndMissingStore(t *testing.T) {
 	t.Run("nil context", func(t *testing.T) {
 		runner := &Runner{}
-		if _, err := runner.Complete(nil, SavedRequest{}, ResolutionScope{}); err == nil || !strings.Contains(err.Error(), "completion context is required") {
+		if _, err := runner.Complete(nilContext, SavedRequest{}, ResolutionScope{}); err == nil || !strings.Contains(err.Error(), "completion context is required") {
 			t.Fatalf("error = %v, want completion context error", err)
 		}
 	})

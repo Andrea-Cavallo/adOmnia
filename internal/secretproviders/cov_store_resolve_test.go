@@ -37,10 +37,10 @@ func covStoreInvalidProvider(providerID string) error {
 
 func TestCovStoreResolveTextGuards(t *testing.T) {
 	marker := secrets.Marker(secrets.Ref{Provider: "envprod", Path: "API_TOKEN"})
-	if got, err := resolveText(nil, nil, nil, "plain text"); err != nil || got != "plain text" {
+	if got, err := resolveText(nilContext, nil, nil, "plain text"); err != nil || got != "plain text" {
 		t.Fatalf("marker-free resolveText = %q, %v", got, err)
 	}
-	if _, err := resolveText(nil, nil, nil, marker); err == nil || !strings.Contains(err.Error(), "needs a context") {
+	if _, err := resolveText(nilContext, nil, nil, marker); err == nil || !strings.Contains(err.Error(), "needs a context") {
 		t.Fatalf("nil context error = %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

@@ -319,7 +319,7 @@ func TestCovMilkInstallRejectsConcurrentInstallation(t *testing.T) {
 
 func TestCovMilkAppendLogKeepsNewestEntries(t *testing.T) {
 	manager := NewManager(NewSettingsStore(t.TempDir()))
-	for index := 0; index < maxLogLines+2; index++ {
+	for index := range maxLogLines + 2 {
 		manager.appendLog(fmt.Sprintf("line-%d\r\n", index))
 	}
 	log := manager.Log()

@@ -129,7 +129,7 @@ func TestCovSessionQueryAndMessageRetentionKeepsNewestItems(t *testing.T) {
 		t.Fatalf("retained queries have wrong bounds: len=%d first=%+v", len(queries), queries[0])
 	}
 
-	for i := 0; i < maxMessages+3; i++ {
+	for i := range maxMessages + 3 {
 		manager.RecordMessage(Message{SessionID: id, Broker: "kafka", Topic: "events", Offset: int64(i)})
 	}
 	messages := manager.Messages("")

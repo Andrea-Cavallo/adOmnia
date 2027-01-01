@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -153,10 +154,8 @@ func runFakeSSH(args []string) int {
 	case "-l":
 		return fakeKeygen(args)
 	}
-	for _, arg := range args {
-		if arg == "StrictHostKeyChecking=accept-new" {
-			return fakeProbeHostKey(args)
-		}
+	if slices.Contains(args, "StrictHostKeyChecking=accept-new") {
+		return fakeProbeHostKey(args)
 	}
 	last := args[len(args)-1]
 	switch {
@@ -288,10 +287,10 @@ func fakeInstall(script string) int {
 func fakeRemoveDir(script string) int {
 	// The script embeds the directory name: d="$HOME/.adomnia-server/<name>"
 	name := ""
-	if i := strings.Index(script, ".adomnia-server/"); i >= 0 {
-		rest := script[i+len(".adomnia-server/"):]
-		if j := strings.Index(rest, `"`); j >= 0 {
-			name = rest[:j]
+	if _, after, ok := strings.Cut(script, ".adomnia-server/"); ok {
+		rest := after
+		if before, _, ok := strings.Cut(rest, `"`); ok {
+			name = before
 		}
 	}
 	fakeLogLine(os.Getenv("ADOMNIA_FAKE_REMOVE_LOG"), name)

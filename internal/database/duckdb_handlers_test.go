@@ -1,6 +1,7 @@
 package database
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -196,7 +197,7 @@ func TestDuckDBOpenAndFileValidation(t *testing.T) {
 	if _, err := openDuckDB(dbConnectionRequest{Driver: "duckdb", SQLitePath: dir}); err == nil || !strings.Contains(err.Error(), "file not found") {
 		t.Fatalf("directory accepted = %v", err)
 	}
-	if _, err := openDuckDB(dbConnectionRequest{Driver: "duckdb", DSN: ":memory:"}); !duckdbAvailable && err != errDuckDBUnavailable {
+	if _, err := openDuckDB(dbConnectionRequest{Driver: "duckdb", DSN: ":memory:"}); !duckdbAvailable && !errors.Is(err, errDuckDBUnavailable) {
 		t.Fatalf("memory without driver = %v", err)
 	}
 

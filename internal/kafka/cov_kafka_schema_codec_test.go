@@ -109,7 +109,7 @@ func TestCovKafkaFieldBytesRegistryContextValidation(t *testing.T) {
 		selection: kafkaschema.Selection{Subject: "orders-value"},
 	}
 
-	if got, err := decoder.fieldBytes(nil, field); err == nil || !strings.Contains(err.Error(), "context is required") || got != nil {
+	if got, err := decoder.fieldBytes(nilContext, field); err == nil || !strings.Contains(err.Error(), "context is required") || got != nil {
 		t.Fatalf("nil context = %x, %v", got, err)
 	}
 

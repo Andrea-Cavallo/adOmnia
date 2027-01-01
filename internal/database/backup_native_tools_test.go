@@ -42,7 +42,12 @@ func fakeToolScripts(capture, envCapture, envVar string, stdoutLines []string, e
 		fmt.Fprintf(&bat, "@echo %%%s%% > \"%s\"\r\n", envVar, envCapture)
 	}
 	if len(stdoutLines) > 0 {
-		fmt.Fprintf(&sh, "printf '%s\\n'\n", strings.Join(stdoutLines, "\\n"))
+		// Lines go as arguments, not as the format: dash's printf reads a format starting with "--" as an option.
+		sh.WriteString("printf '%s\\n'")
+		for _, line := range stdoutLines {
+			fmt.Fprintf(&sh, " '%s'", line)
+		}
+		sh.WriteString("\n")
 		for _, line := range stdoutLines {
 			fmt.Fprintf(&bat, "@echo %s\r\n", line)
 		}

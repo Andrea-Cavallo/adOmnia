@@ -33,7 +33,7 @@ func TestCovJavaExtractSourceEntryRejectsUnsafePaths(t *testing.T) {
 		"safe/../../escape.java",
 	} {
 		t.Run(name, func(t *testing.T) {
-			entry := &zip.File{FileHeader: zip.FileHeader{Name: name}}
+			entry := &zip.File{Name: name}
 			written, err := extractSourceEntry(entry, t.TempDir(), maxSourceTotalBytes)
 			if err == nil || written != 0 {
 				t.Fatalf("unsafe entry %q returned written=%d, err=%v", name, written, err)
@@ -49,11 +49,11 @@ func TestCovJavaExtractSourceEntrySkipsUnsupportedAndBoundedEntries(t *testing.T
 		budget  int64
 		wantErr bool
 	}{
-		{name: "directory", entry: &zip.File{FileHeader: zip.FileHeader{Name: "folder/"}}, budget: 100},
-		{name: "binary", entry: &zip.File{FileHeader: zip.FileHeader{Name: "image.png"}}, budget: 100},
-		{name: "metadata", entry: &zip.File{FileHeader: zip.FileHeader{Name: "META-INF/config.xml"}}, budget: 100},
-		{name: "declared file too large", entry: &zip.File{FileHeader: zip.FileHeader{Name: "Large.java", UncompressedSize64: maxSourceFileBytes + 1}}, budget: maxSourceTotalBytes},
-		{name: "aggregate budget", entry: &zip.File{FileHeader: zip.FileHeader{Name: "A.java", UncompressedSize64: 10}}, budget: 9, wantErr: true},
+		{name: "directory", entry: &zip.File{Name: "folder/"}, budget: 100},
+		{name: "binary", entry: &zip.File{Name: "image.png"}, budget: 100},
+		{name: "metadata", entry: &zip.File{Name: "META-INF/config.xml"}, budget: 100},
+		{name: "declared file too large", entry: &zip.File{Name: "Large.java", UncompressedSize64: maxSourceFileBytes + 1}, budget: maxSourceTotalBytes},
+		{name: "aggregate budget", entry: &zip.File{Name: "A.java", UncompressedSize64: 10}, budget: 9, wantErr: true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

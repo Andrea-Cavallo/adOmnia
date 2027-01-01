@@ -9,6 +9,9 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/secrets"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 func covStoreAssertMarkerTargets(t *testing.T, got []requestMarkerTarget, wantLabels, wantValues []string) {
 	t.Helper()
 	if len(got) != len(wantLabels) || len(got) != len(wantValues) {
@@ -136,7 +139,7 @@ func TestCovStoreResolveRequestMarkersGuardsAndFastPaths(t *testing.T) {
 			ActiveBodyIdx: -1,
 		}
 		vars := map[string]string{"unused": marker}
-		if err := ResolveRequestMarkers(nil, nil, nil, req, vars); err != nil {
+		if err := ResolveRequestMarkers(nilContext, nil, nil, req, vars); err != nil {
 			t.Fatalf("marker-free active targets returned an error: %v", err)
 		}
 		if vars["unused"] != marker || req.Headers[0].Value != marker || req.Bodies[0].Raw != marker {
@@ -147,7 +150,7 @@ func TestCovStoreResolveRequestMarkersGuardsAndFastPaths(t *testing.T) {
 	t.Run("referenced plain variable needs no resolver", func(t *testing.T) {
 		req := &requestcontract.Request{URL: "https://example.test/{{token}}"}
 		vars := map[string]string{"token": "plain"}
-		if err := ResolveRequestMarkers(nil, nil, nil, req, vars); err != nil {
+		if err := ResolveRequestMarkers(nilContext, nil, nil, req, vars); err != nil {
 			t.Fatalf("plain referenced variable returned an error: %v", err)
 		}
 	})
@@ -155,7 +158,7 @@ func TestCovStoreResolveRequestMarkersGuardsAndFastPaths(t *testing.T) {
 	t.Run("marker needs context", func(t *testing.T) {
 		req := &requestcontract.Request{URL: marker}
 		resolver := envResolver(t, map[string]string{"API_TOKEN": "secret"}, true)
-		if err := ResolveRequestMarkers(nil, resolver, nil, req, nil); err == nil || !strings.Contains(err.Error(), "needs a context") {
+		if err := ResolveRequestMarkers(nilContext, resolver, nil, req, nil); err == nil || !strings.Contains(err.Error(), "needs a context") {
 			t.Fatalf("nil context error = %v", err)
 		}
 	})

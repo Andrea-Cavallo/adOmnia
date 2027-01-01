@@ -6,10 +6,12 @@ package client
 // configurations make a real round trip; only the ssh transport is faked.
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -50,12 +52,7 @@ func (l *eventLog) emit(name string, _ any) {
 func (l *eventLog) contains(name string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, n := range l.names {
-		if n == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(l.names, name)
 }
 
 // sessionField reads one field of a connection's session under the manager lock.
@@ -113,6 +110,44 @@ func TestOpenFolderInvokeAndSaveRoundTrip(t *testing.T) {
 		t.Fatalf("other root = %v, %v", other["id"], err)
 	}
 
+	f := invokeFixture{m: m, id: id, sid: sid, root: root, realPath: realPath, ctx: ctx}
+	checkInvokeBrowse(t, f)
+	checkInvokeDocumentRoundTrip(t, f)
+	checkInvokeTrust(t, f)
+	checkInvokeDesktopStores(t, f)
+	// CloseSession closes the session; later calls are refused.
+	if _, err := m.Invoke(ctx, "CloseSession", []any{sid}); err != nil {
+		t.Fatalf("CloseSession: %v", err)
+	}
+	if _, err := m.Invoke(ctx, "OpenDocument", []any{sid, "main.go"}); err == nil {
+		t.Fatal("call on a closed session succeeded")
+	} else {
+		apiErr := requireCode(t, err, CodeDisconnected)
+		if !strings.Contains(apiErr.Message, "Reopen the folder") {
+			t.Fatalf("message = %q", apiErr.Message)
+		}
+	}
+
+	// The log report names the client, the platform and the helper.
+	report := m.LogReport(id)
+	for _, want := range []string{"adOmnia Remote SSH log", "ssh: OpenSSH_9.6p1", "server: Linux amd64", "helper: " + fakeHelperVersion, "state: ready"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("report misses %q:\n%s", want, report)
+		}
+	}
+}
+
+// invokeFixture is one open remote folder shared by the round-trip checks below.
+type invokeFixture struct {
+	m                       *Manager
+	id, sid, root, realPath string
+	ctx                     context.Context
+}
+
+// checkInvokeBrowse lists the project and refuses unknown connections and missing paths.
+func checkInvokeBrowse(t *testing.T, f invokeFixture) {
+	t.Helper()
+	m, id, root, ctx := f.m, f.id, f.root, f.ctx
 	// Browse lists the project; an unknown connection is refused.
 	listing, err := m.Browse(ctx, id, root, 0, 10)
 	if err != nil {
@@ -140,7 +175,12 @@ func TestOpenFolderInvokeAndSaveRoundTrip(t *testing.T) {
 	if _, err := m.OpenFolder(ctx, id, filepath.Join(root, "no-such-dir")); err == nil {
 		t.Fatal("OpenFolder on a missing path succeeded")
 	}
+}
 
+// checkInvokeDocumentRoundTrip opens, saves, checks and closes a document through the helper.
+func checkInvokeDocumentRoundTrip(t *testing.T, f invokeFixture) {
+	t.Helper()
+	m, id, sid, root, ctx := f.m, f.id, f.sid, f.root, f.ctx
 	// OpenDocument returns the content with desktop ids and a file:// URI rewritten.
 	doc, err := m.Invoke(ctx, "OpenDocument", []any{sid, "main.go"})
 	if err != nil {
@@ -205,7 +245,12 @@ func TestOpenFolderInvokeAndSaveRoundTrip(t *testing.T) {
 	if remaining := sessionField(m, id, sid, func(s *remoteSession) any { return len(s.docs) }); remaining != 0 {
 		t.Fatalf("docs after close = %v", remaining)
 	}
+}
 
+// checkInvokeTrust persists the trust and pushes it to a reopened session.
+func checkInvokeTrust(t *testing.T, f invokeFixture) {
+	t.Helper()
+	m, id, sid, root, realPath, ctx := f.m, f.id, f.sid, f.root, f.realPath, f.ctx
 	// SetToolAuthorization persists the trust on the desktop and marks the session.
 	if _, err := m.Invoke(ctx, "SetToolAuthorization", []any{sid, true}); err != nil {
 		t.Fatalf("SetToolAuthorization: %v", err)
@@ -226,7 +271,12 @@ func TestOpenFolderInvokeAndSaveRoundTrip(t *testing.T) {
 	if authorization != "tooling-permitted" {
 		t.Fatalf("authorization = %q, want tooling-permitted", authorization)
 	}
+}
 
+// checkInvokeDesktopStores saves breakpoints and run configurations on the desktop, secrets redacted.
+func checkInvokeDesktopStores(t *testing.T, f invokeFixture) {
+	t.Helper()
+	m, id, sid, realPath, ctx := f.m, f.id, f.sid, f.realPath, f.ctx
 	// Breakpoints are saved on the desktop for the next helper.
 	if _, err := m.Invoke(ctx, "SetBreakpoints", []any{sid, "main.go", []any{1}}); err != nil {
 		t.Fatalf("SetBreakpoints: %v", err)
@@ -267,27 +317,6 @@ func TestOpenFolderInvokeAndSaveRoundTrip(t *testing.T) {
 	}
 	if len(listed.([]any)) != 1 {
 		t.Fatalf("listed configurations = %v", listed)
-	}
-
-	// CloseSession closes the session; later calls are refused.
-	if _, err := m.Invoke(ctx, "CloseSession", []any{sid}); err != nil {
-		t.Fatalf("CloseSession: %v", err)
-	}
-	if _, err := m.Invoke(ctx, "OpenDocument", []any{sid, "main.go"}); err == nil {
-		t.Fatal("call on a closed session succeeded")
-	} else {
-		apiErr := requireCode(t, err, CodeDisconnected)
-		if !strings.Contains(apiErr.Message, "Reopen the folder") {
-			t.Fatalf("message = %q", apiErr.Message)
-		}
-	}
-
-	// The log report names the client, the platform and the helper.
-	report := m.LogReport(id)
-	for _, want := range []string{"adOmnia Remote SSH log", "ssh: OpenSSH_9.6p1", "server: Linux amd64", "helper: " + fakeHelperVersion, "state: ready"} {
-		if !strings.Contains(report, want) {
-			t.Errorf("report misses %q:\n%s", want, report)
-		}
 	}
 }
 

@@ -310,7 +310,7 @@ func TestCovPureBuildDependencyGraphErrors(t *testing.T) {
 	}
 	// More modules than the graph accepts.
 	var list strings.Builder
-	for i := 0; i < maxDependencyNodes+1; i++ {
+	for i := range maxDependencyNodes + 1 {
 		fmt.Fprintf(&list, "{\"Path\":\"example.com/m%d\",\"Version\":\"v1.0.0\"}\n", i)
 	}
 	if _, err := buildDependencyGraph("example.com/app", "/tmp/app", list.String(), "", ""); err == nil || !strings.Contains(err.Error(), "too large") {

@@ -87,7 +87,7 @@ func TestCovPythonCandidateSourcesWalkLayout(t *testing.T) {
 	if got := candidateSources(filepath.Join(root, "missing")); len(got) != 0 {
 		t.Fatalf("missing root produced sources: %v", got)
 	}
-	for index := 0; index < 33; index++ {
+	for index := range 33 {
 		writeFile(t, root, fmt.Sprintf("module%02d.py", index), "")
 	}
 	writeFile(t, root, ".venv/hidden.py", "")

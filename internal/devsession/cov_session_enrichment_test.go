@@ -7,7 +7,7 @@ import (
 func TestCovSessionRuntimeEnrichmentSkipsUnattributedTelemetry(t *testing.T) {
 	runs := []RequestRun{{
 		ID: "r1", Method: "get", URL: "http://localhost:8080/users?active=1", DurationMs: 10,
-		Hits: []Hit{{Frame: Frame{File: "/absolute/users.go"}}, {Frame: Frame{}}},
+		Hits: []Hit{{File: "/absolute/users.go"}, {Frame: Frame{}}},
 	}}
 	queries := []Query{
 		{RequestRunID: "r1"},

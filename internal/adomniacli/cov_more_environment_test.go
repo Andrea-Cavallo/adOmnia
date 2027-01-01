@@ -161,17 +161,7 @@ func TestCovMoreEnvironmentDirectStoreLifecycle(t *testing.T) {
 	}
 
 	server := &mcpServer{defaultFolder: root, allowWrite: true}
-	for _, raw := range []stdjson.RawMessage{nil, stdjson.RawMessage("null"), stdjson.RawMessage("{broken")} {
-		if _, err := server.collectionUpsertEnvironment("", raw, false); err == nil {
-			t.Fatalf("invalid raw environment %q was accepted", raw)
-		}
-	}
-	if _, err := server.collectionUpsertEnvironment("", covMoreEnvironmentJSON(t, map[string]any{"name": "../dev"}), false); err == nil || !strings.Contains(err.Error(), "environment.name") {
-		t.Fatalf("validation error = %v", err)
-	}
-	if _, err := server.collectionUpsertEnvironment(filepath.Join(t.TempDir(), "missing"), covMoreEnvironmentJSON(t, valid), false); err == nil || !strings.Contains(err.Error(), "no adOmnia collection") {
-		t.Fatalf("missing collection error = %v", err)
-	}
+	covMoreEnvironmentRejectsInvalid(t, server, valid)
 
 	text, err := server.collectionUpsertEnvironment("", covMoreEnvironmentJSON(t, valid), false)
 	if err != nil || !strings.Contains(text, `"created": true`) || !strings.Contains(text, `"variableCount": 2`) {
@@ -199,6 +189,29 @@ func TestCovMoreEnvironmentDirectStoreLifecycle(t *testing.T) {
 		t.Fatalf("id/name mismatch error = %v", err)
 	}
 
+	covMoreEnvironmentMergeAndReplace(t, server, root, devID)
+	covMoreEnvironmentDelete(t, server, root)
+}
+
+// covMoreEnvironmentRejectsInvalid covers the inputs refused before anything is written.
+func covMoreEnvironmentRejectsInvalid(t *testing.T, server *mcpServer, valid map[string]any) {
+	t.Helper()
+	for _, raw := range []stdjson.RawMessage{nil, stdjson.RawMessage("null"), stdjson.RawMessage("{broken")} {
+		if _, err := server.collectionUpsertEnvironment("", raw, false); err == nil {
+			t.Fatalf("invalid raw environment %q was accepted", raw)
+		}
+	}
+	if _, err := server.collectionUpsertEnvironment("", covMoreEnvironmentJSON(t, map[string]any{"name": "../dev"}), false); err == nil || !strings.Contains(err.Error(), "environment.name") {
+		t.Fatalf("validation error = %v", err)
+	}
+	if _, err := server.collectionUpsertEnvironment(filepath.Join(t.TempDir(), "missing"), covMoreEnvironmentJSON(t, valid), false); err == nil || !strings.Contains(err.Error(), "no adOmnia collection") {
+		t.Fatalf("missing collection error = %v", err)
+	}
+}
+
+// covMoreEnvironmentMergeAndReplace merges variables into dev, then replaces them wholesale.
+func covMoreEnvironmentMergeAndReplace(t *testing.T, server *mcpServer, root, devID string) {
+	t.Helper()
 	merge := covMoreEnvironmentJSON(t, map[string]any{
 		"name": "dev",
 		"variables": []map[string]any{
@@ -206,11 +219,11 @@ func TestCovMoreEnvironmentDirectStoreLifecycle(t *testing.T) {
 			{"key": "extra", "value": "added"},
 		},
 	})
-	text, err = server.collectionUpsertEnvironment("", merge, true)
+	text, err := server.collectionUpsertEnvironment("", merge, true)
 	if err != nil || !strings.Contains(text, `"created": false`) || !strings.Contains(text, `"variableCount": 3`) {
 		t.Fatalf("merge environment = %q, %v", text, err)
 	}
-	environments, err = readMCPEnvironments(root)
+	environments, err := readMCPEnvironments(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,18 +253,22 @@ func TestCovMoreEnvironmentDirectStoreLifecycle(t *testing.T) {
 			t.Fatalf("replaced environment = %#v", environment)
 		}
 	}
+}
 
+// covMoreEnvironmentDelete covers the delete guards and the store after a delete.
+func covMoreEnvironmentDelete(t *testing.T, server *mcpServer, root string) {
+	t.Helper()
 	if _, err := server.collectionDeleteEnvironment("", "  "); err == nil || !strings.Contains(err.Error(), "name is required") {
 		t.Fatalf("blank delete error = %v", err)
 	}
 	if _, err := server.collectionDeleteEnvironment("", "missing"); err == nil || !strings.Contains(err.Error(), `no environment "missing"`) {
 		t.Fatalf("missing delete error = %v", err)
 	}
-	text, err = server.collectionDeleteEnvironment("", "other")
+	text, err := server.collectionDeleteEnvironment("", "other")
 	if err != nil || !strings.Contains(text, `"deleted": true`) {
 		t.Fatalf("delete environment = %q, %v", text, err)
 	}
-	environments, err = readMCPEnvironments(root)
+	environments, err := readMCPEnvironments(root)
 	if err != nil || len(environments) != 1 || environments[0].Name != "dev" {
 		t.Fatalf("environments after delete = %#v, %v", environments, err)
 	}

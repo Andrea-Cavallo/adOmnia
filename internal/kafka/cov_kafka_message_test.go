@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"strings"
 	"testing"
@@ -11,6 +12,9 @@ import (
 	"github.com/twmb/franz-go/pkg/sr"
 	"github.com/twmb/franz-go/pkg/sr/srfake"
 )
+
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
 
 func TestCovKafkaMessagePreservesNilAndBinaryHeaders(t *testing.T) {
 	key := []byte{0xff, 0}
@@ -138,7 +142,7 @@ func TestCovKafkaDecoderLeavesUnframedRecordsAlone(t *testing.T) {
 	}
 
 	assertPlain(decoder.decode(t.Context(), msg))
-	assertPlain(decoder.decode(nil, msg))
+	assertPlain(decoder.decode(nilContext, msg))
 	var nilDecoder *schemaDecoder
 	assertPlain(nilDecoder.decode(t.Context(), msg))
 }

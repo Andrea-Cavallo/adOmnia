@@ -9,6 +9,9 @@ import (
 	"testing"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 type covIntelRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f covIntelRoundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -81,7 +84,7 @@ func TestCovIntelFetchEPSSRequestAndTransportErrors(t *testing.T) {
 		t.Fatal("transport must not be called for an invalid context")
 		return nil, nil
 	})}
-	if _, err := fetchEPSS(nil, client, "https://example.test/epss", []string{"CVE-2025-0001"}); err == nil || !strings.Contains(err.Error(), "EPSS request") {
+	if _, err := fetchEPSS(nilContext, client, "https://example.test/epss", []string{"CVE-2025-0001"}); err == nil || !strings.Contains(err.Error(), "EPSS request") {
 		t.Fatalf("nil context error = %v, want EPSS request error", err)
 	}
 

@@ -70,7 +70,7 @@ func TestCovGoLooseDirectoriesSortsCapsAndExcludesModules(t *testing.T) {
 		filepath.Join(root, "zz"):               {},
 		filepath.Join(root, "module", "inside"): {},
 	}
-	for index := 0; index < maxLooseGoDirectories+5; index++ {
+	for index := range maxLooseGoDirectories + 5 {
 		directories[filepath.Join(root, fmt.Sprintf("dir%02d", index))] = struct{}{}
 	}
 	got := looseDirectories(root, []string{module}, directories)

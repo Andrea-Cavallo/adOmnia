@@ -1,6 +1,7 @@
 package oassync
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"io"
@@ -10,6 +11,9 @@ import (
 	"testing"
 	"testing/iotest"
 )
+
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
 
 type covCoreTrackingBody struct {
 	reader io.Reader
@@ -38,7 +42,7 @@ func covCoreHTTPResponse(request *http.Request, status int, content string) *htt
 }
 
 func TestCovCoreFetchURLValidatesOptionsBeforeTransport(t *testing.T) {
-	if _, err := FetchURL(nil, Source{}, FetchOptions{}); err == nil || !strings.Contains(err.Error(), "context is nil") {
+	if _, err := FetchURL(nilContext, Source{}, FetchOptions{}); err == nil || !strings.Contains(err.Error(), "context is nil") {
 		t.Fatalf("nil context error = %v", err)
 	}
 	tests := []struct {

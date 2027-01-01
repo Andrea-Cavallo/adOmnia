@@ -254,7 +254,7 @@ func TestCorruptRecordsAndActivityRetention(t *testing.T) {
 		session := f.session(writer("A"))
 		agentID := session.Agents[0].ID
 		must[Running](f)(f.manager.StartAgent(session.ID, agentID, 0, 0, 0))
-		for i := 0; i < maxActivities+5; i++ {
+		for i := range maxActivities + 5 {
 			_, err := f.manager.Record(ReportedActivity{
 				Agent: session.ID + "." + agentID,
 				ID:    fmt.Sprintf("%03d", i),

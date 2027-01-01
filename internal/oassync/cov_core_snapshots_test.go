@@ -86,7 +86,7 @@ func TestCovCoreListPinnedSnapshotsSkipsDirectoriesAndExcessDepth(t *testing.T) 
 		}
 	}
 	deep := root
-	for i := 0; i < maxSnapshotScanDepth; i++ {
+	for i := range maxSnapshotScanDepth {
 		deep = filepath.Join(deep, "d"+strconv.Itoa(i))
 	}
 	if err := WriteLastAppliedSpec(deep, content); err != nil {

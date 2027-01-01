@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 // roundTripFunc adapts a function to http.RoundTripper so tests can supply a
 // hermetic transport that never touches the network.
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -269,7 +272,7 @@ func TestHTTPSenderNilGuards(t *testing.T) {
 
 	t.Run("nil context", func(t *testing.T) {
 		sender := NewHTTPSender(&http.Client{Transport: noDialTransport(t)})
-		if _, err := sender.Send(nil, HTTPRequest{}); err == nil || !strings.Contains(err.Error(), "MCP HTTP context is nil") {
+		if _, err := sender.Send(nilContext, HTTPRequest{}); err == nil || !strings.Contains(err.Error(), "MCP HTTP context is nil") {
 			t.Fatalf("error = %v", err)
 		}
 	})

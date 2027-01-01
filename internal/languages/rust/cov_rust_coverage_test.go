@@ -41,7 +41,7 @@ func TestCovRustConvertLCOVStatementsAtLeastTheLineCount(t *testing.T) {
 func TestCovRustConvertLCOVCapsTheFileCount(t *testing.T) {
 	root := t.TempDir()
 	var build strings.Builder
-	for i := 0; i < maxCoverageFiles+1; i++ {
+	for i := range maxCoverageFiles + 1 {
 		build.WriteString("SF:")
 		build.WriteString(filepath.Join(root, "f"+strconv.Itoa(i)+".rs"))
 		build.WriteString("\nDA:1,1\nend_of_record\n")

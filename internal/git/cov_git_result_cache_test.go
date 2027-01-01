@@ -128,7 +128,7 @@ func TestCovGitRepositoryCacheExpirationAndBound(t *testing.T) {
 	}
 
 	var bounded repositoryCache
-	for i := 0; i < maxCachedRepositories; i++ {
+	for i := range maxCachedRepositories {
 		bounded.storeState("key-"+strconv.Itoa(i), cachedRepository{head: "head"})
 	}
 	if len(bounded.states) != maxCachedRepositories {

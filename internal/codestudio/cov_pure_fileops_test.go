@@ -537,7 +537,7 @@ func TestCovPureDeletePathKeepCallback(t *testing.T) {
 func TestCovPureDeletePathKeepCap(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{}
-	for i := 0; i < maxDeleteHistoryFiles+50; i++ {
+	for i := range maxDeleteHistoryFiles + 50 {
 		files[fmt.Sprintf("bulk/f%03d.txt", i)] = "content\n"
 	}
 	writeProjectFiles(t, root, files)

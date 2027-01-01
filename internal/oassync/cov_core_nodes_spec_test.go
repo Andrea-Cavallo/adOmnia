@@ -186,7 +186,7 @@ func TestCovCoreResolveRefObjectEnforcesHopCap(t *testing.T) {
 
 func covCoreRefChain(hops int) map[string]any {
 	chain := make(map[string]any, hops+1)
-	for i := 0; i < hops; i++ {
+	for i := range hops {
 		chain[strconv.Itoa(i)] = map[string]any{"$ref": "#/chain/" + strconv.Itoa(i+1)}
 	}
 	chain[strconv.Itoa(hops)] = map[string]any{"value": "done"}

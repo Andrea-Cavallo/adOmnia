@@ -1,6 +1,7 @@
 package connections
 
 import (
+	"context"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -10,6 +11,9 @@ import (
 	"sync/atomic"
 	"testing"
 )
+
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
 
 const covAIMixedModalityCatalog = `{"data":[
 	{"id":"text-model","architecture":{"output_modalities":["text"]}},
@@ -59,7 +63,7 @@ func TestCovAIParseCatalogNameArchitectureAndWeakToolEdges(t *testing.T) {
 func TestCovAIFetchModelsValidatesBeforeTransport(t *testing.T) {
 	calls := 0
 	client := covAINoDialClient(t, &calls)
-	if _, err := FetchModels(nil, client, CatalogQuery{}); err == nil || !strings.Contains(err.Error(), "context is required") {
+	if _, err := FetchModels(nilContext, client, CatalogQuery{}); err == nil || !strings.Contains(err.Error(), "context is required") {
 		t.Fatalf("nil context error = %v", err)
 	}
 	for _, tc := range []struct {

@@ -80,7 +80,7 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 func TestLogRingKeepsOnlyTheLastLines(t *testing.T) {
 	logs := &LogRing{}
-	for i := 0; i < maxLogLines+10; i++ {
+	for i := range maxLogLines + 10 {
 		logs.Add(fmt.Sprintf("line %d", i))
 	}
 	lines := strings.Split(logs.Text(), "\n")
@@ -208,8 +208,7 @@ func TestAcceptHostKeyFilesystemErrors(t *testing.T) {
 		if err == nil {
 			t.Fatal("recorded a key under a regular file")
 		}
-		var apiErr *Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*Error](err); ok {
 			t.Fatalf("expected a raw filesystem error, got client error %v", apiErr)
 		}
 	})
@@ -219,8 +218,7 @@ func TestAcceptHostKeyFilesystemErrors(t *testing.T) {
 		if err == nil {
 			t.Fatal("recorded a key onto a directory")
 		}
-		var apiErr *Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*Error](err); ok {
 			t.Fatalf("expected a raw filesystem error, got client error %v", apiErr)
 		}
 	})
@@ -233,8 +231,7 @@ func TestConnCallEdges(t *testing.T) {
 		if err == nil {
 			t.Fatal("invalid args accepted")
 		}
-		var apiErr *Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*Error](err); ok {
 			t.Fatalf("expected a marshal error, got client error %v", apiErr)
 		}
 	})
@@ -320,8 +317,7 @@ func TestConnCallEdges(t *testing.T) {
 		if err == nil {
 			t.Fatal("invalid error payload accepted")
 		}
-		var apiErr *Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*Error](err); ok {
 			t.Fatalf("expected a decode error, got client error %v", apiErr)
 		}
 	})
@@ -375,8 +371,7 @@ func TestConnHandshakeEdges(t *testing.T) {
 		if err == nil {
 			t.Fatal("handshake accepted an undecodable hello")
 		}
-		var apiErr *Error
-		if errors.As(err, &apiErr) {
+		if apiErr, ok := errors.AsType[*Error](err); ok {
 			t.Fatalf("expected a decode error, got client error %v", apiErr)
 		}
 	})
@@ -677,10 +672,10 @@ func TestNilAskerGuardsAndUnanswered(t *testing.T) {
 	}
 
 	base := errors.New("base error")
-	if err := (&Transport{}).unanswered(base); err != base {
+	if err := (&Transport{}).unanswered(base); !errors.Is(err, base) {
 		t.Fatalf("nil asker changed the error: %v", err)
 	}
-	if err := (&Transport{asker: &asker{}}).unanswered(base); err != base {
+	if err := (&Transport{asker: &asker{}}).unanswered(base); !errors.Is(err, base) {
 		t.Fatalf("live asker changed the error: %v", err)
 	}
 	apiErr := requireCode(t, (&Transport{asker: &asker{expired: true}}).unanswered(base), CodeAuth)

@@ -1,6 +1,7 @@
 package java
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,8 @@ const (
 	fakeOutputEnv = "ADOMNIA_JAVA_FAKE_OUTPUT"
 	fakePomEnv    = "ADOMNIA_JAVA_FAKE_POM"
 	fakeExitEnv   = "ADOMNIA_JAVA_FAKE_EXIT"
+	// fakePomSizeEnv writes a pom.xml of that many bytes: Linux caps one environment string at 128 KiB.
+	fakePomSizeEnv = "ADOMNIA_JAVA_FAKE_POM_SIZE"
 )
 
 func TestMain(m *testing.M) {
@@ -35,6 +38,12 @@ func runFakeTool() int {
 	fmt.Print(os.Getenv(fakeOutputEnv))
 	if pom := os.Getenv(fakePomEnv); pom != "" {
 		if err := os.WriteFile("pom.xml", []byte(pom), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 3
+		}
+	}
+	if size, err := strconv.Atoi(os.Getenv(fakePomSizeEnv)); err == nil && size > 0 {
+		if err := os.WriteFile("pom.xml", bytes.Repeat([]byte("x"), size), 0o600); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 3
 		}

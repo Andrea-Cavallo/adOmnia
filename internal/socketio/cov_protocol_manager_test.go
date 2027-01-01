@@ -10,6 +10,9 @@ import (
 	"time"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 func TestCovProtocolNormalizeConnectRequestDefaultsAndClones(t *testing.T) {
 	query := url.Values{"room": {"one", "two"}}
 	events := []string{"alpha", "beta"}
@@ -203,14 +206,14 @@ func TestCovProtocolConnectAfterShutdownAndNilShutdownContext(t *testing.T) {
 	if err := manager.Connect(t.Context(), "closed", ConnectRequest{URL: "http://localhost"}, Callbacks{}); !errors.Is(err, ErrManagerClosed) {
 		t.Fatalf("Connect after Shutdown error = %v; want ErrManagerClosed", err)
 	}
-	if err := manager.Shutdown(nil); err == nil {
+	if err := manager.Shutdown(nilContext); err == nil {
 		t.Fatal("Shutdown accepted a nil context")
 	}
 }
 
 func TestCovProtocolEmitValidation(t *testing.T) {
 	manager := newTestManager(t, Config{})
-	if got := manager.Emit(nil, "missing", EmitMessage{}); got.OK || got.Error != "nil emit context" {
+	if got := manager.Emit(nilContext, "missing", EmitMessage{}); got.OK || got.Error != "nil emit context" {
 		t.Fatalf("Emit with nil context = %+v", got)
 	}
 	if got := manager.Emit(t.Context(), "missing", EmitMessage{}); got.OK || got.Error != "Socket.IO is not connected" {

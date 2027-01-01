@@ -47,7 +47,7 @@ func TestCovProtocolServerHandlerRequestValidation(t *testing.T) {
 			}
 		})
 	}
-	if err := ts.server.Shutdown(nil); err == nil {
+	if err := ts.server.Shutdown(nilContext); err == nil {
 		t.Fatal("Server.Shutdown accepted a nil context")
 	}
 }

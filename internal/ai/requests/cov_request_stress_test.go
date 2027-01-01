@@ -11,7 +11,7 @@ import (
 
 func TestCovRequestStressValidatesContextAndRunner(t *testing.T) {
 	cfg := StressConfig{Runs: 1, Concurrency: 1}
-	if _, err := (&Runner{}).Stress(nil, SavedRequest{}, ResolutionScope{}, cfg, nil); err == nil || !strings.Contains(err.Error(), "stress context is required") {
+	if _, err := (&Runner{}).Stress(nilContext, SavedRequest{}, ResolutionScope{}, cfg, nil); err == nil || !strings.Contains(err.Error(), "stress context is required") {
 		t.Fatalf("nil context error = %v", err)
 	}
 	var runner *Runner

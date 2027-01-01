@@ -71,9 +71,10 @@ func runFakeMCPServer(mode string) int {
 			response = fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"result":{"tools":%s}}`, request.ID, tools)
 		case request.Method == "tools/call":
 			result := `{"isError":false,"content":[]}`
-			if mode == "viewerror" {
+			switch mode {
+			case "viewerror":
 				result = `{"isError":true}`
-			} else if mode == "viewerrortext" {
+			case "viewerrortext":
 				result = `{"isError":true,"content":[{"text":"the view is broken"}]}`
 			}
 			response = fmt.Sprintf(`{"jsonrpc":"2.0","id":%v,"result":%s}`, request.ID, result)

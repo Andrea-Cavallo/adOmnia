@@ -495,38 +495,99 @@ func waitForHandshakeWaiter(t *testing.T, client *Client, key string, baseline u
 	}
 }
 
+// waiterRequest is a tools/list call asking for one protocol revision.
+func waiterRequest(version string) HTTPRequest {
+	req := runtimeRequest("http://example.test/mcp", methodToolsList)
+	req.MCPProtocolVersion = version
+	return req
+}
+
+// parseWaiterRequest reads the JSON-RPC id, method and params a fake sender received.
+func parseWaiterRequest(req HTTPRequest) (json.RawMessage, string, map[string]any, error) {
+	var message struct {
+		ID     json.RawMessage `json:"id"`
+		Method string          `json:"method"`
+		Params map[string]any  `json:"params"`
+	}
+	if err := json.Unmarshal([]byte(req.Body), &message); err != nil {
+		return nil, "", nil, err
+	}
+	return message.ID, message.Method, message.Params, nil
+}
+
 // TestClientSessionWaiterSharesLeaderOutcome covers the single-flight handshake
 // waiter branches: shared failure, revision mismatch retry and cancellation.
 func TestClientSessionWaiterSharesLeaderOutcome(t *testing.T) {
-	newRequest := func(version string) HTTPRequest {
-		req := runtimeRequest("http://example.test/mcp", methodToolsList)
-		req.MCPProtocolVersion = version
-		return req
-	}
-	parse := func(req HTTPRequest) (json.RawMessage, string, map[string]any, error) {
-		var message struct {
-			ID     json.RawMessage `json:"id"`
-			Method string          `json:"method"`
-			Params map[string]any  `json:"params"`
-		}
-		if err := json.Unmarshal([]byte(req.Body), &message); err != nil {
-			return nil, "", nil, err
-		}
-		return message.ID, message.Method, message.Params, nil
-	}
+	t.Run("same revision shares the leader failure", waiterSharesLeaderFailure)
+	t.Run("different revision retries as leader", waiterRetriesOnOtherRevision)
+	t.Run("waiter context cancellation", waiterHonorsCancellation)
+}
 
-	t.Run("same revision shares the leader failure", func(t *testing.T) {
-		var initializeCalls atomic.Int32
-		started := make(chan struct{})
-		release := make(chan struct{})
-		sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
-			_, method, _, err := parse(req)
-			if err != nil {
-				return HTTPResponse{}, err
+func waiterSharesLeaderFailure(t *testing.T) {
+	var initializeCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
+		_, method, _, err := parseWaiterRequest(req)
+		if err != nil {
+			return HTTPResponse{}, err
+		}
+		if method != "initialize" {
+			return HTTPResponse{}, fmt.Errorf("unexpected method %q", method)
+		}
+		if initializeCalls.Add(1) == 1 {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return HTTPResponse{}, ctx.Err()
 			}
-			if method != "initialize" {
-				return HTTPResponse{}, fmt.Errorf("unexpected method %q", method)
-			}
+		}
+		return HTTPResponse{}, errors.New("leader handshake failed")
+	})
+	client := NewClient(sender)
+	t.Cleanup(func() { _ = client.Close() })
+	req := waiterRequest(latestSessionProtocolVersion)
+
+	leaderDone := make(chan error, 1)
+	go func() { _, err := client.Call(context.Background(), req); leaderDone <- err }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader initialize did not start")
+	}
+	key, err := endpointKey(req)
+	if err != nil {
+		t.Fatalf("endpointKey: %v", err)
+	}
+	baseline := handshakeBaseline(t, client, key)
+	waiterDone := make(chan error, 1)
+	go func() { _, err := client.Call(context.Background(), req); waiterDone <- err }()
+	waitForHandshakeWaiter(t, client, key, baseline)
+	close(release)
+
+	if err := <-leaderDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
+		t.Fatalf("leader error = %v", err)
+	}
+	if err := <-waiterDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
+		t.Fatalf("waiter error = %v, want the shared leader failure", err)
+	}
+	if got := initializeCalls.Load(); got != 1 {
+		t.Fatalf("initialize ran %d times, want one shared flight", got)
+	}
+}
+
+func waiterRetriesOnOtherRevision(t *testing.T) {
+	var initializeCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
+		id, method, _, err := parseWaiterRequest(req)
+		if err != nil {
+			return HTTPResponse{}, err
+		}
+		switch method {
+		case "initialize":
 			if initializeCalls.Add(1) == 1 {
 				close(started)
 				select {
@@ -534,164 +595,110 @@ func TestClientSessionWaiterSharesLeaderOutcome(t *testing.T) {
 				case <-ctx.Done():
 					return HTTPResponse{}, ctx.Err()
 				}
+				return HTTPResponse{}, errors.New("leader handshake failed")
 			}
-			return HTTPResponse{}, errors.New("leader handshake failed")
-		})
-		client := NewClient(sender)
-		t.Cleanup(func() { _ = client.Close() })
-		req := newRequest(latestSessionProtocolVersion)
-
-		leaderDone := make(chan error, 1)
-		go func() { _, err := client.Call(context.Background(), req); leaderDone <- err }()
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("leader initialize did not start")
-		}
-		key, err := endpointKey(req)
-		if err != nil {
-			t.Fatalf("endpointKey: %v", err)
-		}
-		baseline := handshakeBaseline(t, client, key)
-		waiterDone := make(chan error, 1)
-		go func() { _, err := client.Call(context.Background(), req); waiterDone <- err }()
-		waitForHandshakeWaiter(t, client, key, baseline)
-		close(release)
-
-		if err := <-leaderDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
-			t.Fatalf("leader error = %v", err)
-		}
-		if err := <-waiterDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
-			t.Fatalf("waiter error = %v, want the shared leader failure", err)
-		}
-		if got := initializeCalls.Load(); got != 1 {
-			t.Fatalf("initialize ran %d times, want one shared flight", got)
+			// The waiter requested latestSessionProtocolVersion, which
+			// initializeAcceptedWithID echoes back as the negotiated revision.
+			return initializeAcceptedWithID(id, "session-2")
+		case "notifications/initialized":
+			return HTTPResponse{StatusCode: 202, Status: "202 Accepted", Headers: []KeyValue{}}, nil
+		default:
+			return jsonHandshakeResponse(id, 200, "200 OK", fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}`, id)), nil
 		}
 	})
+	client := NewClient(sender)
+	t.Cleanup(func() { _ = client.Close() })
 
-	t.Run("different revision retries as leader", func(t *testing.T) {
-		var initializeCalls atomic.Int32
-		started := make(chan struct{})
-		release := make(chan struct{})
-		sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
-			id, method, _, err := parse(req)
-			if err != nil {
-				return HTTPResponse{}, err
-			}
-			switch method {
-			case "initialize":
-				if initializeCalls.Add(1) == 1 {
-					close(started)
-					select {
-					case <-release:
-					case <-ctx.Done():
-						return HTTPResponse{}, ctx.Err()
-					}
-					return HTTPResponse{}, errors.New("leader handshake failed")
-				}
-				// The waiter requested latestSessionProtocolVersion, which
-				// initializeAcceptedWithID echoes back as the negotiated revision.
-				return initializeAcceptedWithID(id, "session-2")
-			case "notifications/initialized":
-				return HTTPResponse{StatusCode: 202, Status: "202 Accepted", Headers: []KeyValue{}}, nil
-			default:
-				return jsonHandshakeResponse(id, 200, "200 OK", fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}`, id)), nil
-			}
-		})
-		client := NewClient(sender)
-		t.Cleanup(func() { _ = client.Close() })
+	leaderReq := waiterRequest("2025-06-18")
+	waiterReq := waiterRequest(latestSessionProtocolVersion)
+	leaderDone := make(chan error, 1)
+	go func() { _, err := client.Call(context.Background(), leaderReq); leaderDone <- err }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader initialize did not start")
+	}
+	key, err := endpointKey(leaderReq)
+	if err != nil {
+		t.Fatalf("endpointKey: %v", err)
+	}
+	if waiterKey, keyErr := endpointKey(waiterReq); keyErr != nil || waiterKey != key {
+		t.Fatalf("waiter endpoint key = %q, %v; want the leader key %q so both calls share the flight", waiterKey, keyErr, key)
+	}
+	baseline := handshakeBaseline(t, client, key)
+	waiterDone := make(chan error, 1)
+	go func() { _, err := client.Call(context.Background(), waiterReq); waiterDone <- err }()
+	waitForHandshakeWaiter(t, client, key, baseline)
+	close(release)
 
-		leaderReq := newRequest("2025-06-18")
-		waiterReq := newRequest(latestSessionProtocolVersion)
-		leaderDone := make(chan error, 1)
-		go func() { _, err := client.Call(context.Background(), leaderReq); leaderDone <- err }()
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("leader initialize did not start")
-		}
-		key, err := endpointKey(leaderReq)
+	if err := <-leaderDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
+		t.Fatalf("leader error = %v", err)
+	}
+	if err := <-waiterDone; err != nil {
+		t.Fatalf("waiter error = %v, want a successful retry", err)
+	}
+	if got := initializeCalls.Load(); got != 2 {
+		t.Fatalf("initialize ran %d times, want 2", got)
+	}
+}
+
+func waiterHonorsCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startedOnce sync.Once
+	sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
+		id, method, _, err := parseWaiterRequest(req)
 		if err != nil {
-			t.Fatalf("endpointKey: %v", err)
+			return HTTPResponse{}, err
 		}
-		if waiterKey, keyErr := endpointKey(waiterReq); keyErr != nil || waiterKey != key {
-			t.Fatalf("waiter endpoint key = %q, %v; want the leader key %q so both calls share the flight", waiterKey, keyErr, key)
-		}
-		baseline := handshakeBaseline(t, client, key)
-		waiterDone := make(chan error, 1)
-		go func() { _, err := client.Call(context.Background(), waiterReq); waiterDone <- err }()
-		waitForHandshakeWaiter(t, client, key, baseline)
-		close(release)
-
-		if err := <-leaderDone; err == nil || !strings.Contains(err.Error(), "leader handshake failed") {
-			t.Fatalf("leader error = %v", err)
-		}
-		if err := <-waiterDone; err != nil {
-			t.Fatalf("waiter error = %v, want a successful retry", err)
-		}
-		if got := initializeCalls.Load(); got != 2 {
-			t.Fatalf("initialize ran %d times, want 2", got)
+		switch method {
+		case "initialize":
+			startedOnce.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return HTTPResponse{}, ctx.Err()
+			}
+			return initializeAccepted(id)
+		case "notifications/initialized":
+			return HTTPResponse{StatusCode: 202, Status: "202 Accepted", Headers: []KeyValue{}}, nil
+		default:
+			return jsonHandshakeResponse(id, 200, "200 OK", fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}`, id)), nil
 		}
 	})
+	client := NewClient(sender)
+	t.Cleanup(func() { _ = client.Close() })
+	req := waiterRequest(latestSessionProtocolVersion)
 
-	t.Run("waiter context cancellation", func(t *testing.T) {
-		started := make(chan struct{})
-		release := make(chan struct{})
-		var startedOnce sync.Once
-		sender := SenderFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
-			id, method, _, err := parse(req)
-			if err != nil {
-				return HTTPResponse{}, err
-			}
-			switch method {
-			case "initialize":
-				startedOnce.Do(func() { close(started) })
-				select {
-				case <-release:
-				case <-ctx.Done():
-					return HTTPResponse{}, ctx.Err()
-				}
-				return initializeAccepted(id)
-			case "notifications/initialized":
-				return HTTPResponse{StatusCode: 202, Status: "202 Accepted", Headers: []KeyValue{}}, nil
-			default:
-				return jsonHandshakeResponse(id, 200, "200 OK", fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"tools":[]}}`, id)), nil
-			}
-		})
-		client := NewClient(sender)
-		t.Cleanup(func() { _ = client.Close() })
-		req := newRequest(latestSessionProtocolVersion)
-
-		leaderDone := make(chan error, 1)
-		go func() { _, err := client.Call(context.Background(), req); leaderDone <- err }()
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("leader initialize did not start")
+	leaderDone := make(chan error, 1)
+	go func() { _, err := client.Call(context.Background(), req); leaderDone <- err }()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leader initialize did not start")
+	}
+	key, err := endpointKey(req)
+	if err != nil {
+		t.Fatalf("endpointKey: %v", err)
+	}
+	baseline := handshakeBaseline(t, client, key)
+	ctx, cancel := context.WithCancel(context.Background())
+	waiterDone := make(chan error, 1)
+	go func() { _, err := client.Call(ctx, req); waiterDone <- err }()
+	waitForHandshakeWaiter(t, client, key, baseline)
+	cancel()
+	select {
+	case err := <-waiterDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiter error = %v, want context.Canceled", err)
 		}
-		key, err := endpointKey(req)
-		if err != nil {
-			t.Fatalf("endpointKey: %v", err)
-		}
-		baseline := handshakeBaseline(t, client, key)
-		ctx, cancel := context.WithCancel(context.Background())
-		waiterDone := make(chan error, 1)
-		go func() { _, err := client.Call(ctx, req); waiterDone <- err }()
-		waitForHandshakeWaiter(t, client, key, baseline)
-		cancel()
-		select {
-		case err := <-waiterDone:
-			if !errors.Is(err, context.Canceled) {
-				t.Fatalf("waiter error = %v, want context.Canceled", err)
-			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("waiter did not return after cancellation")
-		}
-		close(release)
-		if err := <-leaderDone; err != nil {
-			t.Fatalf("leader error = %v", err)
-		}
-	})
+	case <-time.After(2 * time.Second):
+		t.Fatal("waiter did not return after cancellation")
+	}
+	close(release)
+	if err := <-leaderDone; err != nil {
+		t.Fatalf("leader error = %v", err)
+	}
 }
 
 func TestClientEnsureSessionGuards(t *testing.T) {

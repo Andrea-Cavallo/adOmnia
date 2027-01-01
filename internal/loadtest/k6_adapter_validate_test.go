@@ -10,8 +10,6 @@ import (
 	k6 "github.com/Andrea-Cavallo/adOmnia/internal/loadtest/k6"
 )
 
-func k6FloatPtr(v float64) *float64 { return &v }
-
 func TestK6ExecutorValidationMatrix(t *testing.T) {
 	for _, test := range []struct {
 		name     string
@@ -48,9 +46,9 @@ func TestK6ExecutorValidationMatrix(t *testing.T) {
 		{name: "VU stage unmeasured", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 1, TargetVUs: 1, Unmeasured: true}}}, wantErr: "stage 1: unmeasured stages"},
 		{name: "VU stage zero duration", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{TargetVUs: 1}}}, wantErr: "stage 1: duration must be positive"},
 		{name: "VU stage NaN duration", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: math.NaN(), TargetVUs: 1}}}, wantErr: "stage 1: duration must be positive"},
-		{name: "VU stage negative ramp", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: k6FloatPtr(-1)}}}, wantErr: "stage 1: the ramp must fit inside the stage"},
-		{name: "VU stage ramp longer than the stage", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: k6FloatPtr(3)}}}, wantErr: "stage 1: the ramp must fit inside the stage"},
-		{name: "VU stage partial ramp", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: k6FloatPtr(1)}}}, wantErr: "stage 1: only a ramp spanning the whole stage"},
+		{name: "VU stage negative ramp", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: new(float64(-1))}}}, wantErr: "stage 1: the ramp must fit inside the stage"},
+		{name: "VU stage ramp longer than the stage", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: new(float64(3))}}}, wantErr: "stage 1: the ramp must fit inside the stage"},
+		{name: "VU stage partial ramp", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 1, RampS: new(float64(1))}}}, wantErr: "stage 1: only a ramp spanning the whole stage"},
 		{name: "VU stage negative target", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 1, TargetVUs: -1}}}, wantErr: "stage 1: target VUs must be between 0 and"},
 		{name: "VU stage target above the cap", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 1, TargetVUs: MaxVUs + 1}}}, wantErr: "stage 1: target VUs must be between 0 and"},
 		{name: "VU stage duration above the cap", workload: Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: MaxDurationS + 1, TargetVUs: 1}}}, wantErr: "stage 1: duration must be positive"},
@@ -75,7 +73,7 @@ func TestK6ExecutorValidShapes(t *testing.T) {
 		}
 	})
 	t.Run("full-stage ramp maps to ramping VUs", func(t *testing.T) {
-		executor, err := k6Executor(Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 4, RampS: k6FloatPtr(2)}}})
+		executor, err := k6Executor(Workload{Executor: ExecutorVUs, Stages: []Stage{{DurationS: 2, TargetVUs: 4, RampS: new(float64(2))}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,10 +112,10 @@ func TestK6StageAndDurationHelpers(t *testing.T) {
 			wantErr    string
 		}{
 			{name: "plain stage", duration: 2},
-			{name: "full ramp", duration: 2, ramp: k6FloatPtr(2)},
-			{name: "partial ramp", duration: 2, ramp: k6FloatPtr(1), wantErr: "only a ramp spanning the whole stage"},
-			{name: "ramp beyond the stage", duration: 2, ramp: k6FloatPtr(3), wantErr: "the ramp must fit inside the stage"},
-			{name: "negative ramp", duration: 2, ramp: k6FloatPtr(-1), wantErr: "the ramp must fit inside the stage"},
+			{name: "full ramp", duration: 2, ramp: new(float64(2))},
+			{name: "partial ramp", duration: 2, ramp: new(float64(1)), wantErr: "only a ramp spanning the whole stage"},
+			{name: "ramp beyond the stage", duration: 2, ramp: new(float64(3)), wantErr: "the ramp must fit inside the stage"},
+			{name: "negative ramp", duration: 2, ramp: new(float64(-1)), wantErr: "the ramp must fit inside the stage"},
 			{name: "zero duration", duration: 0, wantErr: "duration must be positive"},
 			{name: "negative duration", duration: -1, wantErr: "duration must be positive"},
 			{name: "NaN duration", duration: math.NaN(), wantErr: "duration must be positive"},
@@ -253,7 +251,7 @@ func TestK6ThresholdValidationMatrix(t *testing.T) {
 		{name: "NaN p95", gates: &Gates{MaxP95Ms: math.NaN()}, wantErr: "p95 gate is outside the supported range"},
 		{name: "negative error rate", gates: &Gates{MaxErrorPct: &negative}, wantErr: "error-rate gate must be between 0 and 100 percent"},
 		{name: "error rate above 100", gates: &Gates{MaxErrorPct: &over}, wantErr: "error-rate gate must be between 0 and 100 percent"},
-		{name: "NaN error rate", gates: &Gates{MaxErrorPct: k6FloatPtr(math.NaN())}, wantErr: "error-rate gate must be between 0 and 100 percent"},
+		{name: "NaN error rate", gates: &Gates{MaxErrorPct: new(math.NaN())}, wantErr: "error-rate gate must be between 0 and 100 percent"},
 		{name: "negative throughput", gates: &Gates{MinRPS: -1}, wantErr: "throughput gate is outside the supported range"},
 		{name: "NaN throughput", gates: &Gates{MinRPS: math.NaN()}, wantErr: "throughput gate is outside the supported range"},
 	} {

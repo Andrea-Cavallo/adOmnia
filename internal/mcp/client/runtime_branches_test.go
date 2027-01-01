@@ -95,7 +95,7 @@ func TestClientNilGuards(t *testing.T) {
 	t.Run("nil context", func(t *testing.T) {
 		client := NewClient(statelessResultSender(t))
 		t.Cleanup(func() { _ = client.Close() })
-		_, err := client.Call(nil, statelessRequest("http://example.test/mcp"))
+		_, err := client.Call(nilContext, statelessRequest("http://example.test/mcp"))
 		if err == nil || !strings.Contains(err.Error(), "MCP call context is nil") {
 			t.Fatalf("error = %v", err)
 		}

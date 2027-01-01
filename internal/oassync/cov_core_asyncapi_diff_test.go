@@ -228,7 +228,7 @@ func TestCovCoreResolveAsyncAPIReferenceEnforcesHopCap(t *testing.T) {
 func covCoreAsyncAPIRefChain(hops int) string {
 	var doc strings.Builder
 	doc.WriteString("refs:\n")
-	for i := 0; i < hops; i++ {
+	for i := range hops {
 		doc.WriteString("  r")
 		doc.WriteString(strconv.Itoa(i))
 		doc.WriteString(":\n    $ref: '#/refs/r")

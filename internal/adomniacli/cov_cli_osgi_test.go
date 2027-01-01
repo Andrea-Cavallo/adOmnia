@@ -159,7 +159,7 @@ func TestCovCLIOsgiTruncateImpactCopiesAndCapsEveryList(t *testing.T) {
 func TestCovCLIOsgiBundleCapsLargeImpactAndGraph(t *testing.T) {
 	root := t.TempDir()
 	writeMCPBundle(t, root, "com.acme.core", "Manifest-Version: 1.0\nBundle-SymbolicName: com.acme.core\nBundle-Version: 1.0.0\n", nil)
-	for index := 0; index < mcpMaxDetailItems+2; index++ {
+	for index := range mcpMaxDetailItems + 2 {
 		name := fmt.Sprintf("com.acme.consumer%02d", index)
 		manifest := fmt.Sprintf("Manifest-Version: 1.0\nBundle-SymbolicName: %s\nBundle-Version: 1.0.0\nRequire-Bundle: com.acme.core\n", name)
 		writeMCPBundle(t, root, name, manifest, nil)

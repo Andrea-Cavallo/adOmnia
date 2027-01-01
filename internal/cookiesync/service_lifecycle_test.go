@@ -199,20 +199,20 @@ func TestFormatPairingCodeValidatesInput(t *testing.T) {
 
 func TestNilContextBehavesLikeBackground(t *testing.T) {
 	service := NewService(Dependencies{Store: &fakeStore{token: testPairingToken}})
-	if status := service.Status(nil); status.Error != "" {
+	if status := service.Status(nilContext); status.Error != "" {
 		t.Fatalf("Status(nil) = %+v", status)
 	}
-	started := service.Start(nil, Config{Port: freeLoopbackPort(t), Domains: []string{"example.com"}})
+	started := service.Start(nilContext, Config{Port: freeLoopbackPort(t), Domains: []string{"example.com"}})
 	if started.Error != "" || !started.Running {
 		t.Fatalf("Start(nil) = %+v", started)
 	}
-	if revoked := service.RevokePairing(nil); revoked.Error != "" {
+	if revoked := service.RevokePairing(nilContext); revoked.Error != "" {
 		t.Fatalf("RevokePairing(nil) = %+v", revoked)
 	}
-	if stopped := service.Stop(nil); stopped.Error != "" || stopped.Running {
+	if stopped := service.Stop(nilContext); stopped.Error != "" || stopped.Running {
 		t.Fatalf("Stop(nil) = %+v", stopped)
 	}
-	if err := service.Close(nil); err != nil {
+	if err := service.Close(nilContext); err != nil {
 		t.Fatalf("Close(nil) = %v", err)
 	}
 }
@@ -267,7 +267,7 @@ func TestStatusChangesArePublishedToTheEmitter(t *testing.T) {
 
 func TestLogKeepsOnlyTheNewestEntries(t *testing.T) {
 	service := NewService(Dependencies{Store: &fakeStore{token: testPairingToken}})
-	for index := 0; index < maxLogEntries+10; index++ {
+	for index := range maxLogEntries + 10 {
 		service.record(LogEntry{Timestamp: int64(index), Message: fmt.Sprintf("entry-%d", index)})
 	}
 	status := service.Status(t.Context())

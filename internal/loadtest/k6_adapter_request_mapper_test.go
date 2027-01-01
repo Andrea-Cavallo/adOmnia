@@ -323,8 +323,8 @@ func TestK6RequestMapperExecFields(t *testing.T) {
 			request      httpexec.HTTPExecRequest
 			wantRedirect *int
 		}{
-			{name: "not following", request: httpexec.HTTPExecRequest{URL: "https://api.test/x"}, wantRedirect: intPtr(0)},
-			{name: "following with a limit", request: httpexec.HTTPExecRequest{URL: "https://api.test/x", FollowRedirects: true, MaxRedirects: 3}, wantRedirect: intPtr(3)},
+			{name: "not following", request: httpexec.HTTPExecRequest{URL: "https://api.test/x"}, wantRedirect: new(0)},
+			{name: "following with a limit", request: httpexec.HTTPExecRequest{URL: "https://api.test/x", FollowRedirects: true, MaxRedirects: 3}, wantRedirect: new(3)},
 			{name: "following without a limit", request: httpexec.HTTPExecRequest{URL: "https://api.test/x", FollowRedirects: true}, wantRedirect: nil},
 		} {
 			t.Run(test.name, func(t *testing.T) {
@@ -346,8 +346,6 @@ func TestK6RequestMapperExecFields(t *testing.T) {
 		}
 	})
 }
-
-func intPtr(v int) *int { return &v }
 
 func TestK6RequestMapperContractRejections(t *testing.T) {
 	t.Run("transport certificates and hosts map", func(t *testing.T) {

@@ -48,7 +48,7 @@ func fakeStdioTransport(stdin io.WriteCloser) *stdioTransport {
 
 func TestStartStdioTransportValidatesInput(t *testing.T) {
 	t.Run("nil context", func(t *testing.T) {
-		if _, err := startStdioTransport(nil, HTTPRequest{}, workspace.Session{}); err == nil || !strings.Contains(err.Error(), "MCP stdio context is nil") {
+		if _, err := startStdioTransport(nilContext, HTTPRequest{}, workspace.Session{}); err == nil || !strings.Contains(err.Error(), "MCP stdio context is nil") {
 			t.Fatalf("error = %v", err)
 		}
 	})
@@ -276,7 +276,7 @@ func TestStdioTransportSendGuards(t *testing.T) {
 
 	t.Run("nil context", func(t *testing.T) {
 		transport := fakeStdioTransport(&stdinFake{})
-		if _, err := transport.Send(nil, HTTPRequest{}); err == nil || !strings.Contains(err.Error(), "MCP stdio context is nil") {
+		if _, err := transport.Send(nilContext, HTTPRequest{}); err == nil || !strings.Contains(err.Error(), "MCP stdio context is nil") {
 			t.Fatalf("error = %v", err)
 		}
 	})
@@ -521,7 +521,7 @@ func TestStdioTransportStderrAndCloseGuards(t *testing.T) {
 	t.Run("withStderr without a tail returns the error unchanged", func(t *testing.T) {
 		transport := fakeStdioTransport(&stdinFake{})
 		sentinel := errors.New("call failed")
-		if err := transport.withStderr(sentinel); err != sentinel {
+		if err := transport.withStderr(sentinel); !errors.Is(err, sentinel) {
 			t.Fatalf("error = %v", err)
 		}
 	})

@@ -26,10 +26,6 @@ func covStoreWriteRecord(t *testing.T, workspaceID, providerID string, rec recor
 	covStoreWriteRawRecord(t, workspaceID, providerID, raw)
 }
 
-func covStoreBoolPointer(value bool) *bool {
-	return &value
-}
-
 func TestCovStoreProvidersAndListRecordsHandleCorruptRecords(t *testing.T) {
 	fakeKeyring(t)
 	store := openStore(t)
@@ -102,10 +98,10 @@ func TestCovStoreSaveProviderTrustDefaultsAndPreservation(t *testing.T) {
 		t.Error("a new command provider must default to untrusted")
 	}
 
-	if _, err := store.SaveProvider("default", map[string]any{"id": "private", "type": "env"}, covStoreBoolPointer(false)); err != nil {
+	if _, err := store.SaveProvider("default", map[string]any{"id": "private", "type": "env"}, new(false)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.SaveProvider("default", map[string]any{"id": "trusted-command", "type": "command", "command": []any{"pass"}}, covStoreBoolPointer(true)); err != nil {
+	if _, err := store.SaveProvider("default", map[string]any{"id": "trusted-command", "type": "command", "command": []any{"pass"}}, new(true)); err != nil {
 		t.Fatal(err)
 	}
 	if store.Trusted("default", secrets.Config{ID: "private"}) {
@@ -139,7 +135,7 @@ func TestCovStoreSaveProviderTrustDefaultsAndPreservation(t *testing.T) {
 		t.Errorf("provider save changed the keyring value to %q", got)
 	}
 
-	if _, err := store.SaveProvider("default", envRaw, covStoreBoolPointer(true)); err != nil {
+	if _, err := store.SaveProvider("default", envRaw, new(true)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.SaveProvider("default", envRaw, nil); err != nil {

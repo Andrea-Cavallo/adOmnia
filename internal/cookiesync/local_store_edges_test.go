@@ -12,6 +12,9 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 func TestCancelledContextRejectsEveryStoreOperation(t *testing.T) {
 	store, _ := newTestLocalStore(t)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -32,11 +35,11 @@ func TestCancelledContextRejectsEveryStoreOperation(t *testing.T) {
 
 func TestNilContextAndEmptyTokenAreHandled(t *testing.T) {
 	store, _ := newTestLocalStore(t)
-	preferences, err := store.LoadPreferences(nil)
+	preferences, err := store.LoadPreferences(nilContext)
 	if err != nil || preferences.Enabled || preferences.Port != 0 || len(preferences.Domains) != 0 {
 		t.Fatalf("LoadPreferences(nil) = %+v, %v", preferences, err)
 	}
-	token, err := store.LoadToken(nil)
+	token, err := store.LoadToken(nilContext)
 	if err != nil || token != "" {
 		t.Fatalf("LoadToken(nil) = %q, %v", token, err)
 	}

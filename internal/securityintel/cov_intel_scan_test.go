@@ -102,10 +102,10 @@ func TestCovIntelScanDegradesDiscoveryResolutionAndTruncation(t *testing.T) {
 		resolveErrors: map[string]error{badManifest: errors.New("resolve failed")},
 	}
 	discoveryFailure := &covIntelScanAdapter{ecosystem: EcosystemMaven, discoverErr: errors.New("discover failed")}
-	source := &covIntelRecordingSource{covIntelSource: covIntelSource{groups: map[string][]Advisory{
+	source := &covIntelRecordingSource{groups: map[string][]Advisory{
 		first.Key(): {{ID: "GO-first"}},
 		third.Key(): {{ID: "GO-third"}},
-	}}}
+	}}
 	engine := New([]EcosystemAdapter{adapter, discoveryFailure}, []Source{source}, nil, nil)
 	phases := []string{}
 	report, err := engine.Scan(context.Background(), ScanRequest{

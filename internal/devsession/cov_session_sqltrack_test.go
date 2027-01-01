@@ -103,7 +103,7 @@ func TestCovSessionTrackerFlushSkipsNonStatementsAndCapsPending(t *testing.T) {
 	if len(*recorded) != 0 {
 		t.Fatalf("non-statements were recorded: %+v", *recorded)
 	}
-	for i := 0; i < 1025; i++ {
+	for range 1025 {
 		tracker.push(pendingStatement{sql: "SELECT 1"})
 	}
 	if got := len(tracker.pending); got != 1024 {

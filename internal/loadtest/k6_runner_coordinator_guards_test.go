@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// nilContext is the nil context the guards under test must reject; a literal nil trips SA1012.
+var nilContext context.Context
+
 func TestK6CoordinatorStartPlanAndStartGuards(t *testing.T) {
 	t.Run("StartPlan runs and waits", func(t *testing.T) {
 		coordinator := NewK6Coordinator(nil)
@@ -32,7 +35,7 @@ func TestK6CoordinatorStartPlanAndStartGuards(t *testing.T) {
 	})
 	t.Run("nil context", func(t *testing.T) {
 		coordinator := NewK6Coordinator(nil)
-		if _, err := coordinator.StartScenario(nil, Scenario{}, FlowInput{}); err == nil || !strings.Contains(err.Error(), "needs a context") {
+		if _, err := coordinator.StartScenario(nilContext, Scenario{}, FlowInput{}); err == nil || !strings.Contains(err.Error(), "needs a context") {
 			t.Fatalf("error = %v", err)
 		}
 	})
@@ -154,7 +157,7 @@ func TestK6CoordinatorConfigureGuards(t *testing.T) {
 func TestK6CoordinatorWaitCloseAndStopGuards(t *testing.T) {
 	t.Run("wait guards", func(t *testing.T) {
 		coordinator := NewK6Coordinator(nil)
-		if _, err := coordinator.Wait(nil, "x"); err == nil || !strings.Contains(err.Error(), "wait needs a context") {
+		if _, err := coordinator.Wait(nilContext, "x"); err == nil || !strings.Contains(err.Error(), "wait needs a context") {
 			t.Fatalf("nil context error = %v", err)
 		}
 		if _, err := coordinator.Wait(t.Context(), "missing"); err == nil || !strings.Contains(err.Error(), `unknown k6 run "missing"`) {
@@ -186,7 +189,7 @@ func TestK6CoordinatorWaitCloseAndStopGuards(t *testing.T) {
 	})
 	t.Run("close guards", func(t *testing.T) {
 		coordinator := NewK6Coordinator(nil)
-		if err := coordinator.Close(nil, "x"); err == nil || !strings.Contains(err.Error(), "close needs a context") {
+		if err := coordinator.Close(nilContext, "x"); err == nil || !strings.Contains(err.Error(), "close needs a context") {
 			t.Fatalf("nil context error = %v", err)
 		}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -290,7 +293,7 @@ func TestK6CoordinatorRunningAndShutdownGuards(t *testing.T) {
 	})
 	t.Run("shutdown needs a context", func(t *testing.T) {
 		coordinator := NewK6Coordinator(nil)
-		if err := coordinator.Shutdown(nil); err == nil || !strings.Contains(err.Error(), "shutdown needs a context") {
+		if err := coordinator.Shutdown(nilContext); err == nil || !strings.Contains(err.Error(), "shutdown needs a context") {
 			t.Fatalf("error = %v", err)
 		}
 	})
