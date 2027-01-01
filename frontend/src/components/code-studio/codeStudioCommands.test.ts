@@ -135,6 +135,14 @@ describe('Code Studio command availability', () => {
     expect(commandChecked('code.inlayHints', ready)).toBe(false)
   })
 
+  it('shows the explanation card switch after Sticky Scopes', () => {
+    const appearance = CODE_STUDIO_COMMANDS.filter((command) => command.menu === 'view' && command.group === 'Appearance').map(({ label }) => label)
+    expect(appearance.slice(0, 2)).toEqual(['Sticky Scopes', 'Explanation Card'])
+    const prefs = { stickyScroll: false, fontLigatures: false, typeHints: false, autoSave: false, trimTrailingWhitespace: false }
+    expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: true } })).toBe(true)
+    expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: false } })).toBe(false)
+  })
+
   it('enables stepping only while paused and gives F8 back to the editor otherwise', () => {
     expect(commandAvailability('debug.stepOver', ready)).toMatch(/not paused/)
     expect(commandAvailability('debug.stepOver', { ...ready, debugState: 'stopped' })).toBe(true)

@@ -823,7 +823,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
     maximized: codeStudioMaximized,
     zen,
     editorPrefs: {
-      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, fontLigatures: lsp.preferences.fontLigatures,
+      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, explainCard: lsp.preferences.explainCard, fontLigatures: lsp.preferences.fontLigatures,
       typeHints: lsp.preferences.typeHints, autoSave: lsp.preferences.autoSave, trimTrailingWhitespace: lsp.preferences.trimTrailingWhitespace,
     },
     projectOpen: store.layout.projectOpen,

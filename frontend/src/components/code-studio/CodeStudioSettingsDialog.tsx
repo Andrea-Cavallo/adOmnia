@@ -45,6 +45,7 @@ const SETTINGS: Setting[] = [
   { section: 'Editor', label: 'Font size', hint: 'Editor font size; Ctrl+= / Ctrl+- also zoom.', kind: 'fontSize' },
   { section: 'Editor', label: 'Font ligatures', hint: 'Combine operators such as := and != into ligatures.', kind: 'toggle', pref: 'fontLigatures' },
   { section: 'Editor', label: 'Sticky scroll', hint: 'Keep function and block headers at the top while scrolling.', kind: 'toggle', pref: 'stickyScroll' },
+  { section: 'Editor', label: 'Explanation card', hint: 'Show what the function at the caret does, who calls it and its history. AI runs only when you press Explain.', kind: 'toggle', pref: 'explainCard' },
   { section: 'Editor', label: 'Inline diagnostics', hint: 'Show errors beside the code (Error Lens).', kind: 'toggle', pref: 'inlineDiagnostics' },
   { section: 'Editor', label: 'Inline warnings', hint: 'Include warnings in inline diagnostics.', kind: 'toggle', pref: 'inlineDiagnosticWarnings' },
   { section: 'Editor', label: 'Inline information', hint: 'Include information messages in inline diagnostics.', kind: 'toggle', pref: 'inlineDiagnosticInfo' },

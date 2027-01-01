@@ -21,6 +21,7 @@ import { coverageForDocument } from './codeStudioCoverage'
 import { CodeStudioMarkdownDocument, isMarkdownDocument } from './CodeStudioMarkdownView'
 import { CodeStudioImageView, isImageDocument } from './CodeStudioImageView'
 import { CodeStudioLargeFileView } from './CodeStudioLargeFileView'
+import { loadDocsOpen, saveDocsOpen } from '@/lib/code-studio/docsPreference'
 import { isLargeTextDocument } from '@/lib/code-studio/largeFile'
 import { CodeStudioCertificateDocument } from './CodeStudioCertificateView'
 import { isCertificateDocument } from '@/lib/code-studio/certificateDocument'
@@ -32,7 +33,6 @@ import { CodeStudioEditorEmpty } from './CodeStudioEditorEmpty'
 import { selectSessionPreview, useLivePreviewStore } from '@/stores/livePreview'
 
 const ContextDocs = lazy(() => import('./ContextDocs'))
-const docsKey = 'adomnia.codeStudio.contextDocs'
 
 interface CodeStudioEditorProps {
   documents: GoIDEEditorDocument[]
@@ -48,9 +48,7 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
     [active?.document.readOnly, active?.document.relativePath, active?.buffer])
   const host = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(false)
-  const [docs, setDocs] = useState<boolean | null>(() => {
-    try { return localStorage.getItem(docsKey) === 'hidden' ? false : null } catch { return null }
-  })
+  const [docs, setDocs] = useState<boolean | null>(() => loadDocsOpen() ? null : false)
   const hasFile = !!active
   useEffect(() => {
     if (!host.current) return
@@ -60,10 +58,7 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
   }, [hasFile])
   function toggleDocs(open: boolean) {
     setDocs(open ? (wide ? null : true) : false)
-    try {
-      if (open) localStorage.removeItem(docsKey)
-      else localStorage.setItem(docsKey, 'hidden')
-    } catch { /* Per-session preference. */ }
+    saveDocsOpen(open)
   }
   const [compare, setCompare] = useState(false)
   const [cursorPos, setCursorPos] = useState<{ line: number; column: number }>({ line: 1, column: 1 })

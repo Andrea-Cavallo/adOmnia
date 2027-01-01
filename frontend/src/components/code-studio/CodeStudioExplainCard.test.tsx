@@ -9,7 +9,8 @@ const api = vi.hoisted(() => ({
   updateDocumentBuffer: vi.fn(), openExternalDocument: vi.fn(),
 }))
 const openFunctionExplorer = vi.hoisted(() => vi.fn())
-const ai = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), lineHistory: vi.fn() }))
+const ai = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), lineHistory: vi.fn(), headFile: vi.fn() }))
+const runAIAction = vi.hoisted(() => vi.fn())
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
 vi.mock('@/lib/code-studio-lsp-api', () => api)
@@ -17,7 +18,10 @@ vi.mock('@/lib/code-studio-api', () => ({
   subscribeGoIDEEvents: vi.fn(() => () => undefined), listGoIDEAIExcludedPaths: ai.excluded, getGoIDEAIPolicy: async () => 'allowed',
   isLocalAIProvider: ({ provider }: { provider: string }) => provider === 'ollama',
 }))
-vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: ai.lineHistory, getGoIDEFileAtRevision: async () => '' }))
+vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: ai.lineHistory, getGoIDEFileAtRevision: ai.headFile }))
+vi.mock('./codeStudioAIActionsRunner', () => ({ runCodeStudioAIAction: runAIAction }))
+vi.mock('@monaco-editor/react', () => ({ DiffEditor: () => null }))
+vi.mock('./CodeStudioCodeEditor', () => ({ beforeCodeStudioMount: () => undefined, useCodeStudioEditorTheme: () => 'dark' }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: async () => undefined }))
 vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: ai.complete }))
 vi.mock('./codeStudioCodeVision', () => ({ openFunctionExplorer }))
@@ -26,6 +30,7 @@ import type { monaco } from '@/lib/monacoSetup'
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
 import { useSettingsStore } from '@/stores/settings'
 import { EXPLAIN_CACHE_KEY, writeExplanation } from '@/lib/code-studio/explainCache'
 import { explainKey } from '@/lib/code-studio/explainTarget'
@@ -79,11 +84,15 @@ describe('ExplainCardView', () => {
     const without = renderToStaticMarkup(<ExplainCardView {...props} />)
     expect(without).not.toContain('>History<')
     expect(without).not.toContain('>Ask<')
-    const reason = 'Save the file to see its history'
-    const both = renderToStaticMarkup(<ExplainCardView {...props} onHistory={noop} onAsk={noop} historyDisabledReason={reason} />)
-    expect(both).toContain(reason)
+    const both = renderToStaticMarkup(<ExplainCardView {...props} onHistory={noop} onAsk={noop} />)
     expect(both).toContain('>History<')
     expect(both).toContain('>Ask<')
+    expect(both).not.toContain('disabled')
+  })
+
+  it('disables history when there is none', () => {
+    const html = renderToStaticMarkup(<ExplainCardView {...props} onHistory={noop} historyDisabledReason="No commits for this function yet" />)
+    expect(html).toMatch(/<button[^>]*disabled[^>]*title="No commits for this function yet"|<button[^>]*title="No commits for this function yet"[^>]*disabled/)
   })
 })
 
@@ -174,7 +183,7 @@ describe('CodeStudioExplainCard', () => {
     ai.complete.mockReturnValueOnce(new Promise<string>((done, fail) => { resolve = done; reject = fail }))
     return { resolve: (text: string) => act(async () => resolve(text)), reject: (message: string) => act(async () => reject(new Error(message))) }
   }
-  const session = (id: string, realPath: string) => ({ id, project: { realPath } })
+  const session = (id: string, realPath: string, authorization = 'tooling-permitted') => ({ id, project: { realPath, authorization } })
 
   beforeEach(() => {
     localStorage.clear()
@@ -184,6 +193,8 @@ describe('CodeStudioExplainCard', () => {
     setAI({ enabled: true, provider: 'openai', model: 'm', connectionVerifiedAt: 1, connectionProvider: 'openai', connectionModel: 'm' })
     ai.excluded.mockResolvedValue([])
     ai.lineHistory.mockResolvedValue([])
+    ai.headFile.mockResolvedValue('')
+    useCodeStudioVCSStore.setState({ status: { s: { available: true, head: 'h1' } } } as never)
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     host = window.document.body.appendChild(window.document.createElement('div'))
@@ -511,5 +522,104 @@ describe('CodeStudioExplainCard', () => {
     button('Explain')!.focus()
     await click(button('Explain'))
     expect(window.document.activeElement).toBe(card())
+  })
+
+  const dialog = () => window.document.querySelector('[role=dialog]')
+  const subtitle = () => dialog()!.querySelector('.gs-modal-subtitle')!.textContent
+  /** Il modale arriva con un import a parte. */
+  const historyDialog = async () => {
+    await act(async () => { await vi.dynamicImportSettled() })
+    await wait(50)
+    return dialog()
+  }
+
+  it('opens the history of the lines the function has in HEAD, only on click', async () => {
+    ai.headFile.mockResolvedValue(buffer)
+    // Due righe non salvate sopra la funzione: in HEAD sta due righe prima.
+    api.requestDocumentSymbols.mockImplementation(() => cancellable(Promise.resolve({ version: 1, symbols: symbols(2) })))
+    fake.view.line = 6
+    await show(`// a\n// b\n${buffer}`)
+    await wait(1000)
+    expect(ai.headFile).not.toHaveBeenCalled()
+    await click(button('History'))
+    expect(ai.headFile).toHaveBeenCalledWith('s', 'order.go', 'HEAD')
+    expect(await historyDialog()).not.toBeNull()
+    expect(ai.lineHistory).toHaveBeenCalledWith('s', 'order.go', 3, 5)
+    // Il cursore passa a un'altra funzione, poi fuori da tutte: il modale resta com'è.
+    await moveTo(11)
+    await wait(1000)
+    await moveTo(9)
+    await wait(1000)
+    expect(card()).toBeNull()
+    expect(subtitle()).toContain('order.go:3-5')
+    expect(ai.lineHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the focus back to the editor when the history closes', async () => {
+    window.document.body.append(fake.domNode)
+    fake.domNode.tabIndex = 0
+    fake.mock.focus.mockImplementation(() => fake.domNode.focus())
+    ai.headFile.mockResolvedValue(buffer)
+    await show()
+    await wait(1000)
+    button('History')!.focus()
+    await click(button('History'))
+    await historyDialog()
+    expect(dialog()!.contains(window.document.activeElement)).toBe(true)
+    await click(dialog()!.querySelector<HTMLElement>('[aria-label=Close]'))
+    await wait(50)
+    expect(dialog()).toBeNull()
+    expect(window.document.activeElement).toBe(fake.domNode)
+    fake.domNode.remove()
+  })
+
+  it('disables History for a function that is not in HEAD', async () => {
+    ai.headFile.mockResolvedValue(buffer.replace('func PlaceOrder', 'func Old'))
+    await show()
+    await wait(1000)
+    button('History')!.focus()
+    await click(button('History'))
+    expect(button('History')!.disabled).toBe(true)
+    expect(button('History')!.title).toBe('No commits for this function yet')
+    expect(window.document.activeElement).toBe(card())
+    expect(ai.lineHistory).not.toHaveBeenCalled()
+    await moveTo(9)
+    await wait(1000)
+    expect(button('History')!.disabled).toBe(false)
+    await moveTo(4)
+    await wait(1000)
+    await click(button('History'))
+    expect(button('History')!.disabled).toBe(true)
+    // Un nuovo commit può contenerla.
+    await act(async () => useCodeStudioVCSStore.setState({ status: { s: { available: true, head: 'h2' } } } as never))
+    expect(button('History')!.disabled).toBe(false)
+  })
+
+  it('reports a failed lookup instead of claiming there are no commits', async () => {
+    ai.headFile.mockRejectedValue(new Error('connection lost'))
+    await show()
+    await wait(1000)
+    await click(button('History'))
+    expect(button('History')!.disabled).toBe(false)
+    expect(useCodeStudioLspStore.getState().message).toBe('Git history: connection lost')
+  })
+
+  it.each([
+    ['without a repository', () => useCodeStudioVCSStore.setState({ status: { s: { available: false } } } as never)],
+    ['in an untrusted project', () => useCodeStudioStore.setState({ sessions: [session('s', project, 'read-only')] } as never)],
+  ])('hides History %s', async (_case, arrange) => {
+    arrange()
+    await show()
+    await wait(1000)
+    expect(button('Explain')).toBeDefined()
+    expect(button('History')).toBeUndefined()
+  })
+
+  it('asks the chat about the function of the card', async () => {
+    await show()
+    await wait(1000)
+    await click(button('Ask'))
+    expect(runAIAction).toHaveBeenCalledWith(fake.editor, expect.objectContaining({ id: 'explain-code' }), expect.objectContaining({ startLine: 3, endLine: 5, line: 3, column: 6 }))
+    expect(ai.complete).not.toHaveBeenCalled()
   })
 })

@@ -96,6 +96,7 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'view.zoomReset': icon(Search),
   'view.zenMode': icon(Focus),
   'view.stickyScroll': icon(Pin),
+  'view.explainCard': icon(Lightbulb),
   'view.fontLigatures': icon(Ligature),
   'view.previewTab': icon(Eye),
   'view.multilineTabs': icon(Rows2),

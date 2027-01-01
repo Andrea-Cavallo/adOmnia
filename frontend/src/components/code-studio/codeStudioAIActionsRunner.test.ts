@@ -39,7 +39,7 @@ vi.mock('@/stores/codeStudioLsp', () => ({
 }))
 vi.mock('@/stores/codeStudioTests', () => ({ useCodeStudioTestsStore: { getState: () => ({ runs: {} }) } }))
 vi.mock('./codeStudioLanguageFeatures', () => ({
-  documentForModel: () => ({ document: { sessionId: 's1', relativePath: 'main.go', id: 'd1' } }),
+  documentForModel: () => ({ document: { sessionId: 's1', relativePath: 'main.go', id: 'd1', language: 'python' } }),
 }))
 vi.mock('./codeStudioInlineAssistantSession', () => ({ openInlineAssistant: vi.fn() }))
 vi.mock('@/lib/code-studio/architectureCache', () => ({ architectureFor: vi.fn(), cachedArchitecture: vi.fn() }))
@@ -77,5 +77,33 @@ describe('runCodeStudioAIAction AI exclusions', () => {
     expect(mocks.excluded).toHaveBeenCalledWith('s1', ['secret.go'], false)
     expect(mocks.openWithDraft).not.toHaveBeenCalled()
     expect(String(mocks.notify.mock.calls[mocks.notify.mock.calls.length - 1]?.[0]?.message)).toContain('excluded')
+  })
+})
+
+describe('runCodeStudioAIAction on a given function', () => {
+  it('ignores the selection and the caret, and leaves them alone', async () => {
+    vi.clearAllMocks()
+    mocks.excluded.mockResolvedValue([])
+    mocks.locations.mockResolvedValue([])
+    const lines = ['def other():', '    return 1', '', 'def place_order():', '    return 2']
+    const words: unknown[] = []
+    const setSelection = vi.fn()
+    const selected = {
+      getModel: () => ({
+        getValue: () => lines.join('\n'), getLinesContent: () => lines, getValueInRange: () => 'SELECTED',
+        getWordAtPosition: (position: unknown) => { words.push(position); return { word: 'place_order' } },
+      }),
+      getSelection: () => ({ isEmpty: () => false, startLineNumber: 1, endLineNumber: 2 }),
+      getPosition: () => ({ lineNumber: 1, column: 1 }),
+      setSelection,
+    } as never
+    await runCodeStudioAIAction(selected, CODE_STUDIO_AI_ACTIONS[0], { startLine: 4, endLine: 5, line: 4, column: 5 })
+    const prompt = String(mocks.openWithDraft.mock.calls[0][1])
+    expect(prompt).toContain('enclosing declaration, main.go, lines 4-5')
+    expect(prompt).toContain('```python\ndef place_order():\n    return 2\n```')
+    expect(prompt).not.toContain('SELECTED')
+    expect(words).toEqual([{ lineNumber: 4, column: 5 }])
+    expect(mocks.locations).toHaveBeenCalledWith('s1', 'd1', 'references', 4, 5)
+    expect(setSelection).not.toHaveBeenCalled()
   })
 })

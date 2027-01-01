@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
+import { Suspense, lazy, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { isLocalAIProvider } from '@/lib/code-studio-api'
@@ -7,6 +7,8 @@ import type { Explanation } from '@/lib/code-studio/explainPrompt'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useSettingsStore } from '@/stores/settings'
+import { EXPLAIN_CODE_ACTION } from './codeStudioAIActions'
+import { runCodeStudioAIAction } from './codeStudioAIActionsRunner'
 import { openFunctionExplorer } from './codeStudioCodeVision'
 import { activeCodeStudioEditor, subscribeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { useCodeStudioSymbolServer } from './codeStudioSymbols'
@@ -14,7 +16,10 @@ import { countLabel, useCallCounts, type CallCounts } from './useCallCounts'
 import { EXPLAIN_CARD_WIDTH, useExplainPlacement } from './useExplainPlacement'
 import { useExplainTarget } from './useExplainTarget'
 import { useExplanation } from './useExplanation'
+import { useFunctionHistory, type HeadRange } from './useFunctionHistory'
 import './understanding.css'
+
+const CodeStudioGitHistoryDialog = lazy(() => import('./CodeStudioGitHistoryDialog').then((m) => ({ default: m.CodeStudioGitHistoryDialog })))
 
 export interface ExplainCardViewProps {
   target: ExplainTarget
@@ -72,10 +77,20 @@ interface ExplainCardProps { editor: monaco.editor.IStandaloneCodeEditor | null;
 /** Scheda accanto alla funzione al cursore: con più editor affiancati, solo in quello attivo. */
 export function CodeStudioExplainCard({ editor, document }: ExplainCardProps) {
   const active = useSyncExternalStore(subscribeCodeStudioEditor, activeCodeStudioEditor)
-  return editor && active === editor ? <ActiveExplainCard editor={editor} document={document} /> : null
+  // Qui e non nella scheda: il modale resta aperto anche se il cursore lascia la funzione.
+  const [history, setHistory] = useState<{ document: GoIDEEditorDocument; range: HeadRange } | null>(null)
+  return <>
+    {editor && active === editor && <ActiveExplainCard editor={editor} document={document} onShowHistory={(range) => setHistory({ document, range })} />}
+    {history && <Suspense fallback={null}><CodeStudioGitHistoryDialog open document={history.document} range={history.range} onClose={() => setHistory(null)} /></Suspense>}
+  </>
 }
 
-function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: monaco.editor.IStandaloneCodeEditor }) {
+interface ActiveExplainCardProps extends ExplainCardProps {
+  editor: monaco.editor.IStandaloneCodeEditor
+  onShowHistory: (range: HeadRange) => void
+}
+
+function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCardProps) {
   const { id, sessionId, language } = document.document
   const found = useExplainTarget(editor, document)
   const target = found ?? null
@@ -90,6 +105,7 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
   const server = useCodeStudioSymbolServer(sessionId, language)
   const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
   const { explanation, status, error, explain } = useExplanation(document, shown)
+  const { find: findHistory, disabledReason: historyDisabledReason } = useFunctionHistory(document, shown)
   const ai = useSettingsStore((state) => state.settings.ai)
   const slotRef = useRef<HTMLDivElement>(null)
   const placement = useExplainPlacement(editor, slotRef, shown, open === true)
@@ -101,10 +117,18 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
     // detail 0: attivata da tastiera, il focus resta nella scheda invece di perdersi con l'icona.
     if (event.detail === 0) slotRef.current?.focus()
   }
+  // Il pulsante premuto si disattiva o sparisce: il focus da tastiera resta nella scheda.
+  const keepFocusInCard = () => { if (slotRef.current?.contains(window.document.activeElement)) slotRef.current.focus() }
   const startExplain = () => {
-    // Il pulsante premuto si disattiva e poi sparisce: il focus da tastiera resta nella scheda.
-    if (slotRef.current?.contains(window.document.activeElement)) slotRef.current.focus()
+    keepFocusInCard()
     explain?.()
+  }
+  const showHistory = async (find: () => Promise<HeadRange | null>) => {
+    const range = await find()
+    if (!range) return keepFocusInCard()
+    // Chiudendosi, il modale ridà il focus a chi lo aveva all'apertura.
+    editor.focus()
+    onShowHistory(range)
   }
   // Un click sui pulsanti non toglie il focus al codice; il testo resta selezionabile.
   const keepEditorFocus = (event: MouseEvent) => { if ((event.target as Element).closest('button')) event.preventDefault() }
@@ -143,10 +167,12 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
             error={error}
             canExplain={explain !== null && isAICompanionAvailable(ai)}
             explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
-            historyDisabledReason={null}
+            historyDisabledReason={historyDisabledReason}
             onExplain={startExplain}
             onRegenerate={startExplain}
+            onHistory={findHistory ? () => void showHistory(findHistory) : undefined}
             onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
+            onAsk={() => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
             onClose={close}
           />}
     </div>

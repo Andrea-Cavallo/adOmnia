@@ -98,6 +98,7 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
     case 'code.inlayHints': lsp.updatePreferences({ inlayHints: !lsp.preferences.inlayHints }); return true
     case 'code.typeHints': lsp.updatePreferences({ typeHints: !lsp.preferences.typeHints }); return true
     case 'view.stickyScroll': lsp.updatePreferences({ stickyScroll: !lsp.preferences.stickyScroll }); return true
+    case 'view.explainCard': lsp.updatePreferences({ explainCard: !lsp.preferences.explainCard }); return true
     case 'view.previewTab': lsp.updatePreferences({ previewTab: !lsp.preferences.previewTab }); return true
     case 'view.multilineTabs': lsp.updatePreferences({ multilineTabs: !lsp.preferences.multilineTabs }); return true
     // Le due modalità si escludono: riselezionare quella attiva torna a normal.

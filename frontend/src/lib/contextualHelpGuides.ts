@@ -125,7 +125,7 @@ const GUIDES_EN: Record<HelpSectionId, SectionHelpGuide> = {
       },
       {
         title: 'Navigate with LSP & Docs',
-        detail: 'Use go-to-definition, hover docs, symbol outline, and the right-side Docs panel to inspect types and annotations.',
+        detail: 'Use go-to-definition, hover docs, symbol outline, and the Docs button above the editor to inspect types and annotations.',
       },
       {
         title: 'Run, Debug, or Test locally',

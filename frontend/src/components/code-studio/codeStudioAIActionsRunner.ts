@@ -43,7 +43,14 @@ function targetAssistant(): CodeStudioChatPane {
   return useCopilotStore.getState().settings?.enabled && !useMilkStore.getState().settings?.enabled ? 'copilot' : 'milk'
 }
 
-function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextModel): CodeStudioAIContext['focus'] {
+/** Funzione scelta dal chiamante, al posto di selezione e cursore. */
+export interface CodeStudioAIActionTarget { startLine: number; endLine: number; line: number; column: number }
+
+function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextModel, target?: CodeStudioAIActionTarget): CodeStudioAIContext['focus'] {
+  if (target) {
+    const { startLine, endLine } = target
+    return { startLine, endLine, code: model.getLinesContent().slice(startLine - 1, endLine).join('\n'), kind: 'function' }
+  }
   const selection = editor.getSelection()
   if (selection && !selection.isEmpty()) {
     return { startLine: selection.startLineNumber, endLine: selection.endLineNumber, code: model.getValueInRange(selection), kind: 'selection' }
@@ -54,9 +61,9 @@ function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextMo
   return { startLine: 1, endLine: lines.length, code: model.getValue(), kind: 'file' }
 }
 
-async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
+async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string, target?: CodeStudioAIActionTarget): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
   const model = editor.getModel()
-  const position = editor.getPosition()
+  const position = target ? { lineNumber: target.line, column: target.column } : editor.getPosition()
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
   if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
   try {
@@ -133,11 +140,13 @@ function workspaceErrors(sessionId: string, relativePath: string): CodeStudioAIC
 }
 
 /** Raccoglie il contesto e apre la chat con il prompt pronto: niente parte senza l'invio dell'utente. */
-export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, action: CodeStudioAIAction): Promise<void> {
+export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, action: CodeStudioAIAction, target?: CodeStudioAIActionTarget): Promise<void> {
   const model = editor.getModel()
   const document = model ? documentForModel(model) : null
   if (!model || !document) return
-  const { sessionId, relativePath, id: documentId } = document.document
+  const { sessionId, relativePath, language, id: documentId } = document.document
+  // Subito: durante le attese le righe possono spostarsi.
+  const focus = focusOf(editor, model, target)
   const problems = monaco.editor.getModelMarkers({ resource: model.uri })
     .filter((marker) => marker.severity >= monaco.MarkerSeverity.Warning)
     .sort((a, b) => b.severity - a.severity || a.startLineNumber - b.startLineNumber)
@@ -159,7 +168,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
     const buffer = model.getValue()
     const projectRoot = useCodeStudioStore.getState().sessions.find((session) => session.id === sessionId)?.project.realPath ?? ''
     const [references, diff, project] = await Promise.all([
-      referencesAt(editor, sessionId, documentId),
+      referencesAt(editor, sessionId, documentId, target),
       diffAgainstHead(sessionId, relativePath, buffer),
       action.brief ? briefFor(sessionId, action.brief) : Promise.resolve<ProjectBrief>({}),
     ])
@@ -180,7 +189,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
       return
     }
     const context: CodeStudioAIContext = {
-      relativePath, focus: focusOf(editor, model), problems, diff, workspaceErrors: errors,
+      relativePath, language, focus, problems, diff, workspaceErrors: errors,
       ...projectContext, ...referenceContext, ...testContextValue,
     }
     // I segreti nel codice restano sulla macchina anche quando il prompt si rilegge prima dell'invio.
