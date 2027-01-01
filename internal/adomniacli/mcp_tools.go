@@ -59,11 +59,14 @@ func mcpTools() []mcpTool {
 		{"collection_list_environments", "List environments", "List the environments of the collection with their variable names. Secret values and secret-looking variable names are masked.", object(map[string]any{"collection": collection}), readOnly},
 		{"collection_upsert_environment", "Create or update an environment", "Create or replace an environment and its variables. Set merge=true to update only the supplied variables and preserve all others, including secrets. Values remain local and are masked in responses.", object(map[string]any{"collection": collection, "environment": environment, "merge": map[string]any{"type": "boolean", "description": "Merge supplied variables by key instead of replacing the whole environment."}}, "environment"), write},
 		{"collection_delete_environment", "Delete an environment", "Delete an environment and all its variables by name.", object(map[string]any{"collection": collection, "name": str("Environment name from collection_list_environments.")}, "name"), destructive},
-		{"collection_run", "Run a collection", "Run a collection's requests (with their tests) against real endpoints and return pass/fail per request.", object(map[string]any{
+		{"collection_run", "Run a collection", "Run a collection's requests (with their tests) against real endpoints and return pass/fail per request. report=true adds a Markdown verification report ready to paste into a pull request; with project set, the report also lists the project's vulnerable dependencies.", object(map[string]any{
 			"collection": collection,
 			"folder":     str("Only run requests under this folder name or slash path."),
 			"env":        str("Environment name loaded from environments/<name>.json."),
 			"vars":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Variable overrides."},
+			"report":     map[string]any{"type": "boolean", "description": "Add a Markdown verification report (requests, status, times) for the pull request."},
+			"project":    str("With report=true: project folder whose dependencies are checked against public advisories and listed in the report."),
+			"offline":    map[string]any{"type": "boolean", "description": "With project: use only the local advisory cache."},
 		}), network},
 		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints: [{method, path: \"/users/:id\", responses: [{status, headers, body, isActive: true, delayMs}]}]}.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
 		{"mock_status", "Mock server status", "Report whether the mock server is running and on which port.", object(map[string]any{}), readOnly},
@@ -184,6 +187,7 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		Environment jsonv1.RawMessage `json:"environment"`
 		Merge       bool              `json:"merge"`
 		Offline     bool              `json:"offline"`
+		Report      bool              `json:"report"`
 		Pre         *string           `json:"pre"`
 		Post        *string           `json:"post"`
 		Tests       *string           `json:"tests"`
@@ -228,12 +232,16 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		if err != nil {
 			return "", err
 		}
-		return jsonText(executeCollection(collection, collectionRunOptions{
+		summary := executeCollection(collection, collectionRunOptions{
 			collectionRoot:  folder,
 			vars:            vars,
 			variableSources: sources,
 			folderFilter:    args.Folder,
-		}))
+		})
+		if !args.Report {
+			return jsonText(summary)
+		}
+		return s.collectionRunReport(summary, args.Project, args.Offline)
 	case "mock_start":
 		if len(args.Config) == 0 {
 			return "", fmt.Errorf("config is required")

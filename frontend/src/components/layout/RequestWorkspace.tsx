@@ -767,6 +767,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 			  oaPath={oaPath}
 			  oaMethod={oaMethod}
 			  assertions={activeTab.request.assertions}
+			  request={{ method: activeTab.request.method, url: activeTab.request.url }}
 			/>
 			</LiveResponseFrame>}
 		  </div>
@@ -836,6 +837,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
                   oaPath={oaPath}
                   oaMethod={oaMethod}
                   assertions={activeTab.request.assertions}
+                  request={{ method: activeTab.request.method, url: activeTab.request.url }}
                 />
                 </LiveResponseFrame>
                 )}

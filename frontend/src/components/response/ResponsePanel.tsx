@@ -1,6 +1,6 @@
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Copy, Maximize2, GitBranch, GitCompare, Sparkles, X, ShieldCheck, ShieldAlert, ShieldOff, AlertTriangle, Check, XCircle, FileText, FileCode, FileJson, Search, ChevronUp, ChevronDown } from 'lucide-react'
+import { ClipboardCheck, Copy, Maximize2, GitBranch, GitCompare, Sparkles, X, ShieldCheck, ShieldAlert, ShieldOff, AlertTriangle, Check, XCircle, FileText, FileCode, FileJson, Search, ChevronUp, ChevronDown } from 'lucide-react'
 import type { ResponseData, ContractValidationResult, AssertionResult, ScriptRunResult } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { prettyJson } from '@/lib/prettyJson'
@@ -18,6 +18,7 @@ import { bodyContextItems } from '@/components/ui/bodyContextActions'
 import { uid } from '@/lib/types'
 import { useUiTranslation, type UiMessage } from '@/lib/uiI18n'
 import { loadApiPhrase } from '@/lib/apiPhrases'
+import { verificationMarkdown } from '@/lib/verificationReport'
 import '@/styles/apiNothing.css'
 
 interface ResponsePanelProps {
@@ -28,6 +29,8 @@ interface ResponsePanelProps {
   oaPath?: string
   oaMethod?: string
   assertions?: import('@/lib/types').RequestAssertion[]
+  /** The request that produced the response, for the "Copy for PR" report. */
+  request?: { method: string; url: string }
   /** Layout controls owned by the workspace, rendered in the response header. */
   headerActions?: ReactNode
 }
@@ -488,7 +491,7 @@ function FullscreenBodyModal({
   )
 }
 
-export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMethod, assertions, headerActions }: ResponsePanelProps) {
+export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMethod, assertions, request, headerActions }: ResponsePanelProps) {
   const tr = useUiTranslation()
   const initialViewState = useTabsStore.getState().getViewState(tabId)
   const updateViewState = useTabsStore((s) => s.updateViewState)
@@ -656,6 +659,15 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
   const testResultCount = assertionResults.length + scriptTests.length + scriptRuns.filter((run) => run.error).length
   const testPassCount = assertionResults.filter((r) => r.passed).length + scriptTests.filter((r) => r.passed).length
   const allTestsPassed = assertionResults.every((r) => r.passed) && scriptRuns.every((run) => run.passed)
+
+  const [copiedReport, setCopiedReport] = useState(false)
+  const copyReport = () => {
+    if (!response || !request) return
+    void navigator.clipboard.writeText(verificationMarkdown({ ...request, response, assertions: assertionResults })).then(() => {
+      setCopiedReport(true)
+      setTimeout(() => setCopiedReport(false), 1200)
+    }).catch(() => setClipboardError('Could not copy the report to the clipboard.'))
+  }
 
   const displayBody = response ? (beautifiedBody ?? response.body) : ''
   // A restored response can carry only a preview: load the full body from local
@@ -826,6 +838,14 @@ export function ResponsePanel({ tabId, response, loading, oaSpec, oaPath, oaMeth
               <span className="text-text-4">{tr('size')} </span>
               <span className={cn('rounded px-1 text-text-2', responseFlash && (sizeChanged || !previousMeta) && 'metric-flash')}>{formatBytes(response.size)}</span>
             </span>
+            {request && (
+              <button type="button" onClick={copyReport}
+                title="Copy a Markdown verification report (status, time, checks) to paste into a pull request"
+                className={cn('flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-3', copiedReport ? 'text-success' : 'text-text-3 hover:text-text-1')}>
+                {copiedReport ? <Check size={11} aria-hidden="true" /> : <ClipboardCheck size={11} aria-hidden="true" />}
+                {copiedReport ? 'Copied' : 'Copy for PR'}
+              </button>
+            )}
             {headerActions}
           </div>
         </div>

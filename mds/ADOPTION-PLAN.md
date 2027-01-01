@@ -74,19 +74,19 @@ L'utente non arriva dal README, arriva dal suo agente.
 
 Ogni run produce un file che fa pubblicità da solo.
 
-- [ ] Report Markdown: route testate, risposte, tempi, vulnerabilità trovate.
-- [ ] Pulsante "Copia per la PR".
-- [ ] Riga finale "Verificato con adOmnia" con link al repo.
-- [ ] Generazione del report anche via MCP, così la chiede l'agente.
+- [x] Report Markdown: richieste, stato, tempi, controlli falliti, dipendenze vulnerabili (`adomnia run --reporter markdown`, `internal/adomniacli/report_markdown.go`). La query string viene tolta dagli URL.
+- [x] Pulsante "Copy for PR" nella barra della risposta (`lib/verificationReport.ts`): richiesta, stato, tempo, asserzioni e test degli script.
+- [x] Riga finale "Verified with adOmnia" con link al repo (in inglese, come il prodotto).
+- [x] Report anche via MCP: `collection_run` con `report: true`, e `project` per aggiungere la scansione delle dipendenze.
 
-**Misura:** ricerche su GitHub della stringa "Verificato con adOmnia".
+**Misura:** ricerche su GitHub della stringa "Verified with adOmnia".
 
 ### Fase 5: secondo cuneo enterprise (settimane 10-12)
 
-- [ ] Pagina dedicata: "SOAP, WS-Security e mTLS senza soffrire".
-- [ ] Tutorial: da WSDL a prima chiamata firmata in 3 minuti.
-- [ ] Confronto onesto con Postman, Bruno e SoapUI.
-- [ ] Articolo su Medium e LinkedIn rivolto a chi lavora in banche e PA.
+- [x] Pagina dedicata: `docs/ENTERPRISE.md`, "SOAP, WS-Security and mTLS without the pain" (linkata da README e `docs/README.md`).
+- [x] Tutorial: da WSDL a prima chiamata firmata in 3 minuti (stessa pagina).
+- [x] Confronto onesto con Postman, Bruno e SoapUI, con i limiti di adOmnia scritti.
+- [ ] Articolo su Medium e LinkedIn rivolto a chi lavora in banche e PA. Bozza pronta in `mds/ENTERPRISE-ARTICLE.md`; la pubblicazione spetta a te (fa parte del lancio).
 
 **Misura:** visite alla pagina e issue aperte da utenti enterprise.
 

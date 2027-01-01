@@ -32,6 +32,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [MCP server](MCP.md) | Connect Claude, Cursor, VS Code, Codex, and other agents |
 | [Agent IDE control](AGENT-IDE-CONTROL.md) | Let an agent drive Code Studio and review its edits |
 | [Vault and local credentials](VAULT.md) | How secrets are stored, unlocked, and locked |
+| [SOAP, WS-Security and mTLS](ENTERPRISE.md) | From WSDL to a signed call, client certificates, honest comparison with SoapUI, Postman and Bruno |
 | [PSD2 / Berlin Group](PSD2.md) | QWAC/QSEAL certificates and signed banking requests |
 | [Language capability matrix](LANGUAGE-CAPABILITY-MATRIX.md) | What each Code Studio language can run, test, and debug |
 | [Eclipse RCP / PDE](RCP-PDE.md) | Target platforms, bundles, p2, and export |

@@ -170,7 +170,7 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **End-to-end request verification & debugging.** *Debug Request* starts your service under Delve, waits for the port, sends the request, and stops at your breakpoint while capturing the exact SQL queries, Kafka events, and logs triggered by that call.
 - **APIs, databases, Kafka, and Docker unified in one UI.** Database Studio (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite, MongoDB, Redis, Cassandra, Elasticsearch), Broker Studio (Kafka), Docker Lab, Mock Server, Proxy, Browser Debugging, load testing, and WebSocket/SSE/gRPC/SOAP clients — all sharing the same look, shortcuts, and workspace context.
 - **Visual understanding next to the code.** Diagram Studio turns your workspace or Markdown into architecture diagrams, flows, and UML on an infinite canvas, with export to PNG, SVG, draw.io, or JSON.
-- **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
+- **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs ([from WSDL to a signed call in 3 minutes](docs/ENTERPRISE.md)); Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
 ## What's new in v1.0.44

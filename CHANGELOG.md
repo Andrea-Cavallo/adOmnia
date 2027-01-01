@@ -12,6 +12,8 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **A focused sidebar for new installs.** Code Studio, API Core and Agents stay up front; Database, Messaging, Diagrams, Security and the Power Tools move under **Tools**. Existing installs keep their sidebar; **Settings → Feature Surface → Focused sidebar** switches either way.
 - **Agents can check dependencies.** The new MCP tool `project_scan_dependencies` checks go.mod, pom.xml, Gradle, Cargo.toml and Python manifests against public advisories and returns a Markdown report with the fixed versions. It starts no process; only package names and versions leave the machine.
 - **Verify what your agent wrote, step by step.** `docs/MCP.md` has a five-step guide for Claude Code, setup for GitHub Copilot (VS Code and CLI) and OpenCode, and ready-to-paste verification prompts.
+- **A verification report for the pull request.** `adomnia run --reporter markdown`, `collection_run` with `report: true` over MCP (add `project` to list vulnerable dependencies too) and **Copy for PR** in the response bar all produce a short Markdown report: requests, status, times, failed checks, and a closing "Verified with adOmnia" line. Query strings are left out.
+- **SOAP, WS-Security and mTLS without the pain.** A new guide, `docs/ENTERPRISE.md`: from a WSDL to a signed call in 3 minutes, client certificates from PEM, JKS and PKCS#12, an honest comparison with SoapUI, Postman and Bruno, and the current limits.
 - **Install with Scoop.** `scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket` then `scoop install adomnia`; the bucket follows every stable release on its own. WinGet updates are now opened by the release build.
 
 ## [1.0.44] — 2027-01-01

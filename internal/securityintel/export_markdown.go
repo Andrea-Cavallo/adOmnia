@@ -7,9 +7,10 @@ import (
 
 // MarkdownReport è il report in Markdown: riepilogo, poi un problema per sezione con componente, raggiungibilità e fix.
 // Pensato per essere letto, versionato e incollato in una issue o in un'AI per farsi proporre le correzioni.
-func MarkdownReport(report ScanReport) string {
+// MarkdownSummary is the counts and the one-line-per-finding table, without paths or details:
+// short enough for a pull request. heading titles the table.
+func MarkdownSummary(report ScanReport, heading string) string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "# Dependency security report\n\n- **Workspace:** %s\n- **Scanned:** %s\n", report.Workspace, report.ScannedAt)
 	s := report.Summary
 	fmt.Fprintf(&out, "- **Findings:** %d (critical %d, high %d, medium %d, low %d, other %d)\n", s.Findings, s.Critical, s.High, s.Medium, s.Low, s.Other)
 	fmt.Fprintf(&out, "- **Actively exploited:** %d · **Reachable code:** %d · **Fix available:** %d · **Suppressed:** %d\n\n", s.ActivelyExploited, s.Reachable, s.FixAvailable, s.Ignored)
@@ -17,9 +18,19 @@ func MarkdownReport(report ScanReport) string {
 		out.WriteString("No known vulnerabilities.\n")
 		return out.String()
 	}
-	out.WriteString("## Summary\n\n| Priority | Vulnerability | Component | Reachability | Fix |\n| --- | --- | --- | --- | --- |\n")
+	fmt.Fprintf(&out, "%s\n\n| Priority | Vulnerability | Component | Reachability | Fix |\n| --- | --- | --- | --- | --- |\n", heading)
 	for _, f := range report.Findings {
 		fmt.Fprintf(&out, "| %s | %s | %s %s | %s | %s |\n", f.Risk.Band, cell(f.Advisory.ID), cell(f.Component.Name), cell(f.Component.Version), cell(string(f.Reachability)), cell(fixOf(f)))
+	}
+	return out.String()
+}
+
+func MarkdownReport(report ScanReport) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "# Dependency security report\n\n- **Workspace:** %s\n- **Scanned:** %s\n", report.Workspace, report.ScannedAt)
+	out.WriteString(MarkdownSummary(report, "## Summary"))
+	if len(report.Findings) == 0 {
+		return out.String()
 	}
 	out.WriteString("\n## Findings\n")
 	for _, f := range report.Findings {

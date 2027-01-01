@@ -124,6 +124,17 @@ Prompts that work well:
 
 > Before you edit anything, call `ide_review_begin`; when you are done call `ide_review_end`, so I can review your diff in adOmnia.
 
+> Run the collection with adOmnia with `report: true` and `project` set to this folder, and put the Markdown report in the pull request description.
+
+### A report for the pull request
+
+`collection_run` with `"report": true` returns, next to the results, a Markdown report: every request with its status, time and failure message, and a closing **Verified with adOmnia** line. Add `"project": "<folder>"` and the report also lists the project's vulnerable dependencies (the same scan as `project_scan_dependencies`, as a short table). Query strings are dropped from the URLs, since tokens hide there.
+
+The same report, without the agent:
+
+- CI or terminal: `adomnia run <collection-folder> --reporter markdown --out verification.md`.
+- In the app: **Copy for PR** in the response bar copies the request, status, time and every assertion and script test.
+
 The tools behind them: `project_list_routes`, `collection_create_from_code`, `collection_run`, `ide_debug_start` and `ide_debug`, `ide_test_start`, `project_scan_dependencies`, `ide_review_begin` / `ide_review_end`.
 
 ### GitHub Copilot
