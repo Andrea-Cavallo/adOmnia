@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -110,9 +111,8 @@ func TestInstallerRegistersTheCommand(t *testing.T) {
 	for _, want := range []string{
 		`File "/oname=bin\adomnia" "${ADOMNIA_SHIM}"`,
 		`File "/oname=bin\adomnia.cmd" "${ADOMNIA_CMD}"`,
-		`WriteRegExpandStr HKCU "Environment" "Path"`,
-		`Call AddToUserPath`,
-		`Call un.RemoveFromUserPath`,
+		`!insertmacro EditUserPath Remove`,
+		`!insertmacro EditUserPath Add`,
 	} {
 		if !bytes.Contains(nsi, []byte(want)) {
 			t.Errorf("adomnia.nsi lost %q", want)
@@ -193,6 +193,15 @@ func TestLauncherTranslatesExistingPathsUnderWSL(t *testing.T) {
 	if got != want {
 		t.Fatalf("translated arguments = %q, want %q", got, want)
 	}
+
+	// `adomnia run exists.txt` stays a subcommand in a folder that contains "run".
+	t.Chdir(dir)
+	if err := os.Mkdir("run", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := runLauncher(t, dir, sh, env, "run", "run"), "run\nWIN:run\n"; got != want {
+		t.Fatalf("subcommand arguments = %q, want %q", got, want)
+	}
 }
 
 func TestLauncherFailsClearlyWithoutAdomniaExe(t *testing.T) {
@@ -231,5 +240,39 @@ func TestLauncherFailsClearlyWithoutAdomniaExe(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "cannot find adomnia.exe") {
 		t.Fatalf("error output = %q", out)
+	}
+}
+
+// A Path longer than an NSIS string (1024 characters) must survive install and uninstall untouched.
+func TestUserPathKeepsALongPath(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("edits the Windows registry")
+	}
+	key := `Software\adOmnia-test-` + strconv.Itoa(os.Getpid())
+	powershell := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("powershell", append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("powershell: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	t.Cleanup(func() { powershell("-Command", `Remove-Item -LiteralPath 'HKCU:\`+key+`'`) })
+	read := func() string {
+		return powershell("-Command", `[Console]::Out.Write((Get-Item -LiteralPath 'HKCU:\`+key+`').GetValue('Path','','DoNotExpandEnvironmentNames'))`)
+	}
+	long := `%USERPROFILE%\bin` + strings.Repeat(`;C:\some\quite\long\folder`, 120)
+	powershell("-Command", `New-Item -Path 'HKCU:\`+key+`' | New-ItemProperty -Name Path -PropertyType ExpandString -Value '`+long+`' | Out-Null`)
+	edit := func(action string) {
+		powershell("-File", "user-path.ps1", "-Action", action, "-Dir", `C:\adOmnia\bin`, "-Key", key)
+	}
+	edit("Add")
+	edit("Add") // an upgrade does not add it twice
+	if got := read(); got != long+`;C:\adOmnia\bin` {
+		t.Errorf("after Add: %d characters, want %d", len(got), len(long)+15)
+	}
+	edit("Remove")
+	if got := read(); got != long {
+		t.Errorf("after Remove: %d characters, want %d", len(got), len(long))
 	}
 }

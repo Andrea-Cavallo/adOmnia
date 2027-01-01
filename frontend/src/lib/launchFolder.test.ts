@@ -59,28 +59,15 @@ describe('adomnia <folder> opens the project', () => {
     expect(studio.openProject).not.toHaveBeenCalled()
   })
 
-  it('switches the running window when a later launch arrives', async () => {
-    let handle: ((event: { data?: unknown }) => void) | undefined
-    events.On.mockImplementation((_name: string, callback: (event: { data?: unknown }) => void) => {
-      handle = callback
-      return () => { handle = undefined }
-    })
-
-    const off = listenForLaunchFolder()
-    expect(events.On).toHaveBeenCalledWith(OPEN_FOLDER_EVENT, expect.any(Function))
-
-    handle?.({ data: { path: 'D:\\work\\shop' } })
-    await vi.waitFor(() => expect(studio.openProject).toHaveBeenCalledWith('D:\\work\\shop'))
-
-    // The runtime sometimes wraps the payload in an array; both shapes open.
-    handle?.({ data: [{ path: 'D:\\work\\blog' }] })
-    await vi.waitFor(() => expect(studio.openProject).toHaveBeenCalledWith('D:\\work\\blog'))
-
-    // A malformed payload opens nothing and the disposer stops the listener.
-    handle?.({ data: { nope: 1 } })
-    handle?.({ data: undefined })
-    expect(studio.openProject).toHaveBeenCalledTimes(2)
-    off()
-    expect(handle).toBeUndefined()
+  it('takes the folder of a later launch from the backend', async () => {
+    const dispose = vi.fn()
+    events.On.mockReturnValue(dispose)
+    expect(listenForLaunchFolder()).toBe(dispose)
+    const [name, listener] = events.On.mock.calls[0] as [string, () => void]
+    expect(name).toBe(OPEN_FOLDER_EVENT)
+    api.ConsumeLaunchFolder.mockResolvedValue('D:\\other')
+    listener()
+    await vi.waitFor(() => expect(studio.openProject).toHaveBeenCalledWith('D:\\other'))
+    expect(api.ConsumeLaunchFolder).toHaveBeenCalledOnce()
   })
 })

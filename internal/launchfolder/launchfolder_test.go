@@ -19,7 +19,7 @@ func TestFromArgsResolvesTheFirstDirectory(t *testing.T) {
 
 	// Flags and file arguments are skipped; the first directory wins and is
 	// returned cleaned and absolute.
-	got := FromArgs([]string{"--verbose", file, sub, root})
+	got := FromArgs("", []string{"--verbose", file, sub, root})
 	if want := filepath.Clean(sub); got != want {
 		t.Fatalf("FromArgs = %q, want %q", got, want)
 	}
@@ -29,11 +29,19 @@ func TestFromArgsResolvesRelativeDirectories(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)
 
-	if got, want := FromArgs([]string{"."}), filepath.Clean(root); got != want {
+	if got, want := FromArgs("", []string{"."}), filepath.Clean(root); got != want {
 		t.Fatalf("FromArgs(\".\") = %q, want %q", got, want)
 	}
-	if got, want := FromArgs([]string{".."}), filepath.Dir(filepath.Clean(root)); got != want {
+	if got, want := FromArgs("", []string{".."}), filepath.Dir(filepath.Clean(root)); got != want {
 		t.Fatalf("FromArgs(\"..\") = %q, want %q", got, want)
+	}
+}
+
+func TestFromArgsUsesTheLaunchingTerminalFolder(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(t.TempDir()) // the running instance works somewhere else
+	if got := FromArgs(root, []string{"."}); got != filepath.Clean(root) {
+		t.Fatalf("FromArgs(root, \".\") = %q, want %q", got, root)
 	}
 }
 
@@ -53,7 +61,7 @@ func TestFromArgsIgnoresEverythingThatIsNotADirectory(t *testing.T) {
 		"empty argument":     {""},
 		"only empty strings": {"", ""},
 	} {
-		if got := FromArgs(args); got != "" {
+		if got := FromArgs("", args); got != "" {
 			t.Errorf("FromArgs(%s) = %q, want \"\"", name, got)
 		}
 	}

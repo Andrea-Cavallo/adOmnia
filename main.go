@@ -122,7 +122,7 @@ func seedLaunchFolder(store *launchfolder.Store, args []string) {
 	if len(args) < 2 {
 		return
 	}
-	if folder := launchfolder.FromArgs(args[1:]); folder != "" {
+	if folder := launchfolder.FromArgs("", args[1:]); folder != "" {
 		store.Set(folder)
 	}
 }
@@ -132,21 +132,18 @@ func seedLaunchFolder(store *launchfolder.Store, args []string) {
 // instance — one main window and one bbolt lock — so a second `adomnia
 // <folder>` switches the window to that folder instead of opening a second
 // one: unlike VS Code's `code`, adOmnia has no multi-window workbench.
-func handleSecondLaunch(win launchWindow, store *launchfolder.Store, args []string) {
-	if win == nil {
-		return
-	}
+func handleSecondLaunch(win launchWindow, store *launchfolder.Store, args []string, workingDir string) {
 	win.Restore()
 	win.Focus()
 	if len(args) < 2 {
 		return
 	}
-	folder := launchfolder.FromArgs(args[1:])
+	folder := launchfolder.FromArgs(workingDir, args[1:])
 	if folder == "" {
 		return
 	}
-	store.Set(folder) // covers a frontend that is still mounting; the event wakes the running one
-	win.EmitEvent(openFolderEvent, map[string]any{"path": folder})
+	store.Set(folder) // the frontend takes it from here, when it mounts or when the event wakes it
+	win.EmitEvent(openFolderEvent)
 }
 
 func main() {
@@ -288,7 +285,10 @@ func main() {
 			UniqueID:      "com.adomnia.app.single-instance",
 			EncryptionKey: singleInstanceKey,
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
-				handleSecondLaunch(mainWindow, app.launchFolder, data.Args)
+				if mainWindow == nil { // checked here: a nil *WebviewWindow is not a nil interface
+					return
+				}
+				handleSecondLaunch(mainWindow, app.launchFolder, data.Args, data.WorkingDir)
 			},
 		},
 		Windows: application.WindowsOptions{

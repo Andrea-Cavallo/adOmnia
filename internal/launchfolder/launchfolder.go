@@ -19,11 +19,15 @@ import (
 // clean absolute path. Flags (--like-this) and file arguments are skipped, so
 // `adomnia .`, `adomnia ..\api` and `adomnia \\wsl.localhost\Ubuntu\home\me\api`
 // all resolve; anything that is not a directory yields "" and the app starts
-// with the usual workspace.
-func FromArgs(args []string) string {
+// with the usual workspace. Relative arguments start from workingDir (the folder of the
+// terminal that launched); "" means the working directory of this process.
+func FromArgs(workingDir string, args []string) string {
 	for _, arg := range args {
 		if arg == "" || strings.HasPrefix(arg, "-") {
 			continue
+		}
+		if workingDir != "" && !filepath.IsAbs(arg) {
+			arg = filepath.Join(workingDir, arg)
 		}
 		info, err := os.Stat(arg)
 		if err != nil || !info.IsDir() {

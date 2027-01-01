@@ -46,10 +46,18 @@ if [ -z "$app" ]; then
 fi
 
 if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
+  first=1
   for arg in "$@"; do
-    if [ -e "$arg" ]; then
-      arg=$(wslpath -m -- "$arg" 2>/dev/null || printf '%s' "$arg")
-    fi
+    case $first$arg in
+      # A subcommand stays one even when a folder here has the same name.
+      1run|1lint|1openapi|1stress|1mcp|1version|1help) ;;
+      *)
+        if [ -e "$arg" ]; then
+          arg=$(wslpath -m -- "$arg" 2>/dev/null || printf '%s' "$arg")
+        fi
+        ;;
+    esac
+    first=
     set -- "$@" "$arg"
     shift
   done

@@ -153,75 +153,19 @@ FunctionEnd
 ; ── User PATH ──────────────────────────────────────────────────────────────────
 ; The install adds $INSTDIR\bin to the Path of the current user (HKCU), so the
 ; "adomnia" command works in cmd, PowerShell, WSL and Git Bash; the uninstaller
-; removes exactly that entry again. Entries are matched whole and case-insensitively.
-
-; Searches $R2 for $R3 and sets $R4 to the character offset of the first match,
-; or to -1 when absent. StrCmp is case-insensitive.
-!macro FindEntryFn UN
-Function ${UN}FindEntry
-  StrCpy $R4 -1
-  StrLen $R5 $R2
-  StrLen $R6 $R3
-  StrCmp $R6 "" find_done
-  StrCpy $R7 0
-  find_loop:
-    IntOp $R8 $R7 + $R6
-    IntCmp $R8 $R5 find_check find_check find_done
-  find_check:
-    StrCpy $R9 $R2 $R6 $R7
-    StrCmp $R9 $R3 find_found
-    IntOp $R7 $R7 + 1
-    Goto find_loop
-  find_found:
-    StrCpy $R4 $R7
-  find_done:
-FunctionEnd
+; removes exactly that entry again. PowerShell edits the value: NSIS strings stop
+; at 1024 characters and would destroy a longer Path.
+!macro EditUserPath ACTION
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\user-path.ps1" "..\launchers\user-path.ps1"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\user-path.ps1" -Action ${ACTION} -Dir "$INSTDIR\bin"'
+  Pop $0
+  ${If} $0 == 0
+    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  ${Else}
+    DetailPrint "The user Path was not changed ($0)."
+  ${EndIf}
 !macroend
-!insertmacro FindEntryFn ""
-!insertmacro FindEntryFn "un."
-
-; Appends $INSTDIR\bin to HKCU Environment\Path when the entry is not already there.
-Function AddToUserPath
-  ReadRegStr $0 HKCU "Environment" "Path"
-  StrCpy $R2 ";$0;"
-  StrCpy $R3 ";$INSTDIR\bin;"
-  Call FindEntry
-  IntCmp $R4 -1 add_path_missing add_path_done add_path_done
-  add_path_missing:
-    StrCmp $0 "" add_path_set
-    StrCpy $0 "$0;$INSTDIR\bin"
-    Goto add_path_write
-  add_path_set:
-    StrCpy $0 "$INSTDIR\bin"
-  add_path_write:
-    WriteRegExpandStr HKCU "Environment" "Path" $0
-    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "Environment" /TIMEOUT=5000
-  add_path_done:
-FunctionEnd
-
-; Removes the exact entry AddToUserPath adds; every other entry is kept.
-Function un.RemoveFromUserPath
-  ReadRegStr $0 HKCU "Environment" "Path"
-  StrCmp $0 "" remove_path_done
-  StrCpy $R2 ";$0;"
-  StrCpy $R3 ";$INSTDIR\bin;"
-  Call un.FindEntry
-  IntCmp $R4 -1 remove_path_done remove_path_done remove_path_cut
-  remove_path_cut:
-    StrLen $1 $R3
-    IntOp $1 $1 - 1          ; cut ";$INSTDIR\bin" and keep the ";" of the next entry
-    StrCpy $2 $R2 $R4        ; everything before the entry
-    IntOp $3 $R4 + $1
-    StrCpy $4 $R2 "" $3      ; everything after the entry
-    StrCpy $0 "$2$4"         ; still ";"-wrapped
-    StrCpy $0 $0 "" 1        ; drop the wrapper's leading ";"
-    StrCmp $0 "" remove_path_write
-    StrCpy $0 $0 -1          ; and its trailing ";"
-  remove_path_write:
-    WriteRegExpandStr HKCU "Environment" "Path" $0
-    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "Environment" /TIMEOUT=5000
-  remove_path_done:
-FunctionEnd
 
 Section "${APP_NAME}" SecApp
   SectionIn RO
@@ -235,7 +179,7 @@ Section "${APP_NAME}" SecApp
   CreateDirectory "$INSTDIR\bin"
   File "/oname=bin\adomnia" "${ADOMNIA_SHIM}"
   File "/oname=bin\adomnia.cmd" "${ADOMNIA_CMD}"
-  Call AddToUserPath
+  !insertmacro EditUserPath Add
 !ifdef RG_EXE
   ; Find in Files uses the bundled ripgrep; without it the app falls back to its Go engine.
   File "/oname=bin\rg.exe" "${RG_EXE}"
@@ -278,7 +222,7 @@ SectionEnd
 
 Section "-un.${APP_NAME}"
   Call un.WaitForAppClosed
-  Call un.RemoveFromUserPath
+  !insertmacro EditUserPath Remove
   Delete "$INSTDIR\${APP_EXE_NAME}"
   Delete "$INSTDIR\${UPDATER_STAGED}"
   Delete "$INSTDIR\bin\adomnia"

@@ -7,13 +7,6 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 /** Emitted by the Go side when a second `adomnia <folder>` launch switches the running window. */
 export const OPEN_FOLDER_EVENT = 'adomnia:open-folder'
 
-/** The event payload is `map[string]any{"path": …}`, sometimes wrapped in an array by the runtime. */
-function pathFromPayload(data: unknown): string {
-  const payload = Array.isArray(data) ? data[0] : data
-  const path = (payload as { path?: unknown } | undefined)?.path
-  return typeof path === 'string' ? path : ''
-}
-
 /**
  * Opens path as a Code Studio project and switches the window to Code Studio —
  * what `adomnia <folder>` is for. Detached module windows never take the folder:
@@ -42,7 +35,7 @@ export async function consumeLaunchFolder(): Promise<void> {
  * switches the running window to its folder instead of opening a second one.
  */
 export function listenForLaunchFolder(): () => void {
-  return Events.On(OPEN_FOLDER_EVENT, (event: { data?: unknown }) => {
-    void openLaunchFolder(pathFromPayload(event?.data))
+  return Events.On(OPEN_FOLDER_EVENT, () => {
+    void consumeLaunchFolder() // takes it from the backend, so a reload does not open it again
   })
 }
