@@ -259,7 +259,9 @@ func (m *LSPManager) DocumentSymbols(ctx context.Context, sessionID SessionID, d
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
 	var symbols []lsp.DocumentSymbol
-	if err := process.conn.CallLatest(ctx, document.uri, "textDocument/documentSymbol", map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}}, &symbols); err != nil {
+	// Not CallLatest: Structure, Code Vision and the gutter markers ask for the same file at the same
+	// time, and each needs its answer. A newer request does not replace the one of another feature.
+	if err := process.conn.Call(ctx, "textDocument/documentSymbol", map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}}, &symbols); err != nil {
 		return nil, 0, err
 	}
 	return symbolNodes(symbols), document.version, nil

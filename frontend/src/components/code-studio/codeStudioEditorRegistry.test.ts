@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { monaco } from '@/lib/monacoSetup'
-import { registerCodeStudioEditor, runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
+import { activeCodeStudioEditor, registerCodeStudioEditor, subscribeCodeStudioEditor, runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
 
 function fakeEditor(uri: string) {
   return { getModel: () => ({ uri: { toString: () => uri } }), focus: vi.fn(), trigger: vi.fn() }
@@ -21,4 +21,22 @@ describe('commands for a document in split editors', () => {
       expect(runCodeStudioEditorCommand('edit.gotoLine', 'file:///main#session=a')).toBe(false)
     } finally { closeMain(); closeSplit() }
   })
+})
+
+it('makes the last used of the remaining editors active when the active one closes', () => {
+  const [first, second, third] = ['a', 'b', 'c'].map((name) => fakeEditor(name) as unknown as monaco.editor.IStandaloneCodeEditor)
+  const listener = vi.fn()
+  const close = [first, second, third].map((editor) => registerCodeStudioEditor(editor))
+  const unsubscribe = subscribeCodeStudioEditor(listener)
+  registerCodeStudioEditor(first) // Focus.
+  registerCodeStudioEditor(third)
+  listener.mockClear()
+  close[2]()
+  expect(activeCodeStudioEditor()).toBe(first)
+  expect(listener).toHaveBeenCalledTimes(1)
+  close[1]()
+  expect(activeCodeStudioEditor()).toBe(first)
+  close[0]()
+  expect(activeCodeStudioEditor()).toBeNull()
+  unsubscribe()
 })

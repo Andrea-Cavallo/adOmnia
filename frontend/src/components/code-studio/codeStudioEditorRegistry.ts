@@ -70,11 +70,14 @@ function setActiveEditor(editor: monaco.editor.IStandaloneCodeEditor | null): vo
 }
 
 export function registerCodeStudioEditor(editor: monaco.editor.IStandaloneCodeEditor): () => void {
+  // In ordine d'uso: l'ultimo è quello che ha avuto il focus più di recente.
+  mountedEditors.delete(editor)
   mountedEditors.add(editor)
   setActiveEditor(editor)
   return () => {
     mountedEditors.delete(editor)
-    if (activeEditor === editor) setActiveEditor(null)
+    // Chiuso un riquadro, l'editor attivo è quello che resta.
+    if (activeEditor === editor) setActiveEditor([...mountedEditors].pop() ?? null)
   }
 }
 

@@ -509,3 +509,36 @@ func TestRenameWaitsForTheServerToReadTheLatestEdit(t *testing.T) {
 		t.Fatalf("the current text was not sent again: %s", changes)
 	}
 }
+
+func TestConcurrentDocumentSymbolsAllGetAnAnswer(t *testing.T) {
+	h := newServerHarness(t, lsp.ServerSpec{})
+	id, _ := h.open(t, "main.go", mainSource)
+	const readers = 3
+	arrived, release := make(chan struct{}, readers), make(chan struct{})
+	h.server.handle("textDocument/documentSymbol", func(jsonv1.RawMessage) (any, error) {
+		arrived <- struct{}{}
+		<-release
+		return []lsp.DocumentSymbol{{Name: "main", Kind: 12}}, nil
+	})
+	failures := make(chan error, readers)
+	for range readers {
+		go func() {
+			symbols, _, err := h.manager.DocumentSymbols(context.Background(), h.session.ID, id)
+			if err == nil && len(symbols) != 1 {
+				err = fmt.Errorf("symbols = %+v", symbols)
+			}
+			failures <- err
+		}()
+		select {
+		case <-arrived:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the request never reached the server")
+		}
+	}
+	close(release)
+	for range readers {
+		if err := <-failures; err != nil {
+			t.Error(err)
+		}
+	}
+}
