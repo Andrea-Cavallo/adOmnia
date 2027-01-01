@@ -85,6 +85,13 @@ export function useCodeStudioSymbolsFor(documentId: string | null): GoIDESymbolN
   return useCodeStudioSymbolSnapshot(documentId).symbols
 }
 
+/** I simboli solo se descrivono esattamente document.buffer; null mentre sono più vecchi del testo o non ci sono. */
+export function useCurrentCodeStudioSymbols(document: GoIDEEditorDocument): GoIDESymbolNode[] | null {
+  const { symbols, source, pending } = useCodeStudioSymbolSnapshot(document.document.id, document)
+  if (pending) return null
+  return source === 'local' || symbolBuffers.get(symbols) === document.buffer ? symbols : null
+}
+
 /** Catena dei simboli che contengono la posizione, dal più esterno al più interno. */
 export function symbolPathAt(symbols: GoIDESymbolNode[], line: number, column: number): GoIDESymbolNode[] {
   const contains = (node: GoIDESymbolNode) => {

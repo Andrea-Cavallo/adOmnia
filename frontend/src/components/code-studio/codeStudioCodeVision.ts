@@ -101,6 +101,16 @@ async function showUsages(sessionId: string, documentId: string, line: number, c
   }
 }
 
+/** Mostra chiamanti e chiamate della funzione alla posizione indicata. */
+export async function openFunctionExplorer(sessionId: string, documentId: string, line: number, column: number): Promise<void> {
+  try {
+    const roots = await requestPrepareHierarchy(sessionId, documentId, 'call', line, column)
+    if (useCodeStudioStore.getState().activeSessionId !== sessionId) return
+    if (roots[0]) useCodeStudioLspStore.setState({ hierarchy: { sessionId, kind: 'call', root: roots[0] } })
+    else report('No call hierarchy reported for this symbol.')
+  } catch (error) { report(String(error)) }
+}
+
 /** Usage navigation stays separate from opt-in Git blame annotations. */
 export function registerCodeStudioCodeVision(): void {
   if (registered) return
@@ -120,13 +130,8 @@ export function registerCodeStudioCodeVision(): void {
   monaco.editor.registerCommand(SHOW_USAGES_COMMAND, (_accessor, sessionId: string, documentId: string, line: number, column: number, name: string) => {
     void showUsages(sessionId, documentId, line, column, name)
   })
-  monaco.editor.registerCommand('codeStudio.functionExplorer', async (_accessor, sessionId: string, documentId: string, line: number, column: number) => {
-    try {
-      const roots = await requestPrepareHierarchy(sessionId, documentId, 'call', line, column)
-      if (useCodeStudioStore.getState().activeSessionId !== sessionId) return
-      if (roots[0]) useCodeStudioLspStore.setState({ hierarchy: { sessionId, kind: 'call', root: roots[0] } })
-      else report('No call hierarchy reported for this symbol.')
-    } catch (error) { report(String(error)) }
+  monaco.editor.registerCommand('codeStudio.functionExplorer', (_accessor, sessionId: string, documentId: string, line: number, column: number) => {
+    void openFunctionExplorer(sessionId, documentId, line, column)
   })
   monaco.languages.registerCodeLensProvider(LANGUAGE, provider)
 }

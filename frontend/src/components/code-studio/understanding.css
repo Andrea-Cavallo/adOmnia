@@ -1,0 +1,39 @@
+/* Componenti minimi per spiegare il codice: scheda, pillola, etichetta di sezione. */
+.cs-card {
+  box-sizing: border-box;
+  padding: var(--spacing-md);
+  overflow-y: auto;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text-2);
+  font: 12px/1.55 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+/* A sinistra della scrollbar dell'editor (10px); sotto i suoi widget (find, suggerimenti, hover). */
+.cs-card-slot { position: absolute; right: 20px; z-index: 5; }
+.cs-card-slot:focus { outline: none; }
+.cs-card-slot:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+/* Disegnata per misurarla, non ancora al suo posto. */
+.cs-card-slot[data-measuring=true] { opacity: 0; pointer-events: none; }
+.cs-card p { margin: 0; white-space: pre-wrap; user-select: text; }
+.cs-card .cs-card-error { margin-top: var(--spacing-sm); color: var(--color-error); }
+
+.cs-card-header { display: flex; align-items: center; gap: var(--spacing-xs); }
+.cs-card-header strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-1); font: 600 13px/1.5 var(--font-mono); }
+.cs-card-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--spacing-sm); }
+.cs-card-line { color: var(--color-text-3); font-size: 11px; }
+
+.cs-pill { padding: 1px 8px; border: 1px solid var(--color-border-2); border-radius: 999px; color: var(--color-text-2); font-size: 11px; line-height: 1.6; }
+.cs-section-label { margin: var(--spacing-md) 0 var(--spacing-xs); color: var(--color-text-3); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+
+.cs-card button, .cs-card-opener { cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
+.cs-card button:focus-visible, .cs-card-opener:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.cs-card button:disabled { opacity: .45; cursor: default; }
+button.cs-pill:hover, .cs-card-icon-button:hover:not(:disabled), .cs-card-action:hover:not(:disabled), .cs-card-opener:hover { background: var(--color-surface-3); color: var(--color-text-1); }
+.cs-card-icon-button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--color-text-3); }
+.cs-card-action, .cs-card-primary { padding: 3px 10px; border: 1px solid var(--color-border-2); border-radius: var(--radius-sm); font-size: 12px; }
+.cs-card-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+.cs-card-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+.cs-card-opener { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--color-border-2); border-radius: var(--radius-md); background: var(--color-surface-1); color: var(--color-text-3); box-shadow: var(--shadow-sm); }

@@ -1,0 +1,139 @@
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
+import { Lightbulb, RefreshCw, X } from 'lucide-react'
+import type { monaco } from '@/lib/monacoSetup'
+import type { Explanation } from '@/lib/code-studio/explainPrompt'
+import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
+import type { GoIDEEditorDocument } from '@/stores/codeStudio'
+import { openFunctionExplorer } from './codeStudioCodeVision'
+import { activeCodeStudioEditor, subscribeCodeStudioEditor } from './codeStudioEditorRegistry'
+import { useCodeStudioSymbolServer } from './codeStudioSymbols'
+import { countLabel, useCallCounts, type CallCounts } from './useCallCounts'
+import { EXPLAIN_CARD_WIDTH, useExplainPlacement } from './useExplainPlacement'
+import { useExplainTarget } from './useExplainTarget'
+import './understanding.css'
+
+export interface ExplainCardViewProps {
+  target: ExplainTarget
+  counts: CallCounts
+  explanation: Explanation | null
+  status: 'idle' | 'loading' | 'error'
+  error: string | null
+  canExplain: boolean
+  historyDisabledReason: string | null
+  onExplain: () => void
+  onRegenerate: () => void
+  /** Senza handler il pulsante non c'è. */
+  onHistory?: () => void
+  onCalls: () => void
+  /** Senza handler il pulsante non c'è. */
+  onAsk?: () => void
+  onClose: () => void
+}
+
+export function ExplainCardView(props: ExplainCardViewProps) {
+  const { target, counts, explanation, status, error, canExplain, historyDisabledReason, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
+  const loading = status === 'loading'
+  return <>
+    <header className="cs-card-header">
+      <strong title={target.name}>{target.name}</strong>
+      {canExplain && explanation && <button type="button" className="cs-card-icon-button" aria-label="Regenerate explanation" title="Regenerate explanation" disabled={loading} onClick={onRegenerate}><RefreshCw size={14} /></button>}
+      <button type="button" className="cs-card-icon-button" aria-label="Close explanation card" title="Close" onClick={onClose}><X size={14} /></button>
+    </header>
+    <div className="cs-card-row">
+      <span className="cs-pill">{target.kind}</span>
+      <span className="cs-card-line">line {target.line}</span>
+      {counts.callers !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.callers, 'caller')}</button>}
+      {counts.calls !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.calls, 'call')}</button>}
+    </div>
+    {explanation && <>
+      <h4 className="cs-section-label">WHAT IT DOES</h4>
+      <p>{explanation.what}</p>
+      <h4 className="cs-section-label">WHY IT EXISTS</h4>
+      <p>{explanation.why ?? 'No comment, caller or commit explains why it exists.'}</p>
+    </>}
+    {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
+    {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
+      {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} onClick={onExplain}>{loading ? 'Explaining…' : 'Explain'}</button>}
+      {onHistory && <button type="button" className="cs-card-action" disabled={historyDisabledReason !== null} title={historyDisabledReason ?? undefined} onClick={onHistory}>History</button>}
+      {onAsk && <button type="button" className="cs-card-action" onClick={onAsk}>Ask</button>}
+    </footer>}
+  </>
+}
+
+interface ExplainCardProps { editor: monaco.editor.IStandaloneCodeEditor | null; document: GoIDEEditorDocument }
+
+/** Scheda accanto alla funzione al cursore: con più editor affiancati, solo in quello attivo. */
+export function CodeStudioExplainCard({ editor, document }: ExplainCardProps) {
+  const active = useSyncExternalStore(subscribeCodeStudioEditor, activeCodeStudioEditor)
+  return editor && active === editor ? <ActiveExplainCard editor={editor} document={document} /> : null
+}
+
+function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: monaco.editor.IStandaloneCodeEditor }) {
+  const { id, sessionId, language } = document.document
+  const found = useExplainTarget(editor, document)
+  const target = found ?? null
+  // La scelta dell'utente (aperta a forza o chiusa) vale finché il cursore resta in quella funzione.
+  const scope = target && [id, target.name, target.line].join('\u0000')
+  const [choice, setChoice] = useState<{ scope: string; open: boolean } | null>(null)
+  // found undefined: non si sa se il cursore è uscito, la scelta resta.
+  if (choice && found !== undefined && choice.scope !== scope) setChoice(null)
+  const open = choice?.scope === scope ? choice.open : null
+  const shown = open === false ? null : target
+
+  const server = useCodeStudioSymbolServer(sessionId, language)
+  const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
+  const slotRef = useRef<HTMLDivElement>(null)
+  const placement = useExplainPlacement(editor, slotRef, shown, open === true)
+  if (!shown || !scope) return null
+
+  const close = () => { setChoice({ scope, open: false }); editor.focus() }
+  const expand = (event: MouseEvent) => {
+    setChoice({ scope, open: true })
+    // detail 0: attivata da tastiera, il focus resta nella scheda invece di perdersi con l'icona.
+    if (event.detail === 0) slotRef.current?.focus()
+  }
+  // Un click sui pulsanti non toglie il focus al codice; il testo resta selezionabile.
+  const keepEditorFocus = (event: MouseEvent) => { if ((event.target as Element).closest('button')) event.preventDefault() }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    close()
+  }
+  // La scheda sta sopra il codice: se non ha altro da scorrere, la rotella scorre l'editor.
+  const onWheel = (event: WheelEvent<HTMLDivElement>) => {
+    const { scrollHeight, clientHeight } = event.currentTarget
+    if (event.ctrlKey || scrollHeight > clientHeight) return
+    editor.setScrollPosition({ scrollTop: editor.getScrollTop() + event.deltaY, scrollLeft: editor.getScrollLeft() + event.deltaX })
+  }
+  const icon = placement?.mode === 'icon'
+  return (
+    <div
+      ref={slotRef}
+      role="complementary"
+      aria-label={`About ${shown.name}`}
+      tabIndex={-1}
+      className={icon ? 'cs-card-slot' : 'cs-card-slot cs-card'}
+      data-measuring={placement === null}
+      style={{ top: placement?.top ?? 0, maxHeight: placement?.maxHeight, width: icon ? undefined : EXPLAIN_CARD_WIDTH }}
+      onMouseDown={keepEditorFocus}
+      onKeyDown={onKeyDown}
+      onWheel={onWheel}
+    >
+      {icon
+        ? <button type="button" className="cs-card-opener" aria-label="Show explanation card" title={`About ${shown.name}`} onClick={expand}><Lightbulb size={15} /></button>
+        : <ExplainCardView
+            target={shown}
+            counts={counts}
+            explanation={null}
+            status="idle"
+            error={null}
+            canExplain={false}
+            historyDisabledReason={null}
+            onExplain={() => undefined}
+            onRegenerate={() => undefined}
+            onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
+            onClose={close}
+          />}
+    </div>
+  )
+}

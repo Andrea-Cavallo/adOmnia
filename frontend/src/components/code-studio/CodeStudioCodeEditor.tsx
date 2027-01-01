@@ -2,6 +2,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import { installSymbolOriginCopy } from './codeStudioSymbolOriginEditor'
 import { installInlineDiagnostics } from './codeStudioInlineDiagnostics'
 import { attachEditorMode } from './codeStudioEditorModes'
+import { CodeStudioExplainCard } from './CodeStudioExplainCard'
 import { CodeStudioEditorModeNotice } from './CodeStudioEditorModeNotice'
 import { registerCodeStudioSettingsJson } from './codeStudioSettingsJson'
 import { editorConfigWithProject } from '@/lib/code-studio/projectSettings'
@@ -162,6 +163,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
   const semanticHighlighting = useCodeStudioLspStore((state) => heavyFeatureEnabled(state, 'semanticHighlighting'))
   const inlayHints = useCodeStudioLspStore((state) => heavyFeatureEnabled(state, 'inlayHints'))
   const stickyScrollPref = useCodeStudioLspStore((state) => heavyFeatureEnabled(state, 'stickyScroll'))
+  const explainCard = useCodeStudioLspStore((state) => heavyFeatureEnabled(state, 'explainCard'))
   const inlineDiagnostics = useCodeStudioLspStore(state => state.preferences.inlineDiagnostics)
   const inlineWarnings = useCodeStudioLspStore(state => state.preferences.inlineDiagnosticWarnings)
   const inlineInfo = useCodeStudioLspStore(state => state.preferences.inlineDiagnosticInfo)
@@ -395,7 +397,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
   return (
     <div className="flex h-full min-h-0 flex-col">
     <Suspense fallback={null}><CodeStudioCollabBar document={document} editor={mountedEditor} /></Suspense>
-    <div className="min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1">
     <Editor
       path={editorModelUri(document.document)}
       keepCurrentModel
@@ -458,6 +460,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
         scrollBeyondLastColumn: 4,
       }}
     />
+    {explainCard && !largeDocument && <CodeStudioExplainCard editor={mountedEditor} document={document} />}
     </div>
     <CodeStudioEditorModeNotice mode={editorMode} vimMode={vimMode} statusRef={modeStatusRef} onStandard={() => {
         // A project setting can override the global preference: recover this editor as well.
