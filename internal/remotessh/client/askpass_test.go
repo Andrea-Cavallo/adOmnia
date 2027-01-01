@@ -9,8 +9,14 @@ import (
 	"time"
 )
 
-// TestMain lets ssh run the test binary as the askpass program, like the desktop executable.
+// TestMain lets ssh run the test binary as the askpass program, like the desktop executable,
+// and as the fake ssh/ssh-keygen/helper of the hermetic lifecycle tests (fakeshell_test.go).
+// The fake check comes first: a fake ssh child inherits the askpass variables of its
+// sign-in, but it never asks, so it must not be mistaken for the askpass program.
 func TestMain(m *testing.M) {
+	if os.Getenv("ADOMNIA_FAKE_SSH") != "" {
+		os.Exit(runFakeSSH(os.Args[1:]))
+	}
 	if AskpassRequested() {
 		os.Exit(RunAskpass(os.Args[1:], os.Stdout))
 	}
