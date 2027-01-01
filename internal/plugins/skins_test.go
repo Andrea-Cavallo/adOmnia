@@ -18,13 +18,14 @@ func installSkinPlugin(t *testing.T, manager *PluginManager) string {
 		"skins/miami.json": `{"id":"miami","name":"Miami","colors":{"surface-0":"#15101F"}}`,
 		"skins/miami.css":  "html[data-skin='miami'] { color-scheme: dark; }",
 	})
-	if _, err := manager.InstallPluginDirectory(dir); err != nil {
+	installed, err := manager.InstallPluginDirectory(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.EnablePlugin("skin-pack"); err != nil {
 		t.Fatal(err)
 	}
-	return dir
+	return installed.InstallDir
 }
 
 func TestSkinContributionValidation(t *testing.T) {
@@ -93,7 +94,7 @@ func TestReadPluginAsset(t *testing.T) {
 
 func TestReadPluginAssetRefusesEscapes(t *testing.T) {
 	manager, dataDir := newTestPluginManager(t)
-	dir := installSkinPlugin(t, manager)
+	installSkinPlugin(t, manager)
 	secret := filepath.Join(dataDir, "secret.txt")
 	if err := os.WriteFile(secret, []byte("top secret"), 0o644); err != nil {
 		t.Fatal(err)
@@ -121,7 +122,6 @@ func TestReadPluginAssetRefusesEscapes(t *testing.T) {
 	if _, err := manager.ReadPluginAsset("skin-pack", "skins/miami.json"); err == nil {
 		t.Error("disabled plugin: expected refusal")
 	}
-	_ = dir
 }
 
 func TestReadPluginAssetRefusesSymlink(t *testing.T) {
@@ -137,5 +137,38 @@ func TestReadPluginAssetRefusesSymlink(t *testing.T) {
 	}
 	if _, err := manager.ReadPluginAsset("skin-pack", "skins/link.txt"); err == nil {
 		t.Error("symlink escape: expected refusal")
+	}
+}
+
+func TestReadPluginAssetEnforcesSizeLimit(t *testing.T) {
+	manager, _ := newTestPluginManager(t)
+	dir := installSkinPlugin(t, manager)
+	path := filepath.Join(dir, "skins", "large.css")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(MaxPluginAssetBytes + 1); err != nil {
+		_ = file.Close() // best-effort cleanup after the failed truncate
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := manager.ReadPluginAsset("skin-pack", "skins/large.css"); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversized asset: expected size refusal, got %v", err)
+	}
+}
+
+func TestReadPluginAssetRefusesUnhealthyPlugin(t *testing.T) {
+	manager, _ := newTestPluginManager(t)
+	installSkinPlugin(t, manager)
+	manager.mu.Lock()
+	manager.plugins["skin-pack"].Error = "broken entrypoint"
+	manager.mu.Unlock()
+
+	if _, err := manager.ReadPluginAsset("skin-pack", "skins/miami.json"); err == nil || !strings.Contains(err.Error(), "not healthy") {
+		t.Fatalf("unhealthy plugin: expected refusal, got %v", err)
 	}
 }

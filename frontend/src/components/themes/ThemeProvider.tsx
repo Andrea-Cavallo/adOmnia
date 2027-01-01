@@ -1,5 +1,4 @@
 import { loadSkinStyles } from '@/lib/skinStyleLoader'
-import { readPluginAssetText } from '@/lib/pluginAssets'
 import { jsonColorTokens } from '@/lib/jsonColors'
 import { personalColors } from '@/lib/personalAppearance'
 import { accentHue, validAccent, luminance } from '@/lib/accentPalette'
@@ -131,6 +130,7 @@ async function applyPluginSkinStyles(theme: Theme) {
   const styles = theme.meta?.pluginStyles
   if (!pluginId || !styles) return
   try {
+    const { readPluginAssetText } = await import('@/lib/pluginAssets')
     const css = await readPluginAssetText(pluginId, styles)
     if (token !== pluginSkinToken) return
     const el = document.createElement('style')

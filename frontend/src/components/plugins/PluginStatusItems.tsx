@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Contribution } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/plugins/models'
-import { ExecuteAction } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/pluginmanager'
-import { getPluginContributions } from '@/lib/pluginAssets'
+import { executePluginContribution, getPluginContributions } from '@/lib/pluginAssets'
 import { usePluginsStore } from '@/stores/plugins'
 
 /**
@@ -38,7 +37,7 @@ export function PluginStatusItems() {
           key={`${item.pluginId}:${item.id}`}
           title={item.tooltip || item.title}
           onClick={() => {
-            void ExecuteAction(item.pluginId, item.action ?? '', {})
+            void executePluginContribution(item.pluginId, item.action ?? '')
               .then(result => {
                 if (!result.success) console.error(`[plugin-status] ${item.pluginId}/${item.id}:`, result.error)
               })

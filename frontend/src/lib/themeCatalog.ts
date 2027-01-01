@@ -6,7 +6,6 @@ import {
   scanProjectThemesDirectory,
   scanSkinsDirectory,
 } from '@/lib/themes-api'
-import { loadPluginSkins } from '@/lib/pluginSkins'
 
 export function dedupeThemes(themes: Theme[]): Theme[] {
   const seen = new Map<string, Theme>()
@@ -24,7 +23,7 @@ export async function loadAvailableThemes(): Promise<Theme[]> {
     scanProjectThemesDirectory(),
     getThemes(),
     scanSkinsDirectory(),
-    loadPluginSkins(),
+    import('@/lib/pluginSkins').then((module) => module.loadPluginSkins()),
   ])
   return dedupeThemes([...builtins, ...extended, ...projectThemes, ...userThemes, ...skinThemes, ...pluginSkins])
 }

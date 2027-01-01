@@ -113,4 +113,74 @@ func TestPluginStorageRoundtrip(t *testing.T) {
 	if _, err := manager.PluginStorageGet("view-pack-noperm", "k"); err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Errorf("expected permission denial, got %v", err)
 	}
+	if err := manager.PluginStorageDelete("view-pack-noperm", "k"); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("expected delete permission denial, got %v", err)
+	}
+}
+
+func TestPluginStorageIsolatesPluginNamespaces(t *testing.T) {
+	manager, _ := newTestPluginManager(t)
+	installViewPlugin(t, manager, "view-pack", viewPluginManifest)
+	installViewPlugin(t, manager, "view-pack-2", `{"id":"view-pack-2","name":"View pack 2","runtime":"none",
+		"permissions":["storage"],
+		"contributes":{"views":[{"id":"dash","title":"Dashboard","location":"panel","web":"web/index.html"}]}}`)
+
+	if err := manager.PluginStorageSet("view-pack", "shared", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.PluginStorageSet("view-pack-2", "shared", "second"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := manager.PluginStorageGet("view-pack", "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := manager.PluginStorageGet("view-pack-2", "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != "first" || second != "second" {
+		t.Fatalf("storage namespaces leaked: first=%q second=%q", first, second)
+	}
+}
+
+func TestPluginStorageSetEnforcesValueSizeLimit(t *testing.T) {
+	manager, _ := newTestPluginManager(t)
+	installViewPlugin(t, manager, "view-pack", viewPluginManifest)
+	if err := manager.PluginStorageSet("view-pack", "key", "before"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := manager.PluginStorageSet("view-pack", "key", strings.Repeat("x", MaxPluginStorageValueBytes+1))
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversized value: expected size refusal, got %v", err)
+	}
+	value, getErr := manager.PluginStorageGet("view-pack", "key")
+	if getErr != nil {
+		t.Fatal(getErr)
+	}
+	if value != "before" {
+		t.Fatalf("rejected write changed the stored value to %q", value)
+	}
+}
+
+func TestPluginStorageRejectsEmptyKeysAndDisabledPlugins(t *testing.T) {
+	manager, _ := newTestPluginManager(t)
+	installViewPlugin(t, manager, "view-pack", viewPluginManifest)
+
+	if err := manager.PluginStorageSet("view-pack", "", "value"); err == nil {
+		t.Error("set with empty key: expected refusal")
+	}
+	if _, err := manager.PluginStorageGet("view-pack", ""); err == nil {
+		t.Error("get with empty key: expected refusal")
+	}
+	if err := manager.PluginStorageDelete("view-pack", ""); err == nil {
+		t.Error("delete with empty key: expected refusal")
+	}
+	if err := manager.DisablePlugin("view-pack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.PluginStorageGet("view-pack", "key"); err == nil {
+		t.Error("disabled plugin: expected refusal")
+	}
 }

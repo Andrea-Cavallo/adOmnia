@@ -7,6 +7,8 @@ import (
 func TestStatusBarContributionValidation(t *testing.T) {
 	cases := map[string]string{
 		"undeclared action": `{"id":"p","runtime":"none","actions":[{"id":"a","name":"A"}],"contributes":{"statusBar":[{"id":"s","text":"Hi","action":"missing"}]}}`,
+		"missing action":    `{"id":"p","runtime":"none","actions":[{"id":"a","name":"A"}],"contributes":{"statusBar":[{"id":"s","text":"Hi"}]}}`,
+		"invalid id":        `{"id":"p","runtime":"none","actions":[{"id":"a","name":"A"}],"contributes":{"statusBar":[{"id":"bad id","text":"Hi","action":"a"}]}}`,
 		"empty text":        `{"id":"p","runtime":"none","actions":[{"id":"a","name":"A"}],"contributes":{"statusBar":[{"id":"s","text":"","action":"a"}]}}`,
 		"duplicate id":      `{"id":"p","runtime":"none","actions":[{"id":"a","name":"A"}],"contributes":{"statusBar":[{"id":"s","text":"x","action":"a"},{"id":"s","text":"y","action":"a"}]}}`,
 	}

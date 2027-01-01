@@ -146,3 +146,62 @@ func pluginHostFixtureInstall(t *testing.T, manager *plugins.PluginManager, plug
 		t.Fatal(err)
 	}
 }
+
+func openTrustedPluginHostProject(t *testing.T, service *Service, root string) string {
+	t.Helper()
+	session, err := service.OpenProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetToolAuthorization(string(session.ID), true); err != nil {
+		t.Fatal(err)
+	}
+	return string(session.ID)
+}
+
+func TestPluginHostReadFileEnforcesSizeLimit(t *testing.T) {
+	service, _ := pluginHostFixture(t, "host-test", `["project.read"]`)
+	root := t.TempDir()
+	sessionID := openTrustedPluginHostProject(t, service, root)
+	path := filepath.Join(root, "large.txt")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(maxPluginHostFileBytes + 1); err != nil {
+		_ = file.Close() // best-effort cleanup after the failed truncate
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.PluginHostReadFile("host-test", sessionID, "large.txt"); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversized project file: expected size refusal, got %v", err)
+	}
+}
+
+func TestPluginHostReadFileRefusesSymlinkEscape(t *testing.T) {
+	service, _ := pluginHostFixture(t, "host-test", `["project.read"]`)
+	root := t.TempDir()
+	sessionID := openTrustedPluginHostProject(t, service, root)
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link.txt")); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+
+	if _, err := service.PluginHostReadFile("host-test", sessionID, "link.txt"); err == nil {
+		t.Fatal("symlink escape: expected refusal")
+	}
+}
+
+func TestPluginHostRequiresAttachedPluginManager(t *testing.T) {
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	if _, err := service.PluginHostProjects("host-test"); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Fatalf("missing plugin manager: expected denial, got %v", err)
+	}
+}
