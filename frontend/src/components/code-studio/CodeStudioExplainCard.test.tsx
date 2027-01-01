@@ -259,12 +259,12 @@ describe('CodeStudioExplainCard', () => {
     useIdeLanguageServersStore.setState({ servers: { s: { typescript: { state: 'ready' } } } })
     ai.headFile.mockResolvedValue(source)
     fake.view.line = 1
-    const show = (document: GoIDEEditorDocument) => act(async () => {
+    const open = (document: GoIDEEditorDocument) => act(async () => {
       useCodeStudioStore.setState({ documents: [document] })
       root.render(<Harness document={document} />)
     })
     const go = documentWith(source)
-    await show({ ...go, document: { ...go.document, language: 'typescript' } })
+    await open({ ...go, document: { ...go.document, language: 'typescript' } })
     await wait(1000)
     expect(card()?.textContent).toContain('ship')
     await click(button('History'))
