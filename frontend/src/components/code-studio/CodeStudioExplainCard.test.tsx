@@ -9,16 +9,26 @@ const api = vi.hoisted(() => ({
   updateDocumentBuffer: vi.fn(), openExternalDocument: vi.fn(),
 }))
 const openFunctionExplorer = vi.hoisted(() => vi.fn())
+const ai = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), lineHistory: vi.fn() }))
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
 vi.mock('@/lib/code-studio-lsp-api', () => api)
-vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn(() => () => undefined) }))
+vi.mock('@/lib/code-studio-api', () => ({
+  subscribeGoIDEEvents: vi.fn(() => () => undefined), listGoIDEAIExcludedPaths: ai.excluded, getGoIDEAIPolicy: async () => 'allowed',
+  isLocalAIProvider: ({ provider }: { provider: string }) => provider === 'ollama',
+}))
+vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDELineHistory: ai.lineHistory }))
+vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: async () => undefined }))
+vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: ai.complete }))
 vi.mock('./codeStudioCodeVision', () => ({ openFunctionExplorer }))
 
 import type { monaco } from '@/lib/monacoSetup'
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { useSettingsStore } from '@/stores/settings'
+import { EXPLAIN_CACHE_KEY, writeExplanation } from '@/lib/code-studio/explainCache'
+import { explainKey } from '@/lib/code-studio/explainTarget'
 import { CodeStudioExplainCard, ExplainCardView, type ExplainCardViewProps } from './CodeStudioExplainCard'
 import { registerCodeStudioEditor } from './codeStudioEditorRegistry'
 import { editorModelUri } from './codeStudioModelUri'
@@ -82,8 +92,8 @@ const node = (name: string, startLine: number, endLine: number): GoIDESymbolNode
   selectionRange: { startLine, startColumn: 6, endLine: startLine, endColumn: 6 + name.length },
 })
 const symbols = (shift = 0) => [node('PlaceOrder', 3 + shift, 5 + shift), node('Cancel', 8 + shift, 10 + shift)]
-const documentWith = (text: string) => ({
-  document: { id: 'd', sessionId: 's', uri: 'file:///shop/order.go', relativePath: 'order.go', language: 'go', readOnly: false }, buffer: text,
+const documentWith = (text: string, sessionId = 's') => ({
+  document: { id: 'd', sessionId, uri: 'file:///shop/order.go', relativePath: 'order.go', language: 'go', readOnly: false }, buffer: text, dirty: false,
 }) as unknown as GoIDEEditorDocument
 
 const EVENTS = ['onDidChangeCursorPosition', 'onDidChangeModel', 'onDidChangeModelContent', 'onDidScrollChange', 'onDidLayoutChange', 'onDidContentSizeChange', 'onDidChangeModelDecorations'] as const
@@ -91,7 +101,7 @@ const EVENTS = ['onDidChangeCursorPosition', 'onDidChangeModel', 'onDidChangeMod
 /** Le sole parti dell'editor che la scheda usa; `view` si cambia durante il test. */
 function fakeEditor() {
   const listeners = new Map<string, Set<() => void>>(EVENTS.map((name) => [name, new Set()]))
-  const view = { line: 4, widths: 200, scrollLeft: 0, scrollTop: 0, wrapped: false, height: 400 }
+  const view = { line: 4, widths: 200, scrollLeft: 0, scrollTop: 0, wrapped: false, height: 400, sessionId: 's' }
   const top = (line: number) => (line - 1) * 20
   const domNode = window.document.createElement('div')
   const editor = {
@@ -99,7 +109,7 @@ function fakeEditor() {
       listeners.get(name)!.add(listener)
       return { dispose: () => { listeners.get(name)!.delete(listener) } }
     }])),
-    getModel: () => ({ uri: { toString: () => editorModelUri(documentWith('').document) }, getLineCount: () => 11, getLineMaxColumn: () => 20 }),
+    getModel: () => ({ uri: { toString: () => editorModelUri(documentWith('', view.sessionId).document) }, getLineCount: () => 11, getLineMaxColumn: () => 20 }),
     getPosition: () => ({ lineNumber: view.line, column: 1 }),
     getLayoutInfo: () => ({ contentWidth: 810, verticalScrollbarWidth: 10, height: view.height, horizontalScrollbarHeight: 0 }),
     getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 11 }],
@@ -123,6 +133,8 @@ describe('CodeStudioExplainCard', () => {
   let root: Root
   let fake: ReturnType<typeof fakeEditor>
   let unregister: () => void
+  let project: string
+  let projects = 0
 
   function Harness({ document }: { document: GoIDEEditorDocument }) {
     useCodeStudioDocumentSymbols(document)
@@ -133,17 +145,42 @@ describe('CodeStudioExplainCard', () => {
     // act disegna alla fine: un altro frame per misurare ciò che è appena comparso.
     await act(async () => { await vi.advanceTimersByTimeAsync(20) })
   }
-  const show = async (text = buffer) => {
-    const document = documentWith(text)
-    useCodeStudioStore.setState({ documents: [document] })
-    await act(async () => root.render(<Harness document={document} />))
+  const show = async (text = buffer, sessionId = 's') => {
+    const document = documentWith(text, sessionId)
+    await act(async () => {
+      useCodeStudioStore.setState({ documents: [document] })
+      root.render(<Harness document={document} />)
+    })
   }
   const moveTo = (line: number) => act(async () => { fake.view.line = line; fake.fire('onDidChangeCursorPosition') })
   const card = () => host.querySelector('.cs-card[data-measuring=false]')
   const icon = () => host.querySelector<HTMLButtonElement>('[aria-label="Show explanation card"]')
   const closeButton = () => host.querySelector<HTMLButtonElement>('[aria-label="Close explanation card"]')!
 
+  const button = (label: string) => [...host.querySelectorAll('button')].find((item) => item.textContent === label)
+  const regenerateButton = () => host.querySelector<HTMLButtonElement>('[aria-label="Regenerate explanation"]')
+  const click = (element: HTMLElement | null | undefined) => act(async () => element!.click())
+  const setAI = (values: object) => {
+    const { settings } = useSettingsStore.getState()
+    useSettingsStore.setState({ settings: { ...settings, ai: { ...settings.ai, ...values } } })
+  }
+  /** Ogni chiamata all'AI resta in attesa finché il test non la conclude. */
+  const pendingAnswer = () => {
+    let resolve: (text: string) => void = noop
+    let reject: (error: Error) => void = noop
+    ai.complete.mockReturnValueOnce(new Promise<string>((done, fail) => { resolve = done; reject = fail }))
+    return { resolve: (text: string) => act(async () => resolve(text)), reject: (message: string) => act(async () => reject(new Error(message))) }
+  }
+  const session = (id: string, realPath: string) => ({ id, project: { realPath } })
+
   beforeEach(() => {
+    localStorage.clear()
+    // Una cartella diversa per test: le richieste vivono fuori dalla scheda.
+    project = `/shop-${++projects}`
+    useCodeStudioStore.setState({ sessions: [session('s', project), session('other', project)] } as never)
+    setAI({ enabled: true, provider: 'openai', model: 'm', connectionVerifiedAt: 1, connectionProvider: 'openai', connectionModel: 'm' })
+    ai.excluded.mockResolvedValue([])
+    ai.lineHistory.mockResolvedValue([])
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     host = window.document.body.appendChild(window.document.createElement('div'))
@@ -323,5 +360,140 @@ describe('CodeStudioExplainCard', () => {
     act(() => { leave = registerCodeStudioEditor(second.editor) })
     expect(card()).toBeNull()
     act(() => { leave() })
+  })
+
+  it('moving the caret never calls the AI', async () => {
+    await show()
+    for (const line of [4, 9, 4]) {
+      await moveTo(line)
+      await wait(1000)
+      expect(button('Explain')).toBeDefined()
+    }
+    expect(ai.complete).not.toHaveBeenCalled()
+  })
+
+  it('explains on click, once', async () => {
+    const answer = pendingAnswer()
+    await show()
+    await wait(1000)
+    expect(button('Explain')!.title).toBe('Sends this function to openai')
+    const explain = button('Explain')!
+    await act(async () => { explain.click(); explain.click() })
+    expect(button('Explaining…')!.disabled).toBe(true)
+    expect(ai.complete).toHaveBeenCalledTimes(1)
+    await answer.resolve('WHAT: Places it.\nWHY: UNKNOWN')
+    expect(card()!.textContent).toContain('Places it.')
+    expect(button('Explain')).toBeUndefined()
+  })
+
+  it('says when the model is local', async () => {
+    setAI({ provider: 'ollama', connectionProvider: 'ollama' })
+    await show()
+    await wait(1000)
+    expect(button('Explain')!.title).toBe('Runs on your local model')
+  })
+
+  it('does not show an answer for a body that changed meanwhile', async () => {
+    const answer = pendingAnswer()
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    await act(async () => fake.fire('onDidChangeModelContent'))
+    await show(buffer.replace('\treturn', '\tpanic(1)'))
+    await wait(1000)
+    await answer.resolve('WHAT: Old answer.\nWHY: UNKNOWN')
+    expect(button('Explain')).toBeDefined()
+    expect(card()!.textContent).not.toContain('Old answer.')
+  })
+
+  it('finds the pending request again after leaving the function', async () => {
+    const answer = pendingAnswer()
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    await moveTo(9)
+    await wait(1000)
+    expect(button('Explain')).toBeDefined()
+    await moveTo(4)
+    await wait(1000)
+    expect(button('Explaining…')).toBeDefined()
+    await answer.resolve('WHAT: Places it.\nWHY: UNKNOWN')
+    expect(card()!.textContent).toContain('Places it.')
+  })
+
+  it('keeps requests inside their session', async () => {
+    pendingAnswer()
+    useCodeStudioLspStore.setState({ status: { s: { state: 'ready' }, other: { state: 'ready' } } } as never)
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    // La stessa cartella aperta in un'altra sessione.
+    fake.view.sessionId = 'other'
+    await show(buffer, 'other')
+    await wait(1000)
+    expect(button('Explain')).toBeDefined()
+    expect(button('Explaining…')).toBeUndefined()
+  })
+
+  it('shows an error with a retry', async () => {
+    await show()
+    await wait(1000)
+    ai.excluded.mockResolvedValueOnce(['order.go'])
+    await click(button('Explain'))
+    expect(card()!.querySelector('[role=alert]')!.textContent).toContain('excluded from AI')
+    expect(ai.complete).not.toHaveBeenCalled()
+    ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
+    await click(button('Try again'))
+    expect(card()!.textContent).toContain('Places it.')
+    expect(card()!.querySelector('[role=alert]')).toBeNull()
+  })
+
+  it('keeps the old explanation while regenerating and when that fails', async () => {
+    ai.complete.mockResolvedValueOnce('WHAT: First.\nWHY: UNKNOWN')
+    await show()
+    await wait(1000)
+    await click(button('Explain'))
+    const second = pendingAnswer()
+    await click(regenerateButton())
+    expect(regenerateButton()!.disabled).toBe(true)
+    expect(card()!.textContent).toContain('First.')
+    await second.reject('provider down')
+    expect(card()!.textContent).toContain('First.')
+    expect(card()!.textContent).toContain('provider down')
+    ai.complete.mockResolvedValueOnce('WHAT: Second.\nWHY: UNKNOWN')
+    await click(regenerateButton())
+    expect(card()!.textContent).toContain('Second.')
+    expect(card()!.textContent).not.toContain('First.')
+    // Le regole del progetto si rileggono a ogni richiesta.
+    expect(ai.excluded.mock.calls.filter(([, paths]) => paths.includes('order.go'))).toHaveLength(3)
+  })
+
+  it('shows a cached explanation without AI', async () => {
+    setAI({ enabled: false })
+    writeExplanation(explainKey(project, 'order.go', { name: 'PlaceOrder', kind: 'function', line: 3, column: 6, startLine: 3, endLine: 5, body: 'func PlaceOrder() {\n\treturn\n}' }), { what: 'Saved earlier.', why: null })
+    await show()
+    await wait(1000)
+    expect(card()!.textContent).toContain('Saved earlier.')
+    expect(regenerateButton()).toBeNull()
+  })
+
+  it('shows the answer even when it cannot be stored', async () => {
+    ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
+    await show()
+    await wait(1000)
+    const setItem = vi.fn(() => { throw new Error('full') })
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem })
+    await click(button('Explain'))
+    expect(setItem).toHaveBeenCalledWith(EXPLAIN_CACHE_KEY, expect.any(String))
+    expect(card()!.textContent).toContain('Places it.')
+  })
+
+  it('keeps the keyboard focus in the card when its button goes away', async () => {
+    ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
+    await show()
+    await wait(1000)
+    button('Explain')!.focus()
+    await click(button('Explain'))
+    expect(window.document.activeElement).toBe(card())
   })
 })

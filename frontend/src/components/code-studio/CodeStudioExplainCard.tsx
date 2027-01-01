@@ -1,15 +1,19 @@
 import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
+import { isAICompanionAvailable } from '@/lib/aiAvailability'
+import { isLocalAIProvider } from '@/lib/code-studio-api'
 import type { monaco } from '@/lib/monacoSetup'
 import type { Explanation } from '@/lib/code-studio/explainPrompt'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
+import { useSettingsStore } from '@/stores/settings'
 import { openFunctionExplorer } from './codeStudioCodeVision'
 import { activeCodeStudioEditor, subscribeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { useCodeStudioSymbolServer } from './codeStudioSymbols'
 import { countLabel, useCallCounts, type CallCounts } from './useCallCounts'
 import { EXPLAIN_CARD_WIDTH, useExplainPlacement } from './useExplainPlacement'
 import { useExplainTarget } from './useExplainTarget'
+import { useExplanation } from './useExplanation'
 import './understanding.css'
 
 export interface ExplainCardViewProps {
@@ -19,6 +23,8 @@ export interface ExplainCardViewProps {
   status: 'idle' | 'loading' | 'error'
   error: string | null
   canExplain: boolean
+  /** Dove va il codice se si preme Explain. */
+  explainTitle?: string
   historyDisabledReason: string | null
   onExplain: () => void
   onRegenerate: () => void
@@ -31,12 +37,13 @@ export interface ExplainCardViewProps {
 }
 
 export function ExplainCardView(props: ExplainCardViewProps) {
-  const { target, counts, explanation, status, error, canExplain, historyDisabledReason, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
+  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
   const loading = status === 'loading'
+  const explainLabel = { idle: 'Explain', loading: 'Explaining…', error: 'Try again' }[status]
   return <>
     <header className="cs-card-header">
       <strong title={target.name}>{target.name}</strong>
-      {canExplain && explanation && <button type="button" className="cs-card-icon-button" aria-label="Regenerate explanation" title="Regenerate explanation" disabled={loading} onClick={onRegenerate}><RefreshCw size={14} /></button>}
+      {canExplain && explanation && <button type="button" className="cs-card-icon-button" aria-label="Regenerate explanation" title="Regenerate explanation" disabled={loading} onClick={onRegenerate}><RefreshCw size={14} className={loading ? 'animate-spin' : undefined} /></button>}
       <button type="button" className="cs-card-icon-button" aria-label="Close explanation card" title="Close" onClick={onClose}><X size={14} /></button>
     </header>
     <div className="cs-card-row">
@@ -53,7 +60,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
     </>}
     {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
     {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
-      {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} onClick={onExplain}>{loading ? 'Explaining…' : 'Explain'}</button>}
+      {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} title={explainTitle} onClick={onExplain}>{explainLabel}</button>}
       {onHistory && <button type="button" className="cs-card-action" disabled={historyDisabledReason !== null} title={historyDisabledReason ?? undefined} onClick={onHistory}>History</button>}
       {onAsk && <button type="button" className="cs-card-action" onClick={onAsk}>Ask</button>}
     </footer>}
@@ -82,6 +89,8 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
 
   const server = useCodeStudioSymbolServer(sessionId, language)
   const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
+  const { explanation, status, error, explain } = useExplanation(document, shown, counts.callerItems)
+  const ai = useSettingsStore((state) => state.settings.ai)
   const slotRef = useRef<HTMLDivElement>(null)
   const placement = useExplainPlacement(editor, slotRef, shown, open === true)
   if (!shown || !scope) return null
@@ -91,6 +100,11 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
     setChoice({ scope, open: true })
     // detail 0: attivata da tastiera, il focus resta nella scheda invece di perdersi con l'icona.
     if (event.detail === 0) slotRef.current?.focus()
+  }
+  const startExplain = () => {
+    // Il pulsante premuto si disattiva e poi sparisce: il focus da tastiera resta nella scheda.
+    if (slotRef.current?.contains(window.document.activeElement)) slotRef.current.focus()
+    explain?.()
   }
   // Un click sui pulsanti non toglie il focus al codice; il testo resta selezionabile.
   const keepEditorFocus = (event: MouseEvent) => { if ((event.target as Element).closest('button')) event.preventDefault() }
@@ -124,13 +138,14 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
         : <ExplainCardView
             target={shown}
             counts={counts}
-            explanation={null}
-            status="idle"
-            error={null}
-            canExplain={false}
+            explanation={explanation}
+            status={status}
+            error={error}
+            canExplain={explain !== null && isAICompanionAvailable(ai)}
+            explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
             historyDisabledReason={null}
-            onExplain={() => undefined}
-            onRegenerate={() => undefined}
+            onExplain={startExplain}
+            onRegenerate={startExplain}
             onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
             onClose={close}
           />}

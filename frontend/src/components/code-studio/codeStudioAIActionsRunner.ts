@@ -1,5 +1,5 @@
 import { monaco, type Monaco } from '@/lib/monacoRef'
-import { getGoIDEAIPolicy, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
+import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import { requestLocations } from '@/lib/code-studio-lsp-api'
 import { getGoIDEFileAtRevision } from '@/lib/code-studio-vcs-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
@@ -11,6 +11,7 @@ import { isChatPane, type CodeStudioChatPane, useCodeStudioAssistantStore } from
 import { usePiAgentStore } from '@/stores/piAgent'
 import { useMilkStore } from '@/stores/milk'
 import { useClaudeCodeStore } from '@/stores/claudeCode'
+import { blockedByPolicy } from './aiPolicyGate'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { openInlineAssistant } from './codeStudioInlineAssistantSession'
 import type { GoIDEArchitecture } from '@/lib/code-studio-api'
@@ -131,16 +132,6 @@ function workspaceErrors(sessionId: string, relativePath: string): CodeStudioAIC
     .slice(0, MAX_WORKSPACE_ERRORS)
 }
 
-async function blockedByPolicy(sessionId: string, relativePath: string, localProvider: boolean): Promise<string | null> {
-  // ponytail: milk e Copilot sono trattati come provider remoti (milk può avere agenti cloud).
-  const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], localProvider)
-  if (!excluded.includes(relativePath)) return null
-  const policy = await getGoIDEAIPolicy(sessionId).catch(() => 'allowed')
-  if (policy === 'off') return 'AI is turned off for this project (.adomnia/ai-policy.json)'
-  if (policy === 'local-only') return 'this project allows only local AI models (.adomnia/ai-policy.json)'
-  return `${relativePath} is excluded from AI by .adomnia/aiignore`
-}
-
 /** Raccoglie il contesto e apre la chat con il prompt pronto: niente parte senza l'invio dell'utente. */
 export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, action: CodeStudioAIAction): Promise<void> {
   const model = editor.getModel()
@@ -157,6 +148,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
   }
   try {
     const assistant = targetAssistant()
+    // ponytail: milk e Copilot sono trattati come provider remoti (milk può avere agenti cloud).
     const localProvider = assistant === 'local'
     const blocked = await blockedByPolicy(sessionId, relativePath, localProvider)
     if (blocked) {
