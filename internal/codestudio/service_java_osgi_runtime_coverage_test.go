@@ -229,6 +229,11 @@ func TestJavaOsgiRuntimeSnapshotAndOverlayEdgeCases(t *testing.T) {
 	}
 	osgiExplorers.Store(session.ID, report)
 	service.clearJavaOsgiRuntimeOverlay(session.ID)
+	if report.Bundles[0].RuntimeState != "ACTIVE" {
+		t.Fatal("a report other calls may be reading must not change in place")
+	}
+	cleared, _ := osgiExplorers.Load(session.ID)
+	report = cleared.(*eclipsepde.ExplorerReport)
 	if report.Runtime != nil || report.RuntimeDiagnostics != nil || report.Summary.Active != 0 || report.Summary.Services != 0 || report.Summary.RuntimeIssues != 0 {
 		t.Fatalf("report after clear = %+v", report)
 	}

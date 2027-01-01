@@ -1,6 +1,7 @@
 package codestudio
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -49,5 +50,28 @@ func TestApplyRemoteKeepsHeuristicAndAllowsPlainKeysOnSSH(t *testing.T) {
 	heuristic := RunRequest{Remote: target, Environment: map[string]string{"API_TOKEN": "xyz"}}
 	if _, err := applyRemote(session, heuristic, spec); err == nil {
 		t.Fatal("l'euristica di remote deve continuare a refusare i nomi secret-like")
+	}
+}
+
+// A project opened from a WSL share builds in that distro; an explicit target and a Remote SSH session win.
+func TestRunTargetDefaultsToWSLShareDistro(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("WSL shares are Windows paths")
+	}
+	s := &Service{}
+	share := Session{Project: Project{RootPath: `\\wsl.localhost\Ubuntu\home\me\project`}}
+	if got := s.runTarget(share, nil); got == nil || got.Kind != remote.KindWSL || got.Name != "Ubuntu" {
+		t.Fatalf("WSL share: got %+v", got)
+	}
+	explicit := &remote.Target{Kind: remote.KindSSH, Name: "build-host"}
+	if got := s.runTarget(share, explicit); got != explicit {
+		t.Fatalf("explicit target must win, got %+v", got)
+	}
+	if got := s.runTarget(Session{Project: Project{RootPath: `C:\code\project`}}, nil); got != nil {
+		t.Fatalf("local project must stay local, got %+v", got)
+	}
+	s.RefuseRunTargets()
+	if got := s.runTarget(share, nil); got != nil {
+		t.Fatalf("Remote SSH session must stay on the server, got %+v", got)
 	}
 }

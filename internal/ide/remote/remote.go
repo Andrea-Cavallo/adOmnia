@@ -198,7 +198,9 @@ func (t Target) Wrap(localRoot, executable string, arguments []string, workingDi
 		if len(keys) > 0 {
 			local = append(local, "WSLENV="+strings.Join(keys, "/u:")+"/u")
 		}
-		return Command{Executable: "wsl.exe", Arguments: []string{"-d", t.Name, "--exec", "sh", "-c", guardScript(directory, command)}, Environment: local, Display: display}, nil
+		// sh -l legge ~/.profile: è lì che l'installer di Go, rustup e Ubuntu (~/.local/bin) mettono il PATH,
+		// che una shell non di login (wsl.exe --exec) non vedrebbe.
+		return Command{Executable: "wsl.exe", Arguments: []string{"-d", t.Name, "--exec", "sh", "-lc", guardScript(directory, command)}, Environment: local, Display: display}, nil
 	case KindSSH:
 		// ponytail: SSH non ha un canale affidabile per l'ambiente (AcceptEnv è raro): i valori
 		// viaggerebbero nel comando remoto, visibili nella process list di entrambe le macchine.

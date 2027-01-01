@@ -3,6 +3,7 @@ package codestudio
 import (
 	"fmt"
 	"sync/atomic"
+	"time"
 )
 
 // directoryStreamFirstPage is how many entries the synchronous call returns: enough to paint the
@@ -37,7 +38,9 @@ func (s *Service) StartDirectoryStream(sessionID, relativePath string, includeIg
 	if err != nil {
 		return DirectoryStreamStart{}, err
 	}
+	listed := time.Now()
 	entries, err := s.documents.ListDirectory(session.Project, relativePath, includeIgnored)
+	s.noteLoad("explorerList", listed)
 	if err != nil {
 		return DirectoryStreamStart{}, err
 	}

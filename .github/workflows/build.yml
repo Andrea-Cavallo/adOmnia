@@ -105,6 +105,11 @@ jobs:
         # WebKitGTK 6.0, which are not the libraries installed above.
         run: go test -count=1 -timeout=15m -tags gtk3 -coverprofile=coverage.out -covermode=atomic ./...
 
+      # The default build leaves the DuckDB driver out: only this step compiles and runs it.
+      - name: DuckDB tests (duckdb build tag)
+        if: needs.changes.outputs.code == 'true'
+        run: go test -count=1 -timeout=10m -tags gtk3,duckdb -run DuckDB ./internal/database/
+
       # Stessa esecuzione dei test, nessun secondo giro: il numero finisce nel riepilogo del job.
       - name: Go coverage report
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}

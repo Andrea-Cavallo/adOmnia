@@ -247,19 +247,9 @@ func (s *mcpServer) stopAllRuntimes() {
 // clearRuntimeOverlay removes ACTIVE states from the cached explorer.
 func (s *mcpServer) clearRuntimeOverlay(root string) {
 	s.workspaceMu.Lock()
-	report := s.osgiReports[root]
-	s.workspaceMu.Unlock()
-	if report == nil {
-		return
-	}
-	report.Runtime = nil
-	report.RuntimeDiagnostics = nil
-	report.Summary.Active = 0
-	report.Summary.Services = 0
-	report.Summary.RuntimeIssues = 0
-	for index := range report.Bundles {
-		report.Bundles[index].RuntimeState = ""
-		report.Bundles[index].ActiveAtMs = 0
+	defer s.workspaceMu.Unlock()
+	if report := s.osgiReports[root]; report != nil {
+		s.osgiReports[root] = report.WithoutRuntime()
 	}
 }
 

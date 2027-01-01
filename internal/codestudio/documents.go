@@ -1,6 +1,7 @@
 package codestudio
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -50,7 +51,7 @@ type DocumentManager struct {
 }
 
 func NewDocumentManager() *DocumentManager {
-	return &DocumentManager{documents: make(map[DocumentID]documentRecord), files: fileIndex{byRoot: make(map[string][]indexedFile), generation: make(map[string]uint64)}}
+	return &DocumentManager{documents: make(map[DocumentID]documentRecord), files: fileIndex{byRoot: make(map[string][]indexedFile), generation: make(map[string]uint64), cancels: make(map[string]context.CancelFunc)}}
 }
 
 // ListDirectory legge un solo livello del progetto e mantiene la navigazione confinata alla radice reale.

@@ -236,6 +236,9 @@ func (s *Service) CloseSession(id string) error {
 	if lookupErr == nil {
 		// Senza watcher l'elenco invecchia: alla riapertura si ricostruisce.
 		s.documents.InvalidateFileIndex(closing.Project.RealPath)
+		if !s.rootStillOpen(closing.Project.RealPath) {
+			s.documents.CancelFileIndexBuild(closing.Project.RealPath)
+		}
 	}
 	s.cancelSearches(func(_ string, job searchJob) bool { return job.sessionID == sessionID })
 	s.warmer.stop(sessionID)
@@ -491,6 +494,16 @@ func changesFileList(batch FilesChanged) bool {
 	}
 	for _, change := range batch.Changes {
 		if change.Kind != FileChanged {
+			return true
+		}
+	}
+	return false
+}
+
+// rootStillOpen dice se un'altra sessione aperta usa la stessa cartella: la sua ricerca aspetta ancora l'indice.
+func (s *Service) rootStillOpen(root string) bool {
+	for _, session := range s.workspace.ListSessions() {
+		if session.Project.RealPath == root {
 			return true
 		}
 	}

@@ -1,6 +1,7 @@
 package codestudio
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -55,7 +56,7 @@ func TestTenThousandChangesEndInTheSameIndex(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want, err := walkProjectFiles(session.Project.RealPath)
+	want, err := walkProjectFiles(context.Background(), session.Project.RealPath)
 	if err != nil {
 		t.Fatal(err)
 	}

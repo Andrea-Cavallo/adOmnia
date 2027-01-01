@@ -1,0 +1,74 @@
+#!/usr/bin/env sh
+# adOmnia command launcher for WSL and Git Bash.
+#
+# Installed as "adomnia" with no file extension, next to the launchers of the
+# Windows install ($INSTDIR\bin, alongside adomnia.cmd). A bare "adomnia" typed
+# in WSL only resolves to a file literally named "adomnia": WSL never falls back
+# to adomnia.exe on the PATH, which is why this script exists (the same trick as
+# VS Code's bin\code). cmd and PowerShell resolve adomnia.exe on their own.
+#
+# Under WSL, every argument that names a real path in the distribution is
+# rewritten with wslpath, so the Windows app receives the
+# \\wsl.localhost\<distro>\... form and runs that project's tools inside the
+# distribution (see docs/CODE-STUDIO.md). Everything else passes through.
+#
+# Must be stored with LF line endings: a CRLF copy dies on its own shebang.
+
+set -u
+
+self=$0
+case $self in
+  */*) ;;
+  *) self=$(command -v "$self" 2>/dev/null || printf '%s' "$self") ;;
+esac
+if command -v realpath >/dev/null 2>&1; then
+  self=$(realpath "$self" 2>/dev/null || printf '%s' "$self")
+fi
+dir=$(dirname "$self")
+
+# `adomnia install-cli` and `adomnia install-wsl-cli` write the path of adomnia.exe here (C:/...),
+# for a copy of this script that does not live next to it.
+installed=
+
+app=
+if [ -n "$installed" ]; then
+  if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
+    installed=$(wslpath -u "$installed" 2>/dev/null || printf '%s' "$installed")
+  fi
+  if [ -f "$installed" ]; then app=$installed; fi
+fi
+for candidate in \
+  "$dir/../adomnia.exe" \
+  "$dir/adomnia.exe" \
+  "$dir/../apps/adomnia/current/adomnia.exe"
+do
+  if [ -n "$app" ]; then break; fi
+  if [ -f "$candidate" ]; then app=$candidate; fi
+done
+if [ -z "$app" ] && command -v adomnia.exe >/dev/null 2>&1; then
+  app=adomnia.exe
+fi
+if [ -z "$app" ]; then
+  printf '%s\n' "adomnia: cannot find adomnia.exe for $0; reinstall adOmnia, or run adomnia.exe install-cli again" >&2
+  exit 127
+fi
+
+if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v wslpath >/dev/null 2>&1; then
+  first=1
+  for arg in "$@"; do
+    case $first$arg in
+      # A subcommand stays one even when a folder here has the same name.
+      1run|1lint|1openapi|1stress|1mcp|1version|1help|1install-cli|1install-wsl-cli) ;;
+      *)
+        if [ -e "$arg" ]; then
+          arg=$(wslpath -m -- "$arg" 2>/dev/null || printf '%s' "$arg")
+        fi
+        ;;
+    esac
+    first=
+    set -- "$@" "$arg"
+    shift
+  done
+fi
+
+exec "$app" "$@"

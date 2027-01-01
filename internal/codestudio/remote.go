@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/remote"
+	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 )
 
 // RemoteTarget è un ambiente in cui eseguire run, test e comandi: distro WSL, host SSH o container.
@@ -27,6 +28,18 @@ func (s *Service) ListRemoteTargets() []RemoteTarget {
 // RefuseRunTargets makes every run stay on this machine: the Remote SSH helper is already on the server, and a
 // WSL, SSH or container target of a shared configuration would start a second hop from there.
 func (s *Service) RefuseRunTargets() { s.refuseRunTargets.Store(true) }
+
+// runTarget: a project opened from \\wsl.localhost\<distro>\… runs its tools in that distro, the same one
+// gopls uses, so build and test see the Linux toolchain. An explicit "Run on" wins.
+func (s *Service) runTarget(session Session, current *RemoteTarget) *RemoteTarget {
+	if current != nil || s.refuseRunTargets.Load() {
+		return current
+	}
+	if share, ok := golang.WSLWorkspace(session.Project.RootPath); ok {
+		return &RemoteTarget{Kind: remote.KindWSL, Name: share.Distro}
+	}
+	return nil
+}
 
 // applyRemote trasforma un comando locale nel comando che lo esegue nell'ambiente remoto della richiesta.
 // L'ambiente locale resta al client (wsl.exe, ssh, docker: PATH, chiavi, socket); al processo remoto

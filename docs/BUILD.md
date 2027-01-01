@@ -127,6 +127,21 @@ bash build/linux/package-native-tarballs.sh 1.2.3
 
 The package is named `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz`.
 
+## DuckDB
+
+Standard and release builds do not include the DuckDB engine: its native library needs cgo and makes the executable much larger. To build or test with it:
+
+```bash
+# Windows only, once, from the MSYS2 shell
+pacman -S ucrt64/mingw-w64-ucrt-x86_64-gcc ucrt64/mingw-w64-ucrt-x86_64-duckdb
+
+source scripts/duckdb-env.sh   # Git Bash, MSYS2, Linux or macOS
+go test ./internal/database
+wails3 task build
+```
+
+On Windows the MSYS2 DuckDB version must match the driver in `go.mod` (duckdb-go v2.5.5 is DuckDB 1.4.4).
+
 ## CI releases
 
 The release workflows build Windows, Linux GTK3/WebKitGTK 4.1 and universal

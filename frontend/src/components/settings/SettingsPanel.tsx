@@ -43,6 +43,7 @@ import { AgentConnectSettings } from './AgentConnectSettings'
 import { DangerZone, SectionHeader, SettingsCard } from './SettingsLayout'
 import { NetworkPrivacySettings } from './NetworkPrivacySettings'
 import { SearchEngineSettings } from './SearchEngineSettings'
+import { TerminalCommandSettings } from './TerminalCommandSettings'
 import { UpdateCheckRow } from './UpdateCheckRow'
 import { WorkspacePanel } from '@/components/workspace/WorkspacePanel'
 import { redactSensitiveData } from '@/lib/secretRedaction'
@@ -528,6 +529,7 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
               />
             </SettingsCard>
             <SearchEngineSettings />
+            <TerminalCommandSettings />
           </>
         )}
 

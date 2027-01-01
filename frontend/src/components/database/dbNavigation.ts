@@ -11,7 +11,7 @@ export function environmentOf(c: DbConnection, preference?: DbPreference) {
   if (/(^|[^a-z])(prod(uction)?|prd)([^a-z]|$)/i.test(label)) return 'Production'
   if (/(^|[^a-z])(stag(e|ing)|stg)([^a-z]|$)/i.test(label)) return 'Staging'
   if (/(^|[^a-z])(test|qa)([^a-z]|$)/i.test(label)) return 'Test'
-  if (c.driver === 'sqlite' || /^(localhost|127\.0\.0\.1|::1)$/i.test(c.host)) return 'Local'
+  if (c.driver === 'sqlite' || c.driver === 'duckdb' || /^(localhost|127\.0\.0\.1|::1)$/i.test(c.host)) return 'Local'
   return 'Unspecified'
 }
 /** Safe Mode asks before every write; on by default for Production. */
@@ -21,7 +21,7 @@ export function safeModeOf(c: DbConnection, preference?: DbPreference) {
 /** The database a statement reaches, as far as the saved connection tells. A DSN is sealed, so its database is unknown here. */
 export function databaseLabel(c: DbConnection) {
   if (c.dsn.trim()) return 'From the connection string'
-  return (c.driver === 'sqlite' ? c.sqlitePath : c.database).trim() || 'Server default'
+  return (c.driver === 'sqlite' || c.driver === 'duckdb' ? c.sqlitePath : c.database).trim() || 'Server default'
 }
 /** Where a confirmed operation lands: shown in every confirmation dialog. */
 export function targetDetails(c: DbConnection, environment: string, database = ''): ConfirmDetail[] {

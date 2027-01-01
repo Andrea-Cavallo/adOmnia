@@ -144,6 +144,7 @@ Nothing is installed until the first connection to a host. Then:
 | Path | What |
 | --- | --- |
 | `~/.adomnia-server/<version>-<sha12>/adomnia-remote` | The helper, one directory per build. Mode `0700` |
+| `~/.adomnia-server/bin/adomnia` | A link to the helper: the `adomnia` command of the server |
 | `~/.adomnia-server/tools` | `gopls` and Delve, only after you confirm the install |
 | `~/.adomnia-server/toolchains` | Go SDKs, only after you confirm the install |
 
@@ -157,7 +158,21 @@ How the helper gets there:
 - The same build is installed once: later connections reuse it. No `sudo`, no download on the server.
 - Errors are distinct: home not writable, disk full, `noexec` home, digest mismatch, helper refuses to run.
 
-`~/.adomnia-server` is the only thing adOmnia writes outside your project on the server.
+`~/.adomnia-server` is the only thing adOmnia writes outside your project on the server, unless you run `install-cli` (below).
+
+## The `adomnia` command on the server
+
+After the first connection the server can run collections, lint and load tests by itself, without the desktop:
+
+```bash
+~/.adomnia-server/bin/adomnia run ./collection --env staging
+~/.adomnia-server/bin/adomnia lint openapi.yaml
+~/.adomnia-server/bin/adomnia stress plan.json
+```
+
+`openapi check` and `mcp` work too. To type just `adomnia`, run `~/.adomnia-server/bin/adomnia install-cli` once:
+it writes `~/.local/bin/adomnia` (`--remove` undoes it) and never replaces a command that is not ours. The command
+follows the helper of the last connection. It cannot open folders or files in the desktop window.
 
 ## Working on a remote folder
 

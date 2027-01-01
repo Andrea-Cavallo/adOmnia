@@ -23,7 +23,8 @@ func TestCapabilityMatrixDocumentMatchesRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}
-	document := string(raw)
+	// A Windows checkout with core.autocrlf has CRLF: the content is what must match.
+	document := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	start := strings.Index(document, capabilityMatrixStart)
 	end := strings.Index(document, capabilityMatrixEnd)
 	if start < 0 || end < 0 || end < start {

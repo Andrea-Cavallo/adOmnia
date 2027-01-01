@@ -336,7 +336,7 @@ func runSQLQuery(parent context.Context, req dbQueryRequest) (dbQueryResponse, e
 	ctx, cancel := context.WithTimeout(parent, queryTimeout(req.TimeoutMS))
 	defer cancel()
 	var exec sqlRunner = db
-	if req.Connection.ReadOnly && driver != "sqlite" {
+	if req.Connection.ReadOnly && driver != "sqlite" && driver != "duckdb" {
 		// The server enforces read-only too, so a function or trigger cannot write.
 		conn, err := db.Conn(ctx)
 		if err != nil {
@@ -431,6 +431,8 @@ func RegisterHandlers(mux *http.ServeMux) {
 	mux.HandleFunc("/database/restore", databaseRestoreHandler)
 	mux.HandleFunc("/database/sqlite/create-local", databaseCreateLocalSQLiteHandler)
 	mux.HandleFunc("/database/sqlite/backup", databaseSQLiteBackupHandler)
+	mux.HandleFunc("/database/duckdb/create-local", databaseCreateLocalDuckDBHandler)
+	mux.HandleFunc("/database/duckdb/backup", databaseDuckDBBackupHandler)
 	mux.HandleFunc("/database/audit", databaseAuditHandler)
 }
 
@@ -464,6 +466,9 @@ func openDatabase(c dbConnectionRequest) (*sql.DB, string, error) {
 	case "sqlite", "sqlite3":
 		db, err := openSQLite(c)
 		return db, "sqlite", err
+	case "duckdb", "duck":
+		db, err := openDuckDB(c)
+		return db, "duckdb", err
 	case "sqlserver", "mssql":
 		db, err := sql.Open("sqlserver", sqlServerDSN(c))
 		return db, "sqlserver", err
@@ -883,11 +888,11 @@ func statementType(query string) string {
 
 func isResultQuery(query string) bool {
 	t := statementType(query)
-	return t == "SELECT" || t == "WITH" || t == "SHOW" || t == "DESCRIBE" || t == "EXPLAIN" || t == "PRAGMA"
+	return t == "SELECT" || t == "WITH" || t == "SHOW" || t == "DESCRIBE" || t == "EXPLAIN" || t == "PRAGMA" || t == "SUMMARIZE"
 }
 
 func applyLimit(driver, query string, limit int) (string, bool) {
-	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || statementType(query) == "PRAGMA" || strings.EqualFold(strings.TrimSpace(query), "SHOW GLOBAL STATUS") || limitRe.MatchString(query) {
+	if !isResultQuery(query) || statementType(query) == "EXPLAIN" || statementType(query) == "PRAGMA" || statementType(query) == "DESCRIBE" || statementType(query) == "SUMMARIZE" || strings.EqualFold(strings.TrimSpace(query), "SHOW GLOBAL STATUS") || limitRe.MatchString(query) {
 		return query, false
 	}
 	trimmed := strings.TrimRight(strings.TrimSpace(query), ";")
@@ -922,6 +927,11 @@ func explainQuery(driver, query string, analyze bool) (string, error) {
 			return "", errors.New("SQLite has no EXPLAIN ANALYZE: use Explain for the query plan")
 		}
 		return "EXPLAIN QUERY PLAN " + trimmed, nil
+	case "duckdb":
+		if analyze {
+			return "EXPLAIN ANALYZE " + trimmed, nil
+		}
+		return "EXPLAIN " + trimmed, nil
 	default:
 		if analyze {
 			return "", fmt.Errorf("EXPLAIN ANALYZE is not supported for %s", driver)
@@ -941,6 +951,19 @@ var (
 // SQLite read it literally, so `'\'` is a complete string there.
 func backslashEscapesStrings(driver string) bool {
 	return strings.EqualFold(driver, "mysql") || strings.EqualFold(driver, "mariadb")
+}
+
+// isEscapeString reports whether the quote at i opens an E'…' literal (PostgreSQL, DuckDB),
+// where a backslash escapes the next character whatever the driver's default.
+func isEscapeString(query string, i int) bool {
+	if i == 0 || (query[i-1] != 'E' && query[i-1] != 'e') {
+		return false
+	}
+	if i == 1 {
+		return true
+	}
+	p := query[i-2]
+	return p != '_' && p != '$' && p < 0x80 && (p < '0' || p > '9') && (p|0x20 < 'a' || p|0x20 > 'z')
 }
 
 // maskSQLNonCode blanks string literals, quoted identifiers, comments and
@@ -976,8 +999,9 @@ func maskSQLNonCode(query string, backslashEscapes bool) string {
 			i = j
 		case c == '\'' || c == '"' || c == '`':
 			j := i + 1
+			escapes := backslashEscapes || isEscapeString(query, i)
 			for j < n {
-				if c == '\'' && backslashEscapes && query[j] == '\\' {
+				if c == '\'' && escapes && query[j] == '\\' {
 					j += 2
 					continue
 				}

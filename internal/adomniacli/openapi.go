@@ -1,4 +1,4 @@
-package main
+package adomniacli
 
 import (
 	"context"
@@ -47,7 +47,8 @@ type openAPICheckOptions struct {
 	positional    []string
 }
 
-func runOpenAPI(args []string, stdout, stderr io.Writer) int {
+// OpenAPI runs the `adomnia openapi` subcommands; today: spec drift checks.
+func OpenAPI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, openAPIUsage)
 		return 2

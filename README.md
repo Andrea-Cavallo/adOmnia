@@ -14,6 +14,7 @@
   <a href="https://github.com/wailsapp/awesome-wails"><img alt="Listed on Awesome Wails" src="https://img.shields.io/badge/Awesome-Wails-FF3E00?logo=go&logoColor=white"></a>
   <a href="https://github.com/mrmykey/awesome-http-clients/tree/main"><img alt="Listed on Awesome HTTP Clients" src="https://img.shields.io/badge/Awesome-HTTP_Clients-4285F4?logo=googlechrome&logoColor=white"></a>
   <a href="https://mcpservers.org/servers/andrea-cavallo/adomnia"><img alt="Listed on mcpservers.org" src="https://mcpservers.org/badge.svg"></a>
+  <a href="https://repocult.com/r/Andrea-Cavallo/adOmnia?via=readme"><img alt="Repocult" src="https://repocult.com/r/Andrea-Cavallo/adOmnia/badge.svg" height="20"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia"></a>
   <a href="https://pkg.go.dev/github.com/Andrea-Cavallo/adOmnia"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/Andrea-Cavallo/adOmnia.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
@@ -164,14 +165,15 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 - **Enterprise protocols & dependency security built in.** SOAP/WSDL, WS-Security, mTLS, JKS, and certificate tools alongside modern HTTP APIs; Security Center scans `pom.xml`, `go.mod`, and Python manifests with upgrade diff previews.
 - **Fast, local-first, and extensible.** No cloud, no account, no telemetry. Project tools run only after you trust a folder, and every install previews its exact command. Themes, importable skins, JavaScript plugins, Git-friendly workspaces, and one portable executable.
 
-## What's new in v1.0.42
+## What's new in v1.0.43
 
-- **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.
-- **Blood libraries in Code Studio.** External Libraries lists the packages of your project and the standard library. Ctrl+click opens dependencies, the standard library and the reference of `derive`.
-- **Request names stay in sync.** Renaming a request from the tree or from its tab updates the tree, every open tab and detached windows. Unsaved edits stay unsaved.
-- **Calmer Hub.** A cleaner page with new module artwork that reads well on White, Anthracite and Dark, a compact sidebar, and the headline translated in Italian, Chinese, Japanese and Russian.
+- **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
+- **`adomnia <folder>` and `adomnia <file>` open in Code Studio.** `adomnia .` opens the current folder, and a file opens in its project. If the app is already open, its window switches to it.
+- **The command for portable copies, WSL and servers.** `install-cli` adds `adomnia` for the portable executable, `install-wsl-cli` for WSL without the Windows `Path`, and Remote SSH servers get `run`, `lint`, `stress`, `openapi` and `mcp`.
+- **WSL projects use the tools of their distribution.** Build, run, test and `go get` on a project opened from `\\wsl.localhost` now run inside that distribution, with the `PATH` of your login shell.
+- **DuckDB in Database Studio, for builds from source.** Local files and `:memory:`, read-only mode, plans, create and backup. The downloads do not include it: build with the `duckdb` tag.
 
-[Read the full v1.0.42 release notes](docs/releases/v1.0.42.md).
+[Read the full v1.0.43 release notes](docs/releases/v1.0.43.md).
 
 ## Install
 
@@ -191,6 +193,12 @@ One fast, uniform workspace for everything you need to **run, test, verify, and 
 | `adomnia-<version>-linux-amd64-gtk3-webkitgtk-4.1.tar.gz` | Requires GTK 3 and WebKitGTK 4.1 |
 
 ### Package managers
+
+**Windows, with WinGet:**
+
+```powershell
+winget install AndreaCavallo.adOmnia
+```
 
 **macOS, with Homebrew:**
 

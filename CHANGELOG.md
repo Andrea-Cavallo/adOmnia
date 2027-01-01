@@ -6,6 +6,17 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+## [1.0.43] — 2027-01-01
+
+- **`adomnia` command in every Windows terminal.** The installer and `install.ps1` add `adomnia` to your user `Path`, so it works in cmd, PowerShell, Git Bash and WSL. It runs every CLI command: `run`, `lint`, `stress`, `mcp`, `openapi`, `version` and `help`.
+- **`adomnia <folder>` and `adomnia <file>` open in Code Studio.** `adomnia .` opens the current folder, and a file opens in its project. If the app is already open, its window switches to it.
+- **The command for portable copies, WSL and servers.** `install-cli` adds `adomnia` for the portable executable, `install-wsl-cli` for WSL without the Windows `Path`, and Remote SSH servers get `run`, `lint`, `stress`, `openapi` and `mcp`.
+- **WSL projects use the tools of their distribution.** Build, run, test and `go get` on a project opened from `\\wsl.localhost` now run inside that distribution, with the `PATH` of your login shell.
+- **DuckDB in Database Studio, for builds from source.** Local files and `:memory:`, read-only mode, plans, create and backup. The downloads do not include it: build with the `duckdb` tag.
+- **Fixes.** Quick Open drops results of a project that was closed or changed, stopping an OSGi runtime no longer races with the explorer, and `E'...'` escapes are read correctly when SQL statements are checked.
+
+Full notes: [docs/releases/v1.0.43.md](docs/releases/v1.0.43.md).
+
 ## [1.0.42] — 2026-12-30
 
 - **Java rename in Code Studio.** Renaming a public class also renames its file and every reference. The dialog starts from the current name, and a name already used in the same scope or package is refused before anything changes.

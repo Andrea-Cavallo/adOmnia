@@ -158,7 +158,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
           const isActive = conn.id === active.id
           const meta = DRIVER_META[conn.driver]
           const state = statuses[conn.id]?.state ?? 'disconnected'
-          const sub = conn.driver === 'sqlite' ? `${meta.short} · local` : `${meta.short} · ${conn.host || '—'}`
+          const sub = (conn.driver === 'sqlite' || conn.driver === 'duckdb') ? `${meta.short} · local` : `${meta.short} · ${conn.host || '—'}`
           return (
             <div key={conn.id} className="dbc-item" data-active={isActive} data-a11y-click-exempt onContextMenu={(event) => openMenu(event, conn.id)} onKeyDown={(event) => { if (event.key === 'F2' && !renameId) { event.preventDefault(); beginRename(conn.id, conn.name) } if (event.key === 'Escape') setMenu(null) }}>
               {renameId === conn.id ? <input className="dbc-input m-2" aria-label={`Rename connection ${conn.name}`} ref={(element) => { if (element && document.activeElement !== element) { element.focus(); element.select() } }} value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onBlur={finishRename} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); finishRename() } if (event.key === 'Escape') { event.stopPropagation(); setRenameId('') } }} /> : <button type="button" aria-pressed={isActive} onClick={() => onSelect(conn.id)} onDoubleClick={() => beginRename(conn.id, conn.name)} className="dbc-item-main">
@@ -206,7 +206,7 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         <button type="button" className="dbc-section" aria-expanded={settingsOpen} aria-controls="dbc-settings" onClick={() => setSettingsOpen((open) => !open)}>
           <ChevronDown size={14} className="dbc-section-chevron" />
           <span className="dbc-section-title">Connection settings</span>
-          <span className="dbc-section-summary">{active.driver === 'sqlite' ? (active.sqlitePath || 'no file') : `${active.host || '—'}${active.port ? ':' + active.port : ''}${active.database ? ' / ' + active.database : ''}`}</span>
+          <span className="dbc-section-summary">{(active.driver === 'sqlite' || active.driver === 'duckdb') ? (active.sqlitePath || 'no file') : `${active.host || '—'}${active.port ? ':' + active.port : ''}${active.database ? ' / ' + active.database : ''}`}</span>
         </button>
         {settingsOpen && <div id="dbc-settings" className="dbc-settings">
         <Field label="Environment">
@@ -218,20 +218,20 @@ export function ConnectionsSidebar(props: ConnectionsSidebarProps) {
         <Field label="Name">
           <input value={active.name} onChange={(e) => onUpdate({ name: e.target.value })} className={inputCls} placeholder="Connection name" />
         </Field>
-        {active.driver === 'sqlite' ? (
+        {active.driver === 'sqlite' || active.driver === 'duckdb' ? (
           <>
             <Field label="File path">
-              <input value={active.sqlitePath} onChange={(e) => onUpdate({ sqlitePath: e.target.value })} className={cn(inputCls, 'font-mono text-[11px]')} placeholder="C:\data\app.db" />
+              <input value={active.sqlitePath} onChange={(e) => onUpdate({ sqlitePath: e.target.value })} className={cn(inputCls, 'font-mono text-[11px]')} placeholder={active.driver === 'duckdb' ? 'C:\\data\\analytics.duckdb' : 'C:\\data\\app.db'} />
             </Field>
             <div className="dbc-indent mb-2 flex flex-wrap gap-1.5">
-              <button type="button" disabled={running} className="dbc-btn" onClick={() => void pickFile('Open SQLite database', 'SQLite database', '*.db;*.sqlite;*.sqlite3').then((path) => { if (path) onUpdate({ sqlitePath: path }) }).catch(() => undefined)}>
+              <button type="button" disabled={running} className="dbc-btn" onClick={() => void pickFile(active.driver === 'duckdb' ? 'Open DuckDB database' : 'Open SQLite database', active.driver === 'duckdb' ? 'DuckDB database' : 'SQLite database', active.driver === 'duckdb' ? '*.duckdb;*.db;*.ddb' : '*.db;*.sqlite;*.sqlite3').then((path) => { if (path) onUpdate({ sqlitePath: path }) }).catch(() => undefined)}>
                 <FolderOpen size={13} /> Browse
               </button>
-              <button type="button" onClick={onCreateLocalSQLite} disabled={running} className="dbc-btn" title="Creates the typed .db/.sqlite/.sqlite3 path, or a new file in adOmnia's folder when the path is empty">
+              <button type="button" onClick={onCreateLocalSQLite} disabled={running} className="dbc-btn" title={active.driver === 'duckdb' ? 'Creates the typed .duckdb/.db/.ddb path, or a new file in adOmnia\'s folder when the path is empty' : 'Creates the typed .db/.sqlite/.sqlite3 path, or a new file in adOmnia\'s folder when the path is empty'}>
                 <Database size={13} /> Create
               </button>
               {props.onBackupSQLite && (
-                <button type="button" onClick={props.onBackupSQLite} disabled={running || !active.sqlitePath.trim()} className="dbc-btn" title="Consistent copy next to the file (VACUUM INTO), safe while the database is in use">
+                <button type="button" onClick={props.onBackupSQLite} disabled={running || !active.sqlitePath.trim()} className="dbc-btn" title="Consistent copy next to the file, safe while the database is in use">
                   <Archive size={13} /> Backup
                 </button>
               )}

@@ -1,4 +1,4 @@
-package main
+package adomniacli
 
 import (
 	"bytes"
@@ -69,7 +69,7 @@ func newOpenAPICLIFixture(t *testing.T, base, current string, nodes ...collectio
 
 func runOpenAPICLIForTest(args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := run(append([]string{"openapi"}, args...), strings.NewReader(""), &stdout, &stderr)
+	code := Run(append([]string{"openapi"}, args...), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 

@@ -17,6 +17,8 @@ func (s *Service) ListDirectory(sessionID, relativePath string, includeIgnored b
 	if err != nil {
 		return nil, err
 	}
+	// Separato da fileIndexBuild: le letture dell'Explorer e la scansione di Quick Open si contano a parte.
+	defer s.noteLoad("explorerList", time.Now())
 	return s.documents.ListDirectory(session.Project, relativePath, includeIgnored)
 }
 

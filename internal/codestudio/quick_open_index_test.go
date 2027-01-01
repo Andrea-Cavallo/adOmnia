@@ -1,9 +1,12 @@
 package codestudio
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -172,5 +175,52 @@ func TestReopenedProjectDoesNotUseTheOldIndex(t *testing.T) {
 	}
 	if !quickOpenNames(t, service, open(), "while_closed")["while_closed.go"] {
 		t.Fatal("il file creato a progetto chiuso manca da Quick Open")
+	}
+}
+
+func TestQuickOpenScanStopsWhenItsProjectCloses(t *testing.T) {
+	root := writeOpenFixture(t, 20)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := walkProjectFiles(ctx, root); !errors.Is(err, context.Canceled) {
+		t.Fatalf("walk on a cancelled scan = %v, want context.Canceled", err)
+	}
+
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	session, err := service.OpenProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stopped atomic.Bool
+	service.documents.files.mu.Lock()
+	service.documents.files.cancels[session.Project.RealPath] = func() { stopped.Store(true) }
+	service.documents.files.mu.Unlock()
+	if err := service.CloseSession(string(session.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if !stopped.Load() {
+		t.Fatal("closing the last session on the folder must stop its scan")
+	}
+}
+
+func TestExplorerReadsAndIndexScanAreCountedApart(t *testing.T) {
+	root := writeOpenFixture(t, 10)
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	session, err := service.OpenProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ListDirectory(string(session.ID), "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.StartDirectoryStream(string(session.ID), "", false); err != nil {
+		t.Fatal(err)
+	}
+	quickOpenNames(t, service, session.ID, "")
+	load := service.GetWorkspaceLoadPerformance()
+	if load["explorerListCount"] != 2 || load["fileIndexBuildCount"] != 1 {
+		t.Fatalf("explorerListCount = %v, fileIndexBuildCount = %v", load["explorerListCount"], load["fileIndexBuildCount"])
 	}
 }

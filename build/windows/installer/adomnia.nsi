@@ -7,6 +7,8 @@
 ; Build (from the repository root, after `wails3 task windows:build`):
 ;   makensis /DVERSION=1.2.3 /DVI_VERSION=1.2.3.0 build\windows\installer\adomnia.nsi
 ; Optional: /DAPP_EXE=<path to adomnia.exe> /DOUTFILE=<path to setup.exe>
+;           /DADOMNIA_SHIM=<path to the WSL/Git Bash launcher>
+;           /DADOMNIA_CMD=<path to the cmd/PowerShell launcher>
 ;
 ; Silent install / upgrade: adomnia-setup.exe /S [/D=C:\path]   (/D must be last)
 ; Silent uninstall:        "%LOCALAPPDATA%\Programs\adOmnia\uninstall.exe" /S
@@ -22,6 +24,7 @@ ManifestSupportedOS all
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "WinMessages.nsh"
 !include "x64.nsh"
 
 !ifndef VERSION
@@ -35,6 +38,14 @@ ManifestSupportedOS all
 !endif
 !ifndef OUTFILE
   !define OUTFILE "..\..\..\dist\adomnia-${VERSION}-windows-amd64-setup.exe"
+!endif
+; Command launchers (repo: build\windows\launchers) installed in $INSTDIR\bin
+; (the bin\code pattern of VS Code).
+!ifndef ADOMNIA_SHIM
+  !define ADOMNIA_SHIM "..\launchers\adomnia"
+!endif
+!ifndef ADOMNIA_CMD
+  !define ADOMNIA_CMD "..\launchers\adomnia.cmd"
 !endif
 
 !define APP_NAME "adOmnia"
@@ -139,15 +150,38 @@ Function WarnMissingWebView2
   done:
 FunctionEnd
 
+; ── User PATH ──────────────────────────────────────────────────────────────────
+; The install adds $INSTDIR\bin to the Path of the current user (HKCU), so the
+; "adomnia" command works in cmd, PowerShell, WSL and Git Bash; the uninstaller
+; removes exactly that entry again. PowerShell edits the value: NSIS strings stop
+; at 1024 characters and would destroy a longer Path.
+!macro EditUserPath ACTION
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\user-path.ps1" "..\launchers\user-path.ps1"
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\user-path.ps1" -Action ${ACTION} -Dir "$INSTDIR\bin"'
+  Pop $0
+  ${If} $0 == 0
+    SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000
+  ${Else}
+    DetailPrint "The user Path was not changed ($0)."
+  ${EndIf}
+!macroend
+
 Section "${APP_NAME}" SecApp
   SectionIn RO
   SetOutPath "$INSTDIR"
   Call WaitForAppClosed
   SetOverwrite on
   File "/oname=${APP_EXE_NAME}" "${APP_EXE}"
+  ; The "adomnia" command for cmd, PowerShell, WSL and Git Bash. A bare "adomnia"
+  ; in WSL resolves only to the extension-less bin\adomnia script: WSL never falls
+  ; back to adomnia.exe on the PATH (the VS Code bin\code pattern).
+  CreateDirectory "$INSTDIR\bin"
+  File "/oname=bin\adomnia" "${ADOMNIA_SHIM}"
+  File "/oname=bin\adomnia.cmd" "${ADOMNIA_CMD}"
+  !insertmacro EditUserPath Add
 !ifdef RG_EXE
   ; Find in Files uses the bundled ripgrep; without it the app falls back to its Go engine.
-  CreateDirectory "$INSTDIR\bin"
   File "/oname=bin\rg.exe" "${RG_EXE}"
 !endif
 !ifdef RG_LICENSE_DIR
@@ -188,8 +222,12 @@ SectionEnd
 
 Section "-un.${APP_NAME}"
   Call un.WaitForAppClosed
+  !insertmacro EditUserPath Remove
   Delete "$INSTDIR\${APP_EXE_NAME}"
   Delete "$INSTDIR\${UPDATER_STAGED}"
+  Delete "$INSTDIR\bin\adomnia"
+  Delete "$INSTDIR\bin\adomnia.cmd"
+  RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\uninstall.exe"
   ; Only an empty folder is removed: files the user put there stay.
   RMDir "$INSTDIR"

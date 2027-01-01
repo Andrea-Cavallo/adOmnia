@@ -101,6 +101,12 @@ FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DAT
 	case "sqlite":
 		return `SELECT name, type, CASE WHEN "notnull" = 1 THEN 'NO' ELSE 'YES' END, dflt_value, CASE WHEN pk > 0 THEN 1 ELSE 0 END
 FROM pragma_table_info(?2) WHERE ?1 = ?1 ORDER BY cid`
+	case "duckdb":
+		return `SELECT c.column_name, c.data_type, CASE WHEN c.is_nullable THEN 'YES' ELSE 'NO' END, c.column_default,
+  CASE WHEN EXISTS (SELECT 1 FROM duckdb_constraints() k WHERE k.constraint_type = 'PRIMARY KEY' AND k.database_oid = c.database_oid
+    AND k.table_oid = c.table_oid AND list_contains(k.constraint_column_names, c.column_name)) THEN 1 ELSE 0 END
+FROM duckdb_columns() c WHERE c.database_name = current_database() AND c.schema_name = COALESCE(NULLIF($1, ''), current_schema())
+  AND c.table_name = $2 ORDER BY c.column_index`
 	case "sqlserver":
 		return `SELECT c.COLUMN_NAME,
   CASE

@@ -29,6 +29,8 @@ func listTablesQuery(driver string) string {
 		return `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = COALESCE(NULLIF(?, ''), DATABASE()) AND TABLE_TYPE = 'BASE TABLE' ORDER BY 1`
 	case "sqlite":
 		return `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND ?1 = ?1 ORDER BY 1`
+	case "duckdb":
+		return `SELECT table_name FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = COALESCE(NULLIF($1, ''), current_schema()) ORDER BY 1`
 	case "sqlserver":
 		return `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = COALESCE(NULLIF(@p1, ''), SCHEMA_NAME()) AND TABLE_TYPE = 'BASE TABLE' ORDER BY 1`
 	case "oracle":

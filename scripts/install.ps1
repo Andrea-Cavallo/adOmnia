@@ -52,7 +52,32 @@ try {
         throw
     }
     Write-Host "Installed: $Destination"
+    # Command launchers (the VS Code bin\code pattern): bin\adomnia backs the bare
+    # `adomnia` command in WSL and Git Bash — a bare name there never falls back to
+    # adomnia.exe — and bin\adomnia.cmd serves cmd and PowerShell. The script bytes
+    # are build\windows\launchers\adomnia (LF; a CRLF copy dies on its own shebang);
+    # a test keeps this copy in sync.
+    $binDir = Join-Path $directory 'bin'
+    New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $binDir 'adomnia'), [Convert]::FromBase64String('IyEvdXNyL2Jpbi9lbnYgc2gKIyBhZE9tbmlhIGNvbW1hbmQgbGF1bmNoZXIgZm9yIFdTTCBhbmQgR2l0IEJhc2guCiMKIyBJbnN0YWxsZWQgYXMgImFkb21uaWEiIHdpdGggbm8gZmlsZSBleHRlbnNpb24sIG5leHQgdG8gdGhlIGxhdW5jaGVycyBvZiB0aGUKIyBXaW5kb3dzIGluc3RhbGwgKCRJTlNURElSXGJpbiwgYWxvbmdzaWRlIGFkb21uaWEuY21kKS4gQSBiYXJlICJhZG9tbmlhIiB0eXBlZAojIGluIFdTTCBvbmx5IHJlc29sdmVzIHRvIGEgZmlsZSBsaXRlcmFsbHkgbmFtZWQgImFkb21uaWEiOiBXU0wgbmV2ZXIgZmFsbHMgYmFjawojIHRvIGFkb21uaWEuZXhlIG9uIHRoZSBQQVRILCB3aGljaCBpcyB3aHkgdGhpcyBzY3JpcHQgZXhpc3RzICh0aGUgc2FtZSB0cmljayBhcwojIFZTIENvZGUncyBiaW5cY29kZSkuIGNtZCBhbmQgUG93ZXJTaGVsbCByZXNvbHZlIGFkb21uaWEuZXhlIG9uIHRoZWlyIG93bi4KIwojIFVuZGVyIFdTTCwgZXZlcnkgYXJndW1lbnQgdGhhdCBuYW1lcyBhIHJlYWwgcGF0aCBpbiB0aGUgZGlzdHJpYnV0aW9uIGlzCiMgcmV3cml0dGVuIHdpdGggd3NscGF0aCwgc28gdGhlIFdpbmRvd3MgYXBwIHJlY2VpdmVzIHRoZQojIFxcd3NsLmxvY2FsaG9zdFw8ZGlzdHJvPlwuLi4gZm9ybSBhbmQgcnVucyB0aGF0IHByb2plY3QncyB0b29scyBpbnNpZGUgdGhlCiMgZGlzdHJpYnV0aW9uIChzZWUgZG9jcy9DT0RFLVNUVURJTy5tZCkuIEV2ZXJ5dGhpbmcgZWxzZSBwYXNzZXMgdGhyb3VnaC4KIwojIE11c3QgYmUgc3RvcmVkIHdpdGggTEYgbGluZSBlbmRpbmdzOiBhIENSTEYgY29weSBkaWVzIG9uIGl0cyBvd24gc2hlYmFuZy4KCnNldCAtdQoKc2VsZj0kMApjYXNlICRzZWxmIGluCiAgKi8qKSA7OwogICopIHNlbGY9JChjb21tYW5kIC12ICIkc2VsZiIgMj4vZGV2L251bGwgfHwgcHJpbnRmICclcycgIiRzZWxmIikgOzsKZXNhYwppZiBjb21tYW5kIC12IHJlYWxwYXRoID4vZGV2L251bGwgMj4mMTsgdGhlbgogIHNlbGY9JChyZWFscGF0aCAiJHNlbGYiIDI+L2Rldi9udWxsIHx8IHByaW50ZiAnJXMnICIkc2VsZiIpCmZpCmRpcj0kKGRpcm5hbWUgIiRzZWxmIikKCiMgYGFkb21uaWEgaW5zdGFsbC1jbGlgIGFuZCBgYWRvbW5pYSBpbnN0YWxsLXdzbC1jbGlgIHdyaXRlIHRoZSBwYXRoIG9mIGFkb21uaWEuZXhlIGhlcmUgKEM6Ly4uLiksCiMgZm9yIGEgY29weSBvZiB0aGlzIHNjcmlwdCB0aGF0IGRvZXMgbm90IGxpdmUgbmV4dCB0byBpdC4KaW5zdGFsbGVkPQoKYXBwPQppZiBbIC1uICIkaW5zdGFsbGVkIiBdOyB0aGVuCiAgaWYgWyAtbiAiJHtXU0xfRElTVFJPX05BTUU6LX0iIF0gJiYgY29tbWFuZCAtdiB3c2xwYXRoID4vZGV2L251bGwgMj4mMTsgdGhlbgogICAgaW5zdGFsbGVkPSQod3NscGF0aCAtdSAiJGluc3RhbGxlZCIgMj4vZGV2L251bGwgfHwgcHJpbnRmICclcycgIiRpbnN0YWxsZWQiKQogIGZpCiAgaWYgWyAtZiAiJGluc3RhbGxlZCIgXTsgdGhlbiBhcHA9JGluc3RhbGxlZDsgZmkKZmkKZm9yIGNhbmRpZGF0ZSBpbiBcCiAgIiRkaXIvLi4vYWRvbW5pYS5leGUiIFwKICAiJGRpci9hZG9tbmlhLmV4ZSIgXAogICIkZGlyLy4uL2FwcHMvYWRvbW5pYS9jdXJyZW50L2Fkb21uaWEuZXhlIgpkbwogIGlmIFsgLW4gIiRhcHAiIF07IHRoZW4gYnJlYWs7IGZpCiAgaWYgWyAtZiAiJGNhbmRpZGF0ZSIgXTsgdGhlbiBhcHA9JGNhbmRpZGF0ZTsgZmkKZG9uZQppZiBbIC16ICIkYXBwIiBdICYmIGNvbW1hbmQgLXYgYWRvbW5pYS5leGUgPi9kZXYvbnVsbCAyPiYxOyB0aGVuCiAgYXBwPWFkb21uaWEuZXhlCmZpCmlmIFsgLXogIiRhcHAiIF07IHRoZW4KICBwcmludGYgJyVzXG4nICJhZG9tbmlhOiBjYW5ub3QgZmluZCBhZG9tbmlhLmV4ZSBmb3IgJDA7IHJlaW5zdGFsbCBhZE9tbmlhLCBvciBydW4gYWRvbW5pYS5leGUgaW5zdGFsbC1jbGkgYWdhaW4iID4mMgogIGV4aXQgMTI3CmZpCgppZiBbIC1uICIke1dTTF9ESVNUUk9fTkFNRTotfSIgXSAmJiBjb21tYW5kIC12IHdzbHBhdGggPi9kZXYvbnVsbCAyPiYxOyB0aGVuCiAgZmlyc3Q9MQogIGZvciBhcmcgaW4gIiRAIjsgZG8KICAgIGNhc2UgJGZpcnN0JGFyZyBpbgogICAgICAjIEEgc3ViY29tbWFuZCBzdGF5cyBvbmUgZXZlbiB3aGVuIGEgZm9sZGVyIGhlcmUgaGFzIHRoZSBzYW1lIG5hbWUuCiAgICAgIDFydW58MWxpbnR8MW9wZW5hcGl8MXN0cmVzc3wxbWNwfDF2ZXJzaW9ufDFoZWxwfDFpbnN0YWxsLWNsaXwxaW5zdGFsbC13c2wtY2xpKSA7OwogICAgICAqKQogICAgICAgIGlmIFsgLWUgIiRhcmciIF07IHRoZW4KICAgICAgICAgIGFyZz0kKHdzbHBhdGggLW0gLS0gIiRhcmciIDI+L2Rldi9udWxsIHx8IHByaW50ZiAnJXMnICIkYXJnIikKICAgICAgICBmaQogICAgICAgIDs7CiAgICBlc2FjCiAgICBmaXJzdD0KICAgIHNldCAtLSAiJEAiICIkYXJnIgogICAgc2hpZnQKICBkb25lCmZpCgpleGVjICIkYXBwIiAiJEAiCg=='))
+    $cmdWrapper = @(
+        '@echo off'
+        'rem adOmnia command launcher for cmd and PowerShell (the bin\code.cmd pattern).'
+        'rem Forwards every argument to adomnia.exe one level up and returns its exit code.'
+        'setlocal'
+        '"%~dp0..\adomnia.exe" %*'
+        'exit /b %ERRORLEVEL%'
+    )
+    [IO.File]::WriteAllText((Join-Path $binDir 'adomnia.cmd'), (($cmdWrapper -join "`r`n") + "`r`n"))
+    # The bin folder goes to the user PATH once, so `adomnia` resolves in new terminals.
+    # Read it raw: the expanded value would freeze entries such as %USERPROFILE%\bin.
+    $userPath = (Get-Item -LiteralPath 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    $parts = @($userPath -split ';' | Where-Object { $_ })
+    if (-not ($parts | Where-Object { $_.TrimEnd('\') -ieq $binDir.TrimEnd('\') })) {
+        [Environment]::SetEnvironmentVariable('Path', (($parts + $binDir) -join ';'), 'User')
+    }
     Write-Host 'Launch adOmnia to verify it. Remove any PATH.adomnia-previous backup only after verification.'
+    Write-Host 'The adomnia command is ready in new terminals (cmd, PowerShell, WSL, Git Bash).'
 }
 finally {
     Remove-Item -LiteralPath $work -Recurse -Force

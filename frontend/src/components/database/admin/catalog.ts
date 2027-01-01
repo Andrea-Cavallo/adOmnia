@@ -51,6 +51,15 @@ export const reports: Partial<Record<DbDriver, Record<string, string>>> = {
     Indexes: "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='index'",
     Statistics: 'SELECT * FROM sqlite_stat1', Pages: 'PRAGMA page_count',
   },
+  duckdb: {
+    Tables: 'SELECT * FROM duckdb_tables()',
+    Views: 'SELECT * FROM duckdb_views()',
+    Indexes: 'SELECT * FROM duckdb_indexes()',
+    Schemas: 'SELECT * FROM duckdb_schemas()',
+    Settings: 'SELECT * FROM duckdb_settings()',
+    Functions: 'SELECT * FROM duckdb_functions()',
+    Memory: "SELECT * FROM duckdb_memory()",
+  },
 }
 
 export function sessionCommand(driver: DbDriver, row: Record<string, unknown>, cancel: boolean) {

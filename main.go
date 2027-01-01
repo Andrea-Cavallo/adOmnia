@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -27,9 +28,12 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/adomniacli"
 	"github.com/Andrea-Cavallo/adOmnia/internal/browser"
+	"github.com/Andrea-Cavallo/adOmnia/internal/clilauncher"
 	"github.com/Andrea-Cavallo/adOmnia/internal/devlog"
 	"github.com/Andrea-Cavallo/adOmnia/internal/docker"
+	"github.com/Andrea-Cavallo/adOmnia/internal/launchfolder"
 	"github.com/Andrea-Cavallo/adOmnia/internal/plugins"
+	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 	"github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client"
 	"github.com/Andrea-Cavallo/adOmnia/internal/templates"
 	"github.com/Andrea-Cavallo/adOmnia/internal/themes"
@@ -68,15 +72,84 @@ var singleInstanceKey = [32]byte{
 }
 
 // isCLICommand reports whether the process runs a headless subcommand instead of the desktop app.
+// The words match cmd/adomnia, so `adomnia <subcommand>` behaves the same through the WSL/Git Bash
+// launcher and the standalone CLI; any other argument (a project folder) opens the desktop app on
+// that folder.
 func isCLICommand(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
 	switch args[1] {
-	case "run", "lint", "stress", "mcp":
+	case "run", "lint", "openapi", "stress", "mcp",
+		"version", "--version", "-version", "-v",
+		"help", "--help", "-help", "-h":
 		return true
 	}
-	return false
+	return clilauncher.Handles(args[1])
+}
+
+// runCLI executes a headless subcommand of the desktop executable: the commands of adomniacli,
+// shared with cmd/adomnia, plus the ones only the desktop has.
+func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if clilauncher.Handles(args[0]) {
+		executable, err := os.Executable() // not resolved: Scoop updates the folder behind its link
+		if err != nil {
+			fmt.Fprintf(stderr, "adomnia: %v\n", err)
+			return 1
+		}
+		return clilauncher.Run(executable, args, stdout, stderr)
+	}
+	code := adomniacli.Execute(Version, args, stdin, stdout, stderr)
+	switch args[0] {
+	case "help", "--help", "-help", "-h":
+		// Not in adomniacli.Usage: the standalone CLI cannot open the app.
+		fmt.Fprint(stdout, clilauncher.Usage+"  adomnia <folder>                       Open the folder as a project in the desktop app\n"+
+			"  adomnia <file>                         Open the file in its project in the desktop app\n")
+	}
+	return code
+}
+
+// openFolderEvent asks the frontend to switch the window to a project folder.
+const openFolderEvent = "adomnia:open-folder"
+
+// launchWindow is the part of the main window the second-launch hand-off uses;
+// tests provide a fake.
+type launchWindow interface {
+	Restore()
+	Focus()
+	EmitEvent(name string, data ...any) bool
+}
+
+// seedLaunchFolder remembers the folder or file the process was started with
+// (`adomnia <folder>`, after the CLI dispatch). The frontend asks for it with
+// App.ConsumeLaunchTarget when it mounts, so the folder survives the gap
+// between launch and first frame.
+func seedLaunchFolder(store *launchfolder.Store, args []string) {
+	if len(args) < 2 {
+		return
+	}
+	if target := launchfolder.FromArgs("", args[1:]); target.Folder != "" {
+		store.Set(target)
+	}
+}
+
+// handleSecondLaunch focuses the running window and switches it to the
+// project folder a new launch was given (adomnia <folder>). The app is single
+// instance — one main window and one bbolt lock — so a second `adomnia
+// <folder>` switches the window to that folder instead of opening a second
+// one: unlike VS Code's `code`, adOmnia has no multi-window workbench.
+func handleSecondLaunch(win launchWindow, store *launchfolder.Store, args []string, workingDir string) {
+	win.Restore()
+	win.Focus()
+	if len(args) < 2 {
+		return
+	}
+	target := launchfolder.FromArgs(workingDir, args[1:])
+	if target.Folder == "" {
+		return
+	}
+	store.Set(target) // the frontend takes it from here, when it mounts or when the event wakes it
+	win.EmitEvent(openFolderEvent)
 }
 
 func main() {
@@ -99,7 +172,8 @@ func main() {
 	}
 	systemtool.RefreshPath() // a launcher may start adOmnia without the user's part of PATH
 	if isCLICommand(os.Args) {
-		os.Exit(adomniacli.Run(os.Args[1:], os.Stdout, os.Stderr))
+		procutil.AttachParentConsole()
+		os.Exit(runCLI(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 
 	databaseFile := filepath.Join(dataDir(), "adomnia", "adomnia.db")
@@ -113,6 +187,7 @@ func main() {
 	windowchrome.ConfigureBackend(startupWindowChrome)
 
 	app := NewApp()
+	seedLaunchFolder(app.launchFolder, os.Args)
 	browserDebug := NewBrowserDebug()
 	app.browserDebug = browserDebug
 	themeManager := NewThemeManager()
@@ -210,16 +285,17 @@ func main() {
 			application.NewServiceWithOptions(remoteSSH, application.ServiceOptions{MarshalError: client.MarshalError}),
 		},
 		// Only one process may hold the bbolt lock. Additional launches focus
-		// the running main window instead of starting with an empty workspace.
+		// the running main window instead of starting with an empty workspace,
+		// and switch it to their folder (adomnia <folder>): single instance, so
+		// switching replaces the second window VS Code would open.
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:      "com.adomnia.app.single-instance",
 			EncryptionKey: singleInstanceKey,
-			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
-				if mainWindow == nil {
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if mainWindow == nil { // checked here: a nil *WebviewWindow is not a nil interface
 					return
 				}
-				mainWindow.Restore()
-				mainWindow.Focus()
+				handleSecondLaunch(mainWindow, app.launchFolder, data.Args, data.WorkingDir)
 			},
 		},
 		Windows: application.WindowsOptions{

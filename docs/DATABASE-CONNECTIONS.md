@@ -13,6 +13,7 @@ The full key, auto-lock, and Vault model is in [VAULT.md](VAULT.md). Engine inte
 | SQL Server | 1433 | T-SQL batches on `GO`, Windows integrated auth when the user is empty |
 | Oracle | 1521 | Service name, or `sid=…` in Options; pure Go driver, no Instant Client |
 | SQLite | — | Local file; can open read-only |
+| DuckDB | — | Local file or `:memory:`; can open read-only. Not available to MCP agents, because a DuckDB query can read any local file. Only in builds made with the `duckdb` tag: see [BUILD.md](BUILD.md#duckdb) |
 | MongoDB | 27017 | Document explorer, filter builder, aggregations |
 | Redis | 6379 | Key explorer and JSON commands. Also choose Redis for [Valkey and KiviDB](DATABASE-REDIS.md) (port 6380 for KiviDB). |
 | Apache Cassandra | 9042 | Contact points, keyspace, consistency in Options |

@@ -45,11 +45,20 @@ var sqlCaps = Capabilities{QueryLanguage: "sql", Explain: true, Transactions: tr
 
 func withAnalyze(c Capabilities) Capabilities { c.Analyze = true; return c }
 
+// duckdbCaps leaves agents (MCP) out: a DuckDB SELECT can read any local file (read_csv, read_text)
+// and the driver runs every statement in a string, so a read-only transaction does not contain it.
+func duckdbCaps() Capabilities {
+	c := withAnalyze(sqlCaps)
+	c.ReadOnlyTransactions = false
+	return c
+}
+
 // engines is the single registry: adding a database = one entry here plus its runner.
 var engines = []engine{
 	{ID: "postgres", Label: "PostgreSQL", Kind: "sql", Available: true, Capabilities: withAnalyze(sqlCaps), aliases: []string{"postgresql", "pg", "pgx"}, run: runSQLQuery},
 	{ID: "mysql", Label: "MySQL / MariaDB", Kind: "sql", Available: true, Capabilities: withAnalyze(sqlCaps), aliases: []string{"mariadb"}, run: runSQLQuery},
 	{ID: "sqlite", Label: "SQLite", Kind: "sql", Available: true, Capabilities: sqlCaps, aliases: []string{"sqlite3"}, run: runSQLQuery},
+	{ID: "duckdb", Label: "DuckDB", Kind: "sql", Available: duckdbAvailable, Capabilities: duckdbCaps(), aliases: []string{"duck"}, run: runSQLQuery},
 	{ID: "mongodb", Label: "MongoDB", Kind: "document", Available: true, aliases: []string{"mongo"}, run: runMongoQuery,
 		Capabilities: Capabilities{QueryLanguage: "mongodb-json", Pooling: true, Cancel: true}},
 	{ID: "redis", Label: "Redis", Kind: "key-value", Available: true, run: runRedisQuery,
