@@ -11,7 +11,7 @@ export interface PlacementInput {
   forced: boolean
 }
 
-/** maxHeight c'è solo quando la card intera non sta né sopra né sotto il cursore. */
+/** maxHeight c'è solo quando la card intera non sta nell'editor, o né sopra né sotto il cursore. */
 export type Placement = { mode: 'icon' | 'card'; top: number; maxHeight?: number }
 
 const SIDE_GAP = 24
@@ -25,7 +25,8 @@ export function placeExplainCard(input: PlacementInput): Placement {
   // Se la riga del cursore è fuori vista non si può coprire: vale la posizione normale.
   const caretVisible = caretTop + lineHeight > 0 && caretTop < viewportHeight
   if (!fits && forced && caretVisible) return besideCaretLine(input)
-  return { mode: fits || forced ? 'card' : 'icon', top: Math.max(GAP, Math.min(functionTop, lowest)) }
+  const placement: Placement = { mode: fits || forced ? 'card' : 'icon', top: Math.max(GAP, Math.min(functionTop, lowest)) }
+  return lowest < GAP ? { ...placement, maxHeight: Math.max(0, viewportHeight - 2 * GAP) } : placement
 }
 
 /** La card copre del codice: almeno la riga del cursore deve restare leggibile. */

@@ -73,7 +73,7 @@ function ActiveExplainCard({ editor, document }: ExplainCardProps & { editor: mo
   const found = useExplainTarget(editor, document)
   const target = found ?? null
   // La scelta dell'utente (aperta a forza o chiusa) vale finché il cursore resta in quella funzione.
-  const scope = target && [id, target.name, target.line].join('\u0000')
+  const scope = target && `${id}\u0000${target.scope}`
   const [choice, setChoice] = useState<{ scope: string; open: boolean } | null>(null)
   // found undefined: non si sa se il cursore è uscito, la scelta resta.
   if (choice && found !== undefined && choice.scope !== scope) setChoice(null)

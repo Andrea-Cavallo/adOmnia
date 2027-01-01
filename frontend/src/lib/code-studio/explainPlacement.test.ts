@@ -8,6 +8,10 @@ describe('placeExplainCard', () => {
   it('falls back to the icon', () => expect(placeExplainCard({ ...base, longestLinePx: 700 }).mode).toBe('icon'))
   it('stays visible when the function starts above the viewport', () => expect(placeExplainCard({ ...base, functionTop: -300 }).top).toBe(8))
   it('stays visible at the bottom', () => expect(placeExplainCard({ ...base, functionTop: 550 }).top).toBe(392))
+  it('taller than the editor, is limited to its height', () => {
+    expect(placeExplainCard({ ...base, cardHeight: 900 })).toEqual({ mode: 'card', top: 8, maxHeight: 584 })
+    expect(placeExplainCard({ ...base, cardHeight: 900, longestLinePx: 900, forced: true, caretTop: -300 })).toEqual({ mode: 'card', top: 8, maxHeight: 584 })
+  })
   it('forced over code, goes below the caret line', () => expect(placeExplainCard({ ...base, longestLinePx: 900, forced: true })).toEqual({ mode: 'card', top: 168 }))
   it('forced with no room below, goes above', () => expect(placeExplainCard({ ...base, longestLinePx: 900, forced: true, functionTop: 400, caretTop: 500 })).toEqual({ mode: 'card', top: 292 }))
   const covering = { ...base, viewportHeight: 300, longestLinePx: 900, forced: true }

@@ -24,24 +24,41 @@ function longestVisibleLine(editor: CodeEditor, contentWidth: number): number {
   return Math.max(0, longest - editor.getScrollLeft())
 }
 
+/** Le intestazioni fissate in alto (sticky scroll). Monaco non ne espone l'altezza: senza il widget vale 0. */
+function pinnedHeaders(editor: CodeEditor): HTMLElement | null {
+  return editor.getDomNode()?.querySelector<HTMLElement>('.sticky-widget') ?? null
+}
+
+// Sotto questa altezza la scheda non mostra più nemmeno nome e dati.
+const MIN_CARD_HEIGHT = 80
+
 function measure(editor: CodeEditor, slot: HTMLElement, target: ExplainTarget, forced: boolean): Placement | null {
   const position = editor.getPosition()
   const caret = position && editor.getScrolledVisiblePosition(position)
   if (!caret) return null
   const layout = editor.getLayoutInfo()
+  // L'area utile comincia sotto le intestazioni: tutte le altezze sono relative a quel punto.
+  const inset = pinnedHeaders(editor)?.offsetHeight ?? 0
+  const scrolled = editor.getScrollTop() + inset
   const contentWidth = layout.contentWidth - layout.verticalScrollbarWidth
-  return placeExplainCard({
+  const place = (caretTop: number, lineHeight: number) => placeExplainCard({
     contentWidth,
-    viewportHeight: layout.height - layout.horizontalScrollbarHeight,
+    viewportHeight: layout.height - layout.horizontalScrollbarHeight - inset,
     longestLinePx: longestVisibleLine(editor, contentWidth),
-    functionTop: editor.getTopForLineNumber(target.startLine) - editor.getScrollTop(),
-    caretTop: caret.top,
-    lineHeight: caret.height,
+    functionTop: editor.getTopForLineNumber(target.startLine) - scrolled,
+    caretTop,
+    lineHeight,
     cardWidth: EXPLAIN_CARD_WIDTH,
     // Altezza del contenuto intero, anche mentre maxHeight lo limita: altrimenti il limite oscillerebbe.
     cardHeight: slot.scrollHeight + slot.offsetHeight - slot.clientHeight,
     forced,
   })
+  // La riga attiva intera, anche quando va a capo su più righe visive.
+  const lineTop = editor.getTopForLineNumber(position.lineNumber)
+  let placement = place(lineTop - scrolled, editor.getBottomForLineNumber(position.lineNumber) - lineTop)
+  // Una riga che riempie l'editor non lascia posto: almeno la riga visiva del cursore resta leggibile.
+  if (placement.maxHeight !== undefined && placement.maxHeight < MIN_CARD_HEIGHT) placement = place(caret.top - inset, caret.height)
+  return { ...placement, top: placement.top + inset }
 }
 
 interface Placed { target: ExplainTarget; forced: boolean; placement: Placement }
@@ -67,6 +84,9 @@ export function useExplainPlacement(editor: CodeEditor, slotRef: RefObject<HTMLE
     schedule()
     const size = new ResizeObserver(schedule)
     size.observe(slot)
+    // Le intestazioni si aggiornano dopo lo scroll, non insieme.
+    const headers = pinnedHeaders(editor)
+    if (headers) size.observe(headers)
     const subscriptions = [
       editor.onDidScrollChange(schedule), editor.onDidLayoutChange(schedule), editor.onDidChangeCursorPosition(schedule),
       editor.onDidChangeModelContent(schedule),

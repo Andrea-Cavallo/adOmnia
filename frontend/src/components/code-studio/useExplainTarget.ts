@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { monaco } from '@/lib/monacoSetup'
+import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { explainTargetAt, type ExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { editorModelUri } from './codeStudioModelUri'
@@ -8,9 +9,27 @@ import { symbolPathAt, useCurrentCodeStudioSymbols } from './codeStudioSymbols'
 // Più del ritardo di codeStudioBufferSync: allo scadere il buffer dello store contiene già le modifiche.
 const SETTLE_MS = 400
 
-function sameTarget(a: ExplainTarget | null | undefined, b: ExplainTarget | null | undefined): boolean {
+/** scope identifica la funzione nel file e resta uguale se le righe si spostano. */
+export interface ScopedExplainTarget extends ExplainTarget { scope: string }
+
+/** Percorso dei nomi fino alla funzione, con l'ordinale tra i fratelli omonimi. */
+function symbolScope(symbols: GoIDESymbolNode[], chain: GoIDESymbolNode[], target: ExplainTarget): string {
+  const end = chain.findIndex(({ selectionRange }) => selectionRange.startLine === target.line && selectionRange.startColumn === target.column)
+  return chain.slice(0, end + 1).map((node, index) => {
+    const siblings = index === 0 ? symbols : chain[index - 1].children ?? []
+    return `${node.name}#${siblings.filter((item) => item.name === node.name).indexOf(node)}`
+  }).join('/')
+}
+
+function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string): ScopedExplainTarget | null {
+  const chain = symbolPathAt(symbols, line, column)
+  const target = explainTargetAt(chain, buffer.split(/\r?\n/))
+  return target && { ...target, scope: symbolScope(symbols, chain, target) }
+}
+
+function sameTarget(a: ScopedExplainTarget | null | undefined, b: ScopedExplainTarget | null | undefined): boolean {
   if (!a || !b) return a === b
-  return a.name === b.name && a.kind === b.kind && a.line === b.line && a.column === b.column
+  return a.scope === b.scope && a.name === b.name && a.kind === b.kind && a.line === b.line && a.column === b.column
     && a.startLine === b.startLine && a.endLine === b.endLine && a.body === b.body
 }
 
@@ -19,7 +38,7 @@ function sameTarget(a: ExplainTarget | null | undefined, b: ExplainTarget | null
  * funzione. undefined: non si sa ancora (modifica in corso, simboli più vecchi del testo).
  * Lo stesso oggetto finché la funzione non cambia, così chi lo usa non ripete le richieste.
  */
-export function useExplainTarget(editor: monaco.editor.IStandaloneCodeEditor | null, document: GoIDEEditorDocument): ExplainTarget | null | undefined {
+export function useExplainTarget(editor: monaco.editor.IStandaloneCodeEditor | null, document: GoIDEEditorDocument): ScopedExplainTarget | null | undefined {
   const { buffer } = document
   const uri = editorModelUri(document.document)
   const symbols = useCurrentCodeStudioSymbols(document)
@@ -46,7 +65,7 @@ export function useExplainTarget(editor: monaco.editor.IStandaloneCodeEditor | n
   }, [editor, uri])
 
   const found = useMemo(
-    () => symbols && caret?.uri === uri ? explainTargetAt(symbolPathAt(symbols, caret.line, caret.column), buffer.split(/\r?\n/)) : undefined,
+    () => symbols && caret?.uri === uri ? scopedTargetAt(symbols, caret.line, caret.column, buffer) : undefined,
     [symbols, caret, uri, buffer],
   )
   const [target, setTarget] = useState(found)

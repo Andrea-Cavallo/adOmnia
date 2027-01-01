@@ -81,7 +81,7 @@ const node = (name: string, startLine: number, endLine: number): GoIDESymbolNode
   range: { startLine, startColumn: 1, endLine, endColumn: 2 },
   selectionRange: { startLine, startColumn: 6, endLine: startLine, endColumn: 6 + name.length },
 })
-const symbols = () => [node('PlaceOrder', 3, 5), node('Cancel', 8, 10)]
+const symbols = (shift = 0) => [node('PlaceOrder', 3 + shift, 5 + shift), node('Cancel', 8 + shift, 10 + shift)]
 const documentWith = (text: string) => ({
   document: { id: 'd', sessionId: 's', uri: 'file:///shop/order.go', relativePath: 'order.go', language: 'go', readOnly: false }, buffer: text,
 }) as unknown as GoIDEEditorDocument
@@ -91,8 +91,9 @@ const EVENTS = ['onDidChangeCursorPosition', 'onDidChangeModel', 'onDidChangeMod
 /** Le sole parti dell'editor che la scheda usa; `view` si cambia durante il test. */
 function fakeEditor() {
   const listeners = new Map<string, Set<() => void>>(EVENTS.map((name) => [name, new Set()]))
-  const view = { line: 4, widths: 200, scrollLeft: 0, wrapped: false }
+  const view = { line: 4, widths: 200, scrollLeft: 0, scrollTop: 0, wrapped: false, height: 400 }
   const top = (line: number) => (line - 1) * 20
+  const domNode = window.document.createElement('div')
   const editor = {
     ...Object.fromEntries(EVENTS.map((name) => [name, (listener: () => void) => {
       listeners.get(name)!.add(listener)
@@ -100,19 +101,21 @@ function fakeEditor() {
     }])),
     getModel: () => ({ uri: { toString: () => editorModelUri(documentWith('').document) }, getLineCount: () => 11, getLineMaxColumn: () => 20 }),
     getPosition: () => ({ lineNumber: view.line, column: 1 }),
-    getLayoutInfo: () => ({ contentWidth: 810, verticalScrollbarWidth: 10, height: 400, horizontalScrollbarHeight: 0 }),
+    getLayoutInfo: () => ({ contentWidth: 810, verticalScrollbarWidth: 10, height: view.height, horizontalScrollbarHeight: 0 }),
     getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 11 }],
     getWidthOfLine: (line: number) => (line === 7 ? view.widths : 50),
     getTopForPosition: (line: number, column: number) => top(line) + (view.wrapped && column > 1 ? 20 : 0),
     getTopForLineNumber: top,
-    getScrolledVisiblePosition: () => ({ top: top(view.line), left: 0, height: 20 }),
-    getScrollTop: () => 0,
+    getScrolledVisiblePosition: () => ({ top: top(view.line) - view.scrollTop, left: 0, height: 20 }),
+    getBottomForLineNumber: (line: number) => top(line) + (view.wrapped ? 60 : 20),
+    getDomNode: () => domNode,
+    getScrollTop: () => view.scrollTop,
     getScrollLeft: () => view.scrollLeft,
     setScrollPosition: vi.fn(),
     focus: vi.fn(),
   }
   const fire = (name: (typeof EVENTS)[number]) => listeners.get(name)!.forEach((listener) => listener())
-  return { view, fire, mock: editor, editor: editor as unknown as monaco.editor.IStandaloneCodeEditor }
+  return { view, fire, domNode, mock: editor, editor: editor as unknown as monaco.editor.IStandaloneCodeEditor }
 }
 
 describe('CodeStudioExplainCard', () => {
@@ -244,6 +247,57 @@ describe('CodeStudioExplainCard', () => {
     await moveTo(4)
     await wait(1000)
     expect(card()).not.toBeNull()
+  })
+
+  it.each([false, true])('keeps the choice (forced: %s) when a line is added above the function', async (forced) => {
+    if (forced) fake.view.widths = 600
+    await show()
+    await wait(1000)
+    act(() => (forced ? icon()! : closeButton()).click())
+    api.requestDocumentSymbols.mockImplementation(() => cancellable(Promise.resolve({ version: 2, symbols: symbols(1) })))
+    await act(async () => { fake.view.line = 5; fake.fire('onDidChangeModelContent'); fake.fire('onDidChangeCursorPosition') })
+    await show(`import "fmt"\n${buffer}`)
+    await wait(1000)
+    expect(card() !== null).toBe(forced)
+    // In un'altra funzione e ritorno: la scelta è dimenticata.
+    await moveTo(10)
+    await wait(1000)
+    await moveTo(5)
+    await wait(1000)
+    expect(card() !== null).toBe(!forced)
+  })
+
+  it('starts below the pinned headers when the function begins above the viewport', async () => {
+    const pinned = window.document.createElement('div')
+    pinned.className = 'sticky-widget'
+    Object.defineProperty(pinned, 'offsetHeight', { value: 46 })
+    fake.domNode.append(pinned)
+    fake.view.scrollTop = 50
+    await show()
+    await wait(1000)
+    expect((card() as HTMLElement).style.top).toBe('54px')
+  })
+
+  it('forced below a wrapped line, leaves all its rows readable', async () => {
+    fake.view.wrapped = true
+    await show()
+    await wait(1000)
+    act(() => icon()!.click())
+    await wait(50)
+    // La riga 4 occupa 60..120 px.
+    expect((card() as HTMLElement).style.top).toBe('128px')
+  })
+
+  it('opens beside the caret row when a wrapped line fills the editor', async () => {
+    fake.view.wrapped = true
+    fake.view.height = 70
+    fake.view.scrollTop = 60
+    await show()
+    await wait(1000)
+    act(() => icon()!.click())
+    await wait(50)
+    // La riga occupa 0..60 px su 70: la scheda va sotto la sola riga visiva del cursore (0..20).
+    expect((card() as HTMLElement).style.top).toBe('28px')
   })
 
   it('closes with Escape and gives the focus back to the editor', async () => {

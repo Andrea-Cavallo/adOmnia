@@ -97,6 +97,8 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
   )
   const elsewhereNames = dirtyElsewhere.map((item) => sessions.find((session) => session.id === item.document.sessionId)?.project.name ?? 'another project')
   useCodeStudioDocumentSymbols(active)
+  // Il secondo pannello mostra un altro file: anche la sua scheda ha bisogno dei simboli.
+  useCodeStudioDocumentSymbols(splitDocument?.document.id === active?.document.id ? null : splitDocument)
 
   useEffect(() => { setCompare(false) }, [active?.document.id])
 
