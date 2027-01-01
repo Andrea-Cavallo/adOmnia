@@ -545,6 +545,15 @@ pause and explains it.
 - **Proto.** Services with their RPCs (streaming marked), messages with fields, numbers and comments, enums. A file that cannot be parsed is listed with the reason; imports do not need to resolve.
 - **Route lenses.** Above every HTTP route in the editor: *Open in API Client*, *Mock* (adds it to the Mock Server), *Copy cURL* (base URL from the environment's `baseUrl` or the address in the code) and *OpenAPI* (a description of that route in API Docs). *Open in API Client* opens the matching request **beside the code** in the shared split view.
 
+## Routes tool window
+
+**View → Routes** (or the route icon on the tool stripe) lists every HTTP route the Developer Context found in the project, sorted by path. It is also what the Hub opens after **Open a folder** or **Try the demo project**, so a new user goes from the first launch to a breakpoint in a handler in a few clicks.
+
+- **Click a Go route** (or its **Debug** action): adOmnia adds a breakpoint on the handler declaration unless one already sits in its first 40 lines, then runs Debug Request: the service starts under Delve, the request is sent from API Workspace beside the code and the debugger stops in the handler.
+- **Send** opens or reuses the matching request and sends it; **Go to handler** opens the declaration. Both work for every framework the Developer Context reads (Go, Java, Python, Node).
+- Debug is offered only for Go handlers, where Delve runs. Rescan refreshes the list after larger edits; smaller changes arrive through the Developer Context events.
+- **Demo project.** *Try the demo project* creates `~/adOmnia-demo/orders-api` from the `demo-orders` template (five `net/http` routes with named handlers and tests) on first use and reopens it afterwards. Creating it runs `go mod init`, so Go must be on `PATH`; the Hub button is the explicit confirmation.
+
 ## API Workspace ↔ Code Studio
 
 A request and the handler that serves it are two views of one development context. The link is kept in one place (`lib/api-code-link`) and both panels read it.

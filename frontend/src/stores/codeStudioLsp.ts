@@ -42,7 +42,7 @@ import { useCodeStudioStore } from './codeStudio'
 
 const SETTINGS_KEY = 'adomnia.codestudio.lsp.v1'
 
-export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview' | 'ports'
+export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview' | 'ports' | 'routes'
 
 export interface GoIDEHierarchyView {
   sessionId: string

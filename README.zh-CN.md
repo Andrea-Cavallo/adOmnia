@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>智能体负责写代码。adOmnia 用来测试、验证并理解这些代码。</strong><br>
-  本地优先的桌面 Multi-IDE：API、负载测试、Kafka、数据库、图表、Live Preview 和 Code Studio 集于一个窗口。无需账号，无需云端，无遥测。
+  <strong>智能体负责写代码，adOmnia 证明它能运行。</strong><br>
+  打开一个文件夹，点击一个路由，就会停在它的处理函数里。一个本地桌面应用，用来运行、调用和调试智能体刚写好的代码。API、数据库、Kafka 和负载测试一键可达。无需账号，无需云端，无遥测。
 </p>
 
 <p align="center">

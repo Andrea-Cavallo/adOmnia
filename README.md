@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Agents write the code. adOmnia is where you test, verify, and understand it.</strong><br>
-  One fast, coherent, local-first desktop Multi-IDE for the whole verification loop — APIs, load testing, Kafka and brokers, databases, diagrams, Live Preview, Code Studio, and a built-in MCP server — without juggling six to eight disconnected tools.<br>
+  <strong>Your agent writes the code. adOmnia proves it works.</strong><br>
+  Open a folder, click a route, stop in its handler. One local desktop app to run, call and debug the code your agent just wrote. APIs, databases, Kafka, load tests and a built-in MCP server stay one click away.<br>
   <strong>No account · No cloud · No telemetry · MIT License</strong>
 </p>
 

@@ -49,17 +49,24 @@ export interface RouteQuery {
   preferGoSessionId?: string
 }
 
-function asCandidate(goSessionId: string, snapshot: DevSnapshot, route: DevEntity, score: number): RouteCandidate {
+/** Where a route's handler lives: its declaration when known, else the handler or the registration. */
+export function routeHandlerLocation(route: DevEntity): { file: string; line: number; name: string } {
   const declared = !!route.attrs.declFile
+  return {
+    file: declared ? route.attrs.declFile : route.attrs.handlerFile ?? route.sources[0]?.file ?? '',
+    line: Number(declared ? route.attrs.declLine : route.attrs.handlerLine) || route.sources[0]?.line || 1,
+    name: route.attrs.declName || route.attrs.handler || route.label,
+  }
+}
+
+function asCandidate(goSessionId: string, snapshot: DevSnapshot, route: DevEntity, score: number): RouteCandidate {
   return {
     score,
     goSessionId,
     route,
     projectName: snapshot.root.split(/[\\/]/).filter(Boolean).pop() ?? goSessionId,
     projectRoot: snapshot.root,
-    file: declared ? route.attrs.declFile : route.attrs.handlerFile ?? route.sources[0]?.file ?? '',
-    line: Number(declared ? route.attrs.declLine : route.attrs.handlerLine) || route.sources[0]?.line || 1,
-    name: route.attrs.declName || route.attrs.handler || route.label,
+    ...routeHandlerLocation(route),
   }
 }
 

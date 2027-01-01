@@ -19,6 +19,11 @@ func (g *GoIDE) CreateProject(request codestudio.CreateProjectRequest) (codestud
 	return g.service.CreateProject(request)
 }
 
+// OpenDemoProject apre il progetto demo (API ordini in Go), creandolo in ~/adOmnia-demo al primo uso.
+func (g *GoIDE) OpenDemoProject() (codestudio.CreateProjectResult, error) {
+	return g.service.OpenDemoProject()
+}
+
 // ListProjectTemplates restituisce i template di progetto integrati e quelli dell'utente.
 func (g *GoIDE) ListProjectTemplates() (codestudio.ProjectTemplateList, error) {
 	return g.service.ListProjectTemplates()

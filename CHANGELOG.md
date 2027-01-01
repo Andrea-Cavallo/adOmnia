@@ -6,6 +6,11 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **Your agent writes the code. adOmnia proves it works.** The new slogan leads the first Hub, the README and the website.
+- **From the first launch to a breakpoint in under two minutes.** Until you open something, the Hub offers one action, **Open a folder**, plus **Try the demo project** (a small Go orders API created in `~/adOmnia-demo`). The project opens in Code Studio with its route map on screen.
+- **Routes tool window in Code Studio.** Every HTTP route of the project, in one list. Click a Go route and adOmnia puts a breakpoint on the handler, starts the service under Delve, sends the request and stops there. Send and Go to handler work for every detected framework. Open it from the tool stripe or **View → Routes**.
+- **A focused sidebar for new installs.** Code Studio, API Core and Agents stay up front; Database, Messaging, Diagrams, Security and the Power Tools move under **Tools**. Existing installs keep their sidebar; **Settings → Feature Surface → Focused sidebar** switches either way.
+
 ## [1.0.44] — 2027-01-01
 
 - **A new main menu in Code Studio.** The ☰ button opens one floating menu with search, pinned and recent commands, categories and a page per language. It replaces the cascading submenus, and everything works from the keyboard.

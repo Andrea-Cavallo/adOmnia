@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { ResourceDetails, useResourceSample } from '@/components/layout/ResourceStatus'
-import { Braces, Bug, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Cable, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { Braces, Bug, Route, ChevronDown, FlaskConical, Globe, GitBranch, ListChecks, Cable, Gauge, PackageSearch, TriangleAlert, Play, ScanSearch, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { diagnosticCounts, mergedReports, useCodeStudioLspStore, type GoIDEToolWindow } from '@/stores/codeStudioLsp'
 import { selectedTestRun, useCodeStudioTestsStore } from '@/stores/codeStudioTests'
@@ -55,6 +55,7 @@ interface ToolWindowEntry {
 }
 
 const TOOL_WINDOWS: ReadonlyArray<ToolWindowEntry> = [
+  { id: 'routes', label: 'Routes · Debug a request from its route', icon: Route },
   { id: 'run', label: 'Run', icon: Play },
   { id: 'debug', label: 'Debug · Alt+5', icon: Bug },
   { id: 'tests', label: 'Tests · Alt+8', icon: FlaskConical },

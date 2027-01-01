@@ -287,6 +287,7 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'view.config': icon(SlidersHorizontal),
   'view.runtimeLens': icon(Radar),
   'view.interfaces': icon(Puzzle),
+  'view.routes': icon(Route),
   'view.goroutines': icon(Cpu),
   'view.documentation': icon(BookOpen),
   'view.apiWorkspaceSplit': icon(Columns2),

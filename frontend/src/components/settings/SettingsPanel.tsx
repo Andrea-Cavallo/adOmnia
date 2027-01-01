@@ -963,6 +963,12 @@ export function SettingsPanel({ initialSection = 'general' }: { initialSection?:
             />
             <SettingsCard>
               <Toggle
+                label="Focused sidebar"
+                desc="Keep Code Studio, API Core and Agents in the sidebar and group every other module under Tools."
+                checked={settings.features.focusMode}
+                onChange={(v) => updateFeatures({ focusMode: v })}
+              />
+              <Toggle
                 label="Show advanced features"
                 desc="Expose Browser Debug, Database Studio, Git Sync, Docker Lab, Mermaid, Storage Explorer and other secondary workspaces."
                 checked={settings.features.showAdvancedFeatures}

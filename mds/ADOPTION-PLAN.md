@@ -1,0 +1,112 @@
+# adOmnia: piano per farla usare
+
+Stato aggiornato a ogni passo; le voci esterne (firme, directory, post) aspettano l'ok esplicito.
+
+Data: 2027-01-01
+
+## Obiettivo
+
+Trasformare adOmnia da toolbox ricca a strumento che un dev apre ogni giorno.
+
+**Frase guida:** "L'agente scrive il codice, adOmnia ti dimostra che funziona."
+
+## Perché
+
+- Le feature ci sono già, e sono tante. Manca un motivo unico per installarla.
+- Chi legge il README trova IDE, database, broker, Docker, proxy, SOAP, sicurezza e 19 Power Tools. Non capisce quale problema risolvi.
+- I binari non firmati fermano molti utenti al primo avvio.
+- Due punti di forza reali: Debug Request (route, richiesta, breakpoint nell'handler) e il blocco enterprise (SOAP, WS-Security, mTLS, JKS).
+
+## Cosa NON fare
+
+- Nessun nuovo modulo per 3 mesi.
+- Non rimuovere feature esistenti: vanno solo in secondo piano.
+- Non inseguire VS Code o JetBrains come IDE generico.
+
+## Approcci valutati
+
+| Approccio | Pro | Contro |
+|---|---|---|
+| A. Verifica del codice degli agenti (scelto) | Mercato in crescita, Debug Request è unico, MCP già presente | Richiede di nascondere gran parte dell'app |
+| B. Client API enterprise (SOAP, mTLS) | Nicchia scoperta, competenza diretta | Mercato piccolo, poco virale |
+| C. Toolbox "tutto in uno" (stato attuale) | Nessun lavoro | Nessun messaggio chiaro, adozione ferma |
+
+**Scelta:** A come cuneo principale, B come secondo ingresso con pagina dedicata.
+
+## Piano
+
+### Fase 1: un solo flusso d'ingresso (settimane 1-4)
+
+Obiettivo: dal primo avvio al breakpoint in meno di 2 minuti.
+
+- [x] Primo avvio: una sola azione, "Apri una cartella" (Hub al primo avvio, `components/layout/hubStart.ts`).
+- [x] Dopo l'apertura: mostra subito la mappa delle route (tool window Routes, `CodeStudioRoutesPanel.tsx`).
+- [x] Click su una route: parte Debug Request e ti fermi nell'handler (solo Go, breakpoint automatico sulla dichiarazione).
+- [x] Sposta gli altri moduli dietro una voce "Strumenti" (solo nuove installazioni; Settings → Feature Surface → Focused sidebar).
+- [x] Progetto demo incluso, per provare senza avere codice proprio (template `demo-orders`, creato in `~/adOmnia-demo`).
+- [ ] Riscrivi l'inizio del README: frase guida, una GIF da 15 secondi, un pulsante di download. (Frase guida e download fatti; la GIF va registrata dall'app.)
+
+**Misura:** tempo dal primo avvio al primo breakpoint, cronometrato su 5 persone nuove.
+
+### Fase 2: installazione senza attrito (settimane 3-6)
+
+- [ ] Firma e notarizzazione macOS.
+- [ ] Firma del codice Windows.
+- [ ] Homebrew cask. (La release pubblica già `adomnia.rb`: va verificato il tap.)
+- [ ] winget e scoop. (La release pubblica già il manifest winget `AndreaCavallo.adOmnia.yaml`: va inviato a winget-pkgs.)
+- [ ] Un comando di installazione in cima al README.
+
+**Misura:** download per release, prima e dopo.
+
+### Fase 3: MCP come canale di distribuzione (settimane 5-9)
+
+L'utente non arriva dal README, arriva dal suo agente.
+
+- [ ] Tool MCP mirati: elenca route, esegui richiesta, avvia debug, scansiona dipendenze.
+- [ ] Guida "adOmnia + Claude Code" in 5 passi.
+- [ ] Guide analoghe per Copilot e OpenCode.
+- [ ] Registra il server nelle directory MCP pubbliche.
+- [ ] Prompt d'esempio: "verifica con adOmnia che l'endpoint funzioni".
+
+**Misura:** numero di avvii di `adomnia mcp` (contatore locale, opt-in, nessuna telemetria nascosta).
+
+### Fase 4: report di verifica condivisibile (settimane 8-11)
+
+Ogni run produce un file che fa pubblicità da solo.
+
+- [ ] Report Markdown: route testate, risposte, tempi, vulnerabilità trovate.
+- [ ] Pulsante "Copia per la PR".
+- [ ] Riga finale "Verificato con adOmnia" con link al repo.
+- [ ] Generazione del report anche via MCP, così la chiede l'agente.
+
+**Misura:** ricerche su GitHub della stringa "Verificato con adOmnia".
+
+### Fase 5: secondo cuneo enterprise (settimane 10-12)
+
+- [ ] Pagina dedicata: "SOAP, WS-Security e mTLS senza soffrire".
+- [ ] Tutorial: da WSDL a prima chiamata firmata in 3 minuti.
+- [ ] Confronto onesto con Postman, Bruno e SoapUI.
+- [ ] Articolo su Medium e LinkedIn rivolto a chi lavora in banche e PA.
+
+**Misura:** visite alla pagina e issue aperte da utenti enterprise.
+
+## Lancio
+
+Non lanciare prima della fine della Fase 2. Un utente perso per SmartScreen non torna.
+
+- [ ] Show HN con la GIF e la frase guida.
+- [ ] Post su r/golang e r/ClaudeAI con un caso reale.
+- [ ] Video da 60 secondi: agente scrive, adOmnia verifica.
+
+## Obiettivi a 3 mesi
+
+| Metrica | Oggi | Obiettivo |
+|---|---|---|
+| Stelle GitHub | circa 42 (dato di ottobre) | 500 |
+| Tempo al primo breakpoint | da misurare | sotto 2 minuti |
+| Utenti che tornano dopo 7 giorni | sconosciuto | da misurare, poi +50% |
+| Issue da utenti esterni | poche | 20 |
+
+## Domanda ancora aperta
+
+Chi apre adOmnia ogni giorno oggi, e per fare cosa? Se la risposta cambia il cuneo (ad esempio: la usi soprattutto per SOAP), inverti A e B.

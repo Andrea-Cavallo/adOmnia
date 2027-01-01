@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>Los agentes escriben el código. adOmnia es donde lo pruebas, lo verificas y lo entiendes.</strong><br>
-  Un Multi-IDE de escritorio local-first: APIs, pruebas de carga, Kafka, bases de datos, diagramas, Live Preview y Code Studio en una sola ventana. Sin cuenta, sin nube, sin telemetría.
+  <strong>Tu agente escribe el código. adOmnia demuestra que funciona.</strong><br>
+  Abre una carpeta, haz clic en una ruta y te detienes en su handler. Una app de escritorio local para ejecutar, llamar y depurar el código que tu agente acaba de escribir. APIs, bases de datos, Kafka y pruebas de carga a un clic. Sin cuenta, sin nube, sin telemetría.
 </p>
 
 <p align="center">

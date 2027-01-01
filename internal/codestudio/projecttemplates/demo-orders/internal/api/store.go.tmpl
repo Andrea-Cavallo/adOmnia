@@ -1,0 +1,75 @@
+package api
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+)
+
+var errNotFound = errors.New("not found")
+
+// Order is one order kept in memory.
+type Order struct {
+	ID       int    `json:"id"`
+	Customer string `json:"customer"`
+	Item     string `json:"item"`
+	Quantity int    `json:"quantity"`
+	Status   string `json:"status"`
+}
+
+type store struct {
+	mu     sync.Mutex
+	nextID int
+	orders map[int]Order
+}
+
+func newStore() *store {
+	s := &store{nextID: 1, orders: map[int]Order{}}
+	_, _ = s.add(NewOrder{Customer: "Ada", Item: "keyboard", Quantity: 1})
+	_, _ = s.add(NewOrder{Customer: "Linus", Item: "coffee", Quantity: 3})
+	return s
+}
+
+func (s *store) list() []Order {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Order, 0, len(s.orders))
+	for _, order := range s.orders {
+		out = append(out, order)
+	}
+	slices.SortFunc(out, func(a, b Order) int { return a.ID - b.ID })
+	return out
+}
+
+func (s *store) get(id int) (Order, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	order, ok := s.orders[id]
+	return order, ok
+}
+
+func (s *store) add(body NewOrder) (Order, error) {
+	if strings.TrimSpace(body.Customer) == "" || strings.TrimSpace(body.Item) == "" {
+		return Order{}, errors.New("customer and item are required")
+	}
+	if body.Quantity <= 0 {
+		return Order{}, errors.New("quantity must be at least 1")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	order := Order{ID: s.nextID, Customer: body.Customer, Item: body.Item, Quantity: body.Quantity, Status: "open"}
+	s.orders[order.ID] = order
+	s.nextID++
+	return order, nil
+}
+
+func (s *store) cancel(id int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.orders[id]; !ok {
+		return errNotFound
+	}
+	delete(s.orders, id)
+	return nil
+}

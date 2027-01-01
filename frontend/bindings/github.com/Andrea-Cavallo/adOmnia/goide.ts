@@ -2184,6 +2184,15 @@ export function NativeLibrarySource(sessionID: string, name: string, $module: st
 }
 
 /**
+ * OpenDemoProject apre il progetto demo (API ordini in Go), creandolo in ~/adOmnia-demo al primo uso.
+ */
+export function OpenDemoProject(): $CancellablePromise<codestudio$0.CreateProjectResult> {
+    return $Call.ByID(4292114342).then(($result: any) => {
+        return $$createType31($result);
+    });
+}
+
+/**
  * OpenDocument apre un documento testuale o un'immagine confinato al progetto.
  */
 export function OpenDocument(sessionID: string, relativePath: string): $CancellablePromise<codestudio$0.OpenDocument> {

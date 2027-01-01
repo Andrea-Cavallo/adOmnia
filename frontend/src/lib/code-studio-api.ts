@@ -150,6 +150,11 @@ export async function createGoIDEProject(request: CreateProjectRequest): Promise
   return GoIDEBindings.CreateProject(request)
 }
 
+/** Opens the bundled Go demo, creating it in ~/adOmnia-demo on first use. */
+export async function openGoIDEDemoProject(): Promise<CreateProjectResult> {
+  return GoIDEBindings.OpenDemoProject()
+}
+
 export async function listGoIDEProjectTemplates(): Promise<ProjectTemplateList> {
   return GoIDEBindings.ListProjectTemplates()
 }

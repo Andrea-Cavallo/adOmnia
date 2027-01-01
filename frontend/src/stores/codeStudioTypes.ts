@@ -87,6 +87,8 @@ export interface GoIDEState {
   initialize: () => Promise<void>
   openProject: (path?: string) => Promise<void>
   createProject: (parentPath: string, name: string, modulePath: string, template?: string) => Promise<boolean>
+  /** The Hub's "Try the demo": a small Go API in ~/adOmnia-demo, created on first use. */
+  openDemoProject: () => Promise<boolean>
   removeRecentProject: (path: string) => Promise<void>
   selectSession: (sessionId: string) => Promise<void>
   setToolAuthorization: (allowed: boolean) => Promise<void>

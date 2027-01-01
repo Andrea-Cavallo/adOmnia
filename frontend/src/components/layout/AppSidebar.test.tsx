@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/stores/app'
+import { useSettingsStore } from '@/stores/settings'
 import { AppSidebar } from './AppSidebar'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -16,6 +17,11 @@ const mount = () => {
   return root
 }
 const side = () => container.querySelector('.hub-side')!
+const heads = () => [...container.querySelectorAll<HTMLButtonElement>('.hub-tree-head')]
+const setFocusMode = (focusMode: boolean) => {
+  const { settings } = useSettingsStore.getState()
+  useSettingsStore.setState({ settings: { ...settings, features: { ...settings.features, focusMode } } })
+}
 const logo = () => container.querySelector<HTMLButtonElement>('.hub-brand')!
 
 afterEach(() => container.remove())
@@ -44,9 +50,9 @@ describe('AppSidebar', () => {
   })
 
   it('keeps a single current rail item after a section was opened', () => {
+    setFocusMode(false)
     useAppStore.setState({ activeRail: 'welcome' })
     const root = mount()
-    const heads = () => [...container.querySelectorAll<HTMLButtonElement>('.hub-tree-head')]
     const database = heads().find((button) => button.title === 'Database' || button.textContent?.includes('Database'))!
     act(() => database.click())
     expect(side().hasAttribute('data-expanded')).toBe(true)
@@ -58,6 +64,26 @@ describe('AppSidebar', () => {
     expect(heads().filter((button) => button.getAttribute('aria-current') === 'page')).toHaveLength(1)
     expect(hub.getAttribute('aria-current')).toBe('page')
     expect(container.querySelector('.hub-tree-section[data-open]')).toBeNull()
+    act(() => root.unmount())
+  })
+
+  it('keeps only Code Studio, API Core and Agents up front in focus mode', () => {
+    setFocusMode(true)
+    const root = mount()
+    const labels = heads().map((button) => button.textContent?.trim())
+    expect(labels.some((label) => label?.includes('Database'))).toBe(false)
+    expect(labels.some((label) => label?.includes('Messaging'))).toBe(false)
+    expect(labels.some((label) => label?.includes('Tools'))).toBe(true)
+    const tools = heads().find((button) => button.textContent?.includes('Tools'))!
+    act(() => tools.click())
+    expect([...container.querySelectorAll('.hub-tree-item')].some((item) => item.textContent?.includes('Database Studio'))).toBe(true)
+    act(() => root.unmount())
+  })
+
+  it('shows Database and Messaging as sections with focus mode off', () => {
+    setFocusMode(false)
+    const root = mount()
+    expect(heads().some((button) => button.textContent?.includes('Database'))).toBe(true)
     act(() => root.unmount())
   })
 })

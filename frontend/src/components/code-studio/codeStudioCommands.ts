@@ -26,7 +26,7 @@ export type CodeStudioCommandId =
   | 'file.localHistory' | 'view.todo'
   | 'view.splitRight' | 'view.splitDown' | 'view.unsplit' | 'view.terminal'
   | 'view.zoomIn' | 'view.zoomOut' | 'view.zoomReset' | 'view.zenMode' | 'view.stickyScroll' | 'view.fontLigatures' | 'view.previewTab' | 'view.multilineTabs' | 'view.lowResourceMode' | 'view.lowResourceOnBattery' | 'view.vimMode' | 'view.emacsMode'
-  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact'
+  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.routes' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact'
   | 'nav.declaration' | 'nav.typeDeclaration' | 'nav.implementation' | 'nav.usages' | 'nav.fileStructure' | 'nav.symbol' | 'nav.findInFiles'
   | 'nav.recentLocations' | 'nav.lastEdit' | 'nav.gotoTest' | 'code.generate' | 'nav.callHierarchy' | 'nav.typeHierarchy' | 'nav.nextProblem' | 'nav.previousProblem'
   | 'nav.superMethod' | 'nav.back' | 'nav.forward' | 'nav.toggleBookmark' | 'nav.bookmarks'
@@ -165,6 +165,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'view.architecture', menu: 'view', label: 'Architecture Explorer', group: 'Analysis' },
   { id: 'view.config', menu: 'view', label: 'Config & Environment', group: 'Analysis' },
   { id: 'view.runtimeLens', menu: 'view', label: 'Toggle Runtime Lens (OpenTelemetry)', group: 'Analysis' },
+  { id: 'view.routes', menu: 'view', label: 'Routes', group: 'Analysis' },
   { id: 'view.interfaces', menu: 'view', label: 'Interface Explorer', group: 'Analysis' },
   { id: 'view.goroutines', menu: 'view', label: 'Goroutines', group: 'Analysis', requires: { language: 'go' } },
   { id: 'view.documentation', menu: 'view', label: 'Documentation', group: 'Tool Windows' },

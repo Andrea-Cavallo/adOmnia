@@ -251,6 +251,7 @@ export const MoveSymbol: typeof Local.MoveSymbol = (...args) => routeGoIDE('Move
 export const MyBatisIndex: typeof Local.MyBatisIndex = (...args) => routeGoIDE('MyBatisIndex', Local.MyBatisIndex, args)
 export const NativeLibraries: typeof Local.NativeLibraries = (...args) => routeGoIDE('NativeLibraries', Local.NativeLibraries, args)
 export const NativeLibrarySource: typeof Local.NativeLibrarySource = (...args) => routeGoIDE('NativeLibrarySource', Local.NativeLibrarySource, args)
+export const OpenDemoProject: typeof Local.OpenDemoProject = (...args) => routeGoIDE('OpenDemoProject', Local.OpenDemoProject, args)
 export const OpenDocument: typeof Local.OpenDocument = (...args) => routeGoIDE('OpenDocument', Local.OpenDocument, args)
 export const OpenExternalDocument: typeof Local.OpenExternalDocument = (...args) => routeGoIDE('OpenExternalDocument', Local.OpenExternalDocument, args)
 export const OpenPreviewWindow: typeof Local.OpenPreviewWindow = (...args) => routeGoIDE('OpenPreviewWindow', Local.OpenPreviewWindow, args)

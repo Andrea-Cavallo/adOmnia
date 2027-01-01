@@ -1,0 +1,88 @@
+// Package api contains the HTTP handlers of __NAME__.
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+)
+
+var orders = newStore()
+
+// NewRouter returns the HTTP routes of the service.
+func NewRouter() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", health)
+	mux.HandleFunc("GET /orders", listOrders)
+	mux.HandleFunc("GET /orders/{id}", getOrder)
+	mux.HandleFunc("POST /orders", createOrder)
+	mux.HandleFunc("DELETE /orders/{id}", cancelOrder)
+	return mux
+}
+
+func health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func listOrders(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, orders.list())
+}
+
+func getOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id must be a number")
+		return
+	}
+	order, ok := orders.get(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "order not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, order)
+}
+
+// NewOrder is the body of POST /orders.
+type NewOrder struct {
+	Customer string `json:"customer"`
+	Item     string `json:"item"`
+	Quantity int    `json:"quantity"`
+}
+
+func createOrder(w http.ResponseWriter, r *http.Request) {
+	var body NewOrder
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	order, err := orders.add(body)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, order)
+}
+
+func cancelOrder(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "id must be a number")
+		return
+	}
+	if err := orders.cancel(id); errors.Is(err, errNotFound) {
+		writeError(w, http.StatusNotFound, "order not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}

@@ -1,0 +1,26 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestCreateOrder(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	body := strings.NewReader(`{"customer":"Grace","item":"compiler","quantity":2}`)
+	NewRouter().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/orders", body))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestCreateOrderRejectsZeroQuantity(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	body := strings.NewReader(`{"customer":"Grace","item":"compiler","quantity":0}`)
+	NewRouter().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/orders", body))
+	if recorder.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d", recorder.Code)
+	}
+}

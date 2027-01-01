@@ -154,7 +154,11 @@ export interface AppSettings {
     dailyScenariosEnabled: boolean
     showAdvancedFeatures: boolean
     showLabFeatures: boolean
-    /** The Hub's LET'S PLAY! launcher: off until turned on in Settings → Feature Surface. */
+    /**
+     * Focused sidebar: Code Studio, API Core and Agents up front, every other module under Tools.
+     * On for new installs; settings saved before it existed keep the full sidebar.
+     */
+    focusMode: boolean
   }
   markdown: {
     templatesFolder: string
@@ -324,6 +328,7 @@ const defaultSettings: AppSettings = {
     dailyScenariosEnabled: false,
     showAdvancedFeatures: true,
     showLabFeatures: false,
+    focusMode: true,
   },
   markdown: {
     templatesFolder: '',
@@ -425,7 +430,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         vault: mergeBlock(defaultSettings.vault, parsed.vault),
         editor: mergeBlock(defaultSettings.editor, parsed.editor),
         ai: migratedCredentials,
-        features: mergeBlock(defaultSettings.features, parsed.features),
+        // A settings file from before focusMode keeps the full sidebar; only a fresh install starts focused.
+        features: { ...mergeBlock(defaultSettings.features, parsed.features), focusMode: parsed.features?.focusMode ?? parsed.version === undefined },
         markdown: mergeBlock(defaultSettings.markdown, parsed.markdown),
         keymap,
       }

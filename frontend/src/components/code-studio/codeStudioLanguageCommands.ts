@@ -84,6 +84,7 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
     case 'view.config': lsp.showToolWindow('config'); return true
     case 'view.runtimeLens': setRuntimeLensEnabled(!runtimeLensEnabled()); return true
     case 'view.interfaces': lsp.showToolWindow('interfaces'); return true
+    case 'view.routes': lsp.showToolWindow('routes'); return true
     case 'view.goroutines': lsp.showToolWindow('goroutines'); return true
     case 'view.documentation': lsp.showToolWindow('docs'); return true
     case 'view.vulnerabilities': lsp.showToolWindow('vulns'); return true

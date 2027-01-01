@@ -16,6 +16,7 @@ import {
   closeGoIDESession,
   configureGoIDEToolchain,
   createGoIDEProject,
+  openGoIDEDemoProject,
   detectGoIDEToolchain,
   getGoIDECapabilities,
   hasActiveGoIDERuns,
@@ -344,6 +345,21 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     set({ loading: true, error: null })
     try {
       const { session, warning } = await createGoIDEProject({ parentPath, name, modulePath, template, confirmed: true })
+      const recentProjects = await listRecentGoIDEProjects()
+      set((state) => ({ sessions: replaceSession(state.sessions, session), recentProjects, activeSessionId: session.id, loading: false }))
+      await get().selectSession(session.id)
+      if (warning) set({ error: warning })
+      return true
+    } catch (error) {
+      set({ loading: false, error: errorMessage(error) })
+      return false
+    }
+  },
+
+  openDemoProject: async () => {
+    set({ loading: true, error: null })
+    try {
+      const { session, warning } = await openGoIDEDemoProject()
       const recentProjects = await listRecentGoIDEProjects()
       set((state) => ({ sessions: replaceSession(state.sessions, session), recentProjects, activeSessionId: session.id, loading: false }))
       await get().selectSession(session.id)
