@@ -23,9 +23,13 @@ const SENSITIVE_KEY = '(?:password|passwd|passphrase|secret|token|apikey|api[_-]
 // Valore quotato, chiave opzionalmente quotata (JSON/JS/YAML): password: "x", "password": "x", apiKey = 'x'.
 const SENSITIVE_QUOTED = new RegExp(`(["'\`]?[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*["'\`]?\\s*(?::=|=|:)\\s*)(["'\`])([^"'\`\\n]{4,})\\2`, 'gi')
 
-// Valore nudo su una riga (.env / YAML): PASSWORD=value, password: value. Il valore non può iniziare
+// Inizio di un commento o di un elenco: //, #, *, -, --, ; e combinazioni ("// - "). Dopo * e - serve
+// uno spazio: "*token = next()" è codice.
+const LINE_MARKERS = '(?:(?://+!?|#+|--|;+|/\\*+|\\*+(?=[ \\t])|[-+](?=[ \\t]))[ \\t]*)*'
+
+// Valore nudo su una riga (.env / YAML), anche commentata: PASSWORD=value, // - password: value. Il valore non può iniziare
 // con una virgoletta né con '=' / ':', così non ri-redatta un segnaposto già quotato e non spezza ":= ".
-const SENSITIVE_UNQUOTED = new RegExp(`^([ \\t]*[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*[ \\t]*(?::=|=|:)[ \\t]*)([^"'\`\\s=:][^\\r\\n]*)`, 'gim')
+const SENSITIVE_UNQUOTED = new RegExp(`^([ \\t]*${LINE_MARKERS}[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*[ \\t]*(?::=|=|:)[ \\t]*)([^"'\`\\s=:][^\\r\\n]*)`, 'gim')
 
 const PLACEHOLDER = /ADOMNIA_REDACTED_\d+/g
 
@@ -64,6 +68,8 @@ export interface AIRedactor {
 export function createAIRedactor(): AIRedactor {
   const secrets: string[] = []
   const hide = (secret: string): string => {
+    // Un testo già passato di qui: il segnaposto resta quello, altrimenti restore() non risale al segreto.
+    if (/^ADOMNIA_REDACTED_\d+$/.test(secret)) return secret
     let index = secrets.indexOf(secret)
     if (index < 0) index = secrets.push(secret) - 1
     return `ADOMNIA_REDACTED_${index + 1}`
@@ -73,7 +79,7 @@ export function createAIRedactor(): AIRedactor {
       let text = input.replace(SENSITIVE_QUOTED, (_match, prefix: string, quote: string, value: string) => `${prefix}${quote}${hide(value)}${quote}`)
       text = text.replace(SENSITIVE_UNQUOTED, (_match, prefix: string, value: string) => `${prefix}${hide(value)}`)
       text = text.replace(CONNECTION_PASSWORD, (_match, prefix: string, password: string, at: string) => `${prefix}${hide(password)}${at}`)
-      for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => (/^ADOMNIA_REDACTED_\d+$/.test(secret) ? secret : hide(secret)))
+      for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => hide(secret))
       return text
     },
     restore: (output) => output.replace(PLACEHOLDER, (placeholder) => secrets[Number(placeholder.slice('ADOMNIA_REDACTED_'.length)) - 1] ?? placeholder),

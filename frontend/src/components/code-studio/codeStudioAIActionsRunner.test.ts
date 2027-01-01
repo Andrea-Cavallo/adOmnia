@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   locations: vi.fn(),
   openWithDraft: vi.fn(),
   notify: vi.fn(),
+  relativePath: 'main.go',
 }))
 
 vi.mock('@/lib/monacoRef', () => ({
@@ -39,7 +40,7 @@ vi.mock('@/stores/codeStudioLsp', () => ({
 }))
 vi.mock('@/stores/codeStudioTests', () => ({ useCodeStudioTestsStore: { getState: () => ({ runs: {} }) } }))
 vi.mock('./codeStudioLanguageFeatures', () => ({
-  documentForModel: () => ({ document: { sessionId: 's1', relativePath: 'main.go', id: 'd1', language: 'python' } }),
+  documentForModel: () => ({ document: { sessionId: 's1', relativePath: mocks.relativePath, id: 'd1', language: 'python' } }),
 }))
 vi.mock('./codeStudioInlineAssistantSession', () => ({ openInlineAssistant: vi.fn() }))
 vi.mock('@/lib/code-studio/architectureCache', () => ({ architectureFor: vi.fn(), cachedArchitecture: vi.fn() }))
@@ -81,6 +82,19 @@ describe('runCodeStudioAIAction AI exclusions', () => {
 })
 
 describe('runCodeStudioAIAction on a given function', () => {
+  it('puts only the name of a library file in the draft', async () => {
+    vi.clearAllMocks()
+    mocks.excluded.mockResolvedValue([])
+    mocks.locations.mockResolvedValue([])
+    mocks.relativePath = '/home/me/go/pkg/mod/lib/add.go'
+    try {
+      await runCodeStudioAIAction(editor, CODE_STUDIO_AI_ACTIONS[0], { startLine: 1, endLine: 1, line: 1, column: 1 })
+    } finally { mocks.relativePath = 'main.go' }
+    const prompt = String(mocks.openWithDraft.mock.calls[0][1])
+    expect(prompt).toContain('add.go')
+    expect(prompt).not.toContain('/home/me')
+  })
+
   it('ignores the selection and the caret, and leaves them alone', async () => {
     vi.clearAllMocks()
     mocks.excluded.mockResolvedValue([])

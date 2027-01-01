@@ -31,6 +31,14 @@ describe('parseExplanation', () => {
     expect(parseExplanation('\n  **WHAT:** Adds.\r\nTwice.\r\n**WHY**: Totals.\r\n\n')).toEqual({ what: 'Adds.\nTwice.', why: 'Totals.' })
   })
 
+  it.each(['**UNKNOWN**', 'UNKNOWN.', '*unknown*', '**Unknown.**', '`UNKNOWN`', '_unknown_'])('reads %s as an unknown reason', (why) =>
+    expect(parseExplanation(`WHAT: Adds.\nWHY: ${why}`)).toEqual({ what: 'Adds.', why: null }))
+
+  it('keeps every reason when the label is repeated', () => {
+    expect(parseExplanation('WHAT: Adds.\nWHY: Totals need it.\nWHY: Orders too.')?.why).toBe('Totals need it.\nOrders too.')
+    expect(parseExplanation('WHAT: Adds.\nWHY: Unknown callers need it.\nWHY: UNKNOWN')?.why).toBe('Unknown callers need it.')
+  })
+
   it('rejects another format', () => {
     expect(parseExplanation('Sure! Here it is')).toBeNull()
     expect(parseExplanation('')).toBeNull()

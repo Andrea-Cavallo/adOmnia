@@ -48,4 +48,31 @@ describe('createAIRedactor', () => {
     expect(sent).toContain('{"name": "keep-me"}')
     expect(redactor.restore(sent)).toBe(source)
   })
+
+  it.each([
+    '// - PASSWORD=value-1', '// password: value-1', '# API_KEY=value-1', '#API_KEY=value-1', ' * token: value-1', '/** token: value-1',
+    '- password: value-1', '* client_secret = value-1', '-- PASSWORD=value-1', '; password=value-1', '//! secret: value-1', '    # - authorization: value-1',
+  ])('redacts a secret in a comment or a list: %s', (line) => {
+    const redactor = createAIRedactor()
+    const source = `before\n${line}\nafter`
+    const sent = redactor.redact(source)
+    expect(sent).toBe(source.replace('value-1', 'ADOMNIA_REDACTED_1'))
+    expect(redactor.restore(sent)).toBe(source)
+  })
+
+  it.each([
+    '// The token is checked before the order is saved.', '// see newToken(ctx) for the format', ' * @param token the session token', '# Password rules', '- tokenize the input',
+    'if token == expected {', '// if token == expected, go on', '*token++', 'x := a - tokenCount', 'return token', 'a = b // token', '--tokens', 'func (t *token) String() string {',
+  ])('leaves ordinary code and comments alone: %s', (line) => {
+    const redactor = createAIRedactor()
+    expect(redactor.redact(`before\n${line}\nafter`)).toBe(`before\n${line}\nafter`)
+    expect(redactor.count()).toBe(0)
+  })
+
+  it('keeps its placeholders when a text passes twice', () => {
+    const redactor = createAIRedactor()
+    const once = redactor.redact('PASSWORD=value-1')
+    expect(redactor.redact(`- ${once}`)).toBe(`- ${once}`)
+    expect(redactor.restore(once)).toBe('PASSWORD=value-1')
+  })
 })

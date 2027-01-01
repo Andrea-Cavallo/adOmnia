@@ -2,6 +2,7 @@ import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { isLocalAIProvider } from '@/lib/code-studio-api'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import type { monaco } from '@/lib/monacoSetup'
 import type { Explanation } from '@/lib/code-studio/explainPrompt'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
@@ -107,7 +108,8 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
   const shown = open === false ? null : target
 
   const server = useCodeStudioSymbolServer(sessionId, language)
-  const counts = useCallCounts(sessionId, id, shown, server.supported && server.state === 'ready')
+  const serverState = server.state === 'ready' || server.state === 'starting' ? server.state : 'off'
+  const counts = useCallCounts(sessionId, id, shown, server.supported ? serverState : 'off')
   const { explanation, status, error, explain } = useExplanation(document, shown)
   const { find: findHistory, disabledReason: historyDisabledReason, busy: historyBusy } = useFunctionHistory(document, shown)
   const ai = useSettingsStore((state) => state.settings.ai)
@@ -191,7 +193,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
         onRegenerate={startExplain}
         onHistory={findHistory ? () => void showHistory(findHistory) : undefined}
         onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
-        onAsk={() => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
+        onAsk={isRemoteSessionId(sessionId) ? undefined : () => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
         onClose={close}
       />
     </div>

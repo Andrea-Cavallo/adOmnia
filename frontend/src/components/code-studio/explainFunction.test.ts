@@ -54,6 +54,11 @@ describe('explainFunction', () => {
     expect(readExplanation(explainKey('/shop', 'math/add.go', input.target))).toEqual({ what: 'Adds.', why: 'Totals need it.' })
   })
 
+  it('sends nothing for a folder opened over SSH', async () => {
+    await expect(explainFunction({ ...input, sessionId: 'ssh~host~1' })).rejects.toThrow('opened over SSH')
+    expect(complete).not.toHaveBeenCalled()
+  })
+
   it('sends nothing when policy blocks the file', async () => {
     await expect(explainFunction({ ...input, relativePath: 'secret/add.go' })).rejects.toThrow('excluded from AI')
     expect(complete).not.toHaveBeenCalled()
@@ -150,8 +155,8 @@ describe('explainFunction', () => {
     expect(sentPrompt()).toContain('api/late.go: Late')
   })
 
-  it('goes on without callers when the lookup fails or never ends', async () => {
-    await explainFunction({ ...input, callerItems: Promise.reject(new Error('server stopped')) })
+  it('goes on without callers when the lookup fails or never ends, and does not remember that answer', async () => {
+    await expect(explainFunction({ ...input, callerItems: Promise.reject(new Error('server stopped')) })).resolves.toMatchObject({ what: 'Adds.' })
     expect(sentPrompt()).not.toContain('Callers')
     vi.useFakeTimers()
     try {
@@ -160,6 +165,9 @@ describe('explainFunction', () => {
       await running
     } finally { vi.useRealTimers() }
     expect(complete).toHaveBeenCalledTimes(2)
+    expect(localStorage.getItem(EXPLAIN_CACHE_KEY)).toBeNull()
+    await explainFunction({ ...input, callerItems: Promise.resolve([]) })
+    expect(localStorage.getItem(EXPLAIN_CACHE_KEY)).not.toBeNull()
   })
 
   it.each([{ provider: 'openai' }, { model: 'other' }, { baseURL: 'https://example.com' }])('sends nothing when the AI settings change meanwhile: %o', async (change) => {

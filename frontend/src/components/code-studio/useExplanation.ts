@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { readExplanation } from '@/lib/code-studio/explainCache'
 import type { Explanation } from '@/lib/code-studio/explainPrompt'
 import { explainKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { explainFunction, type ExplainInput } from './explainFunction'
 import { callerItemsOf } from './useCallCounts'
@@ -40,7 +41,7 @@ async function requestExplanation(key: string, input: ExplainInput, previous: Ex
   }
 }
 
-/** Spiegazione della funzione, dalla richiesta in corso o dalla cache; explain è null senza un progetto. */
+/** Spiegazione della funzione, dalla richiesta in corso o dalla cache; explain è null senza un progetto o su un server. */
 export function useExplanation(document: GoIDEEditorDocument, target: ScopedExplainTarget | null): ExplainRequest & { explain: (() => void) | null } {
   const { sessionId, relativePath, language } = document.document
   const projectPath = useCodeStudioStore((state) => state.sessions.find((session) => session.id === sessionId)?.project.realPath)
@@ -49,7 +50,7 @@ export function useExplanation(document: GoIDEEditorDocument, target: ScopedExpl
   const key = cacheKey && `${sessionId}\u0000${cacheKey}`
   const request = useExplainRequests((state) => (key ? state.requests.get(key) : undefined)) ?? NO_REQUEST
   const explanation = useMemo(() => request.explanation ?? (cacheKey ? readExplanation(cacheKey) : null), [request, cacheKey])
-  const explain = key && target && projectPath
+  const explain = key && target && projectPath && !isRemoteSessionId(sessionId)
     ? () => void requestExplanation(key, { sessionId, projectPath, relativePath, language, lines: document.buffer.split(/\r?\n/), target, callerItems: callerItemsOf(target) }, explanation)
     : null
   return { ...request, explanation, explain }

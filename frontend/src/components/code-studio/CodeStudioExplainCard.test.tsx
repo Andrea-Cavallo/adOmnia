@@ -692,6 +692,19 @@ describe('CodeStudioExplainCard', () => {
     expect(button('History')).toBeUndefined()
   })
 
+  it('keeps the AI off in a folder opened over SSH', async () => {
+    useCodeStudioStore.setState({ sessions: [session('ssh~host~1', project)] } as never)
+    useCodeStudioLspStore.setState({ status: { 'ssh~host~1': { state: 'ready' } } } as never)
+    useCodeStudioVCSStore.setState({ status: { 'ssh~host~1': { available: true, head: 'h1' } } } as never)
+    fake.view.sessionId = 'ssh~host~1'
+    await show(buffer, 'ssh~host~1')
+    await wait(1000)
+    expect(card()?.textContent).toContain('PlaceOrder')
+    expect(button('History')).toBeTruthy()
+    for (const label of ['Explain', 'Ask']) expect(button(label)).toBeUndefined()
+    expect(regenerateButton()).toBeNull()
+  })
+
   it('asks the chat about the function of the card', async () => {
     await show()
     await wait(1000)

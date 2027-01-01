@@ -8,8 +8,9 @@ import { writeExplanation } from '@/lib/code-studio/explainCache'
 import { EXPLAIN_MAX_TOKENS, buildExplainPrompt, parseExplanation, type Explanation } from '@/lib/code-studio/explainPrompt'
 import { explainKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { headRange } from '@/lib/code-studio/headRange'
+import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useSettingsStore } from '@/stores/settings'
-import { blockedByPolicy } from './aiPolicyGate'
+import { blockedByPolicy, pathForAI } from './aiPolicyGate'
 import { sourceNotes } from './contextSource'
 
 const MAX_CALLERS = 10
@@ -23,18 +24,18 @@ export interface ExplainInput {
   language: string
   lines: string[]
   target: ScopedExplainTarget
-  /** La ricerca può essere ancora in corso al click. */
+  /** La ricerca può essere ancora in corso al click; fallisce se i chiamanti non si possono sapere. */
   callerItems: Promise<GoIDEHierarchyItem[]>
 }
 
-/** Aspetta la ricerca dei chiamanti, ma non oltre il limite; fallita o troppo lenta vale nessuno. */
-async function settledCallers(lookup: Promise<GoIDEHierarchyItem[]>): Promise<GoIDEHierarchyItem[]> {
+/** Aspetta la ricerca dei chiamanti, ma non oltre il limite; fallita o troppo lenta vale null. */
+async function settledCallers(lookup: Promise<GoIDEHierarchyItem[]>): Promise<GoIDEHierarchyItem[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<GoIDEHierarchyItem[]>((resolve) => { timer = setTimeout(() => resolve([]), CALLERS_TIMEOUT_MS) })
+  const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CALLERS_TIMEOUT_MS) })
   try {
     return await Promise.race([lookup, timeout])
   } catch {
-    return []
+    return null
   } finally {
     clearTimeout(timer)
   }
@@ -63,15 +64,17 @@ async function commitMessages({ sessionId, relativePath, lines, target }: Explai
 /** Chiede all'AI cosa fa la funzione e perché esiste. Parte solo da un click dell'utente. */
 export async function explainFunction(input: ExplainInput): Promise<Explanation> {
   const { sessionId, projectPath, relativePath, language, lines, target, callerItems } = input
+  // Il codice di un server non va mai a un provider AI da questo computer.
+  if (isRemoteSessionId(sessionId)) throw new Error('Not sent: AI is not available for folders opened over SSH.')
   const ai = useSettingsStore.getState().settings.ai
   const local = isLocalAIProvider(ai)
   const blocked = await blockedByPolicy(sessionId, relativePath, local)
   if (blocked) throw new Error(`Not sent: ${blocked}.`)
-  const [callers, commits] = await Promise.all([settledCallers(callerItems).then((items) => allowedCallers(sessionId, items, local)), commitMessages(input)])
+  const [items, commits] = await Promise.all([settledCallers(callerItems), commitMessages(input)])
+  const callers = await allowedCallers(sessionId, items ?? [], local)
   const redactor = createAIRedactor()
   const prompt = buildExplainPrompt({
-    // Un file di libreria ha un percorso assoluto, con il nome dell'utente: ne esce solo il nome.
-    relativePath: /^(?:\/|[A-Za-z]:\/)/.test(relativePath) ? relativePath.slice(relativePath.lastIndexOf('/') + 1) : relativePath,
+    relativePath: pathForAI(relativePath),
     language,
     // Ogni prova da sola, prima che il prompt la tagli o le metta davanti un trattino: dopo, un
     // segreto a metà o non più a inizio riga non si riconosce.
@@ -87,6 +90,7 @@ export async function explainFunction(input: ExplainInput): Promise<Explanation>
   // Nessun restore: i segreti non tornano nella spiegazione, che viene salvata.
   const explanation = parseExplanation(await AIEngine.Complete(redactor.redact(prompt.system), redactor.redact(prompt.user), EXPLAIN_MAX_TOKENS))
   if (!explanation) throw new Error('The AI answer was not readable. Try again.')
-  writeExplanation(explainKey(projectPath, relativePath, target), explanation)
+  // Senza sapere i chiamanti il perché può mancare solo per questo: vale per ora, non va ricordata.
+  if (items) writeExplanation(explainKey(projectPath, relativePath, target), explanation)
   return explanation
 }

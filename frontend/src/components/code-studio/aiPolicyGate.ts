@@ -9,3 +9,8 @@ export async function blockedByPolicy(sessionId: string, relativePath: string, l
   if (policy === 'local-only') return 'this project allows only local AI models (.adomnia/ai-policy.json): use Ollama or a localhost endpoint'
   return `${relativePath} is excluded from AI by .adomnia/aiignore`
 }
+
+/** Il percorso di un file come può uscire: quello di una libreria è assoluto, con il nome dell'utente, e ne esce solo il nome. */
+export function pathForAI(relativePath: string): string {
+  return /^(?:\/|[A-Za-z]:\/)/.test(relativePath) ? relativePath.slice(relativePath.lastIndexOf('/') + 1) : relativePath
+}

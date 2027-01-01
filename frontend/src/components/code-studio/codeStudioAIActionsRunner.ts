@@ -11,7 +11,7 @@ import { isChatPane, type CodeStudioChatPane, useCodeStudioAssistantStore } from
 import { usePiAgentStore } from '@/stores/piAgent'
 import { useMilkStore } from '@/stores/milk'
 import { useClaudeCodeStore } from '@/stores/claudeCode'
-import { blockedByPolicy } from './aiPolicyGate'
+import { blockedByPolicy, pathForAI } from './aiPolicyGate'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { openInlineAssistant } from './codeStudioInlineAssistantSession'
 import type { GoIDEArchitecture } from '@/lib/code-studio-api'
@@ -189,7 +189,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
       return
     }
     const context: CodeStudioAIContext = {
-      relativePath, language, focus, problems, diff, workspaceErrors: errors,
+      relativePath: pathForAI(relativePath), language, focus, problems, diff, workspaceErrors: errors,
       ...projectContext, ...referenceContext, ...testContextValue,
     }
     // I segreti nel codice restano sulla macchina anche quando il prompt si rilegge prima dell'invio.

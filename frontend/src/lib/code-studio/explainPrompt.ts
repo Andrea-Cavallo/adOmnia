@@ -49,12 +49,15 @@ export function buildExplainPrompt({ relativePath, language, target, comment, ca
 const WHAT_LABEL = /^(?:\*\*)?WHAT(?:\*\*)?:(?:\*\*)?/
 const WHY_LABEL = /^[ \t]*(?:\*\*)?WHY(?:\*\*)?:(?:\*\*)?/m
 
+/** "UNKNOWN" anche in grassetto, in corsivo o con il punto. */
+const isUnknown = (text: string): boolean => /^[*_`\s]*unknown[*_`.\s]*$/i.test(text)
+
 export function parseExplanation(response: string): Explanation | null {
   const text = response.replace(/\r\n/g, '\n').trim()
   if (!WHAT_LABEL.test(text)) return null
   const [whatPart, ...whyParts] = text.replace(WHAT_LABEL, '').split(WHY_LABEL)
   const what = whatPart.trim()
   if (!what) return null
-  const why = whyParts.join('').trim()
-  return { what, why: !why || /^unknown\.?$/i.test(why) ? null : why }
+  const why = whyParts.map((part) => part.trim()).filter((part) => part && !isUnknown(part)).join('\n')
+  return { what, why: why || null }
 }

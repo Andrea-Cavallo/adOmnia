@@ -1,12 +1,24 @@
 import { useEffect, useState } from 'react'
+import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { requestExpandHierarchy, requestPrepareHierarchy, type GoIDEHierarchyItem } from '@/lib/code-studio-lsp-api'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
 
 /** null: conteggio non disponibile, da non mostrare. */
-export interface CallCounts { callers: number | null; calls: number | null; callerItems: GoIDEHierarchyItem[] }
+export interface CallCounts {
+  callers: number | null
+  calls: number | null
+  callerItems: GoIDEHierarchyItem[]
+  /** La ricerca dei chiamanti è fallita: diverso da un server che non li sa cercare. */
+  failed?: boolean
+}
 
 const NO_COUNTS: CallCounts = { callers: null, calls: null, callerItems: [] }
+const FAILED: CallCounts = { ...NO_COUNTS, failed: true }
+/** MethodNotFound di JSON-RPC: il server non ha la call hierarchy, riprovare non serve. */
+const UNSUPPORTED = /-32601\b/
+/** Le modifiche su disco arrivano a gruppi, e il language server deve prima leggerle. */
+const REFRESH_MS = 1000
 /** Il backend si ferma a questo numero di figli (maxHierarchyChildren in lsp_hierarchy.go). */
 const BACKEND_CAP = 200
 
@@ -29,30 +41,69 @@ export async function loadCallCounts(sessionId: string, documentId: string, targ
       callers: callerItems?.length ?? null,
       calls: outgoing.status === 'fulfilled' ? outgoing.value.length : null,
       callerItems: callerItems ?? [],
+      ...(incoming.status === 'rejected' && !UNSUPPORTED.test(String(incoming.reason)) && { failed: true }),
     }
-  } catch {
-    return NO_COUNTS
+  } catch (error) {
+    return UNSUPPORTED.test(String(error)) ? NO_COUNTS : FAILED
   }
 }
 
 /** La richiesta di ogni funzione mostrata, anche non ancora conclusa. */
 const lookups = new WeakMap<ExplainTarget, Promise<CallCounts>>()
 
-/** I chiamanti della funzione appena arrivano; nessuno se il language server non è stato interrogato. */
-export async function callerItemsOf(target: ExplainTarget): Promise<GoIDEHierarchyItem[]> {
-  return (await lookups.get(target))?.callerItems ?? []
+/** Chi ha chiesto i chiamanti mentre il language server si avviava. */
+const waiting = new WeakMap<ExplainTarget, (lookup: Promise<CallCounts>) => void>()
+
+function setLookup(target: ExplainTarget, lookup: Promise<CallCounts>): void {
+  lookups.set(target, lookup)
+  waiting.get(target)?.(lookup)
+  waiting.delete(target)
 }
 
-/** Una sola richiesta per funzione; la risposta vale solo per il target che l'ha chiesta. */
-export function useCallCounts(sessionId: string, documentId: string, target: ExplainTarget | null, ready: boolean): CallCounts {
+/** I chiamanti della funzione appena arrivano, anche aspettando l'avvio del server; fallisce se non si possono sapere. */
+export async function callerItemsOf(target: ExplainTarget): Promise<GoIDEHierarchyItem[]> {
+  const counts = await (lookups.get(target) ?? new Promise<CallCounts>((resolve) => { waiting.set(target, resolve) }))
+  if (counts.failed) throw new Error('The callers are not known.')
+  return counts.callerItems
+}
+
+/** Cambia, a scrittura ferma, quando i file del progetto cambiano su disco. */
+function useDiskRevision(sessionId: string): number {
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let timer: number | undefined
+    const unsubscribe = subscribeGoIDEEvents((event) => {
+      if (event.sessionId !== sessionId || (event.type !== 'document.saved' && event.type !== 'files.changed')) return
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setRevision((value) => value + 1), REFRESH_MS)
+    })
+    return () => { window.clearTimeout(timer); unsubscribe() }
+  }, [sessionId])
+  return revision
+}
+
+/**
+ * Una sola richiesta per funzione mostrata, ripetuta quando cambiano i file; la risposta vale solo per
+ * il target che l'ha chiesta. Tornare su una funzione dà un target nuovo: una ricerca fallita riparte.
+ */
+export function useCallCounts(sessionId: string, documentId: string, target: ExplainTarget | null, server: 'ready' | 'starting' | 'off'): CallCounts {
+  const revision = useDiskRevision(sessionId)
   const [loaded, setLoaded] = useState<{ target: ExplainTarget; counts: CallCounts } | null>(null)
   useEffect(() => {
-    if (!target || !ready) return
+    if (!target) return
+    if (server !== 'ready') {
+      if (server === 'starting') lookups.delete(target)
+      else setLookup(target, Promise.resolve(FAILED))
+      return
+    }
     let stale = false
     const lookup = loadCallCounts(sessionId, documentId, target)
-    lookups.set(target, lookup)
-    void lookup.then((counts) => { if (!stale) setLoaded({ target, counts }) })
+    setLookup(target, lookup)
+    void lookup.then((counts) => {
+      // Un aggiornamento fallito non toglie i conteggi che si vedono.
+      if (!stale) setLoaded((current) => (counts.failed && current?.target === target ? current : { target, counts }))
+    })
     return () => { stale = true }
-  }, [sessionId, documentId, target, ready])
-  return ready && loaded && loaded.target === target ? loaded.counts : NO_COUNTS
+  }, [sessionId, documentId, target, server, revision])
+  return server === 'ready' && loaded && loaded.target === target ? loaded.counts : NO_COUNTS
 }
