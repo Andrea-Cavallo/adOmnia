@@ -55,8 +55,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
       <button type="button" className="cs-card-icon-button" aria-label="Close explanation card" title="Close" onClick={onClose}><X size={14} /></button>
     </header>
     <div className="cs-card-row">
-      <span className="cs-pill">{target.kind}</span>
-      <span className="cs-card-line">line {target.line}</span>
+      <span className="cs-card-line">{target.kind} · line {target.line}</span>
       {counts.callers !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.callers, 'caller')}</button>}
       {counts.calls !== null && <button type="button" className="cs-pill" title="Open Function Explorer" onClick={onCalls}>{countLabel(counts.calls, 'call')}</button>}
     </div>
@@ -72,7 +71,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
     {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
       {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} title={explainTitle} onClick={onExplain}>{explainLabel}</button>}
       {onHistory && <button type="button" className="cs-card-action" disabled={historyBusy || historyDisabledReason !== null} aria-busy={historyBusy} title={historyDisabledReason ?? undefined} onClick={onHistory}>{historyBusy ? 'Opening…' : 'History'}</button>}
-      {onAsk && <button type="button" className="cs-card-action" onClick={onAsk}>Ask</button>}
+      {onAsk && <button type="button" className="cs-card-action" title="Prepares the question in the AI chat. Nothing is sent until you press Enter." onClick={onAsk}>Ask</button>}
     </footer>}
   </>
 }

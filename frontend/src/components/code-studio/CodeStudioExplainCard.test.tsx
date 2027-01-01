@@ -60,6 +60,13 @@ describe('ExplainCardView', () => {
     expect(renderToStaticMarkup(<ExplainCardView {...props} />)).toContain('>Explain<')
   })
 
+  it('draws as pills only what can be clicked', () => {
+    const view = window.document.createElement('div')
+    view.innerHTML = renderToStaticMarkup(<ExplainCardView {...props} />)
+    expect([...view.querySelectorAll('.cs-pill')].map(({ tagName, textContent }) => [tagName, textContent])).toEqual([['BUTTON', '3 callers'], ['BUTTON', '5 calls']])
+    expect(view.textContent).toContain('function · line 30')
+  })
+
   it('says where the code goes on Regenerate too', () =>
     expect(renderToStaticMarkup(<ExplainCardView {...props} explanation={{ what: 'Adds.', why: null }} />)).toContain('title="Regenerate explanation · Sends this function to openai"'))
 

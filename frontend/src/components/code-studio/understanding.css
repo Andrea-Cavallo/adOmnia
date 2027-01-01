@@ -1,4 +1,4 @@
-/* Componenti minimi per spiegare il codice: scheda, pillola, etichetta di sezione. */
+/* Componenti minimi per spiegare il codice: scheda, pillola (solo per ciò che si preme), etichetta di sezione. */
 .cs-card {
   display: flex;
   flex-direction: column;
@@ -36,7 +36,7 @@
 .cs-card button, .cs-card-opener { cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
 .cs-card button:focus-visible, .cs-card-opener:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .cs-card button:disabled { opacity: .45; cursor: default; }
-button.cs-pill:hover, .cs-card-icon-button:hover:not(:disabled), .cs-card-action:hover:not(:disabled), .cs-card-opener:hover { background: var(--color-surface-3); color: var(--color-text-1); }
+.cs-pill:hover, .cs-card-icon-button:hover:not(:disabled), .cs-card-action:hover:not(:disabled), .cs-card-opener:hover { background: var(--color-surface-3); color: var(--color-text-1); }
 .cs-card-icon-button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--color-text-3); }
 .cs-card-action, .cs-card-primary { padding: 3px 10px; border: 1px solid var(--color-border-2); border-radius: var(--radius-sm); font-size: 12px; }
 .cs-card-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
