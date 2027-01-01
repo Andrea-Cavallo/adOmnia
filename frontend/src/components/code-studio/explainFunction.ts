@@ -51,7 +51,7 @@ async function allowedCallers(sessionId: string, items: GoIDEHierarchyItem[], lo
 async function commitMessages({ sessionId, relativePath, lines, target }: ExplainInput): Promise<string[]> {
   try {
     const head = await getGoIDEFileAtRevision(sessionId, relativePath, 'HEAD')
-    const range = headRange(head, lines.join('\n'), target.startLine, target.endLine)
+    const range = headRange(head, lines.join('\n'), target.line)
     if (!range) return []
     const commits = await getGoIDELineHistory(sessionId, relativePath, range.start, range.end)
     return commits.slice(0, MAX_COMMITS).map(({ message }) => message)

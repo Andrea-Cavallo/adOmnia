@@ -116,6 +116,13 @@ describe('explainFunction', () => {
     expect(headText).toHaveBeenCalledWith('s', 'math/add.go', 'HEAD')
   })
 
+  it('finds the function by its declaration line, not by the annotation above it', async () => {
+    const lines = ['// Adds.', '@Override', 'int add() {', '  return 1;', '}']
+    headText.mockResolvedValue(['// gone', ...lines].join('\n'))
+    await explainFunction({ ...input, lines, target: { ...input.target, line: 3, startLine: 2, endLine: 5, body: lines.slice(1).join('\n') } })
+    expect(lineHistory).toHaveBeenCalledWith('s', 'math/add.go', 4, 6)
+  })
+
   it('keeps the history of an edited function', async () => {
     headText.mockResolvedValue(input.lines.join('\n').replace('a + b', 'b + a'))
     await explainFunction(input)

@@ -1,26 +1,55 @@
-import { lineDiff } from './codeStudioLineDiff'
+const CLOSING = /^(?:[})\]]|end\b)/
+// Una riga di chiusura che riapre: ") error {", "} else {", "):", ") (", ") =>".
+const REOPENING = /(?:[{([:=]|=>)$/
+
+const indentOf = (line: string) => line.length - line.trimStart().length
+
+function linesOf(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.trimEnd())
+}
 
 /**
- * Righe di HEAD (1-based) della funzione che nel testo attuale occupa startLine..endLine: Git conosce
- * solo quelle. null se la funzione è nuova, cioè nessuna sua riga esiste in HEAD.
+ * Ultima riga (indice 0-based) del blocco che comincia a start, trovata dall'indentazione. Una riga a
+ * colonna 0 dentro la funzione (stringa su più righe, etichetta Go) accorcia il blocco: mancherà
+ * qualche commit, ma non ne arriveranno di altre funzioni.
  */
-export function headRange(headText: string, currentText: string, startLine: number, endLine: number): { start: number; end: number } | null {
-  const hunks = lineDiff(headText, currentText)
-  const hunkAt = (line: number) => hunks.find(({ newStart, newEnd }) => newStart <= line && line <= newEnd)
-  const toHead = (line: number) => {
-    const before = hunks.findLast(({ newEnd }) => newEnd < line)
-    return before ? line - before.newEnd + before.oldEnd : line
+function blockEnd(lines: string[], start: number): number {
+  const base = indentOf(lines[start])
+  let end = start
+  for (let index = start + 1; index < lines.length; index++) {
+    const line = lines[index]
+    if (!line) continue
+    const indent = indentOf(line)
+    // Una riga meno indentata è del blocco esterno, per esempio la chiusura della classe.
+    if (indent < base) break
+    const text = line.trimStart()
+    if (indent === base && text !== '{') {
+      if (!CLOSING.test(text)) break
+      const reopens = REOPENING.test(text.replace(/\s*(?:\/\/|#).*$/, ''))
+      // I parametri possono chiudersi su una riga e il corpo aprirsi su quella dopo.
+      const bodyFollows = text.startsWith(')') && lines[index + 1]?.trimStart() === '{'
+      if (!reopens && !bodyFollows) return index
+    }
+    end = index
   }
-  // Una parentesi o una riga vuota uguale non prova nulla: servono lettere o cifre.
-  const kept = currentText.split(/\r?\n/).slice(startLine - 1, endLine)
-    .flatMap((text, index) => (/[\p{L}\p{N}]/u.test(text) && !hunkAt(startLine + index) ? [startLine + index] : []))
-  if (kept.length === 0) return null
-  const first = kept[0]
-  const last = kept[kept.length - 1]
-  // Ai bordi modificati si aggiungono al massimo tante righe quante ne ha la funzione attuale: un
-  // blocco di differenze può comprendere anche una funzione vicina cancellata.
-  return {
-    start: Math.max(hunkAt(startLine)?.oldStart ?? toHead(startLine), toHead(first) - (first - startLine)),
-    end: Math.min(hunkAt(endLine)?.oldEnd ?? toHead(endLine), toHead(last) + (endLine - last)),
-  }
+  return end
+}
+
+/**
+ * Righe (1-based) che in HEAD occupa la funzione dichiarata a declarationLine nel testo attuale: Git
+ * conosce solo quelle. null se la dichiarazione non c'è in HEAD o non si sa quale sia: nessuna storia
+ * è meglio di quella di un'altra funzione.
+ */
+export function headRange(headText: string, currentText: string, declarationLine: number): { start: number; end: number } | null {
+  const current = linesOf(currentText)
+  const declaration = current[declarationLine - 1]
+  if (!declaration) return null
+  const sameLine = (lines: string[]) => lines.flatMap((line, index) => (line === declaration ? [index] : []))
+  const head = linesOf(headText)
+  const inHead = sameLine(head)
+  const inCurrent = sameLine(current)
+  // Dichiarazioni identiche, come close() in due classi: l'ordine vale solo se nessuna è nata o sparita.
+  if (inHead.length !== inCurrent.length) return null
+  const start = inHead[inCurrent.indexOf(declarationLine - 1)]
+  return { start: start + 1, end: blockEnd(head, start) + 1 }
 }
