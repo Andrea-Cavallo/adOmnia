@@ -120,6 +120,7 @@ func (m *LSPManager) launch(state *lspSession, reason string) error {
 	m.trace(state, "initialize answered in %s", round(time.Since(initializeAt)))
 	features := initialized.Capabilities.features()
 	process.syncKind = initialized.Capabilities.syncKind()
+	process.capabilities = initialized.Capabilities
 	state.mu.Lock()
 	state.status.Features = &features
 	state.mu.Unlock()

@@ -50,6 +50,9 @@ type ServerSpec struct {
 	// DefinitionFallback answers a definition the server returned empty (Blood: its standard library is not in
 	// files). It gets the current text and must return files the host can open.
 	DefinitionFallback func(ctx context.Context, text string, position Position) []Location
+	// CompletionFallback answers completion for a server that does not announce completionProvider.
+	// It must not start processes: it runs while the user types.
+	CompletionFallback func(ctx context.Context, request CompletionRequest) []CompletionItem
 	// FileOperations advertises create/rename/delete of files in workspace edits. JDT LS renames the file of a
 	// public class only when all three are declared; a delete is still refused when it arrives (Normalize).
 	FileOperations bool
@@ -68,6 +71,14 @@ type ServerSpec struct {
 	// the project root: a server that cannot read the project's own metadata (JDT LS on a PDE workspace)
 	// works on a generated mirror that links the real sources. Documents keep their real URIs.
 	Root string
+}
+
+// CompletionRequest is what a ServerSpec.CompletionFallback gets.
+type CompletionRequest struct {
+	Path, Text string
+	Position   Position
+	// OpenTexts holds the open documents of the language in the session, unsaved changes included, by path.
+	OpenTexts map[string]string
 }
 
 // MatchesKind reports whether kind is one of kinds or a sub-kind of one ("source.doc.x" matches "source.doc").

@@ -1,5 +1,6 @@
 import { nativeDebugTargetOf } from '@/lib/code-studio/nativeDebug'
 import type { IdeLanguageContribution } from '../../languages'
+import { bloodLiveTemplates } from './liveTemplates'
 
 /** ID of the backend language adapter (`internal/languages/declared/blood`). */
 export const BLOOD_LANGUAGE_ID = 'blood'
@@ -18,6 +19,7 @@ export const BLOOD_LANGUAGE: IdeLanguageContribution = {
   providedServer: true,
   runTemplates: [{ language: BLOOD_LANGUAGE_ID, kind: 'executable', label: 'Blood executable', group: 'Blood' }],
   canDebugRun: (config) => nativeDebugTargetOf(config) !== null,
+  liveTemplates: bloodLiveTemplates,
   menu: { id: 'blood', label: 'Blood' },
   menuHeaderCommand: 'blood.selectToolchain',
 }

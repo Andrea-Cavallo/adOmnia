@@ -45,10 +45,12 @@ type lspEmitter func(eventType string, sessionID SessionID, resourceID string, p
 
 type serverProcess struct {
 	syncKind int
-	command  *exec.Cmd
-	stdin    io.WriteCloser
-	conn     *lsp.Conn
-	exited   chan struct{}
+	// capabilities is the initialize answer, set before the server becomes ready.
+	capabilities serverCapabilities
+	command      *exec.Cmd
+	stdin        io.WriteCloser
+	conn         *lsp.Conn
+	exited       chan struct{}
 }
 
 type trackedDocument struct {

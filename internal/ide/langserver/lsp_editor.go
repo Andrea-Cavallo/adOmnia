@@ -40,6 +40,8 @@ type serverCapabilities struct {
 	InlayHintProvider         jsonv1.RawMessage `json:"inlayHintProvider"`
 	DocumentHighlightProvider jsonv1.RawMessage `json:"documentHighlightProvider"`
 	CallHierarchyProvider     jsonv1.RawMessage `json:"callHierarchyProvider"`
+	CompletionProvider        jsonv1.RawMessage `json:"completionProvider"`
+	ReferencesProvider        jsonv1.RawMessage `json:"referencesProvider"`
 }
 
 func (c serverCapabilities) syncKind() int {

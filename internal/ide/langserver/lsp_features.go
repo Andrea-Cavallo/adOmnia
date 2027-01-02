@@ -46,6 +46,14 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 	}
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
+	state, _ := m.forDocument(sessionID, documentID)
+	if fallback := state.completionFallback(process); fallback != nil {
+		items := fallback(ctx, lsp.CompletionRequest{Path: document.path, Text: document.text, Position: lspPosition(line, column), OpenTexts: m.openTexts(state)})
+		if err := ctx.Err(); err != nil {
+			return CompletionResult{}, err
+		}
+		return completionResult(document.version, lsp.CompletionList{Items: items}), nil
+	}
 	var raw jsonv1.RawMessage
 	if err := process.conn.CallLatest(ctx, document.uri, "textDocument/completion", positionParams(document, line, column), &raw); err != nil {
 		return CompletionResult{}, err
@@ -56,7 +64,35 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 	} else if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &list)
 	}
-	result := CompletionResult{Version: document.version, Incomplete: list.IsIncomplete, Items: make([]CompletionEntry, 0, min(len(list.Items), maxCompletionItems))}
+	return completionResult(document.version, list), nil
+}
+
+// completionFallback is the adapter's own completion, nil when the server offers one: the server wins.
+func (s *lspSession) completionFallback(process *serverProcess) func(context.Context, lsp.CompletionRequest) []lsp.CompletionItem {
+	if s == nil || providerEnabled(process.capabilities.CompletionProvider) {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.options.CompletionFallback
+}
+
+// openTexts returns the open documents of the language of state in its session, by path: a language with
+// one server per unit keeps them in several states.
+func (m *LSPManager) openTexts(state *lspSession) map[string]string {
+	texts := map[string]string{}
+	for _, unit := range m.statesOf(state.id, state.language) {
+		unit.mu.Lock()
+		for _, document := range unit.documents {
+			texts[document.path] = document.text
+		}
+		unit.mu.Unlock()
+	}
+	return texts
+}
+
+func completionResult(version int, list lsp.CompletionList) CompletionResult {
+	result := CompletionResult{Version: version, Incomplete: list.IsIncomplete, Items: make([]CompletionEntry, 0, min(len(list.Items), maxCompletionItems))}
 	for _, item := range list.Items {
 		if len(result.Items) == maxCompletionItems {
 			result.Incomplete = true
@@ -64,7 +100,7 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 		}
 		result.Items = append(result.Items, completionEntry(item))
 	}
-	return result, nil
+	return result
 }
 
 func completionEntry(item lsp.CompletionItem) CompletionEntry {

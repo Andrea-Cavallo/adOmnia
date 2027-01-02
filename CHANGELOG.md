@@ -6,6 +6,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **Code completion for Blood.** Keywords, variables, the names of your package and its dependencies, and the standard library, with signatures and documentation. After a dot you get the members of a namespace, a type or a value whose type is written. Ten live templates (`fn`, `test`, `struct`, `match`, `main`…) write the rest.
 - **Install Blood from Code Studio, and choose its version.** When the Blood compiler is missing, adOmnia offers to install it: you see the exact command, the official installer is checked before it runs, and the language server starts by itself. *Blood → Select Blood Version…* lists the installed versions, adds another one and sets the one your project uses.
 - **Fake Run in Code Studio.** See what a function would do with your inputs, step by step, without running it: call stack, variables, return value and what the AI had to assume. Describe the call in words or type the values. Nothing is sent before you press Prepare or Run, excluded files stay out and secrets are redacted. Open it from the explanation card or *Code → Fake Run: Simulate Function*.
 - **Verify for real.** Compare the simulation with what really happens, after a confirmation each time: a temporary test for a Go function, a real request for an HTTP handler. The result says Matches, Different or Cannot compare, with the two values side by side.
