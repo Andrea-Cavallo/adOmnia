@@ -23,6 +23,8 @@ type definition struct {
 	Parameters    []parameter
 	// Type is what a function returns, or the type of a constant.
 	Type string
+	// NoClone is set when .clone() does not exist for the type, or when not all of the type is known.
+	NoClone bool
 	// Members are the fields of a struct or the variants of an enum.
 	Members []member
 
@@ -76,12 +78,14 @@ func (s source) definitions() []definition {
 			continue // `fn` with no name yet: it only ends the item before it
 		}
 		item := definition{Kind: header.kind, Name: header.name, Namespace: namespace, Private: header.private, Line: line, start: header.start}
+		before := s.code[header.start:header.keyword]
+		item.NoClone = bytes.Contains(before, []byte("linear")) || bytes.Contains(before, []byte("@interior_mut"))
 		item.EndLine = line + bytes.Count(s.code[header.start:end], []byte{'\n'})
 		item.Doc = s.doc(header.start, header.keyword)
 		if header.kind != "test" && header.kind != "prop" && header.kind != "namespace" && header.kind != "impl" {
 			item.Name = qualifiedName(namespace, header.name)
 		}
-		found = s.describe(found, item, &cursor{code: s.code, at: header.after, end: end}, header.keyword)
+		found = s.describe(found, item, s.cursor(header.after, end), header.keyword)
 	}
 	return found
 }
@@ -106,9 +110,12 @@ type header struct {
 func (s source) headers() []header {
 	found := []header{}
 	for at := 0; at < len(s.code); {
-		if item, ok := s.headerAt(at); ok {
+		item, ok := s.headerAt(at)
+		if ok {
 			found = append(found, item)
 			at = item.after
+		} else {
+			at = max(at, item.keyword) // the attributes and modifiers before it start nothing either
 		}
 		next := bytes.IndexByte(s.code[at:], '\n')
 		if next < 0 {
@@ -119,11 +126,13 @@ func (s source) headers() []header {
 	return found
 }
 
+// headerAt reads the header of an item that starts at offset. When there is none, keyword is where that became
+// certain.
 func (s source) headerAt(at int) (header, bool) {
 	if c := s.code[at]; c != '@' && !isWord(c) {
 		return header{}, false
 	}
-	c := &cursor{code: s.code, at: at, end: len(s.code)}
+	c := s.cursor(at, len(s.code))
 	c.attributes()
 	item := header{start: at}
 	for {
@@ -134,7 +143,7 @@ func (s source) headerAt(at int) (header, bool) {
 			break
 		}
 		if !bloodModifiers[word] {
-			return header{}, false
+			return item, false
 		}
 		item.private = item.private || word == "priv"
 		c.space()
@@ -212,7 +221,7 @@ func (s source) describe(found []definition, item definition, c *cursor, keyword
 	if !c.take('{') {
 		return found
 	}
-	body := &cursor{code: s.code, at: c.at, end: c.end}
+	body := s.cursor(c.at, c.end)
 	switch item.Kind {
 	case "struct", "enum":
 		found[index].Members = s.members(body, item.Kind == "enum")
@@ -254,7 +263,7 @@ func (s source) function(item *definition, c *cursor) {
 // parameters splits `mut a: T, b: U = 1`; a parameter without a type (a closure's) is kept with none.
 func (s source) parameters(start, end int) []parameter {
 	found := []parameter{}
-	for c := (&cursor{code: s.code, at: start, end: end}); c.at < c.end; c.at++ {
+	for c := s.cursor(start, end); c.at < c.end; c.at++ {
 		c.space()
 		c.attributes()
 		name := c.word()
@@ -360,6 +369,41 @@ func (s source) operations(found []definition, owner definition, c *cursor) []de
 type cursor struct {
 	code    []byte
 	at, end int
+	pairs   []int32 // see bracketPairs; computed at the first group when missing
+}
+
+func (s source) cursor(start, end int) *cursor {
+	return &cursor{code: s.code, at: start, end: end, pairs: s.pairs}
+}
+
+// bracketPairs gives, for the offset of every (, [, { and <, the offset of what closes it, or 0. One pass over
+// the code answers every later question, so code full of unclosed brackets is not searched again from each one.
+// A < that no > closes before the bracket around it ends is a comparison.
+func bracketPairs(code []byte) []int32 {
+	pairs := make([]int32, len(code))
+	open := []int32{}
+	for at, c := range code {
+		switch c {
+		case '(', '[', '{', '<':
+			open = append(open, int32(at))
+			continue
+		case ')', ']', '}':
+			for len(open) > 0 && code[open[len(open)-1]] == '<' {
+				open = open[:len(open)-1]
+			}
+		case '>':
+			if at > 0 && (code[at-1] == '-' || code[at-1] == '=') || len(open) == 0 || code[open[len(open)-1]] != '<' {
+				continue // ->, => or a comparison
+			}
+		default:
+			continue
+		}
+		if last := len(open) - 1; last >= 0 {
+			pairs[open[last]] = int32(at)
+			open = open[:last]
+		}
+	}
+	return pairs
 }
 
 // operation reads what precedes the name of an operation and returns the offset of its fn.
@@ -441,55 +485,36 @@ func (c *cursor) attributes() {
 	for c.space(); c.peek() == '@'; c.space() {
 		c.at++
 		c.word()
-		if c.peek() == '(' {
-			c.group()
+		if open := c.at; c.peek() == '(' && !c.group() {
+			c.at = open // still being typed: what follows is on the next line
+			for c.at < c.end && c.code[c.at] != '\n' {
+				c.at++
+			}
 		}
 	}
 }
 
 // group skips a balanced (…), […], {…} or <…>. When it is not closed the cursor goes to the end.
 func (c *cursor) group() bool {
-	angles := c.peek() == '<'
-	depth := 0
-	for ; c.at < c.end; c.at++ {
-		switch c.code[c.at] {
-		case '(', '[', '{':
-			depth++
-		case ')', ']', '}':
-			depth--
-		case '<':
-			if angles {
-				depth++
-			}
-		case '>':
-			if angles && !c.arrow() {
-				depth--
-			}
-		}
-		if depth == 0 {
-			c.at++
-			return true
-		}
+	if c.pairs == nil {
+		c.pairs = bracketPairs(c.code)
 	}
+	if end := int(c.pairs[c.at]); end > 0 && end < c.end {
+		c.at = end + 1
+		return true
+	}
+	c.at = c.end
 	return false
-}
-
-// arrow reports whether the > under the cursor ends -> or =>.
-func (c *cursor) arrow() bool {
-	return c.at > 0 && (c.code[c.at-1] == '-' || c.code[c.at-1] == '=')
 }
 
 // until goes to the first of stops outside every group and returns its offset.
 func (c *cursor) until(stops string) int {
 	for c.at < c.end && strings.IndexByte(stops, c.code[c.at]) < 0 {
 		switch c.code[c.at] {
-		case '(', '[', '{':
-			c.group()
-		case '<':
-			if c.typeArguments() {
-				c.group()
-			} else {
-				c.at++
+		case '(', '[', '{', '<':
+			open := c.at
+			if c.code[open] == '<' && !c.typeArguments() || !c.group() {
+				c.at = open + 1 // a comparison, or not closed: the rest is read as plain code
 			}
 		default:
 			c.at++

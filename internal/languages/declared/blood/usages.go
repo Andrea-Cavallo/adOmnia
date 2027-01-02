@@ -156,7 +156,7 @@ func (s source) declaresPart(item definition, word span) bool {
 
 // isLabel reports whether the word is written before a colon: `qty: 1`.
 func (s source) isLabel(word span) bool {
-	c := &cursor{code: s.code, at: word.end, end: len(s.code)}
+	c := s.cursor(word.end, len(s.code))
 	c.inlineSpace()
 	return c.peek() == ':'
 }
@@ -228,7 +228,10 @@ func (l *lookup) valueOf(name string) (typed typeRef, ok bool) {
 func (l *lookup) localAt(item definition, word span, offset int) (target usageTarget, found bool, err error) {
 	name := l.here.text[word.start:word.end]
 	body := l.here.functionAround(item, offset)
-	declared := l.here.declarationsOf(name, body.start, body.end)
+	declared, known := l.here.declarationsOf(name, body.start, body.end)
+	if !known {
+		return usageTarget{}, false, cannotTell(name)
+	}
 	if declared == 0 || l.here.isLabel(word) && !l.here.declaresLocal(body, word) {
 		return usageTarget{}, false, nil
 	}
@@ -261,7 +264,7 @@ var (
 // mayRedeclare recognises the declarations that bindingWalk does not read.
 func (s source) mayRedeclare(word span) bool {
 	before := s.code[bytes.LastIndexByte(s.code[:word.start], '\n')+1 : word.start]
-	c := &cursor{code: s.code, at: word.end, end: len(s.code)}
+	c := s.cursor(word.end, len(s.code))
 	c.inlineSpace()
 	next := c.peek()
 	return variantFields.Match(before) || (next == '|' && !bytes.HasPrefix(s.code[c.at:], []byte("||")) || next == ',' || next == ':') && pipeParameters.Match(before)
@@ -277,7 +280,7 @@ func (s source) functionAround(item definition, offset int) span {
 			break
 		}
 	}
-	for c := (&cursor{code: s.code, at: item.start, end: end}); c.at < end; {
+	for c := s.cursor(item.start, end); c.at < end; {
 		start := c.at
 		if c.word() != "fn" {
 			if c.at == start {

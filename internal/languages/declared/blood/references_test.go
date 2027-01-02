@@ -474,6 +474,9 @@ func TestReferencesOfALocalVariable(t *testing.T) {
 		"loop":                 {"namespace shop\npub fn f(n: u64) -> u64 {\n    loop (i: u64 = 0) {\n        if |i > n { break i } else { continue(i + 1) }\n    }\n}\n", []string{"3:11=i", "4:12=i", "4:26=i", "4:46=i"}},
 		"or":                   {"namespace shop\nfn f(a: bool, b: bool) -> bool { b || a || |a }\n", []string{"2:39=a", "2:44=a", "2:6=a"}},
 		"closure":              {"namespace shop\ntest \"t\" {\n    v.retain { x => |x % 2 == 0 }\n    v.each { (y: u64) -> u64 => y }\n}\n", []string{"3:16=x", "3:21=x"}},
+		"guarded arm":          {"namespace shop\npub fn f(o: Option<u64>) -> u64 {\n    match o {\n        .Some(v) if v > 1 => |v\n        .None => 0\n    }\n}\n", []string{"4:15=v", "4:21=v", "4:30=v"}},
+		"guard on its line":    {"namespace shop\npub fn f(o: Option<u64>) -> u64 {\n    match o {\n        .Some(v)\n            if v > 1 => |v\n        .None => 0\n    }\n}\n", []string{"4:15=v", "5:16=v", "5:25=v"}},
+		"filtered list":        {"namespace shop\npub fn f(xs: Vec<u64>) -> u64 {\n    let rows = [i for i in xs if i > 1]\n    |rows.len()\n}\n", []string{"3:9=rows", "4:5=rows"}},
 		"one layer operation":  {"namespace shop\nlayer A: B {\n    fn one(path: str) -> str { |path }\n    fn two(path: str) -> str { path }\n}\n", []string{"3:12=path", "3:32=path"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -498,6 +501,7 @@ func TestReferencesRefusesWhatItCannotTell(t *testing.T) {
 		"shadowed":              {"fn f() { let a = 1; let a = |a + 1 }", "more than once"},
 		"old closure":           {"fn f(a: u64) -> u64 { g(|x, a| |a) }", "declare it again"},
 		"variant with fields":   {"fn f(tip: u64) { if k is .Card { tip } { g(t|ip) } }", "declare it again"},
+		"two guarded arms":      {"fn f(o: Kind) -> u64 { match o {\n .A(x) if x > 1 => x\n .B(x) if x > 2 => |x\n} }", "more than once"},
 		"two blocks":            {"fn f() { if x { let a = 1 } else { let |a = 2 } }", "more than once"},
 		"also a definition":     {"fn f(rate: u64) -> u64 { ra|te }", "also the name of a definition"},
 		"value of unknown type": {"fn f() { let a = make()\n    a.rat|e() }", "rate"},
