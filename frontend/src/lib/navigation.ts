@@ -37,6 +37,7 @@ export const RAIL_ITEMS = [
   'apidocs',
   'codestudio',
   'kube',
+  'ssh',
   'agents',
 ] as const
 

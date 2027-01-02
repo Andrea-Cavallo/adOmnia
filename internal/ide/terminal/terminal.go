@@ -70,6 +70,7 @@ type managedTerminal struct {
 	stream    io.ReadWriter // input and output; release ends pending reads and writes on it
 	release   func()
 	command   *pty.Cmd
+	remote    Remote // instead of pty and command: the shell runs on a server
 	session   TerminalSession
 	closing   atomic.Bool
 	exited    atomic.Bool
@@ -85,6 +86,10 @@ type managedTerminal struct {
 // proprietario della chiusura è soltanto la goroutine di wait.
 func (t *managedTerminal) closePTY() {
 	t.closeOnce.Do(func() {
+		if t.remote != nil {
+			_ = t.remote.Close()
+			return
+		}
 		t.release()
 		_ = t.pty.Close()
 	})
@@ -176,7 +181,7 @@ func (m *TerminalManager) Open(request TerminalRequest, environment []string) (T
 		return TerminalSession{}, fmt.Errorf("starting the shell failed: %w", err)
 	}
 
-	id := TerminalID(fmt.Sprintf("term-%d-%d", time.Now().UnixNano(), m.counter.Add(1)))
+	id := m.newID()
 	name := strings.TrimSpace(request.Name)
 	if name == "" {
 		name = shellDisplayName(shell)
@@ -206,6 +211,10 @@ func (m *TerminalManager) Open(request TerminalRequest, environment []string) (T
 	go m.pump(managed)
 	go m.wait(managed)
 	return managed.snapshot(), nil
+}
+
+func (m *TerminalManager) newID() TerminalID {
+	return TerminalID(fmt.Sprintf("term-%d-%d", time.Now().UnixNano(), m.counter.Add(1)))
 }
 
 // Write invia input dell'utente alla shell. Nessun contenuto viene registrato.
@@ -253,7 +262,11 @@ func (m *TerminalManager) Resize(id TerminalID, columns, rows int) error {
 	if columns <= 0 || rows <= 0 {
 		return fmt.Errorf("invalid terminal size")
 	}
-	if err := managed.pty.Resize(columns, rows); err != nil {
+	var screen interface{ Resize(int, int) error } = managed.pty
+	if managed.remote != nil {
+		screen = managed.remote
+	}
+	if err := screen.Resize(columns, rows); err != nil {
 		return fmt.Errorf("resizing the terminal failed: %w", err)
 	}
 	return nil
@@ -405,6 +418,10 @@ func completeUTF8Prefix(data []byte) int {
 // wait attende l'uscita della shell e pubblica lo stato finale una sola volta.
 func (m *TerminalManager) wait(managed *managedTerminal) {
 	defer close(managed.done)
+	if managed.remote != nil {
+		m.waitRemote(managed)
+		return
+	}
 	err := managed.command.Wait()
 	managed.exited.Store(true)
 	now := time.Now().UTC()
@@ -449,6 +466,10 @@ func (m *TerminalManager) terminate(managed *managedTerminal) {
 	}
 	if managed.exited.Load() {
 		managed.closePTY()
+		return
+	}
+	if managed.remote != nil {
+		managed.closePTY() // the server hangs up the shell
 		return
 	}
 	if managed.command.Process != nil {

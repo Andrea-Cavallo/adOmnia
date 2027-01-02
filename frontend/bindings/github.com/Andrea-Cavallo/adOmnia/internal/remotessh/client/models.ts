@@ -191,6 +191,13 @@ export class Profile {
     "user"?: string;
     "port"?: number;
     "identityFile"?: string;
+    "group"?: string;
+
+    /**
+     * Tags and Color (#rrggbb) only help to find the host.
+     */
+    "tags"?: string[];
+    "color"?: string;
 
     /** Creates a new Profile instance. */
     constructor($$source: Partial<Profile> = {}) {
@@ -208,7 +215,11 @@ export class Profile {
      * Creates a new Profile instance from a string or object.
      */
     static createFrom($$source: any = {}): Profile {
+        const $$createField8_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tags" in $$parsedSource) {
+            $$parsedSource["tags"] = $$createField8_0($$parsedSource["tags"]);
+        }
         return new Profile($$parsedSource as Partial<Profile>);
     }
 }
@@ -361,10 +372,10 @@ export class Status {
      * Creates a new Status instance from a string or object.
      */
     static createFrom($$source: any = {}): Status {
-        const $$createField4_0 = $$createType4;
+        const $$createField4_0 = $$createType5;
         const $$createField5_0 = $$createType1;
-        const $$createField6_0 = $$createType5;
-        const $$createField8_0 = $$createType6;
+        const $$createField6_0 = $$createType6;
+        const $$createField8_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("error" in $$parsedSource) {
             $$parsedSource["error"] = $$createField4_0($$parsedSource["error"]);
@@ -449,9 +460,9 @@ export class TunnelResult {
 const $$createType0 = Status.createFrom;
 const $$createType1 = HostKey.createFrom;
 const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = Error.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
-const $$createType5 = Platform.createFrom;
-const $$createType6 = $Create.Array($Create.Any);
+const $$createType3 = $Create.Array($Create.Any);
+const $$createType4 = Error.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = Platform.createFrom;
 const $$createType7 = Tunnel.createFrom;
 const $$createType8 = $Create.Nullable($$createType7);

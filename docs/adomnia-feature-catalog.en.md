@@ -1141,6 +1141,8 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 
 ### J8. Remote SSH
 
+For terminals, files (SFTP), tunnels, server load and API requests from a server without opening a project, see **SSH Studio** in Power Tools: [docs/SSH-STUDIO.md](SSH-STUDIO.md).
+
 Languages on the server: Go, Java, Python, Rust and TypeScript/JavaScript with code intelligence, run, tests, debug and confirmed tool installs. HTTP routes of a remote project reach the API Workspace, Mock Server, OpenAPI and Live Session through the forwarded port.
 
 A folder on a Linux server opens as a Code Studio project; the project, toolchain, language server, debugger and Git stay on that server. Nothing is mounted, copied, cloned or synced, and there is no local fallback. Full guide: [docs/REMOTE-SSH.md](REMOTE-SSH.md).

@@ -20,6 +20,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | Guide | What it covers |
 | --- | --- |
 | [Code Studio](CODE-STUDIO.md) | Open, trust, edit, run, test, and debug a project |
+| [SSH Studio](SSH-STUDIO.md) | Terminals, files and tunnels of a server on one SSH connection |
 | [Remote SSH](REMOTE-SSH.md) | Work on a folder that lives on a Linux server: connect, verify the host key, trust it, update and remove the helper |
 | [Live sessions](LIVE-SESSION.md) | Connect a request to code, logs, SQL, and messages |
 | [Performance Lab](PERFORMANCE-LAB.md) | Load-test an API: presets, virtual users, SLOs, baselines, pprof |

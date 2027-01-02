@@ -19,6 +19,7 @@ export const StoragePanel = () => import('@/components/storage/StoragePanel').th
 export const VaultPanel = () => import('@/components/vault/VaultPanel').then(m => ({ default: m.VaultPanel }))
 export const SettingsPanel = () => import('@/components/settings/SettingsPanel').then(m => ({ default: m.SettingsPanel }))
 export const CollabPanel = () => import('@/components/collab/CollabPanel').then(m => ({ default: m.CollabPanel }))
+export const SshStudioPanel = () => import('@/components/ssh/SshStudioPanel').then(m => ({ default: m.SshStudioPanel }))
 export const KubePanel = () => import('@/components/kube/KubePanel').then(m => ({ default: m.KubePanel }))
 export const AgentWorkspacePanel = () => import('@/components/agents/AgentWorkspacePanel').then(m => ({ default: m.AgentWorkspacePanel }))
 export const broker = () => import('@/components/kafka/BrokerStudioPanel').then(m => ({ default: m.BrokerStudioPanel }))

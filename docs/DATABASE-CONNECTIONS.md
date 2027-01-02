@@ -47,7 +47,7 @@ Saved passwords and DSNs resolve only in Go. Query and test calls send the conne
 
 ## SSH tunnels and TLS
 
-Every server engine can go through an **SSH tunnel**: password, private key with passphrase, or a `~/.ssh/config` alias. The server key must already be in `known_hosts` or match a pinned SHA-256 fingerprint. SSH password and passphrase are sealed with the same local key as the database password.
+Every server engine can go through an **SSH tunnel**: password, private key with passphrase, ssh-agent, or a `~/.ssh/config` alias, also through `ProxyJump` or `ProxyCommand`. A server that does not answer fails within the connection timeout. The server key must already be in `known_hosts` or match a pinned SHA-256 fingerprint. SSH password and passphrase are sealed with the same local key as the database password.
 
 **TLS certificate files** (CA, client certificate, client key) are supported for PostgreSQL, MySQL, MongoDB, Redis, Elasticsearch, and Cassandra; SQL Server accepts a CA file. When certificate files are set, `require` also verifies the server certificate.
 

@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
 	"errors"
 	"io"
 	"net"
@@ -16,38 +13,11 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // ── ssh_tunnel.go ─────────────────────────────────────────────────────────
 
-func covEd25519Signer(t *testing.T) (ssh.Signer, string) {
-	t.Helper()
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := ssh.NewSignerFromKey(priv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	block, err := ssh.MarshalPrivateKey(priv, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return signer, string(pem.EncodeToMemory(block))
-}
-
-func covIsolatedHome(t *testing.T) string {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("HOME", home)
-	return home
-}
-
-func TestCovSSHHostPortExpandHomeAndConfig(t *testing.T) {
+func TestCovSSHHostPort(t *testing.T) {
 	cases := []struct {
 		host     string
 		port     int
@@ -68,144 +38,9 @@ func TestCovSSHHostPortExpandHomeAndConfig(t *testing.T) {
 			t.Errorf("hostPort(%q,%d,%d) = %q,%d", c.host, c.port, c.fallback, h, p)
 		}
 	}
-	if got := expandHome("~", "/home/u"); got != filepath.Clean("/home/u") {
-		t.Fatalf("expandHome ~ = %q", got)
-	}
-	if got := expandHome("~/keys/id", "/home/u"); got != filepath.Join("/home/u", "keys/id") {
-		t.Fatalf("expandHome ~/ = %q", got)
-	}
-	if got := expandHome("~\\keys\\id", "/home/u"); got != filepath.Join("/home/u", `keys\id`) {
-		t.Fatalf("expandHome ~\\ = %q", got)
-	}
-	if got := expandHome("/abs/key", "/home/u"); got != "/abs/key" {
-		t.Fatalf("expandHome abs = %q", got)
-	}
-	if got := expandHome("~other/key", "/home/u"); got != "~other/key" {
-		t.Fatalf("expandHome other user = %q", got)
-	}
-	if firstNonEmpty("", "  ", " x ", "y") != "x" || firstNonEmpty("", " ") != "" {
-		t.Fatal("firstNonEmpty results wrong")
-	}
-
-	cfgPath := filepath.Join(t.TempDir(), "config")
-	cfgText := `
-# comment
-Host staging
-  HostName db.internal
-  User deploy
-  Port 2222
-  IdentityFile "~/.ssh/staging_key"
-
-Host *.example.com
-  User wildcard
-  HostName ignored.example.com
-
-Host !bad.example.com *.example.com
-  User negated
-`
-	if err := os.WriteFile(cfgPath, []byte(cfgText), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	staging := sshConfigFor(cfgPath, "staging")
-	if staging["hostname"] != "db.internal" || staging["user"] != "deploy" || staging["port"] != "2222" || staging["identityfile"] != "~/.ssh/staging_key" {
-		t.Fatalf("staging config = %v", staging)
-	}
-	if got := sshConfigFor(cfgPath, "web.example.com"); got["user"] != "wildcard" {
-		t.Fatalf("wildcard config = %v", got)
-	}
-	if got := sshConfigFor(cfgPath, "bad.example.com"); got["user"] != "wildcard" {
-		t.Fatalf("negated pattern must not match, fallback wildcard: %v", got)
-	}
-	if got := sshConfigFor(filepath.Join(t.TempDir(), "absent"), ""); len(got) != 0 {
-		t.Fatalf("empty alias = %v", got)
-	}
-	if got := sshConfigFor(filepath.Join(t.TempDir(), "absent"), "staging"); len(got) != 0 {
-		t.Fatalf("missing config = %v", got)
-	}
 }
 
-func TestCovSSHClientConfigAndKeys(t *testing.T) {
-	home := covIsolatedHome(t)
-	signer, pemKey := covEd25519Signer(t)
-	_ = signer
-	keyPath := filepath.Join(home, "id_key")
-	if err := os.WriteFile(keyPath, []byte(pemKey), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, addr, err := sshClientConfig(sshTunnelConfig{Host: "db.example.com", User: "u", KeyFile: keyPath})
-	if err != nil || addr != "db.example.com:22" || cfg.User != "u" || len(cfg.Auth) != 1 {
-		t.Fatalf("sshClientConfig = %+v %q %v", cfg, addr, err)
-	}
-	if _, _, err := sshClientConfig(sshTunnelConfig{}); err == nil || !strings.Contains(err.Error(), "host is required") {
-		t.Fatalf("missing host = %v", err)
-	}
-	if _, _, err := sshClientConfig(sshTunnelConfig{Host: "db"}); err == nil || !strings.Contains(err.Error(), "user is required") {
-		t.Fatalf("missing user = %v", err)
-	}
-	if _, _, err := sshClientConfig(sshTunnelConfig{Host: "db", User: "u"}); err == nil || !strings.Contains(err.Error(), "set a password or a private key") {
-		t.Fatalf("no auth = %v", err)
-	}
-	if _, _, err := sshClientConfig(sshTunnelConfig{Host: "db", User: "u", Password: "pw", KeyFile: filepath.Join(home, "missing_key")}); err == nil {
-		t.Fatal("explicit missing key must fail")
-	}
-	// Password auth without key works and default port 22.
-	cfg, addr, err = sshClientConfig(sshTunnelConfig{Host: "db", Port: 2200, User: "u", Password: "pw"})
-	if err != nil || addr != "db:2200" || len(cfg.Auth) != 1 {
-		t.Fatalf("password config = %+v %q %v", cfg, addr, err)
-	}
-
-	// loadSSHKey: missing, unsupported, encrypted without/with passphrase.
-	if _, err := loadSSHKey(filepath.Join(home, "nope"), ""); err == nil || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing key error = %v", err)
-	}
-	badKey := filepath.Join(home, "bad")
-	if err := os.WriteFile(badKey, []byte("not a key"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loadSSHKey(badKey, ""); err == nil || !strings.Contains(err.Error(), "unsupported") {
-		t.Fatalf("bad key error = %v", err)
-	}
-	_, priv, _ := ed25519.GenerateKey(rand.Reader)
-	block, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("secret"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	encPath := filepath.Join(home, "enc_key")
-	if err := os.WriteFile(encPath, pem.EncodeToMemory(block), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loadSSHKey(encPath, ""); err == nil || !strings.Contains(err.Error(), "encrypted") {
-		t.Fatalf("encrypted key error = %v", err)
-	}
-	if _, err := loadSSHKey(encPath, "wrong"); err == nil {
-		t.Fatal("wrong passphrase must fail")
-	}
-	if _, err := loadSSHKey(encPath, "secret"); err != nil {
-		t.Fatalf("right passphrase = %v", err)
-	}
-}
-
-func TestCovSSHHostKeyCallbackAndOpenTunnelValidation(t *testing.T) {
-	home := covIsolatedHome(t)
-	signer, _ := covEd25519Signer(t)
-	fp := ssh.FingerprintSHA256(signer.PublicKey())
-	remote := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 22}
-	cb, err := hostKeyCallback(fp, home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cb("host:22", remote, signer.PublicKey()); err != nil {
-		t.Fatalf("pinned fingerprint must match: %v", err)
-	}
-	cbBad, _ := hostKeyCallback("SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", home)
-	if err := cbBad("host:22", remote, signer.PublicKey()); err == nil || !strings.Contains(err.Error(), "does not match") {
-		t.Fatalf("mismatched pin = %v", err)
-	}
-	cbUnpinned, _ := hostKeyCallback("", home)
-	if err := cbUnpinned("host:22", remote, signer.PublicKey()); err == nil || !strings.Contains(err.Error(), "unknown host key") {
-		t.Fatalf("unknown host = %v", err)
-	}
-
+func TestCovOpenTunnelValidation(t *testing.T) {
 	ctx := context.Background()
 	if c, tun, err := openTunnel(ctx, dbConnectionRequest{Driver: "sqlite"}); err != nil || tun != nil || c.Driver != "sqlite" {
 		t.Fatalf("disabled tunnel = %+v %v %v", c, tun, err)
@@ -229,7 +64,7 @@ func TestCovSSHHostKeyCallbackAndOpenTunnelValidation(t *testing.T) {
 	}
 	// Dial failure is converted to a safe server error.
 	refused := dbConnectionRequest{Driver: "postgres", Host: "db", ConnectTimeoutMS: 500,
-		SSH: sshTunnelConfig{Enabled: true, Host: "127.0.0.1", Port: 1, User: "u", Password: "p", HostKey: fp}}
+		SSH: sshTunnelConfig{Enabled: true, Host: "127.0.0.1", Port: 1, User: "u", Password: "p"}}
 	if _, _, err := openTunnel(ctx, refused); err == nil || !strings.Contains(safeDatabaseError(err), "cannot reach") {
 		t.Fatalf("refused tunnel = %v", err)
 	}
@@ -243,27 +78,6 @@ func TestCovSSHHostKeyCallbackAndOpenTunnelValidation(t *testing.T) {
 	}
 	_ = ln.Close()
 	(&sshTunnel{ln: ln}).serve("127.0.0.1:1")
-
-	// hostKeyCallback with a known_hosts file accepting the key.
-	knownDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(knownDir, ".ssh"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	knownCB, err := hostKeyCallback("", knownDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := knownCB("host:22", remote, signer.PublicKey()); err == nil {
-		t.Fatal("empty known_hosts must reject unknown key")
-	}
-	knownLine := "host " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + "\n"
-	if err := os.WriteFile(filepath.Join(knownDir, ".ssh", "known_hosts"), []byte(knownLine), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	knownCB, _ = hostKeyCallback("", knownDir)
-	if err := knownCB("host:22", remote, signer.PublicKey()); err != nil {
-		t.Fatalf("known_hosts entry must accept key: %v", err)
-	}
 }
 
 // ── backup.go ─────────────────────────────────────────────────────────────

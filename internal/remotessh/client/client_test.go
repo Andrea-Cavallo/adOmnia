@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/sshcore"
 )
 
 func TestProfileValidate(t *testing.T) {
@@ -44,7 +46,7 @@ func TestProfileArgsEndWithDestination(t *testing.T) {
 
 func TestParseSSHG(t *testing.T) {
 	out := "user dev\nhostname 127.0.0.1\nport 2222\nproxyjump none\nuserknownhostsfile /k/known_hosts /k/known_hosts2\nidentityfile /k/id_ed25519\n"
-	e := ParseSSHG([]byte(out))
+	e := sshcore.ParseSSHG([]byte(out))
 	if e.User != "dev" || e.HostName != "127.0.0.1" || e.Port != 2222 || e.ProxyJump != "" || e.KnownHostsFile != "/k/known_hosts" || len(e.IdentityFiles) != 1 {
 		t.Fatalf("ParseSSHG = %+v", e)
 	}
@@ -158,10 +160,13 @@ func TestSaveProfileReusesTheSameTarget(t *testing.T) {
 		}
 		return saved
 	}
-	first := save(Profile{Host: "h", User: "u", Port: 2222, IdentityFile: "/old"})
+	if _, err := s.SaveProfile(Profile{Host: "h", Color: "red;x"}); err == nil {
+		t.Error("invalid color accepted")
+	}
+	first := save(Profile{Host: "h", User: "u", Port: 2222, IdentityFile: "/old", Tags: []string{"prod"}, Color: "#22b8a8"})
 	again := save(Profile{Host: "H", User: "u", Port: 2222, IdentityFile: "/new"})
-	if again.ID != first.ID || again.IdentityFile != "/new" {
-		t.Fatalf("second save = %+v, want id %s with the new key", again, first.ID)
+	if again.ID != first.ID || again.IdentityFile != "/new" || again.Color != "#22b8a8" || len(again.Tags) != 1 {
+		t.Fatalf("second save = %+v, want id %s with the new key and the old color and tags", again, first.ID)
 	}
 	for _, other := range []Profile{{Host: "h", User: "u", Port: 2223}, {Host: "h", User: "root", Port: 2222}, {Alias: "h"}} {
 		if save(other).ID == first.ID {
@@ -179,7 +184,7 @@ func TestParseSSHGKnownHostsWithSpaces(t *testing.T) {
 		"/c/Users/Mario Rossi/.ssh/known_hosts /c/Users/Mario Rossi/.ssh/known_hosts2": "/c/Users/Mario Rossi/.ssh/known_hosts",
 		"/only one/known_hosts": "/only one/known_hosts",
 	} {
-		if got := ParseSSHG([]byte("userknownhostsfile " + value + "\n")).KnownHostsFile; got != want {
+		if got := sshcore.ParseSSHG([]byte("userknownhostsfile " + value + "\n")).KnownHostsFile; got != want {
 			t.Errorf("known hosts of %q = %q, want %q", value, got, want)
 		}
 	}
@@ -192,7 +197,7 @@ func TestWindowsPathFromMSYS(t *testing.T) {
 		`C:\Users\me/.ssh/known_hosts`:         `C:\Users\me/.ssh/known_hosts`,
 		"/home/me/.ssh/known_hosts":            "/home/me/.ssh/known_hosts",
 	} {
-		if got := windowsPath(in); got != want {
+		if got := sshcore.WindowsPath(in); got != want {
 			t.Errorf("windowsPath(%q) = %q, want %q", in, got, want)
 		}
 	}

@@ -178,3 +178,8 @@ func (s *Service) OpenAgentTerminal(sessionID string, request TerminalRequest, e
 func (s *Service) ListAgentTerminals(sessionID string) []TerminalSession {
 	return s.terminal.List(agentTerminalOwner(sessionID))
 }
+
+// AttachTerminal shows a shell that runs on a server. owner keeps it apart from projects, Hub and agents.
+func (s *Service) AttachTerminal(owner, name string, remote terminal.Remote) (TerminalSession, error) {
+	return s.terminal.Attach(SessionID(owner), name, remote)
+}

@@ -51,6 +51,7 @@ export const FEATURE_REGISTRY: FeatureDef[] = [
   // Docker Lab is a Power Tools Studio workspace. Keeping it there avoids a
   // second, redundant Infrastructure entry in the primary rail.
   { id: 'dockerlab', title: 'Docker Lab', group: 'Power Tools', keywords: 'containers compose local lab dependencies kafka postgres redis', maturity: 'advanced' },
+  { id: 'ssh', title: 'SSH Studio', group: 'Remote', keywords: 'ssh sftp terminal server remote host tunnel port forward socks upload download files bastion', maturity: 'advanced' },
   { id: 'kube', title: 'Kubernetes', group: 'Remote', keywords: 'kubernetes k8s cluster pod namespace context deployment logs exec', maturity: 'advanced' },
 
   { id: 'browser', title: 'Browser Debug', group: 'Debugging', keywords: 'cdp chrome network page debug console dom storage headers security', maturity: 'advanced', railLabel: 'Browser Debug' },
@@ -127,6 +128,7 @@ export const RAIL_CATEGORIES: FeatureRailCategory[] = [
     groups: [
       { title: 'Focused Tools', items: ['jsonviewer', 'powertools'].map((id) => ({ id: id as RailItem })) },
       { title: 'Debugging', items: [{ id: 'browser' }] },
+      { title: 'Remote', items: [{ id: 'ssh' }] },
     ],
   },
   {

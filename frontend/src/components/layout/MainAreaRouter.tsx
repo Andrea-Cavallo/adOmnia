@@ -18,7 +18,7 @@ import { startModuleActionListener, useModuleEpoch } from '@/lib/moduleRouting'
 import { useSplitViewStore } from '@/lib/api-code-link/splitView'
 import { canSplitHere, isInSplit, layoutBack, secondaryPane, SPLIT_PAIRS, useWorkspaceLayoutStore } from '@/lib/workspaceLayout'
 
-import { WelcomePanel, RequestHistoryPanel, DailyScenariosPanel, SsePanel, BrokerStudioPanel, MockPanel, ProxyPanel, BrowserDebugPanel, UtilsPanel, FlowsPanel, SoapPanel, LatexStudioPanel, PdfEditorPanel, MarkdownReaderPanel, DiagramStudioPanel, JsonViewerPanel, LogInspectorPanel, SecurityCenterPanel, ApiDocsPanel, StoragePanel, DatabasePanel, VaultPanel, SettingsPanel, CollabPanel, CodeStudioPanel, KubePanel, AgentWorkspacePanel } from './lazyPanels'
+import { WelcomePanel, RequestHistoryPanel, DailyScenariosPanel, SsePanel, BrokerStudioPanel, MockPanel, ProxyPanel, BrowserDebugPanel, UtilsPanel, FlowsPanel, SoapPanel, LatexStudioPanel, PdfEditorPanel, MarkdownReaderPanel, DiagramStudioPanel, JsonViewerPanel, LogInspectorPanel, SecurityCenterPanel, ApiDocsPanel, StoragePanel, DatabasePanel, VaultPanel, SettingsPanel, CollabPanel, CodeStudioPanel, KubePanel, SshStudioPanel, AgentWorkspacePanel } from './lazyPanels'
 
 /** Segnaposto della Hub col fondo della finestra, finché il suo chunk non arriva. */
 function HubPanel() {
@@ -108,7 +108,7 @@ function PanelHeader({ titleKey }: { titleKey?: string }) {
 export type PanelDef = { component: React.ReactNode; titleKey?: string; overflow?: boolean }
 
 /** Panels that stay mounted once visited: the developer moves between code and API without losing either. */
-export const KEEP_ALIVE_PANELS: readonly RailItem[] = ['collections', 'codestudio', 'websocket', 'grpc', 'diagrams', 'agents']
+export const KEEP_ALIVE_PANELS: readonly RailItem[] = ['collections', 'codestudio', 'websocket', 'grpc', 'diagrams', 'agents', 'ssh']
 
 export function panelFor(activeRail: RailItem): PanelDef {
   switch (activeRail) {
@@ -148,6 +148,7 @@ export function panelFor(activeRail: RailItem): PanelDef {
     case 'secretscanner': return { component: <UtilsPanel initialTool="secretscanner" />, titleKey: 'Power Tools', overflow: true }
     case 'collab': return { component: <CollabPanel />, titleKey: 'Live Collaboration', overflow: true }
     case 'codestudio': return { component: <CodeStudioPanel />, titleKey: 'codestudio', overflow: true }
+    case 'ssh': return { component: <SshStudioPanel />, titleKey: 'SSH Studio', overflow: true }
     case 'kube': return { component: <KubePanel />, titleKey: 'Kubernetes', overflow: true }
     case 'agents': return { component: <AgentWorkspacePanel />, titleKey: 'Agent Workspace', overflow: true }
     case 'settings': return { component: <SettingsPanel />, titleKey: 'settings' }

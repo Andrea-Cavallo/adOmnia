@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
+	"github.com/Andrea-Cavallo/adOmnia/internal/sshcore"
 )
 
 // Transport builds every ssh invocation. The fields other than OpenSSH exist for the fixture
@@ -188,30 +189,11 @@ func AcceptHostKey(knownHostsFile string, key HostKey) error {
 	if knownHostsFile == "" || key.line == "" {
 		return &Error{Code: CodeSSH, Message: "No known_hosts file or host key to record."}
 	}
-	// Also catches /home/me on Windows: written there, ssh would never find the key.
-	if !filepath.IsAbs(knownHostsFile) {
-		return &Error{Code: CodeSSH, Message: "The key was not saved: " + knownHostsFile + " is not a full path on this computer. Check UserKnownHostsFile and which ssh comes first on PATH."}
+	err := sshcore.AppendKnownHost(knownHostsFile, key.line)
+	if errors.Is(err, sshcore.ErrKnownHostsPath) {
+		return &Error{Code: CodeSSH, Message: err.Error()}
 	}
-	if err := os.MkdirAll(filepath.Dir(knownHostsFile), 0o700); err != nil {
-		return err
-	}
-	existing, err := os.ReadFile(knownHostsFile)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	prefix := ""
-	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
-		prefix = "\n"
-	}
-	file, err := os.OpenFile(knownHostsFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := file.WriteString(prefix + key.line + "\n"); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
+	return err
 }
 
 // limitedBuffer keeps at most max bytes (diagnostics must not grow without bound).

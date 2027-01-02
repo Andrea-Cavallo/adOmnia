@@ -160,6 +160,7 @@ describe('stable UI localization', () => {
       'jsonviewer',
       'powertools',
       'browser',
+      'ssh',
     ])
     expect(TOOL_CATEGORIES.flatMap((category) => category.tools.map((tool) => tool.id))).not.toContain('loginspector')
   })
