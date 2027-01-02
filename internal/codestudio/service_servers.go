@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
@@ -192,8 +193,24 @@ func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Ex
 			return Execution{}, fmt.Errorf("could not prepare the tools folder: %w", err)
 		}
 	}
-	return s.processes.Start(CommandSpec{
+	exited := make(chan struct{})
+	execution, err := s.processes.Start(CommandSpec{
 		SessionID: session.ID, Kind: installRunKind, Executable: plan.Executable, Arguments: plan.Arguments,
 		WorkingDirectory: plan.Directory, Environment: environmentWith(nil), DisplayCommand: plan.Command,
+		OnExit: func(Execution) { close(exited) },
 	})
+	if err == nil && plan.Timeout > 0 {
+		go s.stopAfter(execution, plan.Timeout, exited)
+	}
+	return execution, err
+}
+
+// stopAfter stops a run that is still active after limit, and says so in its console.
+func (s *Service) stopAfter(execution Execution, limit time.Duration, exited <-chan struct{}) {
+	select {
+	case <-exited:
+	case <-time.After(limit):
+		s.processes.Notice(execution, fmt.Sprintf("stopped: the command did not finish in %s", limit))
+		_ = s.processes.Stop(execution.ID) // best effort: the user still has the Stop button
+	}
 }

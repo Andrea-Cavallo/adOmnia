@@ -109,6 +109,7 @@ import { CodeStudioMoveSymbolDialog } from './CodeStudioMoveSymbolDialog'
 import { CodeStudioSpringEndpoints } from './CodeStudioSpringEndpoints'
 import { CodeStudioJavaJdk } from './CodeStudioJavaJdk'
 import { CodeStudioPythonInterpreter } from './CodeStudioPythonInterpreter'
+import { CodeStudioBloodToolchain, openBloodToolchainDialog } from './CodeStudioBloodToolchain'
 import { CodeStudioRustToolchain } from './CodeStudioRustToolchain'
 import { CodeStudioRustTree } from './CodeStudioRustTree'
 import { CodeStudioRustEnvironment } from './CodeStudioRustEnvironment'
@@ -959,6 +960,7 @@ export function CodeStudioPanel() {
     if (runJavaCommand(id, activeSession?.id ?? null, currentActiveDocument() ?? null, useCodeStudioCursorStore.getState().line, runTarget)) return
     if (runPythonCommand(id, activeSession?.id ?? null)) return
     if (id === 'rust.attach') return setAttachMode('attach-rust')
+    if (id === 'blood.selectToolchain') return activeSession && openBloodToolchainDialog(activeSession.id)
     if (runRustCommand(id, activeSession?.id ?? null)) return
     if (runDeclaredDebuggerCommand(id, activeSession?.id ?? null)) return
     if (runWebCommand(id, activeSession?.id ?? null)) return
@@ -1141,6 +1143,7 @@ export function CodeStudioPanel() {
       <CodeStudioJavaJdk />
       <CodeStudioPythonInterpreter />
       <CodeStudioRustToolchain />
+      <CodeStudioBloodToolchain />
       <CodeStudioRustTree />
       <CodeStudioRustEnvironment />
       <CodeStudioJavaTree />

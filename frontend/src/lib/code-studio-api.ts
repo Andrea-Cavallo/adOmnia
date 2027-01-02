@@ -1,4 +1,4 @@
-import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import type { BloodToolchainReport, JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import type { Block as LargeFileBlock, Index as LargeFileIndex, Position as LargeFilePosition } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile/models'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { createTerminalOutbox } from '@/lib/code-studio/terminalOutbox'
@@ -1068,6 +1068,27 @@ export function listBloodLibraries(sessionId: string): CancellablePromise<Langua
 /** The source of a Blood package, read-only. */
 export function resolveBloodLibrarySource(sessionId: string, name: string, module: string): CancellablePromise<GoIDEDependencySource> {
   return GoIDEBindings.BloodLibrarySource(sessionId, name, module)
+}
+
+export type { BloodToolchainReport }
+
+/** The Blood versions of this machine and the one each Blood project chooses. Runs `blood toolchain list`. */
+export function getBloodToolchains(sessionId: string): CancellablePromise<BloodToolchainReport> {
+  return GoIDEBindings.BloodToolchains(sessionId)
+}
+
+/** The exact command that installs a Blood version ('' is the latest, on a machine without Blood). */
+export function previewBloodToolchainInstall(sessionId: string, version: string): CancellablePromise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewBloodToolchainInstall(sessionId, version)
+}
+
+export function installBloodToolchain(sessionId: string, version: string, confirmed: boolean): CancellablePromise<GoIDEExecution> {
+  return GoIDEBindings.InstallBloodToolchain(sessionId, version, confirmed)
+}
+
+/** Writes the Blood version in the manifest of the project in `module`. */
+export function pinBloodToolchain(sessionId: string, module: string, version: string, confirmed: boolean): CancellablePromise<GoIDEExecution> {
+  return GoIDEBindings.UseBloodToolchain(sessionId, module, version, confirmed)
 }
 
 /** Bundle OSGi/PDE del progetto e come si risolvono sulla target platform attiva (legge solo i manifest). */

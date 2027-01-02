@@ -179,4 +179,13 @@ describe('web language servers', () => {
     useIdeLanguageServersStore.getState().handleEvent({ version: 1, type: 'run.finished', sessionId: 's1', sequence: 6, timestamp: '', payload: { id: 'run-9', status: 'failed', exitCode: 1 } })
     expect(mocks.endToolInstall).toHaveBeenCalledWith('s1', 'install-web-language-servers', false)
   })
+
+  it('starts a missing server when its tool was installed from elsewhere', async () => {
+    useIdeLanguageServersStore.setState({ servers: { s1: { blood: { state: 'missing', installable: true } } } })
+    mocks.state.documents = [{ document: { sessionId: 's1', language: 'blood', readOnly: false, external: false } }]
+    mocks.languageServers.mockResolvedValue([{ language: 'blood', available: true }])
+    mocks.startLanguageServer.mockResolvedValue({ language: 'blood', state: 'ready' })
+    useIdeLanguageServersStore.getState().toolInstalled('s1', ['blood'])
+    await vi.waitFor(() => expect(isServerReady('s1', 'blood')).toBe(true))
+  })
 })

@@ -26,6 +26,11 @@ func New() language.Language {
 	})}
 }
 
+// InstallPlan installs Blood itself: its language server is part of the toolchain.
+func (adapter) InstallPlan(toolsRoot string) (lsp.InstallPlan, error) {
+	return InstallPlan(toolsRoot, "")
+}
+
 // ServerSpec is overridden with UnitServerSpec: the embedded one would not call ours.
 func (a adapter) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 	return a.UnitServerSpec(root, root, toolsRoot)

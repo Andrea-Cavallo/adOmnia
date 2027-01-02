@@ -55,6 +55,7 @@ export const INSTALLER_TOOLS: ReadonlyArray<InstallerTool> = [
   { id: 'ls-cmake', name: 'neocmakelsp', group: 'servers', purpose: 'CMake', source: { kind: 'server', language: 'cmake' } },
   { id: 'ls-vue', name: 'Vue language server', group: 'servers', purpose: 'Vue (npm)', source: { kind: 'server', language: 'vue' } },
   { id: 'ls-svelte', name: 'svelteserver', group: 'servers', purpose: 'Svelte (npm)', source: { kind: 'server', language: 'svelte' } },
+  { id: 'ls-blood', name: 'Blood', group: 'servers', purpose: 'Blood compiler and language server', source: { kind: 'server', language: 'blood' } },
   { id: 'ls-proto', name: 'buf', group: 'servers', purpose: 'Protocol Buffers', source: { kind: 'server', language: 'proto' } },
   { id: 'golangci-lint', name: 'golangci-lint', group: 'diagnostics', purpose: 'Many linters in one run', source: { kind: 'module', binary: 'golangci-lint', module: 'github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest' } },
   { id: 'staticcheck', name: 'staticcheck', group: 'diagnostics', purpose: 'Fast, precise Go static analysis', source: { kind: 'module', binary: 'staticcheck', module: 'honnef.co/go/tools/cmd/staticcheck@latest' } },

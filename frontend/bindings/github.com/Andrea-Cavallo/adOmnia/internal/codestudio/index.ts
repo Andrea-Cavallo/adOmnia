@@ -9,6 +9,8 @@ export {
     BaseCoverage,
     BinaryComparison,
     BinarySizeChange,
+    BloodProjectToolchain,
+    BloodToolchainReport,
     Bookmark,
     Breakpoint,
     BreakpointState,

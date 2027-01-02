@@ -6,6 +6,7 @@ import type { IdeFileIcon } from '@/lib/code-studio/fileIconTypes'
 import { DECLARED_LANGUAGES } from './languages/declared'
 import { GO_LANGUAGE } from './languages/go'
 import { JAVA_LANGUAGE } from './languages/java'
+import { BLOOD_LANGUAGE } from './languages/blood'
 import { PYTHON_LANGUAGE } from './languages/python'
 import { RUST_LANGUAGE } from './languages/rust'
 import { WEB_LANGUAGES } from './languages/web'
@@ -110,7 +111,7 @@ export interface IdeRegisteredLanguage {
   name: string
 }
 
-export const IDE_LANGUAGES: readonly IdeLanguageContribution[] = [GO_LANGUAGE, ...WEB_LANGUAGES, JAVA_LANGUAGE, PYTHON_LANGUAGE, RUST_LANGUAGE, ...DECLARED_LANGUAGES]
+export const IDE_LANGUAGES: readonly IdeLanguageContribution[] = [GO_LANGUAGE, ...WEB_LANGUAGES, JAVA_LANGUAGE, PYTHON_LANGUAGE, RUST_LANGUAGE, BLOOD_LANGUAGE, ...DECLARED_LANGUAGES]
 
 /** Nome mostrato di ogni linguaggio registrato, per i riepiloghi che ricevono solo l'id dal backend. */
 export const IDE_LANGUAGE_NAMES: Readonly<Record<string, string>> = Object.fromEntries(IDE_LANGUAGES.map((language) => [language.id, language.name]))

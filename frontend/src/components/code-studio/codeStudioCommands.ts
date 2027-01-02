@@ -5,6 +5,7 @@ import { GO_LANGUAGE_COMMANDS, type GoLanguageCommandId } from '@/components/ide
 import { WEB_LANGUAGE_COMMANDS, type WebLanguageCommandId } from '@/components/ide/languages/web/commands'
 import { JAVA_LANGUAGE_COMMANDS, type JavaLanguageCommandId } from '@/components/ide/languages/java/commands'
 import { PYTHON_LANGUAGE_COMMANDS, type PythonLanguageCommandId } from '@/components/ide/languages/python/commands'
+import { BLOOD_LANGUAGE_COMMANDS, type BloodLanguageCommandId } from '@/components/ide/languages/blood/commands'
 import { RUST_LANGUAGE_COMMANDS, type RustLanguageCommandId } from '@/components/ide/languages/rust/commands'
 import { DECLARED_LANGUAGE_COMMANDS, type DeclaredLanguageCommandId } from '@/components/ide/languages/declared/commands'
 
@@ -14,6 +15,7 @@ export type CodeStudioCommandId =
   | JavaLanguageCommandId
   | PythonLanguageCommandId
   | RustLanguageCommandId
+  | BloodLanguageCommandId
   | DeclaredLanguageCommandId
   | 'file.openProject' | 'file.newProject' | 'file.clone' | 'file.save' | 'file.saveAll' | 'file.closeEditor' | 'file.closeProject' | 'file.settings'
   | 'window.openInNewWindow' | 'window.moveBack'
@@ -44,7 +46,7 @@ export type CodeStudioCommandId =
   | 'tools.services' | 'tools.httpRequest' | 'tools.openInApiWorkspace' | 'tools.plugins' | 'tools.extensions' | 'tools.aiHub' | 'tools.copilot' | 'tools.copilotChat' | 'tools.milkChat' | 'tools.claudeChat' | 'tools.reviewAgentChanges' | 'tools.copilotCompletions' | 'tools.dependencyGraph' | 'tools.adrLinks' | 'tools.runtimeEnrichment'
   | 'help.shortcuts'
 
-export type CodeStudioMenuId = 'file' | 'edit' | 'view' | 'navigate' | 'code' | 'go' | 'java' | 'python' | 'rust' | 'run' | 'tools' | 'git' | 'help'
+export type CodeStudioMenuId = 'file' | 'edit' | 'view' | 'navigate' | 'code' | 'go' | 'java' | 'python' | 'rust' | 'blood' | 'run' | 'tools' | 'git' | 'help'
 
 export interface CodeStudioKeyBinding {
   key: string
@@ -311,6 +313,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   ...JAVA_LANGUAGE_COMMANDS,
   ...PYTHON_LANGUAGE_COMMANDS,
   ...RUST_LANGUAGE_COMMANDS,
+  ...BLOOD_LANGUAGE_COMMANDS,
   ...DECLARED_LANGUAGE_COMMANDS,
 ]
 
@@ -555,6 +558,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'rust.installDebugger') return context.authorized ? true : 'Trust this project to install the Rust debugger'
   if (id === 'php.installDebugger' || id === 'cpp.installDebugger' || id === 'dotnet.installDebugger') return context.authorized ? true : 'Trust this project to install its debugger'
   if (id === 'web.installDebugger') return context.authorized ? true : 'Trust this project to install the JavaScript debugger'
+  if (id === 'blood.selectToolchain') return context.authorized ? true : NOT_TRUSTED
   if (id === 'rust.selectToolchain' || id === 'rust.dependencyTree') return true
   if (id === 'python.attach' || id === 'rust.attach') return context.authorized ? true : 'Trust this project to attach the debugger'
   if (id === 'code.importLiveTemplates' || id === 'code.exportLiveTemplates') return true

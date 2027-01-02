@@ -38,6 +38,8 @@ interface ServersState {
   /** Chiede conferma con il comando esatto, poi installa. */
   confirmInstall: (sessionId: string, languageId: string) => Promise<void>
   dismiss: (sessionId: string, languageId: string) => void
+  /** A tool that serves these languages was just installed: their missing servers start for the open files. */
+  toolInstalled: (sessionId: string, languageIds: readonly string[]) => void
   handleEvent: (event: GoIDEEvent) => void
 }
 
@@ -147,6 +149,17 @@ ${plan.note}`, confirmLabel: 'Install' })
 
     dismiss: (sessionId, languageId) => set((state) => ({ dismissed: { ...state.dismissed, [sessionId]: { ...state.dismissed[sessionId], [languageId]: true } } })),
 
+    toolInstalled: (sessionId, languageIds) => {
+      // Gli strumenti stanno nella cartella di adOmnia della macchina che li ha installati, condivisa dalle sue
+      // sessioni: lì i server mancanti ora esistono, e i file aperti di quei linguaggi li avviano da soli.
+      const sameMachine = (other: string) => connectionOf(other) === connectionOf(sessionId)
+      set((state) => ({ servers: Object.fromEntries(Object.entries(state.servers).map(([session, entries]) => [session, !sameMachine(session) ? entries : Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, entry.state === 'missing' && languageIds.includes(id) ? { ...entry, state: 'stopped' as const, error: undefined } : entry]))])) }))
+      for (const document of useCodeStudioStore.getState().documents) {
+        const languageId = serverLanguageForEditor(document.document.language)
+        if (languageId && languageIds.includes(languageId) && sameMachine(document.document.sessionId)) void get().ensureStarted(document.document.sessionId, languageId)
+      }
+    },
+
     handleEvent: (event) => {
       const sessionId = event.sessionId
       if (!sessionId) return
@@ -165,14 +178,7 @@ ${plan.note}`, confirmLabel: 'Install' })
         const names = run.languages.map((id) => ideLanguage(id)?.name ?? id).join(', ')
         if (succeeded) {
           studioToast(`Language server installed (${names})`, 'success')
-          // Gli strumenti stanno nella cartella di adOmnia della macchina che li ha installati, condivisa dalle sue
-          // sessioni: lì i server mancanti ora esistono, e i file aperti di quei linguaggi li avviano da soli.
-          const sameMachine = (other: string) => connectionOf(other) === connectionOf(sessionId)
-          set((state) => ({ servers: Object.fromEntries(Object.entries(state.servers).map(([session, entries]) => [session, !sameMachine(session) ? entries : Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, entry.state === 'missing' && run.languages.includes(id) ? { ...entry, state: 'stopped' as const, error: undefined } : entry]))])) }))
-          for (const document of useCodeStudioStore.getState().documents) {
-            const languageId = serverLanguageForEditor(document.document.language)
-            if (languageId && run.languages.includes(languageId) && sameMachine(document.document.sessionId)) void get().ensureStarted(document.document.sessionId, languageId)
-          }
+          get().toolInstalled(sessionId, run.languages)
         } else {
           studioToast(`Installing the language server failed (${names}): see the Run console`, 'info')
         }

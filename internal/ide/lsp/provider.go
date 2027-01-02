@@ -1,5 +1,7 @@
 package lsp
 
+import "time"
+
 // ServerInfo descrive il language server trovato per un linguaggio.
 type ServerInfo struct {
 	Language  string `json:"language"`
@@ -32,6 +34,8 @@ type InstallPlan struct {
 	// Directory è la cartella di lavoro del comando; Prepare la crea e pulisce prima dell'avvio.
 	Directory string       `json:"-"`
 	Prepare   func() error `json:"-"`
+	// Timeout stops a command that hangs; zero means no limit beyond the user's Stop.
+	Timeout time.Duration `json:"-"`
 	// Languages sono i linguaggi serviti da questa installazione: si sbloccano tutti insieme.
 	Languages []string `json:"languages"`
 }
