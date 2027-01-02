@@ -30,6 +30,8 @@ function parameterList(rest: SignatureText, language: string): SignatureText | n
   const end = text.masked.startsWith('(') ? closingIndex(text, language) : -1
   if (end < 0) return null
   const list = sliceText(text, 1, end)
+  // Le virgole di una lambda non si distinguono da quelle dei parametri.
+  if (language === 'python' && /\blambda\b/.test(list.masked)) return null
   // Una virgoletta rimasta è una stringa non chiusa; una barra in JavaScript può essere una regex, con dentro di tutto.
   return /["`]/.test(list.masked) || (language !== 'rust' && list.masked.includes("'")) || (JS_LANGUAGES.has(language) && list.masked.includes('/')) ? null : list
 }
@@ -61,7 +63,9 @@ function undecorated(text: SignatureText, language: string): SignatureText | nul
   }
 }
 
-const TYPE_WORDS = new Set(['int', 'char', 'short', 'long', 'float', 'double', 'bool', 'void', 'unsigned', 'signed', 'const'])
+const TYPE_WORDS = new Set(['int', 'char', 'short', 'long', 'float', 'double', 'bool', 'void', 'unsigned', 'signed', 'const', 'volatile', 'auto', 'wchar_t', 'char8_t', 'char16_t', 'char32_t', 'size_t'])
+// Un tipo fatto solo di queste parole, o che finisce con ::, dice che il "nome" è il resto del tipo: il parametro non ha nome.
+const UNFINISHED_TYPE = /^(?:\s*(?:const|volatile|struct|class|enum|union|typename|register|static|ref|out|in|params|final)\b)+\s*$|::\s*$/
 
 function typeFirst({ plain }: SignatureText): Read {
   // Puntatore a funzione: void (*done)(int).
@@ -70,6 +74,7 @@ function typeFirst({ plain }: SignatureText): Read {
   const match = /^([\s\S]*?)([\p{L}\p{N}_$]+)((?:\s*\[[^\]]*\])*)$/u.exec(plain.replace(/^final\s+/, ''))
   if (!match || TYPE_WORDS.has(match[2])) return null
   const type = (match[1].trim() + match[3].replace(/\s+/g, '')).trim()
+  if (UNFINISHED_TYPE.test(type)) return null
   return type || match[2].startsWith('$') ? { name: match[2], type } : null
 }
 

@@ -89,6 +89,10 @@ describe('secrets across requests', () => {
     mocks.complete.mockImplementation(async (_system: string, user: string) => JSON.stringify({ inputs: [{ name: 'a', type: /ADOMNIA_REDACTED_\d+/.exec(user)?.[0], value: '1' }] }))
     await prepareInputs('s')
     expect(state().inputs[0].type).toBe('hunter2222')
+    mocks.complete.mockResolvedValue(trace())
+    await run('s')
+    expect(mocks.complete).toHaveBeenCalledTimes(2)
+    expect(sent(1)).not.toContain('hunter2222')
   })
 })
 

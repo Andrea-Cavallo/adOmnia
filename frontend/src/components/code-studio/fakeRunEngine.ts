@@ -98,7 +98,7 @@ export async function prepareFakeRun(request: FakeRunRequest): Promise<{ target:
   const parsed = parseInputs(answer)
   if (!parsed) throw new Error(UNREADABLE)
   const proposed = parsed.map(({ name, type, value }) => ({ name, type: restore(type), value: restore(value) }))
-  const secrets = remember(parsed.map(({ value }) => value).join('\n'))
+  const secrets = remember(parsed.map(({ type, value }) => `${type}\n${value}`).join('\n'))
   const signature = signatureInputs(target, request.language)
   return { target, inputs: signature ? alignInputs(signature, proposed) : proposed, http: null, secrets }
 }

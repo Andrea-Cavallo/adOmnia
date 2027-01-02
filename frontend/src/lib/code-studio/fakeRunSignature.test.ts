@@ -27,6 +27,7 @@ describe('signatureInputs', () => {
     ['typescript', 'foo', 'foo(this: Shop, @Param("a, b") id: string, @Body() dto: Dto, private readonly n = new Map<string, number>()) {}', ['id|string', 'dto|Dto', 'n|']],
     ['java', 'foo', 'void foo(int x[], @Pattern(regexp = "(a|b)") String c, char d) {}', ['x|int[]', 'c|String', 'd|char']],
     ['cpp', 'foo', 'void foo(void (*cb)(int), const std::string &s, int n = 3) {}', ['cb|void (*)(int)', 's|const std::string &', 'n|int']],
+    ['cpp', 'foo', 'void foo(struct Foo f, const std::vector<int>& v, unsigned long n) {}', ['f|struct Foo', 'v|const std::vector<int>&', 'n|unsigned long']],
     ['c', 'foo', 'int foo(void) {}', []],
     ['python', 'foo', 'def foo(a="""x, ) # "quoted" """, b: str = \'#\', c=\'\'\',)\'\'\'): pass', ['a|', 'b|str', 'c|']],
   ])('reads %s %s', (language, name, body, expected) => expect(fields(language, name, body)).toEqual(expected))
@@ -39,6 +40,12 @@ describe('signatureInputs', () => {
     ['c', 'int foo(int, char *name);'],
     ['c', 'int foo(char *format, ...) {}'],
     ['go', 'func foo(a int,, b int) {}'],
+    ['python', 'def foo(key=lambda a, b: a, c=1): pass'],
+    ['cpp', 'void foo(std::string, int n) {}'],
+    ['cpp', 'void foo(struct Foo, int n) {}'],
+    ['cpp', 'void foo(const Foo, int n) {}'],
+    ['cpp', 'void foo(const std::vector<int>&) {}'],
+    ['cpp', 'void foo(unsigned wchar_t) {}'],
   ])('gives up on the whole signature when a part is unreadable: %s %s', (language, body) => expect(fields(language, 'foo', body)).toBeNull())
 
   it('is null when there is no readable signature', () => {

@@ -1,6 +1,6 @@
 import * as AIEngine from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine'
 import { ensureAIConfigured } from '@/lib/aiEngine'
-import { createAIRedactor } from '@/lib/aiRedaction'
+import { createAIRedactor, type AIRedact } from '@/lib/aiRedaction'
 import { isLocalAIProvider } from '@/lib/code-studio-api'
 import { useSettingsStore } from '@/stores/settings'
 import { blockedByPolicy } from './aiPolicyGate'
@@ -13,7 +13,7 @@ interface CodeQuestion {
    * Oscura ogni pezzo da solo con redact, prima di tagliarlo o unirlo ad altro: dopo, un segreto a metà
    * o non più a inizio riga non si riconosce.
    */
-  build: (redact: (text: string) => string, local: boolean) => Promise<{ system: string; user: string }>
+  build: (redact: AIRedact, local: boolean) => Promise<{ system: string; user: string }>
   /** Annullata prima dell'invio, la richiesta non parte. */
   signal?: AbortSignal
 }

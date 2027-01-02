@@ -65,9 +65,12 @@ export function redactUrlForAI(url: string): string {
   }
 }
 
+/** redact(text) cerca i segreti; redact.hide(text) nasconde proprio quel testo, per chi sa già che è un segreto. */
+export type AIRedact = ((text: string) => string) & { hide: (text: string) => string }
+
 export interface AIRedactor {
   /** Sostituisce i segreti con segnaposto; lo stesso segreto ha sempre lo stesso segnaposto. */
-  redact: (text: string) => string
+  redact: AIRedact
   /** Rimette i segreti originali al posto dei segnaposto, anche nella risposta dell'AI. */
   restore: (text: string) => string
   /** Numero di segreti distinti nascosti finora. */
@@ -100,15 +103,20 @@ export function createAIRedactor(): AIRedactor {
     if (index < 0) index = secrets.push(secret) - 1
     return `ADOMNIA_REDACTED_${index + 1}`
   }
+  const redact = (input: string): string => {
+    received += input.length
+    let text = input.replace(SENSITIVE_QUOTED, (_match, prefix: string, quote: string, value: string) => `${prefix}${quote}${hide(value)}${quote}`)
+    text = text.replace(SENSITIVE_UNQUOTED, (_match, prefix: string, value: string) => `${prefix}${hide(value)}`)
+    text = text.replace(CONNECTION_PASSWORD, (_match, prefix: string, password: string, at: string) => `${prefix}${hide(password)}${at}`)
+    for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => hide(secret))
+    return text
+  }
+  const hideText = (input: string): string => {
+    received += input.length
+    return input && hide(input)
+  }
   return {
-    redact: (input) => {
-      received += input.length
-      let text = input.replace(SENSITIVE_QUOTED, (_match, prefix: string, quote: string, value: string) => `${prefix}${quote}${hide(value)}${quote}`)
-      text = text.replace(SENSITIVE_UNQUOTED, (_match, prefix: string, value: string) => `${prefix}${hide(value)}`)
-      text = text.replace(CONNECTION_PASSWORD, (_match, prefix: string, password: string, at: string) => `${prefix}${hide(password)}${at}`)
-      for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => hide(secret))
-      return text
-    },
+    redact: Object.assign(redact, { hide: hideText }),
     restore: (output) => output.replace(PLACEHOLDER, (placeholder) => secretOf(placeholder) ?? placeholder),
     count: () => secrets.length,
   }
