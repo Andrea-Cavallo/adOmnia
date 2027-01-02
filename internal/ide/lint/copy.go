@@ -31,33 +31,9 @@ const (
 // caches. ".git" is always left out.
 type SkipDirectory func(parent, name string) bool
 
-// ErrTooLarge means that the folder to copy is above the limit: a smaller Scope can fit.
-var ErrTooLarge = errors.New("fixes cannot be previewed on a copy")
-
-// Scope is what a preview copies and compares, for a tool that needs more or less than one whole folder.
-type Scope struct {
-	Root          string
-	SkipDirectory SkipDirectory
-	// SkipFile leaves out single files and links, by path. nil copies them all.
-	SkipFile func(path string) bool
-	// Fixes says which files the tool fixes, by path. A change of another file is a side effect, and is left
-	// out. nil means every file.
-	Fixes func(path string) bool
-	// IgnoreCreated is for a tool that never creates files itself: a new one is output of the build it runs.
-	IgnoreCreated bool
-	// MayCreate names the files that the fixes can create, such as a lock file. They are left out.
-	MayCreate []string
-}
-
-func (s Scope) isFix(path string) bool { return s.Fixes == nil || s.Fixes(path) }
-
-// FixDirectory runs a tool in the private copy of Scope.Root.
-type FixDirectory func(ctx context.Context, directory string) error
-
 type copyRules struct {
-	skip     SkipDirectory
-	skipFile func(path string) bool
-	limit    int64
+	skip  SkipDirectory
+	limit int64
 }
 
 // projectCopy remembers what every copied file held, by path relative to the root.
@@ -67,15 +43,11 @@ type projectCopy struct {
 	links           map[string]bool
 }
 
-// Preview is PreviewScope for a whole project.
-func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error, mayCreate ...string) ([]FixedFile, error) {
-	return PreviewScope(ctx, Scope{Root: root, SkipDirectory: skip, MayCreate: mayCreate}, fix)
-}
-
-// PreviewScope runs fix in a private copy of scope and returns the files it changed, ordered by path, with the
-// content they were copied with. The originals are never written, and the copy is removed at the end. A fix that
-// creates files is refused, except for those in skipped directories and those that the scope allows.
-func PreviewScope(ctx context.Context, scope Scope, fix FixDirectory) (files []FixedFile, err error) {
+// Preview runs fix in a private copy of the project in root and returns the files it changed, ordered by
+// path, with the content they were copied with. The project is never written, and the copy is removed at the end.
+// A fix that creates files is refused, except for those in skipped directories and those named in mayCreate,
+// such as a lock file, which are left out.
+func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error, mayCreate ...string) (files []FixedFile, err error) {
 	removeStaleCopies()
 	directory, err := os.MkdirTemp("", copyPrefix+"*") // only this user can open it
 	if err != nil {
@@ -86,19 +58,17 @@ func PreviewScope(ctx context.Context, scope Scope, fix FixDirectory) (files []F
 			files, err = nil, errors.Join(err, fmt.Errorf("could not remove the preview folder: %w", removeError))
 		}
 	}()
-	copied, err := copyTree(ctx, scope.Root, directory, copyRules{skip: scope.SkipDirectory, skipFile: scope.SkipFile, limit: maxCopyBytes})
+	copied, err := copyTree(ctx, root, directory, copyRules{skip: skip, limit: maxCopyBytes})
 	if err != nil {
 		return nil, err
 	}
 	if err := fix(ctx, directory); err != nil {
 		return nil, err
 	}
-	if !scope.IgnoreCreated {
-		if err := copied.refuseCreated(scope.SkipDirectory, scope.MayCreate); err != nil {
-			return nil, err
-		}
+	if err := copied.refuseCreated(skip, mayCreate); err != nil {
+		return nil, err
 	}
-	return copied.changes(scope)
+	return copied.changes()
 }
 
 // removeStaleCopies is best effort: a copy that stays takes space, and the next preview tries again.
@@ -142,8 +112,6 @@ func copyTree(ctx context.Context, root, directory string, rules copyRules) (pro
 				return filepath.SkipDir
 			}
 			return os.Mkdir(target, 0o700)
-		case rules.skipFile != nil && rules.skipFile(path):
-			return nil
 		case entry.Type()&fs.ModeSymlink != 0:
 			copied.links[relative], err = copyLink(root, path, target)
 			return err
@@ -155,7 +123,7 @@ func copyTree(ctx context.Context, root, directory string, rules copyRules) (pro
 			return err
 		}
 		if size += info.Size(); size > rules.limit {
-			return fmt.Errorf("the project is larger than %d MB without its build output: %w", rules.limit>>20, ErrTooLarge)
+			return fmt.Errorf("the project is larger than %d MB without its build output: fixes cannot be previewed on a copy", rules.limit>>20)
 		}
 		copied.files[relative], err = copyFile(path, target, info.Mode().Perm())
 		return err
@@ -219,13 +187,10 @@ func (c projectCopy) refuseCreated(skip SkipDirectory, mayCreate []string) error
 }
 
 // changes compares the copy with what was copied.
-func (c projectCopy) changes(scope Scope) ([]FixedFile, error) {
+func (c projectCopy) changes() ([]FixedFile, error) {
 	changes := []FixedFile{}
 	for _, relative := range slices.Sorted(maps.Keys(c.files)) {
-		before, path := c.files[relative], filepath.Join(c.root, relative)
-		if !scope.isFix(path) {
-			continue
-		}
+		before := c.files[relative]
 		content, err := os.ReadFile(filepath.Join(c.directory, relative))
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("the fixes delete %s: apply them outside the editor", filepath.ToSlash(relative))
@@ -239,6 +204,7 @@ func (c projectCopy) changes(scope Scope) ([]FixedFile, error) {
 		if !utf8.Valid(content) {
 			return nil, fmt.Errorf("the fixed %s is not text", filepath.ToSlash(relative))
 		}
+		path := filepath.Join(c.root, relative)
 		original, err := os.ReadFile(path)
 		if err != nil || sha256.Sum256(original) != before {
 			return nil, fmt.Errorf("%s changed while the fixes were prepared: try again", filepath.ToSlash(relative))

@@ -24,6 +24,8 @@ interface LanguageLintState {
 
 const IDLE: LanguageLintStatus = { running: null, startedAt: null, error: null, notice: null }
 const MODIFIED = 2
+/** For the tools that compile the project. */
+const LINT_AGAIN = 'The lint runs again after you apply the fixes: one that breaks the build shows up in Problems.'
 
 export const useLanguageLintStore = create<LanguageLintState>(() => ({ status: {} }))
 
@@ -139,8 +141,11 @@ export async function previewLintFix(sessionId: string, language: string, mayRun
   const preview = await track(sessionId, language, 'fix', () => previewLanguageLintFix(sessionId, language))
   if (!preview) return
   setStatus(sessionId, language, {})
+  const notes = preview.notes ?? []
   if (!preview.id) {
-    studioToast(`No lint problems that ${languageName(language)} can fix`, 'info')
+    const nothing = `No lint problems that ${languageName(language)} can fix`
+    if (notes.length > 0) setStatus(sessionId, language, { notice: [`${nothing}.`, ...notes].join('\n') })
+    else studioToast(nothing, 'info')
     return
   }
   const discard = () => discardFix(sessionId, language, preview.id)
@@ -153,7 +158,7 @@ export async function previewLintFix(sessionId: string, language: string, mayRun
     files: preview.change.files.map((file) => ({ ...file, edits: lineEditsFor(file.originalContent ?? '', file.newContent).edits })),
   }
   const apply = () => applyFix(sessionId, language, preview.id, change)
-  useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeOnCancel: discard, pendingChangeApply: { change, apply } })
+  useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeOnCancel: discard, pendingChangeApply: { change, apply, notes: mayRun ? [...notes, LINT_AGAIN] : notes } })
 }
 
 async function applyFix(sessionId: string, language: string, previewId: string, change: GoIDEWorkspaceChange): Promise<void> {

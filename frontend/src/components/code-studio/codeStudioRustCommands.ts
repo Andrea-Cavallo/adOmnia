@@ -42,8 +42,8 @@ async function installDebugger(sessionId: string): Promise<void> {
 function confirmClippyFix(): Promise<boolean> {
   return confirm({
     title: 'Prepare the Clippy fixes?',
-    message: 'Cargo compiles a private copy of the project, so its build.rs files and procedural macros run. It downloads the dependencies that are missing, and a first build can take minutes. The copy is deleted at the end. Your files change only if you accept the preview.',
-    details: [{ label: 'Command', value: 'cargo clippy --fix --allow-no-vcs --workspace --all-targets', mono: true }],
+    message: 'Clippy compiles the project, so its build.rs files and procedural macros run. Cargo downloads the dependencies that are missing, and a first build can take minutes. Your source files change only if you accept the preview. Then Clippy runs again: a fix that breaks the build shows up in Problems.',
+    details: [{ label: 'Command', value: 'cargo clippy --message-format=json --keep-going --workspace --all-targets', mono: true }],
     confirmLabel: 'Prepare fixes',
   })
 }

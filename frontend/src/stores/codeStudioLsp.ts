@@ -170,7 +170,7 @@ interface GoIDELspState {
   /** Eseguita se l'anteprima viene chiusa senza applicare (es. per annullare un'inserzione preparatoria). */
   pendingChangeOnCancel: (() => void) | null
   /** For a change that is written whole to the saved files instead of through the editor. Ignored for any other change. */
-  pendingChangeApply: { change: GoIDEWorkspaceChange; apply: () => Promise<void> } | null
+  pendingChangeApply: { change: GoIDEWorkspaceChange; apply: () => Promise<void>; notes: readonly string[] } | null
   caretPopup: GoIDECaretPopup | null
   /** Call Hierarchy / Type Hierarchy aperta (una alla volta). */
   hierarchy: GoIDEHierarchyView | null

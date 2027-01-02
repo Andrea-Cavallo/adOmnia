@@ -30,6 +30,8 @@ type LanguageLintFix struct {
 	// ID is what ApplyLanguageLintFix wants back, "" when there is nothing to fix.
 	ID     string          `json:"id"`
 	Change WorkspaceChange `json:"change"`
+	// Notes say which problems keep their fix for later or for the user.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // LintLanguageProject lints the saved files of every project of a language. ctx stops it.
@@ -268,37 +270,55 @@ func (j languageLintJob) report(relative string, findings []lint.Finding) Diagno
 	return report
 }
 
-// previewFix is all or nothing: a fix never covers only some of the projects.
+// previewFix is all or nothing for the projects. A linter that leaves some fixes out says it in the notes.
 func (j languageLintJob) previewFix(ctx context.Context) (lint.Fix, error) {
 	byPath := map[string]lint.FixedFile{}
+	fix := lint.Fix{}
 	for _, root := range j.roots {
-		fixed, err := j.linter.PreviewFix(ctx, root)
+		fixed, err := j.previewRoot(ctx, root)
 		if ctx.Err() != nil {
 			return lint.Fix{}, ctx.Err()
 		}
 		if err != nil {
 			return lint.Fix{}, j.inProject(root, err)
 		}
-		for _, file := range fixed {
-			if relativeWithin(j.session.Project.RealPath, file.Path) == "" {
-				return lint.Fix{}, fmt.Errorf("the fixes also change %s, outside the opened folder: open its project to fix it", file.Path)
-			}
-			// Another original means that the file was saved between the two runs.
-			if other, both := byPath[file.Path]; both && other != file {
-				return lint.Fix{}, fmt.Errorf("two projects fix %s in different ways: try again, or fix it by hand", file.Path)
-			}
-			byPath[file.Path] = file
+		for _, note := range fixed.Notes {
+			fix.Notes = append(fix.Notes, j.projectPrefix(root)+note)
+		}
+		if err := j.merge(byPath, fixed.Files); err != nil {
+			return lint.Fix{}, err
 		}
 	}
-	fix := lint.Fix{Files: make([]lint.FixedFile, 0, len(byPath))}
 	for _, path := range slices.Sorted(maps.Keys(byPath)) {
 		fix.Files = append(fix.Files, byPath[path])
 	}
 	return fix, nil
 }
 
+func (j languageLintJob) previewRoot(ctx context.Context, root string) (lint.Fix, error) {
+	if partial, ok := j.linter.(lint.PartialFixer); ok {
+		return partial.PreviewPartialFix(ctx, root)
+	}
+	files, err := j.linter.PreviewFix(ctx, root)
+	return lint.Fix{Files: files}, err
+}
+
+func (j languageLintJob) merge(byPath map[string]lint.FixedFile, files []lint.FixedFile) error {
+	for _, file := range files {
+		if relativeWithin(j.session.Project.RealPath, file.Path) == "" {
+			return fmt.Errorf("the fixes also change %s, outside the opened folder: open its project to fix it", file.Path)
+		}
+		// Another original means that the file was saved between the two runs.
+		if other, both := byPath[file.Path]; both && other != file {
+			return fmt.Errorf("two projects fix %s in different ways: try again, or fix it by hand", file.Path)
+		}
+		byPath[file.Path] = file
+	}
+	return nil
+}
+
 func (j languageLintJob) fixPreview(id string, fix lint.Fix) LanguageLintFix {
-	preview := LanguageLintFix{ID: id, Change: WorkspaceChange{Label: "Fix " + j.language.Name() + " lint problems", Files: []FileChange{}}}
+	preview := LanguageLintFix{ID: id, Change: WorkspaceChange{Label: "Fix " + j.language.Name() + " lint problems", Files: []FileChange{}}, Notes: fix.Notes}
 	for _, file := range fix.Files {
 		preview.Change.Files = append(preview.Change.Files, FileChange{
 			URI: fileURI(file.Path), Path: file.Path, RelativePath: relativeWithin(j.session.Project.RealPath, file.Path),
@@ -311,10 +331,17 @@ func (j languageLintJob) fixPreview(id string, fix lint.Fix) LanguageLintFix {
 
 // inProject names the project of an error when there is more than one.
 func (j languageLintJob) inProject(root string, err error) error {
-	if module := projectRelativePath(j.session.Project, root); len(j.roots) > 1 && module != "" {
-		return fmt.Errorf("%s: %w", module, err)
+	if prefix := j.projectPrefix(root); prefix != "" {
+		return fmt.Errorf("%s%w", prefix, err)
 	}
 	return err
+}
+
+func (j languageLintJob) projectPrefix(root string) string {
+	if module := projectRelativePath(j.session.Project, root); len(j.roots) > 1 && module != "" {
+		return module + ": "
+	}
+	return ""
 }
 
 type lintFixKey struct {

@@ -34,6 +34,11 @@ type ProjectLinter interface {
 	PreviewFix(ctx context.Context, root string) ([]FixedFile, error)
 }
 
+// PartialFixer is for a linter that can leave fixes out of its preview: the notes of the result say which and why.
+type PartialFixer interface {
+	PreviewPartialFix(ctx context.Context, root string) (Fix, error)
+}
+
 // RootsGrouper is for linters where one run covers several units, such as the members of a workspace.
 type RootsGrouper interface {
 	// LintRoots returns the folders to run in, never outside projectRoot, so that each unit is linted once.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, FileCode2, Loader2, PenLine } from 'lucide-react'
+import { AlertCircle, FileCode2, Info, Loader2, PenLine } from 'lucide-react'
 import { requestPrepareRename, requestRename, type GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { changedLines, lineEndingChange, selectHunks, selectableHunks } from './codeStudioChangePreview'
@@ -88,6 +88,8 @@ export function CodeStudioChangePreviewDialog() {
   return change ? <ChangePreviewForm key={`${change.label}|${change.files.map((item) => item.uri).join('|')}`} change={change} /> : null
 }
 
+const NO_NOTES: readonly string[] = []
+
 type PendingChange = NonNullable<ReturnType<typeof useCodeStudioLspStore.getState>['pendingChange']>
 
 function ChangePreviewForm({ change }: { change: PendingChange }) {
@@ -97,6 +99,7 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
   const [skippedFiles, setSkippedFiles] = useState<ReadonlySet<string>>(new Set())
   const [skippedHunks, setSkippedHunks] = useState<Readonly<Record<string, ReadonlySet<number>>>>({})
   const writesFiles = useCodeStudioLspStore((state) => state.pendingChangeApply?.change === change)
+  const notes = useCodeStudioLspStore((state) => (state.pendingChangeApply?.change === change ? state.pendingChangeApply.notes : undefined)) ?? NO_NOTES
   const applyRef = useRef<HTMLButtonElement>(null)
   const close = () => {
     const onCancel = useCodeStudioLspStore.getState().pendingChangeOnCancel
@@ -157,6 +160,13 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
         <button ref={applyRef} type="button" disabled={applying || chosenFiles.length === 0} onClick={() => void apply({ ...change, files: chosenFiles })} className="gs-btn gs-btn-primary">{applying && <Loader2 size={14} className="animate-spin" />} {partialSelection ? `Apply selected (${chosenFiles.length} file${chosenFiles.length === 1 ? '' : 's'})` : writesFiles ? 'Fix files' : 'Apply changes'}</button>
       </>}
     >
+      {notes.length > 0 && (
+        <div className="max-h-28 shrink-0 overflow-auto border-b border-border-1 p-2">
+          <CodeStudioAlert tone="info" icon={Info}>
+            {notes.map((note) => <p key={note} className="break-words">{note}</p>)}
+          </CodeStudioAlert>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <div role="listbox" aria-label="Changed files" className="w-72 shrink-0 overflow-auto border-r border-border-1 p-1.5">
           {change.files.map((item, index) => (

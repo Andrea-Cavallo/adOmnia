@@ -22,8 +22,9 @@ describe('rust.fixClippy', () => {
     mocks.confirm.mockResolvedValueOnce(false)
     expect(await mayRun()).toBe(false)
     const options = mocks.confirm.mock.calls[0][0]
-    expect(options.details[0].value).toBe('cargo clippy --fix --allow-no-vcs --workspace --all-targets')
+    expect(options.details[0].value).toBe('cargo clippy --message-format=json --keep-going --workspace --all-targets')
     expect(options.message).toMatch(/build\.rs files and procedural macros run/)
+    expect(options.message).toMatch(/breaks the build shows up in Problems/)
   })
 
   it('needs a project and its trust', () => {

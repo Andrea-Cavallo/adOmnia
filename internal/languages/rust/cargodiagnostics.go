@@ -2,6 +2,7 @@ package rust
 
 import (
 	"encoding/json/v2"
+	"path/filepath"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
 )
@@ -10,8 +11,10 @@ import (
 // il campo `rendered` conserva il testo colorato per la console, i campi strutturati alimentano il
 // diagnostico. Le altre ragioni (compiler-artifact, build-finished) non sono diagnostici.
 type cargoDiagnostic struct {
-	Reason  string `json:"reason"`
-	Message struct {
+	Reason    string      `json:"reason"`
+	PackageID string      `json:"package_id"`
+	Target    cargoTarget `json:"target"`
+	Message   struct {
 		Code *struct {
 			Code string `json:"code"`
 		} `json:"code"`
@@ -21,6 +24,18 @@ type cargoDiagnostic struct {
 		Children []cargoChild `json:"children"`
 		Rendered string       `json:"rendered"`
 	} `json:"message"`
+	// Filenames e Profile descrivono un compiler-artifact, Success la fine della build.
+	Filenames []string `json:"filenames"`
+	Profile   struct {
+		Test bool `json:"test"`
+	} `json:"profile"`
+	Success bool `json:"success"`
+}
+
+// cargoTarget è un target di un package: la libreria, un binario, un test.
+type cargoTarget struct {
+	Kind []string `json:"kind"`
+	Name string   `json:"name"`
 }
 
 type cargoSpan struct {
@@ -32,6 +47,26 @@ type cargoSpan struct {
 	IsPrimary   bool   `json:"is_primary"`
 	// Applicability dice se la sostituzione suggerita si può applicare da sola (MachineApplicable).
 	Applicability string `json:"suggestion_applicability"`
+	// Replacement è il testo suggerito, nil se lo span indica solo un punto del codice.
+	Replacement *string `json:"suggested_replacement"`
+	// ByteStart e ByteEnd contano i byte del file su disco, anche con CRLF o BOM.
+	ByteStart int `json:"byte_start"`
+	ByteEnd   int `json:"byte_end"`
+	// Expansion non è nil quando il codice viene da una macro.
+	Expansion *struct{} `json:"expansion"`
+	// Text sono le righe del file lette dal compilatore.
+	Text []struct {
+		Text string `json:"text"`
+	} `json:"text"`
+}
+
+// path è il percorso assoluto del file: il compilatore parte dalla radice del workspace.
+func (s cargoSpan) path(workspace string) string {
+	path := filepath.FromSlash(s.FileName)
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(workspace, path)
 }
 
 type cargoChild struct {

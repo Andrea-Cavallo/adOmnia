@@ -3449,6 +3449,11 @@ export class LanguageLintFix {
     "id": string;
     "change": WorkspaceChange;
 
+    /**
+     * Notes say which problems keep their fix for later or for the user.
+     */
+    "notes"?: string[];
+
     /** Creates a new LanguageLintFix instance. */
     constructor($$source: Partial<LanguageLintFix> = {}) {
         if (!("id" in $$source)) {
@@ -3466,9 +3471,13 @@ export class LanguageLintFix {
      */
     static createFrom($$source: any = {}): LanguageLintFix {
         const $$createField1_0 = $$createType88;
+        const $$createField2_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("change" in $$parsedSource) {
             $$parsedSource["change"] = $$createField1_0($$parsedSource["change"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField2_0($$parsedSource["notes"]);
         }
         return new LanguageLintFix($$parsedSource as Partial<LanguageLintFix>);
     }

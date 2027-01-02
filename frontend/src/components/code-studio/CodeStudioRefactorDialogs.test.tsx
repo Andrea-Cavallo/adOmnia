@@ -30,7 +30,8 @@ afterEach(async () => {
 describe('CodeStudioChangePreviewDialog', () => {
   it('writes a whole change with its own apply, without a partial choice', async () => {
     const apply = vi.fn(async () => undefined)
-    await act(async () => useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeApply: { change, apply } }))
+    await act(async () => useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeApply: { change, apply, notes: ['2 fixes are left out.'] } }))
+    expect(document.body.textContent).toContain('2 fixes are left out.')
     expect(document.querySelectorAll('input[type=checkbox]')).toHaveLength(0)
     expect(document.body.textContent).toContain('written to the saved files')
     await act(async () => button('Fix files')!.click())
@@ -41,13 +42,13 @@ describe('CodeStudioChangePreviewDialog', () => {
 
   it('says when a file changes only its line endings', async () => {
     const endings = { ...change, files: [{ ...file('a.blood'), originalContent: 'one\r\n', newContent: 'one\n', edits: [] }] }
-    await act(async () => useCodeStudioLspStore.setState({ pendingChange: endings, pendingChangeApply: { change: endings, apply: async () => undefined } }))
+    await act(async () => useCodeStudioLspStore.setState({ pendingChange: endings, pendingChangeApply: { change: endings, apply: async () => undefined, notes: [] } }))
     expect(document.body.textContent).toContain('Line endings change from CRLF to LF.')
   })
 
   it('writes nothing when it is cancelled', async () => {
     const apply = vi.fn(async () => undefined)
-    await act(async () => useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeApply: { change, apply } }))
+    await act(async () => useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeApply: { change, apply, notes: [] } }))
     await act(async () => button('Cancel')!.click())
     expect(apply).not.toHaveBeenCalled()
     expect(useCodeStudioLspStore.getState()).toMatchObject({ pendingChange: null, pendingChangeApply: null })
@@ -55,7 +56,7 @@ describe('CodeStudioChangePreviewDialog', () => {
 
   it('never uses the apply of another change', async () => {
     const apply = vi.fn(async () => undefined)
-    await act(async () => useCodeStudioLspStore.setState({ pendingChange: { ...change, label: 'Rename' }, pendingChangeApply: { change, apply } }))
+    await act(async () => useCodeStudioLspStore.setState({ pendingChange: { ...change, label: 'Rename' }, pendingChangeApply: { change, apply, notes: [] } }))
     expect(document.querySelectorAll('input[type=checkbox]')).toHaveLength(2)
     await act(async () => button('Apply changes')!.click())
     expect(apply).not.toHaveBeenCalled()

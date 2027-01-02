@@ -213,6 +213,18 @@ describe('previewLintFix', () => {
     expect(useLanguageLintStore.getState().status.s1.rust).toMatchObject({ running: null, startedAt: null })
   })
 
+  it('says which fixes are left out, in the preview or when it is empty', async () => {
+    const notes = ['No fixes for bad: the code, or a dependency, does not compile.']
+    api.preview.mockReturnValueOnce(request(Promise.resolve({ id: '', change: { files: [] }, notes })))
+    await previewLintFix('s1', 'rust', () => Promise.resolve(true))
+    expect(useLanguageLintStore.getState().status.s1.rust.notice).toBe(`No lint problems that Rust can fix.\n${notes[0]}`)
+    expect(api.toast).not.toHaveBeenCalled()
+
+    api.preview.mockReturnValueOnce(request(Promise.resolve({ ...fix, notes })))
+    await previewLintFix('s1', 'rust', () => Promise.resolve(true))
+    expect(useCodeStudioLspStore.getState().pendingChangeApply?.notes).toEqual([...notes, expect.stringContaining('breaks the build shows up in Problems')])
+  })
+
   it('waits for an unsaved manifest before it asks anything', async () => {
     api.documents = [unsaved('crates/a/Cargo.toml', 'toml')]
     const agree = vi.fn(() => Promise.resolve(true))

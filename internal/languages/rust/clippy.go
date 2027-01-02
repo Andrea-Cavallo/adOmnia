@@ -14,10 +14,11 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lint"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
-	"github.com/Andrea-Cavallo/adOmnia/internal/ide/toml"
 )
 
 const (
+	cargoManifest = "Cargo.toml"
+
 	// clippyTimeout covers the first build of every dependency. The user can stop the run before.
 	clippyTimeout        = 30 * time.Minute
 	cargoMetadataTimeout = 30 * time.Second
@@ -66,8 +67,7 @@ func (clippy) LintRoots(projectRoot string, units []string) []string {
 type clippyRun struct {
 	executable  string
 	environment []string
-	// directory is where Cargo runs, also for the private copy: it reads .cargo/config.toml, and rustup the
-	// toolchain file, from there upwards.
+	// directory is where Cargo runs: it reads .cargo/config.toml, and rustup the toolchain file, from there upwards.
 	directory string
 	// workspace is the root of the workspace, which the compiler reports paths from.
 	workspace string
@@ -95,11 +95,13 @@ func (c clippy) in(ctx context.Context, directory string) (clippyRun, error) {
 // arguments covers the whole workspace only when the run starts at its root.
 func (r clippyRun) arguments(options ...string) []string {
 	arguments := append([]string{"clippy"}, options...)
-	if project.SamePath(r.directory, r.workspace) {
+	if r.wholeWorkspace() {
 		arguments = append(arguments, "--workspace")
 	}
 	return append(arguments, "--all-targets")
 }
+
+func (r clippyRun) wholeWorkspace() bool { return project.SamePath(r.directory, r.workspace) }
 
 func (r clippyRun) cargo(ctx context.Context, arguments ...string) (lint.Output, error) {
 	return r.command(clippyTimeout, arguments).Run(ctx)
@@ -114,17 +116,22 @@ func (r clippyRun) command(timeout time.Duration, arguments []string) lint.Comma
 // cargoMetadata is the part used of `cargo metadata --no-deps`, which resolves no dependency: it needs no network
 // and writes no Cargo.lock.
 type cargoMetadata struct {
-	WorkspaceRoot string            `json:"workspace_root"`
-	Packages      []metadataPackage `json:"packages"`
+	WorkspaceRoot   string            `json:"workspace_root"`
+	TargetDirectory string            `json:"target_directory"`
+	Packages        []metadataPackage `json:"packages"` // the members of the workspace
 }
 
 type metadataPackage struct {
-	ManifestPath string `json:"manifest_path"`
-	Dependencies []struct {
-		Kind string `json:"kind"` // "" for a normal dependency
-		// Path is the folder of a path dependency, also when the workspace declares it.
-		Path string `json:"path"`
-	} `json:"dependencies"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	ManifestPath string           `json:"manifest_path"`
+	Targets      []metadataTarget `json:"targets"`
+}
+
+type metadataTarget struct {
+	cargoTarget
+	// Test is true when --all-targets also compiles the target with its tests.
+	Test bool `json:"test"`
 }
 
 func (r clippyRun) readMetadata(ctx context.Context, directory string) (cargoMetadata, error) {
@@ -199,10 +206,7 @@ func (r clippyReader) finding(message cargoDiagnostic) (lint.Finding, bool) {
 	if !isDiagnostic || !located {
 		return lint.Finding{}, false
 	}
-	path := filepath.FromSlash(span.FileName)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(r.workspace, path)
-	}
+	path := span.path(r.workspace)
 	source := r.source(path)
 	return lint.Finding{
 		Path: path, Line: span.LineStart, Column: source.UTF16Column(span.LineStart, span.ColumnStart),
@@ -226,35 +230,4 @@ func (r clippyReader) source(path string) lint.Source {
 		r.sources[path] = source
 	}
 	return source
-}
-
-// patchPaths are the folders of [patch] and [replace]: `cargo metadata --no-deps` does not report them.
-func patchPaths(root string) []string {
-	data, err := readLimited(filepath.Join(root, cargoManifest), maxManifestBytes)
-	if err != nil {
-		return nil
-	}
-	document := toml.Parse(data)
-	paths := append(pathValues(toml.Table(document, "patch")), pathValues(toml.Table(document, "replace"))...)
-	for index, path := range paths {
-		if !filepath.IsAbs(path) {
-			paths[index] = filepath.Join(root, path)
-		}
-	}
-	return paths
-}
-
-// pathValues finds every `path` at any depth: the parser also splits the quoted keys, such as the address of a
-// registry, at their dots.
-func pathValues(table map[string]any) []string {
-	var paths []string
-	for key, value := range table {
-		if text, isText := value.(string); isText && key == "path" {
-			paths = append(paths, filepath.FromSlash(text))
-		}
-		if nested, isTable := value.(map[string]any); isTable {
-			paths = append(paths, pathValues(nested)...)
-		}
-	}
-	return paths
 }
