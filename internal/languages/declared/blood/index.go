@@ -1,14 +1,15 @@
 package blood
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
@@ -18,6 +19,10 @@ import (
 const (
 	// maxIndexedFiles bounds the .blood files read for one package and its dependencies.
 	maxIndexedFiles = 4_000
+	// maxSourceBytes is above every source of the Blood repository; a bigger file is generated, or not code.
+	maxSourceBytes = 1 << 20
+	// maxSignatureBytes is well above std.sig and pkg.sig, which hold a whole library each.
+	maxSignatureBytes = 8 << 20
 	// rescanInterval is how long the files on disk are trusted: completion runs at every key.
 	rescanInterval = 2 * time.Second
 	manifestName   = "package.blood"
@@ -41,6 +46,7 @@ type indexedFile struct {
 	size        int64
 	origin      origin
 	definitions []definition
+	scan        int // the last scan that used it
 }
 
 // openFile is an open document: its text wins over the file on disk.
@@ -54,23 +60,29 @@ type index struct {
 	projectRoot string
 	rescan      time.Duration
 
-	mu      sync.Mutex
+	// lock holds one value while a request uses the fields below. Waiting for it can be cancelled.
+	lock    chan struct{}
 	owner   string // folder of the package the files below belong to
 	scanned time.Time
 	files   []indexedFile
-	parsed  map[string]indexedFile // by pathKey
+	scans   int
+	parsed  map[string]indexedFile // every file read, also of other packages; see diskScan.add for the key
 	open    map[string]openFile    // by pathKey
 }
 
 func newIndex(projectRoot string) *index {
-	return &index{projectRoot: projectRoot, rescan: rescanInterval}
+	return &index{projectRoot: projectRoot, rescan: rescanInterval, lock: make(chan struct{}, 1), parsed: map[string]indexedFile{}}
 }
 
 // namesFor returns the files whose names are usable in path: its package, the dependencies that package
 // declares, and std. Open documents replace their file. The file itself is left out: the caller reads it.
 func (x *index) namesFor(ctx context.Context, path string, openTexts map[string]string) []indexedFile {
-	x.mu.Lock()
-	defer x.mu.Unlock()
+	select {
+	case x.lock <- struct{}{}:
+		defer func() { <-x.lock }()
+	case <-ctx.Done():
+		return nil
+	}
 	owner := packageFolder(x.projectRoot, path)
 	if x.scanned.IsZero() || owner != x.owner || time.Since(x.scanned) >= x.rescan {
 		files, ok := x.scanDisk(ctx, owner)
@@ -86,7 +98,7 @@ func (x *index) withOpen(path string, openTexts map[string]string) []indexedFile
 	known := map[string]openFile{}
 	paths := map[string]string{}
 	for file, text := range openTexts {
-		if !isBloodSource(file) || project.EnsureWithin(x.projectRoot, file) != nil {
+		if !isBloodSource(file) || len(text) > maxSourceBytes || project.EnsureWithin(x.projectRoot, file) != nil {
 			continue
 		}
 		key := pathKey(file)
@@ -127,7 +139,8 @@ func (x *index) scanDisk(ctx context.Context, owner string) ([]indexedFile, bool
 		return nil, false
 	}
 	folders, signatures := dependencies(owner, tree)
-	scan := &diskScan{previous: x.parsed, parsed: map[string]indexedFile{}}
+	x.scans++
+	scan := &diskScan{parsed: x.parsed, number: x.scans}
 	scan.folder(ctx, tree.files[pathKey(owner)], fromPackage)
 	for _, folder := range folders {
 		files, inProject := tree.files[pathKey(folder)]
@@ -143,8 +156,7 @@ func (x *index) scanDisk(ctx context.Context, owner string) ([]indexedFile, bool
 	for _, file := range signatures {
 		scan.signatures(file)
 	}
-	// Kept also when cancelled, so the next request continues from here.
-	x.parsed = scan.parsed
+	scan.trim(maxIndexedFiles)
 	return scan.files, ctx.Err() == nil
 }
 
@@ -165,7 +177,7 @@ func dependencies(owner string, tree *sourceTree) (folders []string, files []sig
 			}
 		}
 	}
-	guide := bloodGuideDirectory()
+	guide := guideForProject(cmp.Or(owner, tree.root))
 	if guide == "" {
 		return folders, nil
 	}
@@ -194,8 +206,8 @@ func (t *sourceTree) VisitDirectory(visit project.DirectoryVisit) bool {
 	}
 	owner := t.owners[filepath.Dir(visit.Path)]
 	if slices.Contains(visit.Files, manifestName) {
-		owner = visit.Path
-		if manifest, _, _, err := workspace.ReadTextFile(filepath.Join(visit.Path, manifestName)); err == nil {
+		if manifest, ok := readManifest(filepath.Join(visit.Path, manifestName)); ok {
+			owner = visit.Path
 			if name := bloodPackageName.FindStringSubmatch(manifest); name != nil {
 				t.packages[name[1]] = visit.Path
 			}
@@ -211,11 +223,26 @@ func (t *sourceTree) VisitDirectory(visit project.DirectoryVisit) bool {
 	return true
 }
 
-// diskScan parses the files that changed and takes the others from the previous scan.
+// diskScan parses the files that changed and takes the others from parsed, which it updates in place: what a
+// cancelled scan did not reach stays there.
 type diskScan struct {
-	previous, parsed map[string]indexedFile
-	files            []indexedFile
-	read             int
+	parsed map[string]indexedFile
+	number int
+	files  []indexedFile
+	read   int
+}
+
+// trim forgets the files that were not used for longest, those of this scan excepted.
+func (s *diskScan) trim(limit int) {
+	excess := len(s.parsed) - limit
+	if excess <= 0 {
+		return
+	}
+	old := slices.DeleteFunc(slices.Collect(maps.Keys(s.parsed)), func(key string) bool { return s.parsed[key].scan == s.number })
+	slices.SortFunc(old, func(a, b string) int { return cmp.Compare(s.parsed[a].scan, s.parsed[b].scan) })
+	for _, key := range old[:min(excess, len(old))] {
+		delete(s.parsed, key)
+	}
 }
 
 func (s *diskScan) folder(ctx context.Context, paths []string, from origin) {
@@ -227,14 +254,27 @@ func (s *diskScan) folder(ctx context.Context, paths []string, from origin) {
 			continue
 		}
 		s.read++
-		s.add(path, from, path, func(text string) []definition {
-			items := readSource(text).definitions()
-			if from == fromDependency {
-				return publicOnly(items)
-			}
-			return items
-		})
+		s.source(path, from)
 	}
+}
+
+// source adds a file of a package, unless it is a link: that could lead out of the folder that is indexed.
+func (s *diskScan) source(path string, from origin) {
+	info, err := os.Lstat(path)
+	if err != nil || info.Size() > maxSourceBytes {
+		return
+	}
+	key := path
+	if from == fromDependency {
+		key += "|public" // the same file as another package sees it
+	}
+	s.add(indexedFile{path: path, origin: from}, info, key, func(text string) []definition {
+		items := readSource(text).definitions()
+		if from == fromDependency {
+			return publicOnly(items)
+		}
+		return items
+	})
 }
 
 // signatureFile is std.sig or pkg.sig. packages limits it to the definitions of some packages; nil takes all.
@@ -246,23 +286,29 @@ type signatureFile struct {
 
 func (s *diskScan) signatures(file signatureFile) {
 	key := file.path + "|" + strings.Join(file.packages, "|")
-	s.add(file.path, file.origin, key, func(text string) []definition { return readSignatures(text, file.packages) })
+	info, err := os.Stat(file.path)
+	if err != nil || info.Size() > maxSignatureBytes {
+		return // not installed
+	}
+	s.add(indexedFile{path: file.path, origin: file.origin}, info, key, func(text string) []definition { return readSignatures(text, file.packages) })
 }
 
-func (s *diskScan) add(path string, from origin, cacheKey string, parse func(string) []definition) {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return // deleted meanwhile, or not installed
+func (s *diskScan) add(file indexedFile, info os.FileInfo, cacheKey string, parse func(string) []definition) {
+	if !info.Mode().IsRegular() {
+		return
 	}
 	key := pathKey(cacheKey)
-	file, ok := s.previous[key]
-	if !ok || !file.modTime.Equal(info.ModTime()) || file.size != info.Size() || file.origin != from {
-		text, _, _, err := workspace.ReadTextFile(path)
+	known, ok := s.parsed[key]
+	if ok && known.modTime.Equal(info.ModTime()) && known.size == info.Size() {
+		file = known
+	} else {
+		text, _, _, err := workspace.ReadTextFile(file.path)
 		if err != nil {
-			return // too large, or not text: no names from it
+			return // deleted meanwhile, or not text: no names from it
 		}
-		file = indexedFile{path: path, modTime: info.ModTime(), size: info.Size(), origin: from, definitions: parse(text)}
+		file.modTime, file.size, file.definitions = info.ModTime(), info.Size(), parse(text)
 	}
+	file.scan = s.number
 	s.parsed[key] = file
 	s.files = append(s.files, file)
 }
@@ -279,6 +325,7 @@ func readSignatures(text string, packages []string) []definition {
 		for _, item := range readSource(line).definitions() {
 			root, _, _ := strings.Cut(item.Name, ".")
 			if item.Kind != "impl" && (packages == nil || slices.Contains(packages, root)) {
+				item.NoClone = true // attributes are not shown, and @interior_mut forbids it
 				found = append(found, item)
 			}
 		}
@@ -290,7 +337,9 @@ func readSignatures(text string, packages []string) []definition {
 func publicOnly(items []definition) []definition {
 	items = slices.DeleteFunc(items, func(item definition) bool { return item.Private })
 	for i := range items {
+		known := len(items[i].Members)
 		items[i].Members = slices.DeleteFunc(items[i].Members, func(item member) bool { return item.Private })
+		items[i].NoClone = items[i].NoClone || len(items[i].Members) < known
 	}
 	return items
 }
@@ -302,7 +351,7 @@ func mentionsPackage(line string, packages []string) bool {
 // packageFolder is the nearest folder above path, inside root, with a package.blood; "" when there is none.
 func packageFolder(root, path string) string {
 	for folder := filepath.Dir(path); project.EnsureWithin(root, folder) == nil; folder = filepath.Dir(folder) {
-		if info, err := os.Stat(filepath.Join(folder, manifestName)); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Lstat(filepath.Join(folder, manifestName)); err == nil && info.Mode().IsRegular() {
 			return folder
 		}
 		if project.SamePath(folder, root) {

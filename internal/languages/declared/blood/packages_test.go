@@ -82,6 +82,45 @@ func TestBloodGuideDirectoryOfTheToolchain(t *testing.T) {
 	}
 }
 
+// The official installer for Linux and macOS: blood is a link, and the guide is in share/skill next to it. See
+// publish in tools/install/install.sh.
+func TestBloodGuideDirectoryOfTheOfficialInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Windows installer uses share\\blood\\skill")
+	}
+	hideBlood(t)
+	home := canon(t, t.TempDir())
+	for _, version := range []string{"0.0.24", "0.0.25"} {
+		folder := filepath.Join(home, ".blood", "toolchains", "v"+version)
+		writeProjectFile(t, folder, "blood", "")
+		if err := os.Chmod(filepath.Join(folder, "blood"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeProjectFile(t, folder, "share/skill/std.sig", "fn std.in_"+strings.ReplaceAll(version, ".", "_")+"()\n")
+	}
+	link(t, filepath.Join("toolchains", "v0.0.25"), filepath.Join(home, ".blood", "default"))
+	link(t, filepath.Join("..", "default", "blood"), filepath.Join(home, ".blood", "bin", "blood"))
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", filepath.Join(home, ".blood", "bin"))
+	toolchain := func(version string) string {
+		return filepath.Join(home, ".blood", "toolchains", "v"+version, "share", "skill")
+	}
+	if got := bloodGuideDirectory(); got != toolchain("0.0.25") {
+		t.Errorf("guide = %q", got)
+	}
+	// A project that chooses a version gets the guide of that version, when it is installed.
+	for pin, version := range map[string]string{"0.0.24": "0.0.24", "0.0.25": "0.0.25", "0.0.1": "0.0.25"} {
+		root := t.TempDir()
+		writeProjectFile(t, root, "package.blood", "Package {\n    name: \"app\"\n    toolchain: \""+pin+"\"\n}\n")
+		if got := guideForProject(root); got != toolchain(version) {
+			t.Errorf("pin %s: guide = %q", pin, got)
+		}
+		if items := newIndex(root).namesFor(t.Context(), filepath.Join(root, "main.blood"), nil); len(items) != 1 || items[0].path != filepath.Join(toolchain(version), "std.sig") {
+			t.Errorf("pin %s: files = %+v", pin, items)
+		}
+	}
+}
+
 func TestBloodGuideDirectoryWithoutTheSkillFolder(t *testing.T) {
 	fakeBloodToolchain(t, nil) // the binary is on PATH, but the install tree has no guide folder
 	if got := bloodGuideDirectory(); got != "" {
