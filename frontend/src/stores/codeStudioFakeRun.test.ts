@@ -96,7 +96,7 @@ describe('preparing', () => {
   })
 
   it('proposes a request for an HTTP handler', async () => {
-    setHttp('s', { method: 'GET', path: '/', headers: {}, body: '' })
+    setHttp('s', { method: 'GET', path: '/', headers: {}, body: '' }, false)
     expect(state().phase).toBe('inputs')
     mocks.complete.mockResolvedValue('{"method":"post","path":"/add","headers":{},"body":"{}"}')
     await prepareInputs('s')

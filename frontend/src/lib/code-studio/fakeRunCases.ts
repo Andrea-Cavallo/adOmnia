@@ -33,8 +33,9 @@ export function readCases(functionKey: string): FakeRunCase[] {
   return load().filter(([key]) => key === functionKey).map(([, value]) => value)
 }
 
-export function saveCase(functionKey: string, value: FakeRunCase): void {
-  writeStoredList<Entry>(FAKE_RUN_CASES_KEY, [...without(functionKey, value.id), [functionKey, value]], MAX_CASES)
+/** true solo se il caso è davvero salvato. */
+export function saveCase(functionKey: string, value: FakeRunCase): boolean {
+  return writeStoredList<Entry>(FAKE_RUN_CASES_KEY, [...without(functionKey, value.id), [functionKey, value]], MAX_CASES)
 }
 
 export function removeCase(functionKey: string, id: string): void {

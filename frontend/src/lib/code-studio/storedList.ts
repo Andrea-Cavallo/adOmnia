@@ -10,7 +10,13 @@ export function readStoredList<T>(key: string, isItem: (item: unknown) => item i
   }
 }
 
-/** Salva al massimo `max` elementi, i più nuovi. */
-export function writeStoredList<T>(key: string, items: T[], max: number): void {
-  safeSetItem(key, JSON.stringify(items.slice(-max)))
+/** Salva al massimo `max` elementi, i più nuovi; false se lo storage non li ha presi, per esempio perché è pieno. */
+export function writeStoredList<T>(key: string, items: T[], max: number): boolean {
+  const text = JSON.stringify(items.slice(-max))
+  safeSetItem(key, text)
+  try {
+    return localStorage.getItem(key) === text
+  } catch {
+    return false
+  }
 }

@@ -92,6 +92,57 @@ describe('secrets across requests', () => {
   })
 })
 
+describe('preparedFrom', () => {
+  const http = { method: 'GET', path: '/', headers: {}, body: '' }
+  const inputs = JSON.stringify({ inputs: [{ name: 'a', type: 'int', value: '1' }, { name: 'b', type: 'int', value: '2' }] })
+  const prepare = async () => {
+    setDescription('s', 'one and two')
+    mocks.complete.mockResolvedValueOnce(inputs)
+    await prepareInputs('s')
+  }
+
+  it('is the description the AI used, and stays through edits, runs and failures', async () => {
+    expect(state().preparedFrom).toBeNull()
+    await prepare()
+    expect(state()).toMatchObject({ phase: 'ready', preparedFrom: 'one and two' })
+    setDescription('s', 'three')
+    setInputs('s', state().inputs)
+    await run('s')
+    expect(state()).toMatchObject({ phase: 'done', description: 'three', preparedFrom: 'one and two' })
+    mocks.complete.mockResolvedValueOnce('Sure!')
+    await prepareInputs('s')
+    expect(state()).toMatchObject({ phase: 'error', preparedFrom: 'one and two' })
+  })
+
+  it('is forgotten when the function was edited', async () => {
+    await prepare()
+    open()
+    expect(state().preparedFrom).toBe('one and two')
+    open({ ...target, body: BODY.replace('+', '-') })
+    expect(state()).toMatchObject({ description: 'one and two', preparedFrom: null })
+  })
+
+  it('is forgotten between parameters and a request, not when a request is edited', async () => {
+    await prepare()
+    setHttp('s', http)
+    expect(state().preparedFrom).toBeNull()
+    mocks.complete.mockResolvedValueOnce('{"method":"GET","path":"/x"}')
+    await prepareInputs('s')
+    setHttp('s', { ...http, path: '/y' })
+    expect(state().preparedFrom).toBe('one and two')
+    setHttp('s', null)
+    expect(state().preparedFrom).toBeNull()
+  })
+
+  it('makes Run the next action after a saved request, Prepare after an empty one', () => {
+    setHttp('s', http)
+    expect(state().phase).toBe('ready')
+    setHttp('s', null)
+    setHttp('s', http, false)
+    expect(state().phase).toBe('inputs')
+  })
+})
+
 describe('edits', () => {
   it('is no longer stale after an undo while the other file is closed', async () => {
     await runWithCall()

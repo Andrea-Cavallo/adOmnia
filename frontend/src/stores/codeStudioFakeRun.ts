@@ -22,6 +22,8 @@ interface FakeRunSetup {
   http: HttpInput | null
   /** Gli input sono stati proposti o scritti, oppure non ce ne sono. */
   prepared: boolean
+  /** La descrizione da cui l'AI ha proposto gli input; null se non li ha proposti lei. Diversa da description: gli input sono di prima. */
+  preparedFrom: string | null
   /** Segreti che l'AI ha rimandato e che ora si leggono in chiaro negli input o nel risultato: solo in memoria. */
   secrets: string[]
 }
@@ -45,8 +47,8 @@ const runOf = (sessionId: string): FakeRunState | undefined => useFakeRunStore.g
 const put = (state: FakeRunState): void => useFakeRunStore.setState(({ runs }) => ({ runs: { ...runs, [state.sessionId]: state } }))
 const isBusy = (state: FakeRunState) => state.phase === 'preparing' || state.phase === 'running'
 
-function setupOf({ sessionId, documentId, relativePath, language, target, functionKey: key, description, inputs, http, prepared, secrets }: FakeRunState): FakeRunSetup {
-  return { sessionId, documentId, relativePath, language, target, functionKey: key, description, inputs, http, prepared, secrets }
+function setupOf({ sessionId, documentId, relativePath, language, target, functionKey: key, description, inputs, http, prepared, preparedFrom, secrets }: FakeRunState): FakeRunSetup {
+  return { sessionId, documentId, relativePath, language, target, functionKey: key, description, inputs, http, prepared, preparedFrom, secrets }
 }
 
 const atRest = (setup: FakeRunSetup): FakeRunState => ({ ...setup, ...NO_RESULT, phase: setup.prepared ? 'ready' : 'inputs' })
@@ -75,7 +77,7 @@ function flushTyping(sessionId: string): void {
 function retarget(setup: FakeRunSetup, target: ScopedExplainTarget): FakeRunSetup {
   const fields = signatureInputs(target, setup.language)
   if (sameSignature(fields, signatureInputs(setup.target, setup.language))) return { ...setup, target }
-  return { ...setup, target, inputs: keepValues(fields ?? [FREE_INPUT], setup.inputs), prepared: setup.http ? setup.prepared : fields?.length === 0 }
+  return { ...setup, target, inputs: keepValues(fields ?? [FREE_INPUT], setup.inputs), prepared: setup.http ? setup.prepared : fields?.length === 0, preparedFrom: setup.http ? setup.preparedFrom : null }
 }
 
 /** Prepara la simulazione della funzione. Riaprirla sulla stessa, non modificata, lascia tutto com'è. */
@@ -91,14 +93,14 @@ export function openFakeRun(sessionId: string, documentId: string, relativePath:
       return
     }
     stop(previous)
-    put(atRest(retarget({ ...setupOf(previous), documentId }, target)))
+    put(atRest({ ...retarget({ ...setupOf(previous), documentId }, target), preparedFrom: null }))
     return
   }
   stop(previous)
   const fields = signatureInputs(target, language)
   put(atRest({
     sessionId, documentId, relativePath, language, target, functionKey: key,
-    description: '', inputs: fields ?? [FREE_INPUT], http: null, prepared: fields?.length === 0, secrets: [],
+    description: '', inputs: fields ?? [FREE_INPUT], http: null, prepared: fields?.length === 0, preparedFrom: null, secrets: [],
   }))
 }
 
@@ -118,9 +120,13 @@ export function setInputs(sessionId: string, inputs: FakeRunInput[]): void {
   edit(sessionId, () => ({ inputs, prepared: true }))
 }
 
-/** Passa a una richiesta HTTP, o con null torna ai parametri. La prima richiesta è da compilare, le successive sono modifiche. */
-export function setHttp(sessionId: string, http: HttpInput | null): void {
-  edit(sessionId, (state) => ({ http, prepared: http ? state.http !== null : state.inputs.length === 0 }))
+/** Passa a una richiesta HTTP, o con null torna ai parametri. prepared è false per una richiesta vuota, ancora da proporre. */
+export function setHttp(sessionId: string, http: HttpInput | null, prepared = true): void {
+  edit(sessionId, (state) => ({
+    http,
+    prepared: http ? prepared : state.inputs.length === 0,
+    preparedFrom: (http === null) === (state.http === null) ? state.preparedFrom : null,
+  }))
 }
 
 type Engine = typeof import('@/components/code-studio/fakeRunEngine')
@@ -154,7 +160,7 @@ export function prepareInputs(sessionId: string): Promise<void> {
     return (now) => {
       // In una richiesta HTTP i parametri restano da parte, ma seguono la firma.
       const current = retarget(now, target)
-      return atRest({ ...current, inputs: http ? current.inputs : inputs, http, secrets, prepared: true })
+      return atRest({ ...current, inputs: http ? current.inputs : inputs, http, secrets, prepared: true, preparedFrom: now.description })
     }
   })
 }

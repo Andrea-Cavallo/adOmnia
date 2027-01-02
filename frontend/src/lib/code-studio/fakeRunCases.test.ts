@@ -72,6 +72,13 @@ describe('fake run cases', () => {
     expect(readCases('f').map((c) => c.id)).toEqual(['ok'])
   })
 
+  it('says whether the case was really stored', () => {
+    expect(saveCase('f', value('1'))).toBe(true)
+    vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: () => { throw new Error('full') } })
+    expect(saveCase('f', value('1', 'renamed'))).toBe(false)
+    expect(readCases('f')).toEqual([value('1')])
+  })
+
   it('does not throw when storage is unavailable', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('full') } })
     expect(() => saveCase('f', value('1'))).not.toThrow()
