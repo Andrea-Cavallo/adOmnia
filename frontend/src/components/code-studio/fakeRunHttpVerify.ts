@@ -15,8 +15,9 @@ import { useEnvironmentsStore } from '@/stores/environments'
 import { useTabsStore } from '@/stores/tabs'
 import { compareResponse } from './fakeRunHttp'
 import { asConfirmed, requestFor, resolvedRequest, sendProblem, urlOnService, type ResolvedRequest } from './fakeRunHttpRequest'
-import { checkCode, checkLocal, checkRestarted, serviceOf } from './fakeRunHttpTarget'
-import { chosenRoute, currentRoutes, otherHandler, routeLabel, routeServing } from './fakeRunRoutes'
+import { checkCode, checkLocal, checkSaved, checkStarted, serviceOf } from './fakeRunHttpTarget'
+import { otherHandler } from './fakeRunPrograms'
+import { chosenRoute, currentRoutes, routeLabel, routeServing } from './fakeRunRoutes'
 import { currentVerification, flushTyping, isOutsideProject, messageOf, setVerification, stopVerification, watchDisk, type DoneRun, type FakeRunVerification } from './fakeRunVerify'
 
 /** Ciò che si conferma: la richiesta che parte, con le variabili già risolte. */
@@ -43,18 +44,19 @@ function planOf(run: DoneRun): HttpPlan {
   const { sent, secrets, usesVariables } = resolvedRequest(http, liveVars(useEnvironmentsStore.getState().getResolvedVars()))
   const problem = sendProblem(sent)
   if (problem) throw new Error(problem)
+  checkSaved(sessionId)
   const routes = currentRoutes(run)
-  const other = otherHandler(run, routes, sent)
+  const other = otherHandler(sessionId, routes, sent)
   const named = other && `${other.handler.name} (${routeLabel(other.handler.route)})`
   if (other?.certain) throw new Error(`Another function receives this request: ${named}. Change the path with Edit input.`)
   const route = chosenRoute(routes, sent)
   if (!route) throw new Error(routes.length > 1 ? 'No route of this function receives this request. Choose the route with Edit input.' : 'This function is no longer the handler of a known route.')
-  const { service, unsure } = serviceOf(sessionId, route)
+  const { service, doubt } = serviceOf(sessionId, route)
   checkCode(sessionId, service)
   const base = service?.kind === 'debug' ? baseUrlFor(service) || null : null
   if (base) urlOnService(base, sent.path)
   const warnings = [
-    unsure && `Several services of this project are running, and adOmnia cannot tell which one serves this route. It uses ${service?.service}.`,
+    doubt,
     named && `${named} can receive this request too: adOmnia cannot tell which one answers.`,
     !routeServing([route], sent) && `This request does not look like ${routeLabel(route)}: another handler may answer.`,
   ].filter((warning) => typeof warning === 'string')
@@ -164,7 +166,7 @@ export async function confirmHttpVerification(sessionId: string): Promise<void> 
     checkCode(sessionId, found)
     const debugged = await ensureDebugSession(found, found?.service ?? null, (message) => update({ message }), sessionId, signal)
     if (!active()) return
-    checkRestarted(plan.service, debugged)
+    checkStarted(sessionId, plan.route, plan.service, debugged)
     update({ liveSessionId: debugged.id, message: `Waiting for ${debugged.service}…` })
     const service = await waitForService(debugged)
     if (!active()) return

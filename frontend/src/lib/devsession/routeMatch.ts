@@ -23,7 +23,8 @@ export function routeMatches(pattern: string, pathname: string): boolean {
   return want.length === got.length
 }
 
-const literalSegments = (pattern: string) => pattern.split('/').filter((s) => s && !s.startsWith('{')).length
+/** How precise a pattern is: parameters and `*` do not count. */
+export const literalSegments = (pattern: string) => pattern.split('/').filter((s) => s && s !== '*' && !s.startsWith('{')).length
 
 /** Path of a resolved request URL, or null when it cannot be parsed. */
 export function requestPath(resolvedUrl: string): string | null {

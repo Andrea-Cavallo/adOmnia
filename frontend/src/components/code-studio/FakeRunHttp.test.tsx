@@ -145,6 +145,7 @@ describe('Fake Run of an HTTP handler', () => {
       expect(dialog.textContent).toContain('Send DELETE /orders/7 for real?')
       expect(dialog.textContent).toContain('Service: shop (cmd/api)')
       expect(dialog.textContent).toContain('Look here.')
+      expect(dialog.textContent).toContain('adOmnia adds the headers X-AdOmnia-Request-ID and traceparent')
       expect(mocks.confirm).not.toHaveBeenCalled()
       await act(async () => button('Send')!.click())
       expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith('s')

@@ -326,6 +326,21 @@ describe('verify an HTTP handler', () => {
     })
   })
 
+  it('with an unsaved edit inside the handler asks to save it, and does not take the handler for another one', async () => {
+    const edited = BODY.replace('{', '{ // new')
+    setDocuments(document({ buffer: edited, dirty: true }))
+    openFakeRun('s', 'd', 'orders.go', 'go', { ...target, body: edited })
+    showDone()
+    await previewHttpVerification('s')
+    expect(state()).toMatchObject({ phase: 'refused', reason: 'Save orders.go first: the service runs the saved code.' })
+  })
+
+  it('does not name another handler when the function has no route any more', async () => {
+    setRoutes({ ...route('POST', '/orders/{id}'), attrs: { ...route('POST', '/orders/{id}').attrs, declFile: 'moved.go' } })
+    await previewHttpVerification('s')
+    expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('no longer the handler') })
+  })
+
   describe('another handler of the project', () => {
     const other = { ...route('POST', '/orders/export'), attrs: { method: 'POST', path: '/orders/export', declFile: 'export.go', declLine: '9', declName: 'exportOrders' } }
 
@@ -346,6 +361,29 @@ describe('verify an HTTP handler', () => {
       expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('exportOrders') })
     })
 
+    const at = (method: string, path: string, declFile: string) => ({ ...other, id: `${method} ${path} ${declFile}`, attrs: { ...other.attrs, method, path, declFile } })
+    const main = (dir: string) => ({ id: dir, kind: 'service', label: dir, sources: [], attrs: { dir } })
+    it.each([
+      ['ANY against an exact method', [{ ...route('ANY', '/orders/{id}') }, at('POST', '/orders/{key}', 'export.go')]],
+      ['another service', [main('a'), main('b'), { ...route('POST', '/orders/{id}'), sources: [{ file: 'a/main.go', line: 1 }] }, at('POST', '/orders/export', 'b/export.go')]],
+      ['a service that is not known', [main('a'), main('b'), route('POST', '/orders/{id}'), at('POST', '/orders/export', 'export.go')]],
+    ])('is only a warning when it is not certain: %s', async (_, entities) => {
+      setRoutes(...entities)
+      showDone({ path: '/orders/export' })
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [expect.stringContaining('exportOrders')] } })
+    })
+
+    it('is refused in the same service, and a less precise one is not even named', async () => {
+      setRoutes(main('cmd/api'), route('POST', '/orders/{id}'), at('ANY', '/orders/export', 'internal/export.go'), at('POST', '/orders/*', 'all.go'))
+      showDone({ path: '/orders/export' })
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('ANY /orders/export') })
+      setRoutes(route('POST', '/orders/{id}'), at('POST', '/{rest...}', 'all.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { warnings: [] } })
+    })
+
     it('with the same route gives a warning: adOmnia cannot tell which one answers', async () => {
       setRoutes(route('POST', '/orders/{id}'), { ...other, attrs: { ...other.attrs, path: '/orders/{key}' } })
       await previewHttpVerification('s')
@@ -363,6 +401,60 @@ describe('verify an HTTP handler', () => {
       setRoutes(owned('cmd/api/main.go'))
       await previewHttpVerification('s')
       expect(state()).toMatchObject({ phase: 'confirm-http', plan: { base: 'http://localhost:8081', service: { id: 'api' }, warnings: [] } })
+    })
+
+    it('waits for the port of the owner instead of using another one that listens', async () => {
+      const silent = { ...api, port: undefined }
+      setService(silent, worker)
+      setRoutes(owned('cmd/api/main.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { base: null, service: { id: 'api' }, warnings: [] } })
+      mocks.execute.mockResolvedValue({ response: answer() })
+      mocks.wait.mockImplementationOnce(async () => { setService(api, worker); return api })
+      await confirmHttpVerification('s')
+      expect(mocks.execute.mock.calls[0][0].url).toMatch(/^http:\/\/localhost:8081\//)
+    })
+
+    it('does not use the only one running when the route is in another', async () => {
+      setService(worker)
+      setRoutes(owned('cmd/api/main.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringMatching(/cmd\/worker.*cmd\/api/) })
+      setService()
+      await previewHttpVerification('s')
+      mocks.ensure.mockResolvedValueOnce(worker)
+      await confirmHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringMatching(/cmd\/worker.*cmd\/api/) })
+      expect(mocks.execute).not.toHaveBeenCalled()
+    })
+
+    it('with a route in shared code says it cannot tell, unless the project has one program', async () => {
+      const main = { id: 'go:cmd/api', kind: 'service', label: 'api', sources: [], attrs: { dir: 'cmd/api' } }
+      setService(api)
+      setRoutes(owned('internal/http/routes.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { service: { id: 'api' }, warnings: [expect.stringContaining('cannot tell')] } })
+      declineVerification('s')
+      setRoutes(owned('internal/http/routes.go'), main)
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { warnings: [] } })
+    })
+
+    it('does not take the name of a debug session for a folder', async () => {
+      for (const title of ['shop', 'src/server.js', 'Debug OrderApp']) {
+        setService(service({ title }))
+        setRoutes(owned('cmd/api/main.go'))
+        await previewHttpVerification('s')
+        expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [] } })
+        declineVerification('s')
+      }
+    })
+
+    it('recognises a module folder that the debugger does not name, and ignores the debug of a test', async () => {
+      setService(api, service({ id: 'test', title: 'TestOrders', port: undefined, startedAt: '2027-01-02T12:00:00Z' }))
+      setRoutes(owned('backend/cmd/api/main.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { service: { id: 'api' }, warnings: [] } })
     })
 
     it('reads the folder of a plain run too', async () => {
