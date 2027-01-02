@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, FileCode2, Loader2, PenLine } from 'lucide-react'
 import { requestPrepareRename, requestRename, type GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
-import { changedLines, selectHunks, selectableHunks } from './codeStudioChangePreview'
+import { changedLines, lineEndingChange, selectHunks, selectableHunks } from './codeStudioChangePreview'
 import { applyCodeStudioWorkspaceChange } from './codeStudioWorkspaceEdits'
 import { CodeStudioAlert, CodeStudioButton, CodeStudioModal } from './CodeStudioModal'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
@@ -109,6 +109,7 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
     return () => window.clearTimeout(timer)
   }, [])
   const file = change.files[selected]
+  const endings = writesFiles && file ? lineEndingChange(file) : null
   const totalEdits = change.files.reduce((total, item) => total + item.edits.length, 0)
   const chosenFiles = change.files.flatMap((item) => {
     if (skippedFiles.has(item.uri)) return []
@@ -150,7 +151,7 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
       icon={FileCode2}
       title={change.label || 'Refactoring preview'}
       subtitle={`${totalEdits} change${totalEdits === 1 ? '' : 's'} in ${change.files.length} file${change.files.length === 1 ? '' : 's'}`}
-      footerStart={writesFiles ? 'Every change is written to the saved files. Local History keeps the previous versions.' : change.files.some((item) => item.renamedTo) ? 'Renamed files are moved on disk now; the text changes stay unsaved: use Save All to finish.' : change.files.some((item) => item.created) ? 'New files are created on disk; the others are updated in the editor, unsaved.' : 'Files are updated in the editor as unsaved changes: review, then Save All.'}
+      footerStart={writesFiles ? 'Every change is written to the saved files. Local History keeps the previous versions when it can.' : change.files.some((item) => item.renamedTo) ? 'Renamed files are moved on disk now; the text changes stay unsaved: use Save All to finish.' : change.files.some((item) => item.created) ? 'New files are created on disk; the others are updated in the editor, unsaved.' : 'Files are updated in the editor as unsaved changes: review, then Save All.'}
       footer={<>
         <CodeStudioButton variant="ghost" onClick={close}>Cancel</CodeStudioButton>
         <button ref={applyRef} type="button" disabled={applying || chosenFiles.length === 0} onClick={() => void apply({ ...change, files: chosenFiles })} className="gs-btn gs-btn-primary">{applying && <Loader2 size={14} className="animate-spin" />} {partialSelection ? `Apply selected (${chosenFiles.length} file${chosenFiles.length === 1 ? '' : 's'})` : writesFiles ? 'Fix files' : 'Apply changes'}</button>
@@ -170,6 +171,7 @@ function ChangePreviewForm({ change }: { change: PendingChange }) {
           ))}
         </div>
         <div className="gs-mono min-w-0 flex-1 overflow-auto bg-surface-0 p-3 text-[11.5px] leading-5">
+          {endings && <p className="gs-hint mb-2">{endings}</p>}
           {file && withContentKeys(changedLines(file), (row) => `${row.kind}-${row.line}`).map(({ key, item: { line, text, hunkStart, kind, hunk } }, index, rows) => {
             const hunkSkipped = skippedFiles.has(file.uri) || (skippedHunks[file.uri]?.has(hunk) ?? false)
             const selectable = !writesFiles && selectableHunks(file) > 1

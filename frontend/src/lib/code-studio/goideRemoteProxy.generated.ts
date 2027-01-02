@@ -109,6 +109,7 @@ export const DetectSonarScanner: typeof Local.DetectSonarScanner = (...args) => 
 export const DetectToolchain: typeof Local.DetectToolchain = (...args) => routeGoIDE('DetectToolchain', Local.DetectToolchain, args)
 export const DetectWebProject: typeof Local.DetectWebProject = (...args) => routeGoIDE('DetectWebProject', Local.DetectWebProject, args)
 export const DiagramWorkspace: typeof Local.DiagramWorkspace = (...args) => routeGoIDE('DiagramWorkspace', Local.DiagramWorkspace, args)
+export const DiscardLanguageLintFix: typeof Local.DiscardLanguageLintFix = (...args) => routeGoIDE('DiscardLanguageLintFix', Local.DiscardLanguageLintFix, args)
 export const DismissInterruptedProcess: typeof Local.DismissInterruptedProcess = (...args) => routeGoIDE('DismissInterruptedProcess', Local.DismissInterruptedProcess, args)
 export const DismissPreviews: typeof Local.DismissPreviews = (...args) => routeGoIDE('DismissPreviews', Local.DismissPreviews, args)
 export const DocumentHighlights: typeof Local.DocumentHighlights = (...args) => routeGoIDE('DocumentHighlights', Local.DocumentHighlights, args)

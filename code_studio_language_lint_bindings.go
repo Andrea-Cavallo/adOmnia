@@ -19,6 +19,11 @@ func (g *GoIDE) PreviewLanguageLintFix(ctx context.Context, sessionID, language 
 }
 
 // ApplyLanguageLintFix writes the fixes of a preview after confirmation, and returns the changed files.
-func (g *GoIDE) ApplyLanguageLintFix(sessionID, language, previewID string, confirmed bool) ([]string, error) {
+func (g *GoIDE) ApplyLanguageLintFix(sessionID, language, previewID string, confirmed bool) (codestudio.LanguageLintFixed, error) {
 	return g.service.ApplyLanguageLintFix(sessionID, language, previewID, confirmed)
+}
+
+// DiscardLanguageLintFix drops a preview the user closed without applying it.
+func (g *GoIDE) DiscardLanguageLintFix(sessionID, language, previewID string) {
+	g.service.DiscardLanguageLintFix(sessionID, language, previewID)
 }

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
-  lint: vi.fn(), preview: vi.fn(), apply: vi.fn(), toast: vi.fn(), filesChanged: vi.fn(),
+  lint: vi.fn(), preview: vi.fn(), apply: vi.fn(), discard: vi.fn(async () => undefined), toast: vi.fn(), filesChanged: vi.fn(),
   documents: [] as unknown[], sessions: [{ id: 's1' }] as Array<{ id: string }>, listeners: new Set<(state: unknown) => void>(),
 }))
 vi.mock('@/lib/code-studio-lsp-api', async (original) => ({
   ...await original<typeof import('@/lib/code-studio-lsp-api')>(),
-  lintLanguageProject: api.lint, previewLanguageLintFix: api.preview, applyLanguageLintFix: api.apply,
+  lintLanguageProject: api.lint, previewLanguageLintFix: api.preview, applyLanguageLintFix: api.apply, discardLanguageLintFix: api.discard,
 }))
 vi.mock('@/stores/codeStudioToast', () => ({ studioToast: api.toast }))
 vi.mock('@/stores/codeStudio', () => {
@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   api.documents = []
   api.sessions = [{ id: 's1' }]
-  useCodeStudioLspStore.setState({ lint: {}, diagnostics: {}, pendingChange: null, pendingChangeApply: null, toolWindow: 'run' })
+  useCodeStudioLspStore.setState({ lint: {}, diagnostics: {}, pendingChange: null, pendingChangeApply: null, toolWindow: 'run', pendingChangeOnCancel: null, message: null })
   useLanguageLintStore.setState({ status: {} })
 })
 
@@ -125,12 +125,48 @@ describe('previewLintFix', () => {
     expect(pendingChangeApply?.change).toBe(pendingChange)
     expect(api.apply).not.toHaveBeenCalled()
 
-    api.apply.mockResolvedValueOnce(['a.blood'])
+    api.apply.mockResolvedValueOnce({ files: ['a.blood'], withoutHistory: [] })
     api.lint.mockReturnValueOnce(request(Promise.resolve(found())))
     await pendingChangeApply!.apply()
     expect(api.apply).toHaveBeenCalledWith('s1', 'blood', 'fix-1')
     expect(api.filesChanged).toHaveBeenCalledWith('s1', { changes: [{ path: '/a.blood', relativePath: 'a.blood', kind: 2 }], overflow: false, limited: false })
     expect(api.lint).toHaveBeenCalledOnce()
+  })
+
+  it('never replaces an open preview, and frees its own', async () => {
+    const other = { label: 'Rename', files: [] }
+    useCodeStudioLspStore.setState({ pendingChange: other })
+    await previewLintFix('s1', 'blood')
+    expect(api.preview).not.toHaveBeenCalled()
+    expect(status()?.error).toContain('Apply or close the open preview first')
+
+    useCodeStudioLspStore.setState({ pendingChange: null })
+    const slow = pending<typeof fix>()
+    api.preview.mockReturnValueOnce(slow.request)
+    const run = previewLintFix('s1', 'blood')
+    const onCancel = vi.fn()
+    useCodeStudioLspStore.setState({ pendingChange: other, pendingChangeOnCancel: onCancel })
+    slow.resolve(fix)
+    await run
+    expect(useCodeStudioLspStore.getState()).toMatchObject({ pendingChange: other, pendingChangeOnCancel: onCancel, pendingChangeApply: null })
+    expect(api.discard).toHaveBeenCalledWith('s1', 'blood', 'fix-1')
+  })
+
+  it('frees the preview when it is closed', async () => {
+    api.preview.mockReturnValueOnce(request(Promise.resolve(fix)))
+    await previewLintFix('s1', 'blood')
+    expect(api.discard).not.toHaveBeenCalled()
+    useCodeStudioLspStore.getState().pendingChangeOnCancel?.()
+    expect(api.discard).toHaveBeenCalledWith('s1', 'blood', 'fix-1')
+  })
+
+  it('says which files Local History could not keep', async () => {
+    api.preview.mockReturnValueOnce(request(Promise.resolve(fix)))
+    await previewLintFix('s1', 'blood')
+    api.apply.mockResolvedValueOnce({ files: ['a.blood'], withoutHistory: ['a.blood'] })
+    api.lint.mockReturnValueOnce(request(Promise.resolve(found())))
+    await useCodeStudioLspStore.getState().pendingChangeApply!.apply()
+    expect(useCodeStudioLspStore.getState().message).toBe('The fixes are written, but Local History does not have the previous version of a.blood.')
   })
 
   it('waits for unsaved files, before the preview and before writing', async () => {

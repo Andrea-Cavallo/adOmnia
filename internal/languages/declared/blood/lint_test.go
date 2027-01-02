@@ -159,6 +159,17 @@ func TestLintRootsRunsAWorkspaceOnce(t *testing.T) {
 	}
 }
 
+func TestAMemberFolderIsNeverReadAsAFlag(t *testing.T) {
+	root := lintProject(t)
+	writeProjectFile(t, root, workspaceManifest, "Workspace { members: [\"-tools\"] }\n")
+	writeProjectFile(t, root, "-tools/package.blood", lintManifest)
+	fakeBlood(t, "")
+	scope, err := newLintScope(filepath.Join(root, "-tools"))
+	if err != nil || scope.operand != "./-tools/" {
+		t.Fatalf("scope = %+v, %v", scope, err)
+	}
+}
+
 func TestPreviewFixNeverWritesTheProject(t *testing.T) {
 	root := lintProject(t)
 	temporary := t.TempDir()

@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
@@ -20,6 +22,9 @@ const (
 	// maxCopyBytes bounds the private copy of a project.
 	maxCopyBytes = 200 << 20
 	gitDirectory = ".git"
+	copyPrefix   = "adomnia-lint-"
+	// staleCopyAge is far above any run: an older copy was left by a crash.
+	staleCopyAge = 24 * time.Hour
 )
 
 // SkipDirectory says which directories the copy leaves out, by parent folder and name: build output and
@@ -35,12 +40,16 @@ type copyRules struct {
 type projectCopy struct {
 	root, directory string
 	files           map[string][sha256.Size]byte
+	links           map[string]bool
 }
 
 // Preview runs fix in a private copy of the project in root and returns the files it changed, ordered by
 // path, with the content they were copied with. The project is never written, and the copy is removed at the end.
-func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error) (files []FixedFile, err error) {
-	directory, err := os.MkdirTemp("", "adomnia-lint-") // only this user can open it
+// A fix that creates files is refused, except for those in skipped directories and those named in mayCreate,
+// such as a lock file, which are left out.
+func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error, mayCreate ...string) (files []FixedFile, err error) {
+	removeStaleCopies()
+	directory, err := os.MkdirTemp("", copyPrefix+"*") // only this user can open it
 	if err != nil {
 		return nil, fmt.Errorf("could not create a private folder for the preview: %w", err)
 	}
@@ -56,7 +65,26 @@ func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx 
 	if err := fix(ctx, directory); err != nil {
 		return nil, err
 	}
+	if err := copied.refuseCreated(skip, mayCreate); err != nil {
+		return nil, err
+	}
 	return copied.changes()
+}
+
+// removeStaleCopies is best effort: a copy that stays takes space, and the next preview tries again.
+func removeStaleCopies() {
+	entries, err := os.ReadDir(os.TempDir())
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), copyPrefix) {
+			continue
+		}
+		if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > staleCopyAge {
+			_ = os.RemoveAll(filepath.Join(os.TempDir(), entry.Name()))
+		}
+	}
 }
 
 // copyTree copies the regular files of root, and the links that stay inside it.
@@ -65,7 +93,7 @@ func copyTree(ctx context.Context, root, directory string, rules copyRules) (pro
 	if err != nil {
 		return projectCopy{}, fmt.Errorf("could not read the project: %w", err)
 	}
-	copied := projectCopy{root: root, directory: directory, files: map[string][sha256.Size]byte{}}
+	copied := projectCopy{root: root, directory: directory, files: map[string][sha256.Size]byte{}, links: map[string]bool{}}
 	size := int64(0)
 	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
 		if err := errors.Join(walkError, ctx.Err()); err != nil {
@@ -85,7 +113,8 @@ func copyTree(ctx context.Context, root, directory string, rules copyRules) (pro
 			}
 			return os.Mkdir(target, 0o700)
 		case entry.Type()&fs.ModeSymlink != 0:
-			return copyLink(root, path, target)
+			copied.links[relative], err = copyLink(root, path, target)
+			return err
 		case !entry.Type().IsRegular():
 			return nil
 		}
@@ -122,19 +151,42 @@ func copyFile(source, target string, mode fs.FileMode) (digest [sha256.Size]byte
 
 // copyLink makes the same link inside the copy. A link that leaves the project, or is broken, is left out:
 // in the copy it would reach files of the user.
-func copyLink(root, source, target string) error {
+func copyLink(root, source, target string) (made bool, err error) {
 	destination, err := filepath.EvalSymlinks(source)
 	if err != nil || project.EnsureWithin(root, destination) != nil {
-		return nil //nolint:nilerr // the tool sees a missing file, as for any broken link
+		return false, nil //nolint:nilerr // the tool sees a missing file, as for any broken link
 	}
 	relative, err := filepath.Rel(filepath.Dir(source), destination)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return os.Symlink(relative, target)
+	return true, os.Symlink(relative, target)
 }
 
-// changes compares the copy with what was copied. New files are output of the tool and are left out.
+// refuseCreated fails when the fixes made a file that the preview could not show.
+func (c projectCopy) refuseCreated(skip SkipDirectory, mayCreate []string) error {
+	return filepath.WalkDir(c.directory, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return fmt.Errorf("could not read the fixed files: %w", err)
+		}
+		relative, err := filepath.Rel(c.directory, path)
+		if err != nil || relative == "." {
+			return err
+		}
+		if entry.IsDir() {
+			if entry.Name() == gitDirectory || skip(filepath.Dir(path), entry.Name()) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if _, copied := c.files[relative]; copied || c.links[relative] || slices.Contains(mayCreate, entry.Name()) {
+			return nil
+		}
+		return fmt.Errorf("the fixes create %s: apply them outside the editor", filepath.ToSlash(relative))
+	})
+}
+
+// changes compares the copy with what was copied.
 func (c projectCopy) changes() ([]FixedFile, error) {
 	changes := []FixedFile{}
 	for _, relative := range slices.Sorted(maps.Keys(c.files)) {

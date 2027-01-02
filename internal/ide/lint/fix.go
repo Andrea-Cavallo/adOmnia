@@ -25,14 +25,28 @@ type writeFile func(path string, data []byte, mode os.FileMode) error
 // files already written get their content back.
 func (f Fix) Apply() error { return f.apply(fileio.AtomicWriteFile) }
 
-func (f Fix) apply(write writeFile) error {
+// Check fails when a file no longer has the previewed content. Apply repeats it.
+func (f Fix) Check() error {
+	_, err := f.modes()
+	return err
+}
+
+func (f Fix) modes() ([]os.FileMode, error) {
 	modes := make([]os.FileMode, len(f.Files))
 	for index, file := range f.Files {
 		mode, err := file.check()
 		if err != nil {
-			return fmt.Errorf("%s: %w", filepath.Base(file.Path), err)
+			return nil, fmt.Errorf("%s: %w", filepath.Base(file.Path), err)
 		}
 		modes[index] = mode
+	}
+	return modes, nil
+}
+
+func (f Fix) apply(write writeFile) error {
+	modes, err := f.modes()
+	if err != nil {
+		return err
 	}
 	for index, file := range f.Files {
 		if err := write(file.Path, []byte(file.Fixed), modes[index]); err != nil {

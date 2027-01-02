@@ -94,6 +94,9 @@ func newLintScope(directory string) (lintScope, error) {
 	}
 	if member := project.RelativeWithin(scope.root, directory); member != "" && member != "." {
 		scope.operand = member + "/"
+		if strings.HasPrefix(member, "-") {
+			scope.operand = "./" + scope.operand // or Blood would read a flag
+		}
 	}
 	return scope, nil
 }

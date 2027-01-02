@@ -117,6 +117,7 @@ export {
     LanguageLibraries,
     LanguageLibrary,
     LanguageLintFix,
+    LanguageLintFixed,
     LanguageLintResult,
     LanguageServerInfo,
     LanguageServerSettings,
