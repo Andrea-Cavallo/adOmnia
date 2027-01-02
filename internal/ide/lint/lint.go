@@ -1,0 +1,41 @@
+// Package lint is what every project linter shares: the findings, running the command, trying its fixes on
+// a private copy of the project, and writing the confirmed ones. An adapter only adds its command and the
+// parser of its output.
+package lint
+
+import "context"
+
+// Severities follow the Language Server Protocol, which the Problems panel uses.
+const (
+	SeverityError = iota + 1
+	SeverityWarning
+	SeverityInformation
+)
+
+// Finding is one problem. Lines and columns start at 1, and columns count UTF-16 units like the editor.
+type Finding struct {
+	// Path is the absolute path of the file.
+	Path                string
+	Line, Column        int
+	EndLine, EndColumn  int
+	Severity            int
+	Code, Message, Help string
+	// Fixable is true when the linter can fix it by itself.
+	Fixable bool
+}
+
+// Result is what one run found.
+type Result struct{ Findings []Finding }
+
+// ProjectLinter is the optional capability of a language whose tool lints, and fixes, a whole project.
+type ProjectLinter interface {
+	Lint(ctx context.Context, root string) (Result, error)
+	// PreviewFix returns the files the fixes change, and writes nothing.
+	PreviewFix(ctx context.Context, root string) ([]FixedFile, error)
+}
+
+// RootsGrouper is for linters where one run covers several units, such as the members of a workspace.
+type RootsGrouper interface {
+	// LintRoots returns the folders to run in, never outside projectRoot, so that each unit is linted once.
+	LintRoots(projectRoot string, units []string) []string
+}

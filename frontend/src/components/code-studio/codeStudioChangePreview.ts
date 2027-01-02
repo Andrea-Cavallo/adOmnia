@@ -111,3 +111,19 @@ export function selectHunks(file: GoIDEFileChange, keep: ReadonlySet<number>): G
   const edits = file.edits.filter((_edit, index) => kept.has(index))
   return { ...file, edits, newContent: applyTextEdits(file.originalContent!.replace(/\r\n/g, '\n'), edits) }
 }
+
+function lineEndings(text: string): string | null {
+  const crlf = text.includes('\r\n')
+  const lf = /(^|[^\r])\n/.test(text)
+  if (crlf && lf) return 'mixed'
+  if (crlf) return 'CRLF'
+  return lf ? 'LF' : null
+}
+
+/** What the changed lines cannot show: new line endings. Null when they stay the same. */
+export function lineEndingChange(file: Pick<GoIDEFileChange, 'originalContent' | 'newContent' | 'edits'>): string | null {
+  const before = lineEndings(file.originalContent ?? '')
+  const after = lineEndings(file.newContent)
+  if (before && after && before !== after) return `Line endings change from ${before} to ${after}.`
+  return file.edits.length === 0 ? 'Only line endings change.' : null
+}

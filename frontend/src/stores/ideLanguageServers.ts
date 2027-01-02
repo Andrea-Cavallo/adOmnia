@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { connectionOf } from '@/lib/code-studio/remoteSession'
 import { subscribeGoIDEEvents, type GoIDEEvent } from '@/lib/code-studio-api'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
+import { runSucceeded, watchRunEnds } from '@/lib/code-studio/runEnds'
 import { languageServers, startLanguageServer, stopLanguageServer, previewServerInstall, installLanguageServer, type LanguageServerRunStatus } from '@/lib/ide-servers-api'
 import type { GoIDELanguageServerFeatures } from '@/lib/code-studio-lsp-api'
 import { ideLanguage, ideLanguageForEditor } from '@/components/ide/languages'
@@ -85,6 +86,19 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
   const ensureSubscribed = () => {
     if (!unsubscribe) unsubscribe = subscribeGoIDEEvents((event) => get().handleEvent(event))
   }
+  const finishInstall = (sessionId: string, runId: string, succeeded: boolean) => {
+    const run = Object.values(get().installing[sessionId] ?? {}).find((item) => item.runId === runId)
+    if (!run) return
+    set((state) => ({ installing: { ...state.installing, [sessionId]: Object.fromEntries(Object.entries(state.installing[sessionId] ?? {}).filter(([, item]) => item.runId !== runId)) } }))
+    endToolInstall(sessionId, run.task, succeeded)
+    const names = run.languages.map((id) => ideLanguage(id)?.name ?? id).join(', ')
+    if (!succeeded) {
+      studioToast(`Installing the language server failed (${names}): see the Run console`, 'info')
+      return
+    }
+    studioToast(`Language server installed (${names})`, 'success')
+    get().toolInstalled(sessionId, run.languages)
+  }
 
   return {
     servers: {},
@@ -127,14 +141,19 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
 
     install: async (sessionId, languageId) => {
       ensureSubscribed()
+      const ends = watchRunEnds()
       try {
         const plan = await previewServerInstall(sessionId, languageId)
         const execution = await installLanguageServer(sessionId, languageId)
         const run: InstallRun = { runId: execution.id, task: plan.task, languages: plan.languages }
         set((state) => ({ installing: { ...state.installing, [sessionId]: { ...state.installing[sessionId], ...Object.fromEntries(plan.languages.map((id) => [id, run])) } } }))
         beginToolInstall(sessionId, plan.task, plan.label)
+        const succeeded = ends.ended(run.runId)
+        if (succeeded !== undefined) finishInstall(sessionId, run.runId, succeeded)
       } catch (error) {
         studioToast(errorMessage(error), 'info')
+      } finally {
+        ends.stop()
       }
     },
 
@@ -170,18 +189,7 @@ ${plan.note}`, confirmLabel: 'Install' })
       }
       if (event.type === 'run.finished') {
         const execution = event.payload as { id?: string; exitCode?: number | null; status?: string }
-        const run = Object.values(get().installing[sessionId] ?? {}).find((item) => item.runId === execution?.id)
-        if (!run) return
-        set((state) => ({ installing: { ...state.installing, [sessionId]: Object.fromEntries(Object.entries(state.installing[sessionId] ?? {}).filter(([, item]) => item.runId !== run.runId)) } }))
-        const succeeded = execution.exitCode === 0 || execution.status === 'exited'
-        endToolInstall(sessionId, run.task, succeeded)
-        const names = run.languages.map((id) => ideLanguage(id)?.name ?? id).join(', ')
-        if (succeeded) {
-          studioToast(`Language server installed (${names})`, 'success')
-          get().toolInstalled(sessionId, run.languages)
-        } else {
-          studioToast(`Installing the language server failed (${names}): see the Run console`, 'info')
-        }
+        if (execution?.id) finishInstall(sessionId, execution.id, runSucceeded(execution))
       }
     },
   }

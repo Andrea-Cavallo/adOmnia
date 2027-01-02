@@ -1,5 +1,5 @@
 import { confirm } from '@/lib/confirmDialog'
-import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
+import { watchRunEnds } from '@/lib/code-studio/runEnds'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
 
@@ -39,31 +39,5 @@ export async function runVisibleInstall(sessionId: string, target: VisibleInstal
     }
   } catch (reason) {
     studioToast(reason instanceof Error ? reason.message : String(reason), 'info')
-  }
-}
-
-/** Listens before the command starts: a quick one can end before its run id is known here. */
-function watchRunEnds() {
-  const ended = new Map<string, boolean>()
-  let wanted: { id: string; done: (succeeded: boolean) => void } | null = null
-  const settle = () => {
-    const succeeded = wanted ? ended.get(wanted.id) : undefined
-    if (!wanted || succeeded === undefined) return
-    stop()
-    wanted.done(succeeded)
-  }
-  const stop = subscribeGoIDEEvents((event) => {
-    if (event.type !== 'run.finished') return
-    const finished = event.payload as { id?: string; exitCode?: number | null; status?: string }
-    if (!finished.id) return
-    ended.set(finished.id, finished.exitCode === 0 || finished.status === 'exited')
-    settle()
-  })
-  return {
-    stop,
-    when: (id: string, done: (succeeded: boolean) => void) => {
-      wanted = { id, done }
-      settle()
-    },
   }
 }

@@ -109,7 +109,7 @@ import { CodeStudioMoveSymbolDialog } from './CodeStudioMoveSymbolDialog'
 import { CodeStudioSpringEndpoints } from './CodeStudioSpringEndpoints'
 import { CodeStudioJavaJdk } from './CodeStudioJavaJdk'
 import { CodeStudioPythonInterpreter } from './CodeStudioPythonInterpreter'
-import { CodeStudioBloodToolchain, openBloodToolchainDialog } from './CodeStudioBloodToolchain'
+import { CodeStudioBloodToolchain } from './CodeStudioBloodToolchain'
 import { CodeStudioRustToolchain } from './CodeStudioRustToolchain'
 import { CodeStudioRustTree } from './CodeStudioRustTree'
 import { CodeStudioRustEnvironment } from './CodeStudioRustEnvironment'
@@ -184,6 +184,7 @@ import { pythonDebugTargetOf } from '@/lib/code-studio/pythonDebug'
 import { rustDebugTargetOf } from '@/lib/code-studio/rustDebug'
 import { nativeDebugTargetOf } from '@/lib/code-studio/nativeDebug'
 import { webDebugTargetOf } from '@/lib/code-studio/webDebug'
+import { runBloodCommand } from './codeStudioBloodCommands'
 import { runRustCommand } from './codeStudioRustCommands'
 import { runDeclaredDebuggerCommand } from './codeStudioDeclaredDebuggerCommands'
 import { runWebCommand } from './codeStudioWebCommands'
@@ -969,7 +970,7 @@ export function CodeStudioPanel() {
     if (id === 'rust.attach') return setAttachMode('attach-rust')
     const nextLook = THEME_LOOKS.get(id)
     if (nextLook) return applyLook(nextLook)
-    if (id === 'blood.selectToolchain') return activeSession && openBloodToolchainDialog(activeSession.id)
+    if (runBloodCommand(id, activeSession?.id ?? null)) return
     if (runRustCommand(id, activeSession?.id ?? null)) return
     if (runDeclaredDebuggerCommand(id, activeSession?.id ?? null)) return
     if (runWebCommand(id, activeSession?.id ?? null)) return

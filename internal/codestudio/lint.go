@@ -20,6 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lint"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
@@ -34,6 +35,8 @@ const (
 	lintTimeout   = 5 * time.Minute
 	maxLintOutput = 32 * 1024 * 1024
 	maxLintIssues = 5_000
+	// maxLintErrorOutput is enough for an error message; a custom linter also reports its findings there.
+	maxLintErrorOutput = 64 * 1024
 )
 
 var (
@@ -355,12 +358,18 @@ func runLinter(ctx context.Context, info LinterInfo, root string, environment []
 	command.Env = environment
 	configureProcess(command, false)
 	command.Cancel = func() error { return terminateProcessTree(command) }
-	var stdout, stderr limitedBuffer
-	stdout.limit, stderr.limit = maxLintOutput, 64*1024
-	command.Stdout, command.Stderr = &stdout, &stderr
+	errorLimit := maxLintErrorOutput
+	if info.Kind == LinterCustom {
+		errorLimit = maxLintOutput
+	}
+	stdout, stderr := lint.NewCappedBuffer(maxLintOutput), lint.NewCappedBuffer(errorLimit)
+	command.Stdout, command.Stderr = stdout, stderr
 	err := command.Run()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
+	}
+	if stdout.Overflowed() || (info.Kind == LinterCustom && stderr.Overflowed()) {
+		return nil, fmt.Errorf("%s printed too much output to read", filepath.Base(info.Binary))
 	}
 	if info.Kind == LinterCustom {
 		// Gli analizzatori go/analysis scrivono i problemi su stderr ed escono con 3 se ne trovano.
@@ -371,22 +380,10 @@ func runLinter(ctx context.Context, info LinterInfo, root string, environment []
 		return combined, nil
 	}
 	// I linter escono con codice diverso da zero quando trovano problemi: conta solo l'output JSON.
-	if stdout.Len() == 0 && err != nil {
-		return nil, fmt.Errorf("%s fallito: %s", info.Kind, strings.TrimSpace(stderr.String()))
+	if len(stdout.Bytes()) == 0 && err != nil {
+		return nil, fmt.Errorf("%s fallito: %s", info.Kind, strings.TrimSpace(string(stderr.Bytes())))
 	}
 	return stdout.Bytes(), nil
-}
-
-type limitedBuffer struct {
-	bytes.Buffer
-	limit int
-}
-
-func (b *limitedBuffer) Write(data []byte) (int, error) {
-	if remaining := b.limit - b.Len(); remaining > 0 {
-		b.Buffer.Write(data[:min(len(data), remaining)])
-	}
-	return len(data), nil
 }
 
 var textLintLine = regexp.MustCompile(`(?m)^(.+?\.go):(\d+)(?::(\d+))?: (.+)$`)
