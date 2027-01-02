@@ -489,7 +489,7 @@ describe('CodeStudioExplainCard', () => {
   it('sends the callers even when Explain is clicked before they arrive', async () => {
     let roots = (_items: { token: string }[]) => {}
     api.requestPrepareHierarchy.mockReturnValue(new Promise((resolve) => { roots = resolve }))
-    api.requestExpandHierarchy.mockResolvedValue([{ name: 'checkout', token: 't', location: { relativePath: 'api/pay.go', external: false } }])
+    api.requestExpandHierarchy.mockResolvedValue([{ name: 'checkout', token: 't', location: { path: `${project}/api/pay.go`, relativePath: 'api/pay.go', external: false } }])
     ai.complete.mockResolvedValue('WHAT: Places it.\nWHY: UNKNOWN')
     await show()
     await wait(1000)

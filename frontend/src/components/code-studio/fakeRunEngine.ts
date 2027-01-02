@@ -3,18 +3,19 @@ import { requestDocumentSymbols } from '@/lib/code-studio-lsp-api'
 import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { parseHttpInput, parseInputs, parseTrace } from '@/lib/code-studio/fakeRunParse'
 import { buildInputsPrompt, buildTracePrompt } from '@/lib/code-studio/fakeRunPrompt'
-import { redactContext, redactHttp, redactInputs, redactKnown, restoreHttp, restoreTrace, secretsIn } from '@/lib/code-studio/fakeRunRedact'
+import { redactContext, redactHttp, redactInputs, redactKnown, redactText, restoreHttp, restoreTrace, secretsIn } from '@/lib/code-studio/fakeRunRedact'
 import { alignInputs, sameSignature, signatureInputs } from '@/lib/code-studio/fakeRunSignature'
 import { relocateTarget, targetByScope } from '@/lib/code-studio/fakeRunSource'
 import type { FakeRunContext, FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from '@/lib/code-studio/fakeRunTypes'
-import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
+import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { pathForAI } from './aiPolicyGate'
 import { askAboutCode } from './askAI'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
-import { collectFakeRunContext } from './fakeRunContext'
+import { collectFakeRunContext, freshDocuments } from './fakeRunContext'
 
 const INPUTS_MAX_TOKENS = 2048
 const TRACE_MAX_TOKENS = 8192
+const HIDDEN_ASSUMPTION = 'Some values were hidden from the AI'
 const UNREADABLE = 'The AI answer was not readable. Try again.'
 
 export interface FakeRunRequest {
@@ -32,7 +33,7 @@ export interface FakeRunRequest {
 }
 
 function openDocument({ sessionId, relativePath }: FakeRunRequest): GoIDEEditorDocument {
-  const open = useCodeStudioStore.getState().documents.find(({ document }) => document.sessionId === sessionId && document.relativePath === relativePath)
+  const open = freshDocuments(sessionId).find(({ document }) => document.relativePath === relativePath)
   if (!open) throw new Error('Open the file of the function again, then retry.')
   return open
 }
@@ -49,37 +50,55 @@ async function currentTarget(request: FakeRunRequest): Promise<{ documentId: str
   return { documentId: document.id, target: edited }
 }
 
-/** Fa una domanda sulla funzione; restituisce anche il contesto inviato e il codice vero da cui viene. */
-async function askAboutRun(request: FakeRunRequest, documentId: string, target: ScopedExplainTarget, maxTokens: number, prompt: (context: FakeRunContext, redact: (text: string) => string) => { system: string; user: string }) {
+/** Ciò che ha scritto l'utente, senza oscurare. */
+const writtenBy = ({ description, inputs, http }: FakeRunRequest): string =>
+  [description, ...inputs.map(({ value }) => value), ...(http ? [http.path, ...Object.values(http.headers), http.body] : [])].join('\n')
+
+interface Reading { context: FakeRunContext; sources: FakeRunSource[]; hidden: boolean }
+
+/**
+ * Fa una domanda sulla funzione. Restituisce anche il contesto inviato e il codice vero da cui viene; remember
+ * aggiunge i segreti di un testo della risposta a quelli da nascondere la prossima volta. I segreti già noti si
+ * cercano solo in ciò che scrive l'utente: il codice si oscura sempre allo stesso modo.
+ */
+async function askAboutRun(request: FakeRunRequest, documentId: string, target: ScopedExplainTarget, maxTokens: number, prompt: (context: FakeRunContext, redactWritten: (text: string) => string) => { system: string; user: string }) {
   const { sessionId, relativePath, language, signal } = request
-  let read: { context: FakeRunContext; sources: FakeRunSource[] } | null = null
+  let reading: Reading | null = null
   const { answer, restore } = await askAboutCode({
     sessionId, relativePath, maxTokens, signal,
-    build: async (redactSecrets, local) => {
-      const redact = redactKnown(redactSecrets, request.secrets)
+    build: async (redact, local) => {
       const plain = await collectFakeRunContext({ sessionId, documentId, relativePath, language, target, local })
       const context = redactContext(redact, plain)
-      read = { context, sources: [{ ...plain.target, path: relativePath }, ...plain.called] }
-      return prompt(context, redact)
+      const question = prompt(context, redactKnown(redact, request.secrets))
+      reading = {
+        context,
+        sources: [{ ...plain.target, path: relativePath }, ...plain.called],
+        hidden: /ADOMNIA_REDACTED_\d/.test(redact(question.user)),
+      }
+      return question
     },
   })
-  if (!read) throw new Error(UNREADABLE)
-  const secrets = [...new Set([...request.secrets, ...secretsIn(answer, restore)])]
-  return { answer, restore, secrets, ...(read as { context: FakeRunContext; sources: FakeRunSource[] }) }
+  if (!reading) throw new Error(UNREADABLE)
+  const read = reading as Reading
+  const code = read.sources.map((source) => source.code).join('\n')
+  const remember = (shown: string) => [...new Set([...request.secrets, ...secretsIn(shown, restore, { code, written: writtenBy(request) })])]
+  return { answer, restore, remember, ...read }
 }
 
 /** Propone gli input dalla descrizione. */
 export async function prepareFakeRun(request: FakeRunRequest): Promise<{ target: ScopedExplainTarget; inputs: FakeRunInput[]; http: HttpInput | null; secrets: string[] }> {
   const { documentId, target } = await currentTarget(request)
-  const { answer, restore, secrets } = await askAboutRun(request, documentId, target, INPUTS_MAX_TOKENS,
-    (context, redact) => buildInputsPrompt(context, redact(request.description), request.http !== null))
+  const { answer, restore, remember } = await askAboutRun(request, documentId, target, INPUTS_MAX_TOKENS,
+    (context, redact) => buildInputsPrompt(context, redactText(redact, request.description), request.http !== null))
   if (request.http) {
     const http = parseHttpInput(answer)
     if (!http) throw new Error(UNREADABLE)
-    return { target, inputs: request.inputs, http: restoreHttp(restore, http), secrets }
+    return { target, inputs: request.inputs, http: restoreHttp(restore, http), secrets: remember(JSON.stringify(http)) }
   }
-  const proposed = parseInputs(answer)?.map((input) => ({ ...input, value: restore(input.value) }))
-  if (!proposed) throw new Error(UNREADABLE)
+  const parsed = parseInputs(answer)
+  if (!parsed) throw new Error(UNREADABLE)
+  const proposed = parsed.map(({ name, type, value }) => ({ name, type: restore(type), value: restore(value) }))
+  const secrets = remember(parsed.map(({ value }) => value).join('\n'))
   const signature = signatureInputs(target, request.language)
   return { target, inputs: signature ? alignInputs(signature, proposed) : proposed, http: null, secrets }
 }
@@ -97,9 +116,11 @@ export async function simulateFakeRun(request: FakeRunRequest): Promise<{ target
   const { http, inputs, language, relativePath } = request
   const { documentId, target } = await currentTarget(request)
   if (!http && !sameSignature(signatureInputs(request.target, language), signatureInputs(target, language))) return { target, result: null }
-  const { answer, restore, context, sources, secrets } = await askAboutRun(request, documentId, target, TRACE_MAX_TOKENS,
+  const { answer, restore, context, sources, hidden, remember } = await askAboutRun(request, documentId, target, TRACE_MAX_TOKENS,
     (sent, redact) => buildTracePrompt(sent, http ? redactHttp(redact, http) : redactInputs(redact, inputs)))
   const trace = parseTrace(answer, context, http !== null)
   if (!trace) throw new Error(UNREADABLE)
-  return { target, result: { trace: withRealPaths(restoreTrace(restore, trace), relativePath), sources, secrets } }
+  const shown = withRealPaths(restoreTrace(restore, trace), relativePath)
+  const assumptions = hidden ? [...shown.assumptions, HIDDEN_ASSUMPTION] : shown.assumptions
+  return { target, result: { trace: { ...shown, assumptions }, sources, secrets: remember(JSON.stringify(trace)) } }
 }

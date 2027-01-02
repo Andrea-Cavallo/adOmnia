@@ -1,5 +1,6 @@
 /** Fake Run: una simulazione per sessione. Gli stati impossibili non si possono scrivere. */
 import { create } from 'zustand'
+import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import { functionKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { FREE_INPUT, keepValues, sameSignature, signatureInputs } from '@/lib/code-studio/fakeRunSignature'
 import { currentLine, locateCode, relocateTarget } from '@/lib/code-studio/fakeRunSource'
@@ -30,8 +31,8 @@ interface NoResult { trace: null; step: 0; error: null; stale: false }
 type FakeRunPhase =
   | (NoResult & { phase: 'inputs' | 'ready' })
   | (NoResult & { phase: 'preparing' | 'running'; controller: AbortController })
-  /** sources: il codice letto, senza oscurare; resta in locale e serve a riconoscere le modifiche. */
-  | { phase: 'done'; trace: FakeRunTrace; sources: FakeRunSource[]; step: number; error: null; stale: boolean }
+  /** sources: il codice letto, senza oscurare; resta in locale e serve a riconoscere le modifiche, una per una in changed. */
+  | { phase: 'done'; trace: FakeRunTrace; sources: FakeRunSource[]; step: number; error: null; stale: boolean; changed?: readonly boolean[] }
   | (Omit<NoResult, 'error'> & { phase: 'error'; error: string; failed: 'prepare' | 'run' })
 
 export type FakeRunState = FakeRunSetup & FakeRunPhase
@@ -57,18 +58,24 @@ function stop(state: FakeRunState | undefined): void {
 const openBuffer = (sessionId: string, relativePath: string): string | undefined =>
   useCodeStudioStore.getState().documents.find(({ document }) => document.sessionId === sessionId && document.relativePath === relativePath)?.buffer
 
-/** Il codice letto è cambiato in un file aperto. Di un file chiuso resta ciò che si sapeva. */
-function isStale(sessionId: string, sources: FakeRunSource[], before: boolean): boolean {
-  const buffers = sources.map(({ path }) => openBuffer(sessionId, path))
-  return sources.some(({ code, startLine }, index) => buffers[index] !== undefined && locateCode(buffers[index], code, startLine) === null)
-    || (before && buffers.includes(undefined))
+/** Per ogni codice letto, se è cambiato. Di un file chiuso resta ciò che si sapeva. */
+function changedSources(sessionId: string, sources: FakeRunSource[], before: readonly boolean[] = []): boolean[] {
+  return sources.map(({ path, code, startLine }, index) => {
+    const buffer = openBuffer(sessionId, path)
+    return buffer === undefined ? before[index] ?? false : locateCode(buffer, code, startLine) === null
+  })
+}
+
+/** Porta nello store ciò che si sta ancora scrivendo. */
+function flushTyping(sessionId: string): void {
+  for (const { document } of useCodeStudioStore.getState().documents) if (document.sessionId === sessionId) flushBufferSync(document.id)
 }
 
 /** La stessa funzione con un altro testo: restano la descrizione e i valori ancora validi. */
 function retarget(setup: FakeRunSetup, target: ScopedExplainTarget): FakeRunSetup {
   const fields = signatureInputs(target, setup.language)
   if (sameSignature(fields, signatureInputs(setup.target, setup.language))) return { ...setup, target }
-  return { ...setup, target, inputs: keepValues(fields ?? [FREE_INPUT], setup.inputs), prepared: fields?.length === 0 }
+  return { ...setup, target, inputs: keepValues(fields ?? [FREE_INPUT], setup.inputs), prepared: setup.http ? setup.prepared : fields?.length === 0 }
 }
 
 /** Prepara la simulazione della funzione. Riaprirla sulla stessa, non modificata, lascia tutto com'è. */
@@ -78,7 +85,11 @@ export function openFakeRun(sessionId: string, documentId: string, relativePath:
   const key = functionKey(projectPath, relativePath, target)
   const previous = runOf(sessionId)
   if (previous?.functionKey === key) {
-    if (previous.target.body === target.body) return
+    if (previous.target.body === target.body) {
+      // Il file può essere stato chiuso e riaperto.
+      if (previous.documentId !== documentId) put({ ...previous, documentId })
+      return
+    }
     stop(previous)
     put(atRest(retarget({ ...setupOf(previous), documentId }, target)))
     return
@@ -109,7 +120,7 @@ export function setInputs(sessionId: string, inputs: FakeRunInput[]): void {
 
 /** Passa a una richiesta HTTP, o con null torna ai parametri. La prima richiesta è da compilare, le successive sono modifiche. */
 export function setHttp(sessionId: string, http: HttpInput | null): void {
-  edit(sessionId, (state) => ({ http, prepared: http !== null && state.http !== null }))
+  edit(sessionId, (state) => ({ http, prepared: http ? state.http !== null : state.inputs.length === 0 }))
 }
 
 type Engine = typeof import('@/components/code-studio/fakeRunEngine')
@@ -139,8 +150,12 @@ async function request(
 /** Chiede all'AI gli input. Solo da un click. */
 export function prepareInputs(sessionId: string): Promise<void> {
   return request(sessionId, 'prepare', async (engine, setup) => {
-    const proposed = await engine.prepareFakeRun(setup)
-    return (now) => atRest({ ...now, ...proposed, prepared: true })
+    const { target, inputs, http, secrets } = await engine.prepareFakeRun(setup)
+    return (now) => {
+      // In una richiesta HTTP i parametri restano da parte, ma seguono la firma.
+      const current = retarget(now, target)
+      return atRest({ ...current, inputs: http ? current.inputs : inputs, http, secrets, prepared: true })
+    }
   })
 }
 
@@ -149,7 +164,11 @@ export function run(sessionId: string): Promise<void> {
   return request(sessionId, 'run', async (engine, setup) => {
     const { target, result } = await engine.simulateFakeRun(setup)
     if (!result) return (now) => ({ ...retarget(now, target), ...NO_RESULT, phase: 'error', failed: 'run', error: 'The parameters changed. Check the inputs, then run again.' })
-    return (now) => ({ ...now, target, phase: 'done', ...result, step: 0, error: null, stale: isStale(sessionId, result.sources, false) })
+    return (now) => {
+      flushTyping(sessionId)
+      const changed = changedSources(sessionId, result.sources)
+      return { ...retarget(now, target), phase: 'done', ...result, step: 0, error: null, stale: changed.includes(true), changed }
+    }
   })
 }
 
@@ -200,8 +219,8 @@ function dropClosedSessions(open: ReadonlySet<string>): void {
 function refreshStale(): void {
   for (const state of Object.values(useFakeRunStore.getState().runs)) {
     if (state.phase !== 'done') continue
-    const stale = isStale(state.sessionId, state.sources, state.stale)
-    if (stale !== state.stale) put({ ...state, stale })
+    const changed = changedSources(state.sessionId, state.sources, state.changed)
+    if (changed.some((value, index) => value !== (state.changed?.[index] ?? false))) put({ ...state, stale: changed.includes(true), changed })
   }
 }
 

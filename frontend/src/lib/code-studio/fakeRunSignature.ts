@@ -1,8 +1,11 @@
 /** Campi da compilare a mano, letti dalla firma della funzione. Non serve un parser completo: nel dubbio vale null. */
 import type { ExplainTarget } from './explainTarget'
 import type { FakeRunInput } from './fakeRunTypes'
+import { closingIndex, maskText, sliceText, splitText, type SignatureText } from './signatureText'
 
 type Parameter = Pick<FakeRunInput, 'name' | 'type'>
+/** 'none': la parte si legge ma non è un parametro da compilare. null: non si legge, e con lei tutta la firma. */
+type Read = Parameter | 'none' | null
 
 /** Un solo campo libero, quando la firma non si legge. */
 export const FREE_INPUT: FakeRunInput = { name: 'input', type: '', value: '' }
@@ -10,99 +13,107 @@ const RECEIVER = 'receiver'
 
 // Linguaggi con il tipo prima del nome: "Order order". Gli altri scrivono "order: Order", Go "order Order".
 const TYPE_FIRST = new Set(['java', 'csharp', 'c', 'cpp', 'php'])
-// Qui < e > non racchiudono tipi: in Go sono canali, in Python confronti.
-const NO_ANGLES = new Set(['go', 'python'])
-const COMMENT = /("(?:\\.|[^"\\\n])*"|`[^`]*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g
-const PYTHON_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#[^\n]*/g
-const STRING = /"(?:\\.|[^"\\\n])*"|`[^`]*`|'(?:\\.|[^'\\\n])*'/y
-// In Rust l'apostrofo apre anche i lifetime: &'a str.
-const RUST_STRING = /"(?:\\.|[^"\\])*"/y
-
-/** I caratteri fuori dalle stringhe; una parentesi e la sua chiusura hanno la stessa profondità. */
-function* significant(text: string, language: string): Generator<{ char: string; index: number; depth: number }> {
-  const [openers, closers] = NO_ANGLES.has(language) ? ['([{', ')]}'] : ['([{<', ')]}>']
-  const strings = language === 'rust' ? RUST_STRING : STRING
-  let depth = 0
-  for (let index = 0; index < text.length; index++) {
-    strings.lastIndex = index
-    const quoted = strings.exec(text)
-    if (quoted) { index += quoted[0].length - 1; continue }
-    const char = text[index]
-    const arrow = char === '>' && /[=-]/.test(text[index - 1] ?? '')
-    if (closers.includes(char) && !arrow) depth--
-    yield { char, index, depth }
-    if (openers.includes(char)) depth++
-  }
-}
-
-/** Indice della chiusura della parentesi con cui comincia text; -1 se manca. */
-function closing(text: string, language: string): number {
-  for (const { index, depth } of significant(text, language)) if (index > 0 && depth === 0) return index
-  return -1
-}
-
-function split(text: string, separator: string, language: string): string[] {
-  const parts: string[] = []
-  let start = 0
-  for (const { char, index, depth } of significant(text, language)) {
-    if (char !== separator || depth !== 0 || (char === '=' && text[index + 1] === '>')) continue
-    parts.push(text.slice(start, index))
-    start = index + 1
-  }
-  return [...parts, text.slice(start)].map((part) => part.trim())
-}
+const C_FAMILY = new Set(['c', 'cpp'])
+const JS_LANGUAGES = new Set(['typescript', 'javascript'])
 
 /** Il testo tra le parentesi dei parametri; rest comincia dal nome della funzione. */
-function parameterList(rest: string, language: string): string | null {
-  let text = rest.replace(/^#?[\p{L}\p{N}_$]+\s*/u, '')
+function parameterList(rest: SignatureText, language: string): SignatureText | null {
+  let text = sliceText(rest, /^#?[\p{L}\p{N}_$]+/u.exec(rest.masked)?.[0].length ?? 0)
   // JavaScript: "total = async (lines) => …", "total = function (lines) {…}", "total = line => …".
-  if (text.startsWith('=')) {
-    text = text.replace(/^=\s*(?:async\b\s*)?(?:function\b\s*\*?\s*[\w$]*\s*)?/, '')
-    const single = /^([\w$]+)\s*=>/.exec(text)
-    if (single) return single[1]
+  const assigned = /^=\s*(?:async\b\s*)?(?:function\b\s*\*?\s*[\w$]*\s*)?/.exec(text.masked)
+  if (assigned) {
+    text = sliceText(text, assigned[0].length)
+    const single = /^([\w$]+)\s*=>/.exec(text.masked)
+    if (single) return sliceText(text, 0, single[1].length)
   }
-  if (text.startsWith(language === 'go' ? '[' : '<')) text = text.slice(closing(text, language) + 1).trimStart()
-  const end = text.startsWith('(') ? closing(text, language) : -1
-  return end < 0 ? null : text.slice(1, end)
+  if (text.masked.startsWith(language === 'go' ? '[' : '<')) text = sliceText(text, closingIndex(text, language) + 1)
+  const end = text.masked.startsWith('(') ? closingIndex(text, language) : -1
+  if (end < 0) return null
+  const list = sliceText(text, 1, end)
+  // Una virgoletta rimasta è una stringa non chiusa; una barra in JavaScript può essere una regex, con dentro di tutto.
+  return /["`]/.test(list.masked) || (language !== 'rust' && list.masked.includes("'")) || (JS_LANGUAGES.has(language) && list.masked.includes('/')) ? null : list
 }
 
 const GO_NAMED = /^([\p{L}_][\p{L}\p{N}_]*)\s+(\S[\s\S]*)$/u
 const GO_TYPE_WORD = /^(?:chan|func|map|struct|interface)\b/
 
 /** In Go i parametri hanno tutti un nome o nessuno: in "a, b int" a prende il tipo di b. */
-function goParameters(parts: string[]): Parameter[] {
+function goParameters(parts: string[]): Read[] {
   const named = parts.map((part) => (GO_TYPE_WORD.test(part) ? null : GO_NAMED.exec(part)))
   if (!named.some(Boolean)) return parts.map((type, index) => ({ name: `arg${index + 1}`, type }))
-  return parts.map((part, index) => ({ name: named[index]?.[1] ?? part, type: named.slice(index).find(Boolean)?.[2] ?? '' }))
+  return parts.map((part, index) => {
+    const type = named.slice(index).find(Boolean)?.[2]
+    return type ? { name: named[index]?.[1] ?? part, type } : null
+  })
 }
 
-function typeFirst(part: string): Parameter | null {
-  const match = /^([\s\S]*?)([\p{L}\p{N}_$]+)$/u.exec(part.replace(/@[\w.]+(?:\([^)]*\))?\s*/g, '').replace(/^final\s+/, '').replace(/\s*=[\s\S]*$/, ''))
-  return match && { name: match[2], type: match[1].trim() }
+/** Senza annotazioni, decorator e attributi: @Valid, @Param("id"), [FromBody], #[Pure]. */
+function undecorated(text: SignatureText, language: string): SignatureText | null {
+  let rest = text
+  for (;;) {
+    const mark = /^@[\w$.]+\s*/.exec(rest.masked)?.[0].length ?? (TYPE_FIRST.has(language) ? /^#?(?=\[)/.exec(rest.masked)?.[0].length : undefined)
+    if (mark === undefined) return rest
+    rest = sliceText(rest, mark)
+    if (!/^[([]/.test(rest.masked)) continue
+    const end = closingIndex(rest, language)
+    if (end < 0) return null
+    rest = sliceText(rest, end + 1)
+  }
 }
 
-function annotated(part: string, language: string): Parameter | null {
-  const [declaration] = split(part, '=', language)
-  const [left, ...type] = split(declaration, ':', language)
-  const name = left.replace(/^(?:(?:public|private|protected|readonly|override|mut)\s+)+/, '').replace(/^(?:\.{3}|\*{1,2})/, '').replace(/\?$/, '')
-  if (!name || name === '/') return null // Separatori dei parametri in Python.
-  return { name: /^(?:&\s*(?:'\w+\s+)?(?:mut\s+)?)?(?:self|cls)$/.test(name) ? RECEIVER : name, type: type.join(': ') }
+const TYPE_WORDS = new Set(['int', 'char', 'short', 'long', 'float', 'double', 'bool', 'void', 'unsigned', 'signed', 'const'])
+
+function typeFirst({ plain }: SignatureText): Read {
+  // Puntatore a funzione: void (*done)(int).
+  const callback = /^([\s\S]*\(\s*[*&^]+\s*)([\w$]+)(\s*\)\s*\([\s\S]*\))$/.exec(plain)
+  if (callback) return { name: callback[2], type: callback[1] + callback[3] }
+  const match = /^([\s\S]*?)([\p{L}\p{N}_$]+)((?:\s*\[[^\]]*\])*)$/u.exec(plain.replace(/^final\s+/, ''))
+  if (!match || TYPE_WORDS.has(match[2])) return null
+  const type = (match[1].trim() + match[3].replace(/\s+/g, '')).trim()
+  return type || match[2].startsWith('$') ? { name: match[2], type } : null
 }
 
-/** Receiver e parametri, con il valore da compilare; null se la firma non si legge. */
+const SELF = /^(?:&\s*(?:'\w+\s+)?)?(?:mut\s+)?(?:self|cls)$/
+const MODIFIERS = /^(?:(?:public|private|protected|readonly|override|mut|val|var|vararg)\s+)+/
+const NAME = /^(?:[\p{L}_$][\p{L}\p{N}_$]*|\{[\s\S]*\}|\[[\s\S]*\]|\([\s\S]*\))$/u
+
+function annotated(declaration: SignatureText, language: string): Read {
+  const left = splitText(declaration, ':', language)?.[0]
+  if (!left) return null
+  // "this" in TypeScript dice solo il tipo; * e / in Python separano i parametri.
+  if (JS_LANGUAGES.has(language) ? left.plain === 'this' : language === 'python' && /^[*/]$/.test(left.plain)) return 'none'
+  const name = left.plain.replace(MODIFIERS, '').replace(/^(?:\.{3}|\*{1,2})/, '').replace(/\?$/, '')
+  const colon = declaration.masked.indexOf(':', left.masked.length)
+  const type = colon < 0 ? '' : sliceText(declaration, colon + 1).plain
+  if (SELF.test(left.plain)) return { name: RECEIVER, type }
+  return NAME.test(name) ? { name, type } : null
+}
+
+function parameter(part: SignatureText, language: string): Read {
+  const bare = undecorated(part, language)
+  // Il valore predefinito non serve.
+  const declaration = bare && splitText(bare, '=', language)?.[0]
+  if (!declaration?.masked) return null
+  return TYPE_FIRST.has(language) ? typeFirst(declaration) : annotated(declaration, language)
+}
+
+/** Receiver e parametri, con il valore da compilare; null se anche una sola parte della firma non si legge. */
 export function signatureInputs(target: ExplainTarget, language: string): FakeRunInput[] | null {
   const lines = target.body.split('\n')
   const first = target.line - target.startLine
   if (first < 0 || first >= lines.length) return null
   const rest = [lines[first].slice(target.column - 1), ...lines.slice(first + 1)].join('\n')
-  const list = parameterList(rest.replace(language === 'python' ? PYTHON_COMMENT : COMMENT, (_match, text?: string) => text ?? ''), language)
-  if (list === null) return null
-  const parts = split(list, ',', language).filter(Boolean)
+  const list = parameterList(maskText(rest, language), language)
+  const parts = list && (C_FAMILY.has(language) && list.plain === 'void' ? [] : splitText(list, ',', language))
+  if (!parts) return null
+  // Nessun parametro, o una virgola finale.
+  if (parts[parts.length - 1]?.masked === '') parts.pop()
+  if (parts.some(({ masked }) => masked === '')) return null
   const receiver = language === 'go' ? /^func\s*\(\s*(?:[\p{L}_][\p{L}\p{N}_]*\s+)?([^)]+?)\s*\)\s*$/u.exec(lines[first].slice(0, target.column - 1))?.[1] : undefined
-  const parameters = language === 'go' ? goParameters(parts) : parts.map((part) => (TYPE_FIRST.has(language) ? typeFirst(part) : annotated(part, language)))
-  return [...(receiver ? [{ name: RECEIVER, type: receiver }] : []), ...parameters]
-    .filter((item) => item !== null)
-    .map(({ name, type }) => ({ name, type, value: '' }))
+  const read = language === 'go' ? goParameters(parts.map(({ plain }) => plain)) : parts.map((part) => parameter(part, language))
+  if (read.includes(null)) return null
+  const parameters = read.filter((item) => item !== null && item !== 'none')
+  return [...(receiver ? [{ name: RECEIVER, type: receiver }] : []), ...parameters].map(({ name, type }) => ({ name, type, value: '' }))
 }
 
 export function sameSignature(a: FakeRunInput[] | null, b: FakeRunInput[] | null): boolean {

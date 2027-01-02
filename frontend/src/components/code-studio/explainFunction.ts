@@ -5,6 +5,7 @@ import { writeExplanation } from '@/lib/code-studio/explainCache'
 import { EXPLAIN_MAX_TOKENS, buildExplainPrompt, parseExplanation, type Explanation } from '@/lib/code-studio/explainPrompt'
 import { explainKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { headRange } from '@/lib/code-studio/headRange'
+import { projectRelativePath } from '@/lib/code-studio/projectPath'
 import { pathForAI } from './aiPolicyGate'
 import { askAboutCode } from './askAI'
 import { sourceNotes } from './contextSource'
@@ -37,9 +38,12 @@ async function settledCallers(lookup: Promise<GoIDEHierarchyItem[]>): Promise<Go
   }
 }
 
-/** I chiamanti che possono uscire: dentro il progetto e non esclusi dalle sue regole AI. */
-async function allowedCallers(sessionId: string, items: GoIDEHierarchyItem[], local: boolean): Promise<string[]> {
-  const callers = items.flatMap(({ name, location }) => location.relativePath && !location.external ? [{ name, path: location.relativePath }] : [])
+/** I chiamanti che possono uscire: dentro il progetto e non esclusi dalle sue regole AI. Uno di cui non si sa il percorso non esce. */
+async function allowedCallers(sessionId: string, projectPath: string, items: GoIDEHierarchyItem[], local: boolean): Promise<string[]> {
+  const callers = items.flatMap(({ name, location }) => {
+    const path = projectRelativePath(projectPath, location.path)
+    return path === null ? [] : [{ name, path }]
+  })
   const excluded = new Set(await listGoIDEAIExcludedPaths(sessionId, [...new Set(callers.map(({ path }) => path))], local))
   return callers.filter(({ path }) => !excluded.has(path)).slice(0, MAX_CALLERS).map(({ path, name }) => `${path}: ${name}`)
 }
@@ -69,7 +73,7 @@ export async function explainFunction(input: ExplainInput): Promise<Explanation>
     build: async (redact, local) => {
       const [items, commits] = await Promise.all([settledCallers(callerItems), commitMessages(input)])
       callersKnown = items !== null
-      const callers = await allowedCallers(sessionId, items ?? [], local)
+      const callers = await allowedCallers(sessionId, projectPath, items ?? [], local)
       return buildExplainPrompt({
         relativePath: pathForAI(relativePath),
         language,

@@ -35,6 +35,18 @@ describe('createAIRedactor', () => {
     expect(redactor.restore(sent)).toBe(source)
   })
 
+  it('does not blow up on placeholders written in the source', () => {
+    const redactor = createAIRedactor()
+    const source = ['token = first', ...Array.from({ length: 40 }, (_, index) => `token = ADOMNIA_REDACTED_${index + 1} ADOMNIA_REDACTED_${index + 1}`)].join('\n')
+    const restored = redactor.restore(redactor.redact(source))
+    expect(restored.length).toBeLessThan(200_000)
+  }, 2000)
+
+  it('ends quickly on a long run of key words', () => {
+    const text = 'token'.repeat(2000)
+    expect(createAIRedactor().redact(text)).toBe(text)
+  }, 2000)
+
   it('redacts a whole PEM private key block', () => {
     const redactor = createAIRedactor()
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----'

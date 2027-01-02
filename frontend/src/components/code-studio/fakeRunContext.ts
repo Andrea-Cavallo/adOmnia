@@ -1,9 +1,11 @@
 import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import { requestExpandHierarchy, requestHierarchyPreview, requestPrepareHierarchy, type GoIDEHierarchyItem } from '@/lib/code-studio-lsp-api'
+import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { wholeLines } from '@/lib/code-studio/fakeRunSource'
 import type { FakeRunContext, FakeRunSource } from '@/lib/code-studio/fakeRunTypes'
-import { useCodeStudioStore } from '@/stores/codeStudio'
+import { projectRelativePath } from '@/lib/code-studio/projectPath'
+import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { pathForAI } from './aiPolicyGate'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
 
@@ -28,28 +30,26 @@ interface ContextInput {
 
 interface Calls { called: FakeRunSource[]; unread: string[] }
 
-const sessionDocuments = (sessionId: string) => useCodeStudioStore.getState().documents.filter(({ document }) => document.sessionId === sessionId)
-
-/**
- * Percorso dentro il progetto; null per le librerie. Si parte da quello assoluto: relativePath è relativo
- * all'unità del language server, che può essere una sottocartella, e le regole AI valgono dalla radice.
- */
-function projectPathOf(root: string, { location }: GoIDEHierarchyItem): string | null {
-  const windows = /^[A-Za-z]:/.test(root)
-  const slashes = (path: string) => (windows ? path.replace(/\\/g, '/') : path)
-  const folder = `${slashes(root).replace(/\/+$/, '')}/`
-  const path = slashes(location.path)
-  const inside = windows ? path.toLowerCase().startsWith(folder.toLowerCase()) : path.startsWith(folder)
-  return inside ? path.slice(folder.length) : null
+/** I documenti aperti della sessione, con ciò che si sta ancora scrivendo. */
+export function freshDocuments(sessionId: string): GoIDEEditorDocument[] {
+  const ofSession = () => useCodeStudioStore.getState().documents.filter(({ document }) => document.sessionId === sessionId)
+  for (const { document } of ofSession()) flushBufferSync(document.id)
+  return ofSession()
 }
 
 const itemKey = ({ location: { uri, path, range } }: GoIDEHierarchyItem): string => `${uri || path}:${range.startLine}:${range.startColumn}`
+
+/** Il server può rispondere con un altro simbolo vicino: le sue chiamate non sono quelle della funzione. */
+function isTarget({ name, location: { path, range } }: GoIDEHierarchyItem, projectRoot: string, relativePath: string, target: ScopedExplainTarget): boolean {
+  if ((projectRelativePath(projectRoot, path) ?? path.replace(/\\/g, '/')) !== relativePath) return false
+  return range.startLine === target.line || (name === target.name && range.startLine >= target.startLine && range.startLine <= target.endLine)
+}
 
 /** Il codice intero di una funzione chiamata, come si vede nell'editor; null se non si può avere. */
 async function readFunction(sessionId: string, path: string, { name, token }: GoIDEHierarchyItem): Promise<FakeRunSource | null> {
   const preview = await requestHierarchyPreview(sessionId, token).catch(() => null)
   if (!preview?.found || preview.truncated || !preview.code.trim()) return null
-  const open = sessionDocuments(sessionId).find(({ document }) => document.relativePath === path)
+  const open = freshDocuments(sessionId).find(({ document }) => document.relativePath === path)
   // Il server può non avere ancora le ultime modifiche: meglio non letta che vecchia.
   const code = open ? wholeLines(open.buffer, preview.code, preview.startLine) : preview.code.replace(/\r\n/g, '\n')
   return code ? { path, name, startLine: preview.startLine, code } : null
@@ -64,8 +64,9 @@ async function readCalls({ sessionId, documentId, relativePath, target, local }:
   const projectRoot = useCodeStudioStore.getState().sessions.find(({ id }) => id === sessionId)?.project.realPath
   if (!projectRoot) return null
   // L'anteprima usa il testo del language server: deve avere le modifiche di tutti i file aperti.
-  await Promise.all(sessionDocuments(sessionId).map(({ document }) => flushCodeStudioDocument(document.id)))
-  const [root] = await requestPrepareHierarchy(sessionId, documentId, 'call', target.line, target.column).catch(() => [])
+  await Promise.all(freshDocuments(sessionId).map(({ document }) => flushCodeStudioDocument(document.id)))
+  const roots = await requestPrepareHierarchy(sessionId, documentId, 'call', target.line, target.column).catch(() => [])
+  const root = roots.find((item) => isTarget(item, projectRoot, relativePath, target))
   if (!root) return null
 
   const sources: FakeRunSource[] = [{ path: relativePath, name: target.name, startLine: target.startLine, code: target.body }]
@@ -90,7 +91,7 @@ async function readCalls({ sessionId, documentId, relativePath, target, local }:
       unread.add(depth === 1 ? CALLS_UNKNOWN : `the functions called by ${name}`)
       return []
     })))
-    const fresh = answers.flat().filter((item) => !seen.has(itemKey(item)) && seen.add(itemKey(item))).map((item) => ({ item, path: projectPathOf(projectRoot, item) }))
+    const fresh = answers.flat().filter((item) => !seen.has(itemKey(item)) && seen.add(itemKey(item))).map((item) => ({ item, path: projectRelativePath(projectRoot, item.location.path) }))
     const paths = [...new Set(fresh.flatMap(({ path }) => (path === null ? [] : [path])))]
     const excluded = new Set(paths.length > 0 ? await listGoIDEAIExcludedPaths(sessionId, paths, local) : [])
     level = []

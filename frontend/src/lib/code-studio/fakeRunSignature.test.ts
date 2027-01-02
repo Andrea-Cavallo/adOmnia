@@ -22,7 +22,24 @@ describe('signatureInputs', () => {
     ['javascript', 'twice', 'const twice = x => x * 2', ['x|']],
     ['python', 'pay', 'def pay(self, amount: float = 1.0, *, note="a, )", **extra):  # (x\n    pass', ['receiver|', 'amount|float', 'note|', 'extra|']],
     ['rust', 'get', "fn get<'a>(&'a mut self, key: &'a str, n: Vec<u8>) -> u8 {}", ['receiver|', "key|&'a str", 'n|Vec<u8>']],
+    ['typescript', 'foo', "function foo(url = 'http://x', retries: number) {}", ['url|', 'retries|number']],
+    ['typescript', 'foo', 'function foo(a = (1 > 2), b: string = "x,y", c = `,)`, d = \')\') {}', ['a|', 'b|string', 'c|', 'd|']],
+    ['typescript', 'foo', 'foo(this: Shop, @Param("a, b") id: string, @Body() dto: Dto, private readonly n = new Map<string, number>()) {}', ['id|string', 'dto|Dto', 'n|']],
+    ['java', 'foo', 'void foo(int x[], @Pattern(regexp = "(a|b)") String c, char d) {}', ['x|int[]', 'c|String', 'd|char']],
+    ['cpp', 'foo', 'void foo(void (*cb)(int), const std::string &s, int n = 3) {}', ['cb|void (*)(int)', 's|const std::string &', 'n|int']],
+    ['c', 'foo', 'int foo(void) {}', []],
+    ['python', 'foo', 'def foo(a="""x, ) # "quoted" """, b: str = \'#\', c=\'\'\',)\'\'\'): pass', ['a|', 'b|str', 'c|']],
   ])('reads %s %s', (language, name, body, expected) => expect(fields(language, name, body)).toEqual(expected))
+
+  it.each([
+    ['typescript', 'function foo(a = x < 3, b = y > 4) {}'],
+    ['typescript', 'function foo(a = /[,)]/, b: string) {}'],
+    ['typescript', 'function foo(a = x<y, b = z>w) {}'],
+    ['typescript', "function foo(a = 'open, b) {}"],
+    ['c', 'int foo(int, char *name);'],
+    ['c', 'int foo(char *format, ...) {}'],
+    ['go', 'func foo(a int,, b int) {}'],
+  ])('gives up on the whole signature when a part is unreadable: %s %s', (language, body) => expect(fields(language, 'foo', body)).toBeNull())
 
   it('is null when there is no readable signature', () => {
     expect(fields('typescript', 'Card', 'const Card = memo(() => null)')).toBeNull()

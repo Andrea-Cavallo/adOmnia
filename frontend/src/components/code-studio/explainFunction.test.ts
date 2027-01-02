@@ -17,7 +17,7 @@ import { CALLERS_TIMEOUT_MS, explainFunction, type ExplainInput } from './explai
 
 const { complete, excluded, policy, lineHistory, configure, headText } = mocks
 const caller = (relativePath: string, name: string): GoIDEHierarchyItem => ({
-  name, kind: 12, token: name, location: { uri: '', path: `/home/me/${relativePath}`, relativePath, external: !relativePath },
+  name, kind: 12, token: name, location: { uri: '', path: relativePath ? `/shop/${relativePath}` : '/home/me/go/lib.go', relativePath, external: !relativePath },
 }) as unknown as GoIDEHierarchyItem
 const withBody = (body: string, comment = '// Adds two numbers.'): Pick<ExplainInput, 'lines' | 'target'> => {
   const code = body.split('\n')
@@ -75,6 +75,14 @@ describe('explainFunction', () => {
     await explainFunction(input)
     expect(sentPrompt()).toContain('api/order.go')
     expect(sentPrompt()).not.toContain('secret/a.go')
+  })
+
+  it('checks callers on their project path when the server works in a subfolder', async () => {
+    const inUnit = (path: string, relativePath: string, name: string) => ({ ...caller(relativePath, name), location: { path, relativePath, external: false } }) as unknown as GoIDEHierarchyItem
+    await explainFunction({ ...input, callerItems: Promise.resolve([inUnit('/shop/secret/a.py', 'a.py', 'Hidden'), inUnit('/shop/pay/b.py', 'b.py', 'Visible'), inUnit('/elsewhere/c.py', 'c.py', 'Unmapped')]) })
+    expect(excluded).toHaveBeenCalledWith('s', ['secret/a.py', 'pay/b.py'], true)
+    expect(sentPrompt()).toContain('pay/b.py: Visible')
+    expect(sentPrompt()).not.toMatch(/Hidden|a\.py|Unmapped/)
   })
 
   it('sends at most ten callers and five commits, none from outside the project', async () => {

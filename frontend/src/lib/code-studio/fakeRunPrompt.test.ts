@@ -33,6 +33,10 @@ describe('buildInputsPrompt', () => {
     expect(system).not.toContain('"receiver"')
   })
 
+  it('explains hidden values', () => {
+    for (const { system } of [buildInputsPrompt(context, '', false), buildInputsPrompt(context, '', true), buildTracePrompt(context, [])]) expect(system).toContain('ADOMNIA_REDACTED_n stands for')
+  })
+
   it('says when no description was written', () => {
     expect(buildInputsPrompt(context, '  ', false).user).toContain('No description')
   })

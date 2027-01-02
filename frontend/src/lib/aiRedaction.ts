@@ -29,7 +29,8 @@ const SENSITIVE_NAME = new RegExp(`${SENSITIVE_KEY}|cookie`, 'i')
 export const isSecretName = (name: string): boolean => SENSITIVE_NAME.test(name)
 
 // Valore quotato, chiave opzionalmente quotata (JSON/JS/YAML): password: "x", "password": "x", apiKey = 'x'.
-const SENSITIVE_QUOTED = new RegExp(`(["'\`]?[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*["'\`]?\\s*(?::=|=|:)\\s*)(["'\`])([^"'\`\\n]{4,})\\2`, 'gi')
+// Ciò che precede la parola chiave non serve: cercarlo rende lentissima una riga come "tokentokentoken…".
+const SENSITIVE_QUOTED = new RegExp(`(${SENSITIVE_KEY}[A-Za-z_0-9]*["'\`]?\\s*(?::=|=|:)\\s*)(["'\`])([^"'\`\\n]{4,})\\2`, 'gi')
 
 // Inizio di un commento o di un elenco: //, #, *, -, --, ; e combinazioni ("// - "). Dopo * e - serve
 // uno spazio: "*token = next()" è codice. Ogni serie di #, / o ; si prende intera (lookahead negativo): divisa in
@@ -75,28 +76,40 @@ export interface AIRedactor {
 
 /** Un redattore per richiesta: più file condividono i segnaposto, la risposta si ripristina con restore. */
 export function createAIRedactor(): AIRedactor {
+  // Sempre il testo vero, senza segnaposto di altri segreti: restore resta una sola sostituzione.
   const secrets: string[] = []
-  const hide = (secret: string): string => {
+  let received = 0
+  const secretOf = (placeholder: string): string | undefined => secrets[Number(placeholder.slice('ADOMNIA_REDACTED_'.length)) - 1]
+  /**
+   * Un segreto può contenere il segnaposto di uno trovato prima. Quello vero viene da un testo ricevuto, quindi
+   * non è mai più lungo di tutto il ricevuto: se lo è, i segnaposto erano scritti nel testo e restano così.
+   */
+  const expand = (secret: string): string => {
+    let length = secret.length
+    for (const [placeholder] of secret.matchAll(PLACEHOLDER)) {
+      length += (secretOf(placeholder)?.length ?? placeholder.length) - placeholder.length
+      if (length > received) return secret
+    }
+    return secret.replace(PLACEHOLDER, (placeholder) => secretOf(placeholder) ?? placeholder)
+  }
+  const hide = (found: string): string => {
     // Un testo già passato di qui: il segnaposto resta quello, altrimenti restore() non risale al segreto.
-    if (/^ADOMNIA_REDACTED_\d+$/.test(secret)) return secret
+    if (/^ADOMNIA_REDACTED_\d+$/.test(found)) return found
+    const secret = expand(found)
     let index = secrets.indexOf(secret)
     if (index < 0) index = secrets.push(secret) - 1
     return `ADOMNIA_REDACTED_${index + 1}`
   }
-  // Un segreto può contenere il segnaposto di uno trovato prima (indice minore): si risale fino al testo vero.
-  const restore = (text: string, known = secrets.length): string => text.replace(PLACEHOLDER, (placeholder) => {
-    const index = Number(placeholder.slice('ADOMNIA_REDACTED_'.length)) - 1
-    return index >= 0 && index < known ? restore(secrets[index], index) : placeholder
-  })
   return {
     redact: (input) => {
+      received += input.length
       let text = input.replace(SENSITIVE_QUOTED, (_match, prefix: string, quote: string, value: string) => `${prefix}${quote}${hide(value)}${quote}`)
       text = text.replace(SENSITIVE_UNQUOTED, (_match, prefix: string, value: string) => `${prefix}${hide(value)}`)
       text = text.replace(CONNECTION_PASSWORD, (_match, prefix: string, password: string, at: string) => `${prefix}${hide(password)}${at}`)
       for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => hide(secret))
       return text
     },
-    restore: (output) => restore(output),
+    restore: (output) => output.replace(PLACEHOLDER, (placeholder) => secretOf(placeholder) ?? placeholder),
     count: () => secrets.length,
   }
 }

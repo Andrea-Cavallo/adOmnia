@@ -6,6 +6,7 @@ vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.pre
 vi.mock('./codeStudioLspSync', () => ({ flushCodeStudioDocument: mocks.flush }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: { getState: () => mocks.store } }))
 
+import { queueBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import { CALLS_UNKNOWN, CONTEXT_TIMEOUT_MS, EXCLUDED_FUNCTION, collectFakeRunContext } from './fakeRunContext'
 
 interface Fn { path: string; line?: number; code?: string; calls?: string[]; truncated?: boolean }
@@ -101,6 +102,21 @@ describe('collectFakeRunContext', () => {
     expect(mocks.flush.mock.invocationCallOrder[1]).toBeLessThan(mocks.prepare.mock.invocationCallOrder[0])
     mocks.store.documents = [open('p', 'pricing.go', '\n\n\nfunc Quote() {\n\tnewer()\n}')]
     expect(await collectFakeRunContext(input)).toMatchObject({ called: [], unread: ['Quote'] })
+  })
+
+  it('includes typing that has not reached the store yet', async () => {
+    const document = { document: { id: 'p', sessionId: 's', relativePath: 'pricing.go' }, buffer: `\n\n\n${code('Quote')}` }
+    mocks.store.documents = [document]
+    queueBufferSync('p', () => { mocks.store.documents = [{ ...document, buffer: '\n\n\nfunc Quote() {\n\tnewer()\n}' }] })
+    expect(await collectFakeRunContext(input)).toMatchObject({ called: [], unread: ['Quote'] })
+  })
+
+  it('does not follow the calls of another function', async () => {
+    Object.assign(project, { Near: { path: 'main.go', line: 7, calls: ['Quote'] } })
+    mocks.prepare.mockResolvedValue([item('Near')])
+    expect(await collectFakeRunContext(input)).toMatchObject({ called: [], unread: [CALLS_UNKNOWN] })
+    mocks.prepare.mockResolvedValue([item('Near'), item('Main')])
+    expect(names(await collectFakeRunContext(input))).toEqual(['Quote'])
   })
 
   it('keeps only the file name of a library function', async () =>
