@@ -7,10 +7,15 @@ import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { CodeStudioBloodRun } from './CodeStudioBloodRun'
 import { runLanguageCommand } from './codeStudioLanguageCommands'
 
-const overlayChunk = vi.hoisted(() => ({ loads: 0 }))
-vi.mock('./CodeStudioBloodOverlay', async (load) => {
+const overlayChunk = vi.hoisted(() => ({ loads: 0, drained: () => {} }))
+vi.mock('./CodeStudioBloodOverlay', () => {
   overlayChunk.loads += 1
-  return load()
+  return {
+    CodeStudioBloodOverlay: ({ bleeding, onDrained }: { bleeding: boolean; onDrained: () => void }) => {
+      overlayChunk.drained = onDrained
+      return <div data-testid="blood-overlay" data-bleeding={bleeding} />
+    },
+  }
 })
 
 const run = (status: string, command = 'blood run', sessionId = 's1') => useCodeStudioStore.setState({
@@ -21,6 +26,8 @@ let root: Root
 let host: HTMLDivElement
 const toggleEffect = () => act(() => { runLanguageCommand('blood.effect', 's1') })
 const overlay = () => host.querySelector('[data-testid="blood-overlay"]')
+const bleeding = () => overlay()?.getAttribute('data-bleeding')
+const drain = () => act(() => overlayChunk.drained())
 
 describe('CodeStudioBloodRun', () => {
   beforeEach(() => {
@@ -47,16 +54,20 @@ describe('CodeStudioBloodRun', () => {
     act(() => run('running'))
     expect(overlay()).toBeNull()
     toggleEffect()
-    await vi.waitFor(async () => { await act(async () => undefined); expect(overlay()).not.toBeNull() })
+    await vi.waitFor(async () => { await act(async () => undefined); expect(bleeding()).toBe('true') })
     toggleEffect()
+    expect(bleeding()).toBe('false')
+    drain()
     expect(overlay()).toBeNull()
   })
 
   it('bleeds while the program runs and is gone after Stop', async () => {
     expect(overlay()).toBeNull()
     act(() => run('running'))
-    await vi.waitFor(async () => { await act(async () => undefined); expect(overlay()).not.toBeNull() })
+    await vi.waitFor(async () => { await act(async () => undefined); expect(bleeding()).toBe('true') })
     act(() => run('stopped'))
+    expect(bleeding()).toBe('false')
+    drain()
     expect(overlay()).toBeNull()
   })
 

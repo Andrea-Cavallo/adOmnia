@@ -50,6 +50,24 @@ describe('appearance sync between windows', () => {
     expect(saveSettings).not.toHaveBeenCalled()
   })
 
+  it('reports a look that could not be sent to the other windows', async () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const failure = new Error('runtime closed')
+    runtime.emit.mockRejectedValueOnce(failure)
+    useSettingsStore.getState().updateAppearance({ themeId: 'builtin-light', theme: 'light' })
+    await settle()
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('other windows'), failure)
+    report.mockRestore()
+  })
+
+  it('started after the settings are loaded, stays silent until the look really changes', async () => {
+    stop()
+    stop = startAppearanceSync()
+    useSettingsStore.getState().updateAppearance({ density: 'comfortable' })
+    await settle()
+    expect(runtime.emit).not.toHaveBeenCalled()
+  })
+
   it('ignores its own message, which reaches every window', async () => {
     useSettingsStore.getState().updateAppearance({ themeId: 'builtin-light', theme: 'light' })
     await settle()

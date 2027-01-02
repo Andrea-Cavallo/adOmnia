@@ -19,13 +19,13 @@ const pickLook = (from: Look): Look => Object.fromEntries(LOOK_KEYS.map((key) =>
 
 export function startAppearanceSync(): () => void {
   const source = uid()
-  let known = ''
+  let known = JSON.stringify(pickLook(useSettingsStore.getState().settings.appearance))
   let timer: ReturnType<typeof setTimeout> | undefined
   const send = () => {
     timer = undefined
     const look = pickLook(useSettingsStore.getState().settings.appearance)
     const message: AppearanceMessage = { source, look }
-    void Promise.resolve(Events.Emit(APPEARANCE_EVENT, message)).catch(() => undefined)
+    void Promise.resolve(Events.Emit(APPEARANCE_EVENT, message)).catch((error) => console.error('[appearance-sync] the look could not be sent to the other windows', error))
   }
   const unsubscribe = useSettingsStore.subscribe((state, previous) => {
     if (state.settings?.appearance === previous.settings?.appearance) return

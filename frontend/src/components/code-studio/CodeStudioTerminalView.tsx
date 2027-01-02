@@ -33,6 +33,10 @@ export interface CodeStudioTerminalHandle {
   focus: () => void
 }
 
+type Look = Pick<ReturnType<typeof useSettingsStore.getState>['settings']['appearance'], 'theme' | 'accentColor' | 'terminal'>
+
+const terminalThemeOf = ({ theme, accentColor, terminal }: Look) => codeStudioTerminalTheme(theme, accentColor, terminalAppearance(terminal).preset)
+
 const handles = new Map<string, CodeStudioTerminalHandle>()
 
 export function terminalHandle(terminalId: string | null): CodeStudioTerminalHandle | undefined {
@@ -68,7 +72,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
       fontSize: options.fontSize,
       lineHeight: options.lineHeight,
       scrollback: options.scrollback,
-      theme: codeStudioTerminalTheme(theme, accentColor, options.preset),
+      theme: terminalThemeOf({ theme, accentColor, terminal: appearance }),
       allowProposedApi: true,
       ...terminalPlatform(),
     })
@@ -216,7 +220,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
     const instance = terminal.current
     if (!instance) return
     const next = terminalAppearance(appearance)
-    instance.options.theme = codeStudioTerminalTheme(theme, accentColor, next.preset)
+    instance.options.theme = terminalThemeOf({ theme, accentColor, terminal: appearance })
     instance.options.fontSize = next.fontSize
     instance.options.fontFamily = next.fontFamily || terminalFontFamily()
     instance.options.lineHeight = next.lineHeight
@@ -236,9 +240,7 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
   // xterm paints on a canvas: another look of the same mode, or one from another window, changes only the tokens.
   useEffect(() => {
     const repaint = () => {
-      if (!terminal.current) return
-      const look = useSettingsStore.getState().settings.appearance
-      terminal.current.options.theme = codeStudioTerminalTheme(look.theme, look.accentColor, terminalAppearance(look.terminal).preset)
+      if (terminal.current) terminal.current.options.theme = terminalThemeOf(useSettingsStore.getState().settings.appearance)
     }
     window.addEventListener('adomnia:theme-tokens', repaint)
     return () => window.removeEventListener('adomnia:theme-tokens', repaint)
