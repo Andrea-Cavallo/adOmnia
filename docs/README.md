@@ -53,6 +53,8 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Modular workspace](architecture/modular-workspace.md) | Detachable tool windows and layout |
 | [JSON marshaling](JSON-V2.md) | `encoding/json/v2` and the remaining v1 seams |
 | [Quality toolchain](QUALITY.md) | Lint, vulnerability, and security scans for this repo |
+| [Managing dependencies](DEPENDENCIES.md) | How project dependencies are selected, obtained, and tracked |
+| [Governance and maintainers](GOVERNANCE.md) | Project members, their responsibilities, and access |
 | [Product soul](SOUL.md) | Why adOmnia exists and how it should feel |
 | [Branding](BRANDING.md) | App mark, icons, and generated artwork |
 | [Desktop acceptance](ACCEPTANCE-DESKTOP.md) | Manual checks that decide a desktop release |
