@@ -23,6 +23,8 @@ import type {
   WorkspaceChange,
   WorkspaceSymbol,
   Execution,
+  LanguageLintFix,
+  LanguageLintResult,
   LintResult,
   LinterInfo,
   SemanticTokensResult,
@@ -161,6 +163,21 @@ export function clearLintBaseline(sessionId: string): Promise<void> {
 /** changedOnly: solo i package dei file Go modificati (git status), riportando solo quei file. */
 export function requestLint(sessionId: string, changedOnly = false): CancellablePromise<LintResult> {
   return changedOnly ? GoIDEBindings.RunLintChanged(sessionId) : GoIDEBindings.RunLint(sessionId)
+}
+
+/** Lints every project of a language with its own tool. cancel() stops it. */
+export function lintLanguageProject(sessionId: string, language: string): CancellablePromise<LanguageLintResult> {
+  return GoIDEBindings.LintLanguageProject(sessionId, language)
+}
+
+/** Prepares the automatic fixes of a linter without writing them. cancel() stops it. */
+export function previewLanguageLintFix(sessionId: string, language: string): CancellablePromise<LanguageLintFix> {
+  return GoIDEBindings.PreviewLanguageLintFix(sessionId, language)
+}
+
+/** Writes the fixes of a preview the user confirmed; refused when one of its files changed since. */
+export function applyLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<string[]> {
+  return GoIDEBindings.ApplyLanguageLintFix(sessionId, language, previewId, true)
 }
 
 // Richieste semantiche: restituiscono la CancellablePromise del binding, così cancel() annulla il ctx Go e gopls.

@@ -79,6 +79,7 @@ type Service struct {
 	delveBinaries map[SessionID]string
 	makeBinaries  map[SessionID]string
 	lint          lintRegistry
+	lintFixes     languageLintFixes
 	sonar         sonarRegistry
 	watcher       *WatchManager
 	// searches are the streaming Find in Files jobs (search_stream.go).

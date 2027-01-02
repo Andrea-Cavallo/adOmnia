@@ -271,6 +271,7 @@ func (s *Service) CloseSession(id string) error {
 	s.lint.mu.Lock()
 	delete(s.lint.custom, sessionID)
 	s.lint.mu.Unlock()
+	s.lintFixes.forget(sessionID)
 	s.sonar.mu.Lock()
 	delete(s.sonar.custom, sessionID)
 	delete(s.sonar.configs, sessionID)

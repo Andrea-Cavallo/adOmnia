@@ -348,6 +348,8 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'python.selectInterpreter': icon(Terminal),
   'python.installDebugpy': icon(Download),
   'python.attach': icon(Cable, DEBUG),
+  'blood.lint': icon(Radar),
+  'blood.lintFix': icon(Wand2),
   'blood.selectToolchain': icon(Cog),
   'rust.selectToolchain': icon(Cog),
   'rust.environment': icon(SlidersHorizontal),

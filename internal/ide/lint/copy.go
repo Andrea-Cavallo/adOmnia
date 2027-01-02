@@ -1,0 +1,159 @@
+package lint
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"unicode/utf8"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
+)
+
+const (
+	// maxCopyBytes bounds the private copy of a project.
+	maxCopyBytes = 200 << 20
+	gitDirectory = ".git"
+)
+
+// SkipDirectory says which directories the copy leaves out, by parent folder and name: build output and
+// caches. ".git" is always left out.
+type SkipDirectory func(parent, name string) bool
+
+type copyRules struct {
+	skip  SkipDirectory
+	limit int64
+}
+
+// projectCopy remembers what every copied file held, by path relative to the root.
+type projectCopy struct {
+	root, directory string
+	files           map[string][sha256.Size]byte
+}
+
+// Preview runs fix in a private copy of the project in root and returns the files it changed, with their new
+// content, by their path in the project. The project is never written, and the copy is removed at the end.
+func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error) (changes map[string]string, err error) {
+	directory, err := os.MkdirTemp("", "adomnia-lint-") // only this user can open it
+	if err != nil {
+		return nil, fmt.Errorf("could not create a private folder for the preview: %w", err)
+	}
+	defer func() {
+		if removeError := os.RemoveAll(directory); removeError != nil {
+			changes, err = nil, errors.Join(err, fmt.Errorf("could not remove the preview folder: %w", removeError))
+		}
+	}()
+	copied, err := copyTree(ctx, root, directory, copyRules{skip: skip, limit: maxCopyBytes})
+	if err != nil {
+		return nil, err
+	}
+	if err := fix(ctx, directory); err != nil {
+		return nil, err
+	}
+	return copied.changes()
+}
+
+// copyTree copies the regular files of root, and the links that stay inside it.
+func copyTree(ctx context.Context, root, directory string, rules copyRules) (projectCopy, error) {
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return projectCopy{}, fmt.Errorf("could not read the project: %w", err)
+	}
+	copied := projectCopy{root: root, directory: directory, files: map[string][sha256.Size]byte{}}
+	size := int64(0)
+	err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkError error) error {
+		if err := errors.Join(walkError, ctx.Err()); err != nil {
+			return err
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(directory, relative)
+		switch {
+		case relative == ".":
+			return nil
+		case entry.IsDir():
+			if entry.Name() == gitDirectory || rules.skip(filepath.Dir(path), entry.Name()) {
+				return filepath.SkipDir
+			}
+			return os.Mkdir(target, 0o700)
+		case entry.Type()&fs.ModeSymlink != 0:
+			return copyLink(root, path, target)
+		case !entry.Type().IsRegular():
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if size += info.Size(); size > rules.limit {
+			return fmt.Errorf("the project is larger than %d MB without its build output: fixes cannot be previewed on a copy", rules.limit>>20)
+		}
+		copied.files[relative], err = copyFile(path, target, info.Mode().Perm())
+		return err
+	})
+	if err != nil {
+		return projectCopy{}, fmt.Errorf("could not copy the project for the preview: %w", err)
+	}
+	return copied, nil
+}
+
+func copyFile(source, target string, mode fs.FileMode) (digest [sha256.Size]byte, err error) {
+	input, err := os.Open(source)
+	if err != nil {
+		return digest, err
+	}
+	defer func() { _ = input.Close() }() // only read
+	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode|0o600)
+	if err != nil {
+		return digest, err
+	}
+	hash := sha256.New()
+	_, err = io.Copy(io.MultiWriter(output, hash), input)
+	return [sha256.Size]byte(hash.Sum(nil)), errors.Join(err, output.Close())
+}
+
+// copyLink makes the same link inside the copy. A link that leaves the project, or is broken, is left out:
+// in the copy it would reach files of the user.
+func copyLink(root, source, target string) error {
+	destination, err := filepath.EvalSymlinks(source)
+	if err != nil || project.EnsureWithin(root, destination) != nil {
+		return nil //nolint:nilerr // the tool sees a missing file, as for any broken link
+	}
+	relative, err := filepath.Rel(filepath.Dir(source), destination)
+	if err != nil {
+		return err
+	}
+	return os.Symlink(relative, target)
+}
+
+// changes compares the copy with what was copied. New files are output of the tool and are left out.
+func (c projectCopy) changes() (map[string]string, error) {
+	changes := map[string]string{}
+	for relative, before := range c.files {
+		content, err := os.ReadFile(filepath.Join(c.directory, relative))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("the fixes delete %s: apply them outside the editor", filepath.ToSlash(relative))
+		}
+		if err != nil {
+			return nil, fmt.Errorf("could not read the fixed files: %w", err)
+		}
+		if sha256.Sum256(content) == before {
+			continue
+		}
+		if !utf8.Valid(content) {
+			return nil, fmt.Errorf("the fixed %s is not text", filepath.ToSlash(relative))
+		}
+		path := filepath.Join(c.root, relative)
+		if current, err := os.ReadFile(path); err != nil || sha256.Sum256(current) != before {
+			return nil, fmt.Errorf("%s changed while the fixes were prepared: try again", filepath.ToSlash(relative))
+		}
+		changes[path] = string(content)
+	}
+	return changes, nil
+}

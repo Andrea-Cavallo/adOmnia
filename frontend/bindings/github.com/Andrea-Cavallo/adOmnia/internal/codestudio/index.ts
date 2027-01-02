@@ -116,6 +116,8 @@ export {
     JavaLibraries,
     LanguageLibraries,
     LanguageLibrary,
+    LanguageLintFix,
+    LanguageLintResult,
     LanguageServerInfo,
     LanguageServerSettings,
     LanguageServerStatus,
