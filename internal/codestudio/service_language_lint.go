@@ -116,20 +116,24 @@ func (s *Service) writeLintFix(session Session, fix lint.Fix) (LanguageLintFixed
 		return LanguageLintFixed{}, err
 	}
 	fixed := LanguageLintFixed{Files: make([]string, 0, len(fix.Files)), WithoutHistory: []string{}}
+	originals, results := make([]fileVersion, 0, len(fix.Files)), make([]fileVersion, 0, len(fix.Files))
 	for _, file := range fix.Files {
 		relative := relativeWithin(session.Project.RealPath, file.Path)
 		fixed.Files = append(fixed.Files, relative)
-		if !keepsInHistory(relative, file.Original) || s.history.Record(session.ID, relative, file.Original, "Before lint fixes") != nil {
-			fixed.WithoutHistory = append(fixed.WithoutHistory, relative)
-		}
+		originals = append(originals, fileVersion{relative, file.Original})
+		results = append(results, fileVersion{relative, file.Fixed})
+	}
+	// An error means that every original is missing, and the user is told.
+	missing, _ := s.history.RecordAll(session.ID, "Before lint fixes", originals)
+	for _, version := range missing {
+		fixed.WithoutHistory = append(fixed.WithoutHistory, version.path)
 	}
 	if err := fix.Apply(); err != nil {
 		return LanguageLintFixed{}, err
 	}
-	for index, file := range fix.Files {
-		// Best effort: this version is on disk.
-		_ = s.history.Record(session.ID, fixed.Files[index], file.Fixed, "Lint fixes")
-	}
+	kept := slices.DeleteFunc(originals, func(version fileVersion) bool { return slices.Contains(missing, version) })
+	// Best effort: these versions are on disk.
+	_ = s.history.RecordIfRoom(session.ID, "Lint fixes", results, kept)
 	return fixed, nil
 }
 

@@ -139,16 +139,89 @@ func (h *LocalHistory) Record(sessionID SessionID, relativePath, content, label 
 	if err := h.loadLocked(); err != nil {
 		return err
 	}
-	if latest := h.latestLocked(sessionID, relativePath); latest != nil && latest.Content == content {
+	if !h.addLocked(sessionID, label, []fileVersion{{relativePath, content}}) {
 		return nil
 	}
-	now := h.now().UTC()
-	h.revisions = append([]historyEntry{{
-		SessionID: sessionID, RelativePath: relativePath, Content: content,
-		ID: newID("rev"), Label: label, SavedAt: now, Bytes: len(content),
-	}}, h.revisions...)
-	h.pruneLocked()
 	return h.persistLocked()
+}
+
+// fileVersion is the content of a file to keep.
+type fileVersion struct{ path, content string }
+
+// RecordAll adds the versions of one operation and saves the history once. It returns the ones that the history does
+// not hold at the end, because of its limits or of a file that it never keeps.
+func (h *LocalHistory) RecordAll(sessionID SessionID, label string, versions []fileVersion) (missing []fileVersion, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.loadLocked(); err != nil {
+		return versions, err
+	}
+	if h.addLocked(sessionID, label, versions) {
+		if err := h.persistLocked(); err != nil {
+			return versions, err
+		}
+	}
+	return h.missingLocked(sessionID, versions), nil
+}
+
+// RecordIfRoom is RecordAll for versions that matter less than earlier ones: it adds nothing when that would push
+// one of them out.
+func (h *LocalHistory) RecordIfRoom(sessionID SessionID, label string, versions, earlier []fileVersion) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := h.loadLocked(); err != nil {
+		return err
+	}
+	before := h.revisions // addLocked makes a new list
+	if !h.addLocked(sessionID, label, versions) {
+		return nil
+	}
+	if len(h.missingLocked(sessionID, earlier)) > 0 {
+		h.revisions = before
+		return nil
+	}
+	return h.persistLocked()
+}
+
+// addLocked adds the versions that differ from the last one of their file, then applies the limits. It is false when
+// there is nothing to add.
+func (h *LocalHistory) addLocked(sessionID SessionID, label string, versions []fileVersion) bool {
+	now := h.now().UTC()
+	var added []historyEntry
+	for _, version := range versions {
+		if !keepsInHistory(version.path, version.content) {
+			continue
+		}
+		if latest := h.latestLocked(sessionID, version.path); latest != nil && latest.Content == version.content {
+			continue
+		}
+		added = append(added, historyEntry{
+			SessionID: sessionID, RelativePath: version.path, Content: version.content,
+			ID: newID("rev"), Label: label, SavedAt: now, Bytes: len(version.content),
+		})
+	}
+	if len(added) == 0 {
+		return false
+	}
+	h.revisions = append(added, h.revisions...)
+	h.pruneLocked()
+	return true
+}
+
+func (h *LocalHistory) missingLocked(sessionID SessionID, versions []fileVersion) []fileVersion {
+	kept := map[fileVersion]bool{}
+	for _, revision := range h.revisions {
+		if revision.SessionID == sessionID {
+			kept[fileVersion{revision.RelativePath, revision.Content}] = true
+		}
+	}
+	var missing []fileVersion
+	for _, version := range versions {
+		if !kept[version] {
+			missing = append(missing, version)
+		}
+	}
+	return missing
 }
 
 // Has indica se il file ha già versioni in cronologia.
