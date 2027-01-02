@@ -26,6 +26,39 @@ func openCargoWorkspace(t *testing.T, trusted bool) (*Service, Session) {
 	return openWatchedCargoWorkspace(t, trusted, nil)
 }
 
+// finishedCargoRuns are the runs whose run.finished event has come.
+var finishedCargoRuns sync.Map
+
+// waitCargo waits also for what the host does at the end of a command, such as the restore: a run leaves the list of
+// the active ones before that.
+func waitCargo(t *testing.T, service *Service, started Execution) Execution {
+	t.Helper()
+	finished := waitRun(t, service, started)
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if _, done := finishedCargoRuns.Load(string(started.ID)); done {
+			return finished
+		}
+	}
+	t.Fatal("the run did not report its end")
+	return finished
+}
+
+// openCargoWorkspaceWith opens the trusted workspace with more files in it.
+func openCargoWorkspaceWith(t *testing.T, files map[string]string) (*Service, Session) {
+	t.Helper()
+	service, session := openCargoWorkspace(t, true)
+	writeFixtureFiles(t, session.Project.RealPath, files)
+	if err := service.CloseSession(string(session.ID)); err != nil {
+		t.Fatal(err)
+	}
+	reopened := openRustProject(t, service, session.Project.RealPath)
+	reopened, err := service.SetToolAuthorization(string(reopened.ID), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, reopened
+}
+
 func openWatchedCargoWorkspace(t *testing.T, trusted bool, sink func(EventEnvelope)) (*Service, Session) {
 	t.Helper()
 	root := t.TempDir()
@@ -34,7 +67,14 @@ func openWatchedCargoWorkspace(t *testing.T, trusted bool, sink func(EventEnvelo
 		"app/Cargo.toml": cargoTestApp, "app/src/main.rs": "fn main() {}\n",
 		"crates/lib/Cargo.toml": cargoTestLib, "crates/lib/src/lib.rs": "//! A library.\n",
 	})
-	service := NewService(&memoryStore{}, sink)
+	service := NewService(&memoryStore{}, func(event EventEnvelope) {
+		if sink != nil {
+			sink(event)
+		}
+		if event.Type == "run.finished" {
+			finishedCargoRuns.Store(event.ResourceID, true)
+		}
+	})
 	t.Cleanup(service.Shutdown)
 	session := openRustProject(t, service, root)
 	if trusted {
@@ -61,6 +101,7 @@ metadata)
 	for manifest in "$root/Cargo.toml" "$root"/app/Cargo.toml "$root"/crates/*/Cargo.toml; do
 		if grep -qs unclosed "$manifest"; then echo 'error: unclosed array' >&2; exit 101; fi
 	done
+	case "$here" in "$root" | "$root"/app | "$root"/crates/*) ;; *) echo "error: current package believes it's in a workspace when it's not: $here/Cargo.toml" >&2; exit 101 ;; esac
 	package=
 	if grep -q '\[package\]' Cargo.toml; then package="{\"name\":\"$(basename "$here")\",\"manifest_path\":\"$here/Cargo.toml\",\"dependencies\":[]}"; fi
 	echo "{\"packages\":[$package]}"; exit ;;
@@ -142,7 +183,7 @@ func TestAddRustDependencyActsOnTheChosenMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if finished := waitRun(t, service, started); finished.Status != "exited" || finished.Command != plan.Command {
+	if finished := waitCargo(t, service, started); finished.Status != "exited" || finished.Command != plan.Command {
 		t.Fatalf("run = %+v", finished)
 	}
 	if got := readProjectFile(t, session, "crates/lib/used.txt"); got != "add --package lib serde@1" {
@@ -174,7 +215,7 @@ func TestCargoEditAnnouncesTheManifestAndTheLockfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitRun(t, service, started)
+	waitCargo(t, service, started)
 	mu.Lock()
 	defer mu.Unlock()
 	if !announced["app/Cargo.toml"] || !announced["Cargo.lock"] || !announced["Cargo.toml"] {
@@ -204,7 +245,7 @@ func TestFailedOrStoppedCargoEditRestoresTheManifest(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			waitRun(t, service, started)
+			waitCargo(t, service, started)
 			if got := readProjectFile(t, session, "app/Cargo.toml"); got != cargoTestApp {
 				t.Errorf("manifest = %q", got)
 			}
@@ -254,7 +295,7 @@ func TestFailedCargoEditKeepsWhatTheUserSavedMeanwhile(t *testing.T) {
 			waitForFile(t, filepath.Join(root, "app", "written"))
 			writeFixtureFile(t, root, "app/Cargo.toml", saved)
 			writeFixtureFile(t, root, "app/go", "")
-			waitRun(t, service, started)
+			waitCargo(t, service, started)
 			if got := readProjectFile(t, session, "app/Cargo.toml"); got != test.want {
 				t.Errorf("manifest = %q", got)
 			}
@@ -296,6 +337,35 @@ func TestRustDependenciesExplainsAMalformedWorkspace(t *testing.T) {
 	asked, err := os.ReadFile(calls)
 	if err != nil || strings.Count(string(asked), "\n") != 2 {
 		t.Errorf("cargo metadata ran in %q, %v, want once for the workspace and once for the excluded crate", asked, err)
+	}
+}
+
+func TestRustDependenciesShowsEveryStrayCrateItsOwnError(t *testing.T) {
+	fakeCargoOnPath(t, "")
+	checkStrayCrates(t)
+}
+
+func TestRealCargoShowsEveryStrayCrateItsOwnError(t *testing.T) {
+	requireRealCargo(t)
+	checkStrayCrates(t)
+}
+
+// checkStrayCrates: a crate under a workspace that neither lists nor excludes it has a problem of its own.
+func checkStrayCrates(t *testing.T) {
+	t.Helper()
+	service, session := openCargoWorkspaceWith(t, map[string]string{
+		"one/Cargo.toml": strings.ReplaceAll(cargoTestLib, "lib", "one"), "one/src/lib.rs": "",
+		"two/Cargo.toml": strings.ReplaceAll(cargoTestLib, "lib", "two"), "two/src/lib.rs": "",
+	})
+	crates, err := service.RustDependencies(t.Context(), string(session.ID))
+	if err != nil || len(crates) != 5 {
+		t.Fatalf("crates = %+v, %v", crates, err)
+	}
+	for _, crate := range crates {
+		stray := crate.Module == "one" || crate.Module == "two"
+		if stray && !strings.Contains(crate.Problem, filepath.FromSlash("/"+crate.Module+"/Cargo.toml")) || !stray && crate.Problem != "" {
+			t.Errorf("crate = %+v", crate)
+		}
 	}
 }
 
@@ -344,7 +414,7 @@ func TestRustDocPageBelongsToItsCrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitRun(t, service, started)
+	waitCargo(t, service, started)
 	if page, err := service.RustDocPage(id, "app"); err != nil || !strings.HasSuffix(page, "/app/index.html") {
 		t.Errorf("page = %q, %v", page, err)
 	}
@@ -377,7 +447,7 @@ func TestRealCargoAddAndRemoveAPathCrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if finished := waitRun(t, service, started); finished.Status != "exited" {
+	if finished := waitCargo(t, service, started); finished.Status != "exited" {
 		t.Fatalf("add = %+v", finished)
 	}
 	manifest := readProjectFile(t, session, "app/Cargo.toml")
@@ -391,7 +461,7 @@ func TestRealCargoAddAndRemoveAPathCrate(t *testing.T) {
 	if started, err = service.RemoveRustDependency(id, "app", change, true); err != nil {
 		t.Fatal(err)
 	}
-	if finished := waitRun(t, service, started); finished.Status != "exited" {
+	if finished := waitCargo(t, service, started); finished.Status != "exited" {
 		t.Fatalf("remove = %+v", finished)
 	}
 	if got := readProjectFile(t, session, "app/Cargo.toml"); strings.Contains(got, "../crates/lib") {
@@ -417,7 +487,7 @@ func TestRealCargoFailureLeavesTheManifestUntouched(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if finished := waitRun(t, service, started); finished.Status != "failed" {
+		if finished := waitCargo(t, service, started); finished.Status != "failed" {
 			t.Fatalf("%s = %+v", name, finished)
 		}
 		if got := readProjectFile(t, session, "app/Cargo.toml"); got != cargoTestApp {
@@ -437,6 +507,7 @@ func TestRealCargoDocOpensThroughTheLocalServer(t *testing.T) {
 	if !service.processes.WaitStopped(started.ID, 2*time.Minute) {
 		t.Fatal("cargo doc did not finish")
 	}
+	waitCargo(t, service, started)
 	page, err := service.RustDocPage(id, "crates/lib")
 	if err != nil || !strings.HasPrefix(page, "http://127.0.0.1:") || !strings.HasSuffix(page, "/lib/index.html") {
 		t.Fatalf("page = %q, %v", page, err)
