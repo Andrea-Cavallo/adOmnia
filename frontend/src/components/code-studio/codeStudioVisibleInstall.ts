@@ -1,11 +1,11 @@
-import { confirm } from '@/lib/confirmDialog'
+import { confirm, type ConfirmOptions } from '@/lib/confirmDialog'
 import { watchRunEnds } from '@/lib/code-studio/runEnds'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
 
 interface InstallPlanPreview { title: string; command: string; note: string; task: string; label: string }
 
-export interface VisibleInstall {
+export interface VisibleInstall extends Pick<ConfirmOptions, 'variant' | 'initialFocus'> {
   preview: () => Promise<InstallPlanPreview>
   install: () => Promise<{ id: string }>
   confirmLabel: string
@@ -25,7 +25,7 @@ export interface VisibleInstall {
 export async function runVisibleInstall(sessionId: string, target: VisibleInstall): Promise<void> {
   try {
     const plan = await target.preview()
-    const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}\n\n${plan.note}`, confirmLabel: target.confirmLabel })
+    const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}\n\n${plan.note}`, confirmLabel: target.confirmLabel, variant: target.variant, initialFocus: target.initialFocus })
     if (!approved) return
     const ends = watchRunEnds()
     try {

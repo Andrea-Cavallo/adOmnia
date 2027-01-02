@@ -6,7 +6,7 @@ import { ConfirmDialog } from './confirm-dialog'
  * Mount once near the app root; call `confirm(...)` from anywhere.
  */
 export function ConfirmDialogHost() {
-  const { open, title, message, details, confirmLabel, cancelLabel, variant, settle } = useConfirmStore()
+  const { open, title, message, details, confirmLabel, cancelLabel, variant, initialFocus, settle } = useConfirmStore()
   return (
     <ConfirmDialog
       open={open}
@@ -16,6 +16,7 @@ export function ConfirmDialogHost() {
       confirmLabel={confirmLabel}
       cancelLabel={cancelLabel}
       variant={variant}
+      initialFocus={initialFocus}
       onConfirm={() => settle(true)}
       onCancel={() => settle(false)}
     />

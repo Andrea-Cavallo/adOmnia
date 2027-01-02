@@ -15,6 +15,8 @@ export interface ConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'danger' | 'default'
+  /** Lets Enter confirm. Only for an action the user has just asked for and that loses nothing: without it the focus starts on Cancel. */
+  initialFocus?: 'confirm'
 }
 
 interface ConfirmState extends ConfirmOptions {
@@ -39,6 +41,7 @@ export const useConfirmStore = create<ConfirmState>((set, get) => ({
   confirmLabel: 'Confirm',
   cancelLabel: 'Cancel',
   variant: 'default',
+  initialFocus: undefined,
   resolve: null,
   request: (opts) =>
     new Promise<boolean>((resolve) => {
@@ -53,6 +56,7 @@ export const useConfirmStore = create<ConfirmState>((set, get) => ({
         confirmLabel: opts.confirmLabel ?? 'Confirm',
         cancelLabel: opts.cancelLabel ?? 'Cancel',
         variant: opts.variant ?? 'default',
+        initialFocus: opts.initialFocus,
         resolve,
       })
     }),

@@ -16,6 +16,7 @@ function installDeclaredDebugger(sessionId: string, target: DeclaredDebugger): P
     preview: () => previewDebuggerInstall(sessionId, target.language),
     install: () => installDebugger(sessionId, target.language),
     confirmLabel: target.confirmLabel,
+    initialFocus: 'confirm',
     done: target.done,
   })
 }

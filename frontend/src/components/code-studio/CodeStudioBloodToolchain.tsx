@@ -35,6 +35,7 @@ function installTarget(sessionId: string, version: string, usedByProject: boolea
     preview: () => previewBloodToolchainInstall(sessionId, version),
     install: () => installBloodToolchain(sessionId, version, true),
     confirmLabel: 'Install',
+    initialFocus: 'confirm',
     done: version ? `Blood ${version} is installed.` : 'Blood is installed.',
     onDone: () => {
       // First the running server, then the missing one: toolInstalled starts it, and it must not start twice.
@@ -54,6 +55,7 @@ function pinTarget(sessionId: string, project: BloodProject, version: string): V
     },
     install: () => pinBloodToolchain(sessionId, project.module, version, confirmedManifest),
     confirmLabel: 'Use this version',
+    initialFocus: 'confirm',
     done: `This project now uses Blood ${version}.`,
     onDone: () => restartServer(sessionId),
   }

@@ -171,7 +171,7 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
       try { plan = await previewServerInstall(sessionId, languageId) } catch (error) { studioToast(errorMessage(error), 'info'); return }
       const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}
 
-${plan.note}`, confirmLabel: 'Install' })
+${plan.note}`, confirmLabel: 'Install', initialFocus: 'confirm' })
       if (approved) await get().install(sessionId, languageId)
     },
 

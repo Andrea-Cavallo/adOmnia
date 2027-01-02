@@ -171,6 +171,7 @@ function AddPane({ sessionId, crate, disabled, run }: PaneProps) {
       preview: () => previewRustDependencyAdd(sessionId, crate.module, change),
       install: () => addRustDependency(sessionId, crate.module, change, true),
       confirmLabel: 'Add',
+      initialFocus: 'confirm',
       done: `${wanted} is now a dependency of ${crate.package}.`,
       onDone: () => setName((current) => current.trim() === wanted ? '' : current),
     })
@@ -207,6 +208,7 @@ function RemovePane({ sessionId, crate, disabled, run }: PaneProps) {
       preview: () => previewRustDependencyRemove(sessionId, crate.module, change),
       install: () => removeRustDependency(sessionId, crate.module, change, true),
       confirmLabel: 'Remove',
+      variant: 'danger',
       done: `${name} is no longer a dependency of ${crate.package}.`,
     })
   }
@@ -268,6 +270,7 @@ function UpdatePane({ sessionId, crate, disabled, run }: PaneProps) {
     preview: () => Promise.resolve(plan),
     install: () => updateRustDependencies(sessionId, crate.module, words(only), true),
     confirmLabel: 'Update',
+    initialFocus: 'confirm',
     done: 'The dependencies are updated.',
     onDone: reset,
   })
@@ -311,6 +314,7 @@ function DocPane({ sessionId, crate, disabled, run, ready, onReady }: PaneProps 
     preview: () => previewRustDoc(sessionId, crate.module, withDependencies),
     install: () => runRustDoc(sessionId, crate.module, withDependencies, true),
     confirmLabel: 'Build',
+    initialFocus: 'confirm',
     done: 'The documentation is ready: open it from Build Documentation.',
     onDone: onReady,
   })

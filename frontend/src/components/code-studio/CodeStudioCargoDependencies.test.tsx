@@ -70,6 +70,7 @@ describe('CodeStudioCargoDependencies', () => {
     await act(async () => control<HTMLInputElement>('Optional').click())
     await click('Add…')
     const change = { package: 'lib', crate: 'serde', version: '1.0', features: ['derive', 'rc'], kind: 'build', optional: true }
+    expect(last().initialFocus).toBe('confirm')
     await last().preview()
     expect(api.previewRustDependencyAdd).toHaveBeenCalledWith('s1', 'crates/lib', change)
     expect(api.addRustDependency).not.toHaveBeenCalled()
@@ -191,6 +192,8 @@ describe('CodeStudioCargoDependencies', () => {
     await open('remove')
     expect(text()).toContain('path')
     await click('Remove shared')
+    expect(last()).toMatchObject({ variant: 'danger' })
+    expect(last().initialFocus).toBeUndefined()
     await last().install()
     expect(api.removeRustDependency).toHaveBeenCalledWith('s1', 'app', { package: 'app', crate: 'shared', version: '', features: [], kind: 'dev', optional: false }, true)
     act(() => useCodeStudioTasksStore.getState().begin('s1', { id: 'cargo-remove-dependency', label: 'Removing shared' }))
