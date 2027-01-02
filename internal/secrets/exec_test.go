@@ -34,6 +34,8 @@ func TestSecretsHelperProcess(t *testing.T) {
 		os.Exit(3)
 	case "env":
 		fmt.Fprint(os.Stdout, os.Getenv("ADOMNIA_SECRETS_TEST_VALUE"))
+	case "flood":
+		_, _ = os.Stdout.Write(bytes.Repeat([]byte("y"), maxToolOutputBytes+100))
 	case "stdin":
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		fmt.Fprintf(os.Stdout, "got:%s", strings.TrimSpace(line))
@@ -65,23 +67,23 @@ func TestLimitedBufferCapsAtOneMiB(t *testing.T) {
 	if err != nil || n != len(payload) {
 		t.Fatalf("Write = %d, %v, want the full length reported", n, err)
 	}
-	if full.Len() != maxToolOutputBytes {
-		t.Fatalf("buffer holds %d bytes, want the %d cap", full.Len(), maxToolOutputBytes)
+	if len(full.Bytes()) != maxToolOutputBytes {
+		t.Fatalf("buffer holds %d bytes, want the %d cap", len(full.Bytes()), maxToolOutputBytes)
 	}
 	n, err = full.Write([]byte("more"))
 	if err != nil || n != 4 {
 		t.Errorf("Write past the cap = %d, %v, want 4, nil (output dropped, writer not blocked)", n, err)
 	}
-	if full.Len() != maxToolOutputBytes {
-		t.Errorf("buffer grew past the cap: %d", full.Len())
+	if len(full.Bytes()) != maxToolOutputBytes {
+		t.Errorf("buffer grew past the cap: %d", len(full.Bytes()))
 	}
 
 	var small limitedBuffer
 	if _, err := small.Write([]byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	if small.Len() != 3 || small.String() != "abc" {
-		t.Errorf("small write = %q", small.String())
+	if string(small.Bytes()) != "abc" {
+		t.Errorf("small write = %q", small.Bytes())
 	}
 }
 
@@ -100,6 +102,17 @@ func TestSystemRunCapturesStdoutStderrAndEnv(t *testing.T) {
 	stdout, _, err = systemRun(ctx, executable, helperArgs(), []string{secretsHelperEnv + "=env", "ADOMNIA_SECRETS_TEST_VALUE=hello-env"})
 	if err != nil || string(stdout) != "hello-env" {
 		t.Errorf("env run = %q, %v, want the extra env var visible in the child", stdout, err)
+	}
+}
+
+// exec.Cmd copies through io.Copy, which prefers ReadFrom over Write: the cap must hold there too.
+func TestSystemRunCapsTheOutputOfTheTool(t *testing.T) {
+	stdout, _, err := systemRun(context.Background(), helperExecutable(t), helperArgs(), []string{secretsHelperEnv + "=flood"})
+	if err != nil {
+		t.Fatalf("systemRun: %v", err)
+	}
+	if len(stdout) != maxToolOutputBytes {
+		t.Errorf("kept %d bytes, want the %d cap", len(stdout), maxToolOutputBytes)
 	}
 }
 

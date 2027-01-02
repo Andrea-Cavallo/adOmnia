@@ -18,20 +18,19 @@ import (
 
 const maxToolOutputBytes = 1 << 20
 
+// limitedBuffer keeps the first maxToolOutputBytes of a tool's output. The buffer is not embedded:
+// its ReadFrom would be promoted and io.Copy would use it to skip the limit.
 type limitedBuffer struct {
-	bytes.Buffer
+	kept bytes.Buffer
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if remaining := maxToolOutputBytes - b.Len(); remaining > 0 {
-		if len(p) > remaining {
-			b.Buffer.Write(p[:remaining])
-		} else {
-			b.Buffer.Write(p)
-		}
-	}
+	remaining := maxToolOutputBytes - b.kept.Len()
+	b.kept.Write(p[:min(len(p), remaining)])
 	return len(p), nil
 }
+
+func (b *limitedBuffer) Bytes() []byte { return b.kept.Bytes() }
 
 func systemRun(ctx context.Context, path string, args []string, env []string) ([]byte, []byte, error) {
 	cmd := procutil.CommandContext(ctx, path, args...)
