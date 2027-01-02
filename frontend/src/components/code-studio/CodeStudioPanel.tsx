@@ -111,6 +111,7 @@ import { CodeStudioJavaJdk } from './CodeStudioJavaJdk'
 import { CodeStudioPythonInterpreter } from './CodeStudioPythonInterpreter'
 import { CodeStudioBloodToolchain, openBloodToolchainDialog } from './CodeStudioBloodToolchain'
 import { CodeStudioRustToolchain } from './CodeStudioRustToolchain'
+import { CodeStudioCargoDependencies } from './CodeStudioCargoDependencies'
 import { CodeStudioRustTree } from './CodeStudioRustTree'
 import { CodeStudioRustEnvironment } from './CodeStudioRustEnvironment'
 import { CodeStudioJavaTree } from './CodeStudioJavaTree'
@@ -1145,6 +1146,7 @@ export function CodeStudioPanel() {
       <CodeStudioRustToolchain />
       <CodeStudioBloodToolchain />
       <CodeStudioRustTree />
+      <CodeStudioCargoDependencies />
       <CodeStudioRustEnvironment />
       <CodeStudioJavaTree />
       <CodeStudioJavaOsgi />

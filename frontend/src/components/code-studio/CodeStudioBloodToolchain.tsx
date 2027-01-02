@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Cog, Loader2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Cog } from 'lucide-react'
 import { BLOOD_LANGUAGE_ID } from '@/components/ide/languages/blood'
 import { getBloodToolchains, installBloodToolchain, pinBloodToolchain, previewBloodToolchainInstall, previewBloodToolchainUse, type BloodToolchainReport } from '@/lib/code-studio-api'
-import { runningGoIDETasks, useCodeStudioTasksStore } from '@/stores/codeStudioTasks'
 import { serverEntry, useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 import { CodeStudioButton, CodeStudioModal } from './CodeStudioModal'
+import { ToolBusyRow, ToolErrorRow, ToolLoadingRow, ToolProjectSelect } from './CodeStudioToolRows'
 import { runVisibleInstall, type VisibleInstall } from './codeStudioVisibleInstall'
+import { useToolReport } from './useToolReport'
 
 type BloodProject = BloodToolchainReport['projects'][number]
 
@@ -19,12 +20,6 @@ let openRequest: ((sessionId: string) => void) | null = null
 /** Opens the Blood version choice of a project. */
 export function openBloodToolchainDialog(sessionId: string): void {
   openRequest?.(sessionId)
-}
-
-type TasksState = Parameters<typeof runningGoIDETasks>[0]
-
-function runningBloodTask(state: TasksState, sessionId: string | null) {
-  return sessionId ? runningGoIDETasks(state, sessionId).find((task) => BLOOD_TASKS.has(task.id)) : undefined
 }
 
 /** A running server keeps the version it started with. */
@@ -66,48 +61,19 @@ function pinTarget(sessionId: string, project: BloodProject, version: string): V
 
 /** Blood versions of this machine and the one a project uses. Every change is confirmed and runs in the Run console. */
 export function CodeStudioBloodToolchain() {
-  const [sessionId, setSessionId] = useState<string | null>(null)
-  const [report, setReport] = useState<BloodToolchainReport | null>(null)
+  // Busy also for an install started from the editor notice or from a failed run.
+  const { sessionId, report, error, busy, open, close, reload } = useToolReport(getBloodToolchains, BLOOD_TASKS)
   const [projectIndex, setProjectIndex] = useState(0)
   const [version, setVersion] = useState('')
-  const [error, setError] = useState('')
-  const request = useRef(0)
-
-  const load = useCallback(async (id: string) => {
-    const current = ++request.current
-    setError('')
-    try {
-      const loaded = await getBloodToolchains(id)
-      if (current === request.current) setReport(loaded)
-    } catch (reason) {
-      if (current === request.current) setError(reason instanceof Error ? reason.message : String(reason))
-    }
-  }, [])
 
   useEffect(() => {
     openRequest = (id) => {
-      setSessionId(id)
-      setReport(null)
       setProjectIndex(0)
       setVersion('')
-      void load(id)
+      open(id)
     }
     return () => { openRequest = null }
-  }, [load])
-
-  // Also an install started from the editor notice or from a failed run.
-  const busy = useCodeStudioTasksStore((state) => runningBloodTask(state, sessionId))
-  useEffect(() => {
-    if (!sessionId) return
-    return useCodeStudioTasksStore.subscribe((state, previous) => {
-      if (runningBloodTask(previous, sessionId) && !runningBloodTask(state, sessionId)) void load(sessionId)
-    })
-  }, [sessionId, load])
-
-  const close = () => {
-    request.current++
-    setSessionId(null)
-  }
+  }, [open])
 
   const run = (target: VisibleInstall) => {
     if (sessionId) void runVisibleInstall(sessionId, target)
@@ -135,22 +101,12 @@ export function CodeStudioBloodToolchain() {
       top
     >
       {report && report.projects.length > 1 && (
-        <label className="flex items-center gap-2 border-b border-border-1 px-3 py-2 text-[11px] text-text-3">
-          Project
-          <select aria-label="Blood project" className="gs-input min-w-0 flex-1 text-[11px]" value={projectIndex} onChange={(event) => setProjectIndex(Number(event.target.value))}>
-            {report.projects.map((item, index) => <option key={item.module} value={index}>{item.module || 'Project root'}</option>)}
-          </select>
-        </label>
+        <ToolProjectSelect caption="Project" label="Blood project" value={String(projectIndex)} options={report.projects.map((item, index) => ({ value: String(index), text: item.module || 'Project root' }))} onChange={(value) => setProjectIndex(Number(value))} />
       )}
-      {busy && <p role="status" className="flex items-center gap-2 border-b border-border-1 px-3 py-2 text-[11px] text-text-3"><Loader2 size={12} className="animate-spin" /> {busy.label}… The output is in the Run console.</p>}
+      {busy && <ToolBusyRow label={busy.label} />}
       <div className="gs-list max-h-[60vh] overflow-auto">
-        {!report && !error && <p className="flex items-center gap-2 px-3 py-3 text-[11px] text-text-3"><Loader2 size={12} className="animate-spin" /> Looking for Blood versions…</p>}
-        {problem && sessionId && (
-          <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-danger">
-            <span className="flex-1">{problem}</span>
-            <CodeStudioButton small onClick={() => void load(sessionId)}>Try again</CodeStudioButton>
-          </div>
-        )}
+        {!report && !error && <ToolLoadingRow>Looking for Blood versions…</ToolLoadingRow>}
+        {problem && <ToolErrorRow message={problem} onRetry={reload} />}
         {report && !report.installed && sessionId && (
           <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-text-3">
             <span className="flex-1">Blood is not installed on this machine.</span>

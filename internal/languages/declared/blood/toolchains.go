@@ -1,7 +1,6 @@
 package blood
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
-	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 // Toolchain is a version of Blood installed on this machine.
@@ -30,7 +28,6 @@ type Toolchain struct {
 const (
 	toolchainReadTimeout = 15 * time.Second
 	toolchainUseTimeout  = time.Minute
-	toolchainWaitDelay   = time.Second
 	toolchainErrorLimit  = 400
 	noToolchains         = "no toolchains installed"
 )
@@ -41,7 +38,7 @@ var toolchainLine = regexp.MustCompile(`^([* ]) (\d+\.\d+\.\d+)( \(default\))?$`
 // Toolchains lists the installed versions with `blood toolchain list`, which never downloads and never
 // switches version. root is the folder of the Blood project. The caller has checked project trust.
 func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
-	output, err := toolchainQuery{binary: binary, directory: root}.run(ctx, "toolchain", "list")
+	output, err := query(ctx, process.Query{Binary: binary, Directory: root}, "toolchain", "list")
 	if err != nil {
 		return nil, fmt.Errorf("could not list the Blood versions: %w", err)
 	}
@@ -61,11 +58,11 @@ func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
 // it reads any manifest, and a version request never downloads (toolchain_maybe_dispatch in
 // compiler/drive_core/toolchain/dispatch.blood). These are the settings of the check in tools/install/install.sh.
 func RunningVersion(ctx context.Context, binary string) (string, error) {
-	query := toolchainQuery{
-		binary: binary, directory: os.TempDir(),
-		environment: append(os.Environ(), "BLOOD_TOOLCHAIN=local", "BLOOD_TOOLCHAIN_AUTO=0", "BLOOD_CALLS=off"),
+	command := process.Query{
+		Binary: binary, Directory: os.TempDir(),
+		Environment: append(os.Environ(), "BLOOD_TOOLCHAIN=local", "BLOOD_TOOLCHAIN_AUTO=0", "BLOOD_CALLS=off"),
 	}
-	output, err := query.run(ctx, "--version")
+	output, err := query(ctx, command, "--version")
 	if err != nil {
 		return "", fmt.Errorf("could not read the version of Blood: %w", err)
 	}
@@ -91,32 +88,14 @@ func WithRunning(toolchains []Toolchain, running, pin string) []Toolchain {
 	return append([]Toolchain{{Version: running, Active: true, Pinned: running == pin}}, toolchains...)
 }
 
-// toolchainQuery is how to start a blood command that only reads. A nil environment is the one of adOmnia.
-type toolchainQuery struct {
-	binary, directory string
-	environment       []string
-}
-
-// run returns the output of the command, or Blood's own error.
-func (q toolchainQuery) run(ctx context.Context, arguments ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, toolchainReadTimeout)
-	defer cancel()
-	command := procutil.CommandContext(ctx, q.binary, arguments...)
-	command.Dir, command.Env, command.WaitDelay = q.directory, q.environment, toolchainWaitDelay
-	process.Configure(command, false)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if ctx.Err() != nil {
-		return "", fmt.Errorf("the command did not finish: %w", ctx.Err())
+// query runs a blood command that only reads, and returns its output or Blood's own error.
+func query(ctx context.Context, command process.Query, arguments ...string) (string, error) {
+	command.Timeout = toolchainReadTimeout
+	output, _, err := command.Run(ctx, arguments...)
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return output, err
 	}
-	if err == nil {
-		return string(output), nil
-	}
-	if message := process.CleanToolError(append(output, stderr.Bytes()...), toolchainErrorLimit); message != "" {
-		return "", errors.New(strings.TrimPrefix(message, "blood: "))
-	}
-	return "", err
+	return "", errors.New(strings.TrimPrefix(err.Error(), "blood: "))
 }
 
 func parseToolchains(output string) ([]Toolchain, error) {

@@ -4,11 +4,16 @@ import { installRustDebugger, previewRustDebuggerInstall } from '@/lib/code-stud
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
 import type { CodeStudioCommandId } from './codeStudioCommands'
+import { openCargoDialog, type CargoAction } from './CodeStudioCargoDependencies'
 import { openRustEnvironmentDialog } from './CodeStudioRustEnvironment'
 import { openRustToolchainDialog } from './CodeStudioRustToolchain'
 import { openRustDependencyTree } from './CodeStudioRustTree'
 
 const INSTALL_TASK = 'install-rust-debugger'
+
+const CARGO_ACTIONS = new Map<CodeStudioCommandId, CargoAction>([
+  ['rust.addDependency', 'add'], ['rust.removeDependency', 'remove'], ['rust.updateDependencies', 'update'], ['rust.doc', 'doc'],
+])
 
 /** Installa CodeLLDB: comando esatto nella conferma, output nella console Run, attività in status bar. */
 async function installDebugger(sessionId: string): Promise<void> {
@@ -38,5 +43,7 @@ export function runRustCommand(id: CodeStudioCommandId, sessionId: string | null
   if (sessionId && id === 'rust.selectToolchain') openRustToolchainDialog(sessionId)
   if (sessionId && id === 'rust.environment') openRustEnvironmentDialog(sessionId)
   if (sessionId && id === 'rust.dependencyTree') openRustDependencyTree(sessionId)
+  const action = CARGO_ACTIONS.get(id)
+  if (sessionId && action) openCargoDialog(sessionId, action)
   return true
 }

@@ -12,6 +12,10 @@ export interface VisibleInstall {
   done: string
   /** Called after a successful install, e.g. to reload what the tool unlocks. */
   onDone?: () => void
+  /** Shows why the command did not start; without it a toast does. */
+  onRefused?: (message: string) => void
+  /** Called when the command ran and failed, with the id of its run. */
+  onFailed?: (runId: string) => void
 }
 
 /**
@@ -29,7 +33,7 @@ export async function runVisibleInstall(sessionId: string, target: VisibleInstal
       beginToolInstall(sessionId, plan.task, plan.label)
       ends.when(execution.id, (succeeded) => {
         endToolInstall(sessionId, plan.task, succeeded)
-        if (!succeeded) return
+        if (!succeeded) return target.onFailed?.(execution.id)
         studioToast(target.done, 'success')
         target.onDone?.()
       })
@@ -38,7 +42,9 @@ export async function runVisibleInstall(sessionId: string, target: VisibleInstal
       throw reason
     }
   } catch (reason) {
-    studioToast(reason instanceof Error ? reason.message : String(reason), 'info')
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (target.onRefused) target.onRefused(message)
+    else studioToast(message, 'info')
   }
 }
 

@@ -559,6 +559,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'php.installDebugger' || id === 'cpp.installDebugger' || id === 'dotnet.installDebugger') return context.authorized ? true : 'Trust this project to install its debugger'
   if (id === 'web.installDebugger') return context.authorized ? true : 'Trust this project to install the JavaScript debugger'
   if (id === 'blood.selectToolchain') return context.authorized ? true : NOT_TRUSTED
+  if (id === 'rust.addDependency' || id === 'rust.removeDependency' || id === 'rust.updateDependencies' || id === 'rust.doc') return context.authorized ? true : NOT_TRUSTED
   if (id === 'rust.selectToolchain' || id === 'rust.dependencyTree') return true
   if (id === 'python.attach' || id === 'rust.attach') return context.authorized ? true : 'Trust this project to attach the debugger'
   if (id === 'code.importLiveTemplates' || id === 'code.exportLiveTemplates') return true

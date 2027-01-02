@@ -3,6 +3,10 @@
 
 export {
     CargoTreeNode,
+    DependencyChange,
+    DependencyKind,
+    LockChange,
+    PackageDependency,
     RustEnvironment,
     TargetConfig,
     Toolchain

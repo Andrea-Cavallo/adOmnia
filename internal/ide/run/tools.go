@@ -232,7 +232,7 @@ func (s *Tools) ToolCommandSpec(session Session, kind, workingDirectory, target 
 			return CommandSpec{}, err
 		}
 		arguments = append([]string{"-f", file}, arguments...)
-		return CommandSpec{Executable: binary, Arguments: arguments, DisplayCommand: displayCommand("make", append([]string{"-f", target}, arguments[2:]...))}, nil
+		return CommandSpec{Executable: binary, Arguments: arguments, DisplayCommand: DisplayCommand("make", append([]string{"-f", target}, arguments[2:]...))}, nil
 	}
 	docker, err := ResolveDocker()
 	if err != nil {
@@ -244,7 +244,7 @@ func (s *Tools) ToolCommandSpec(session Session, kind, workingDirectory, target 
 	}
 	contextDirectory := filepath.Clean(filepath.Join(workingDirectory, filepath.FromSlash(options.Context)))
 	arguments := DockerBuildArguments(file, ImageTag(session, options), contextDirectory, options, SecretSet(request.Secrets))
-	return CommandSpec{Executable: docker, Arguments: arguments, DisplayCommand: displayCommand("docker", arguments)}, nil
+	return CommandSpec{Executable: docker, Arguments: arguments, DisplayCommand: DisplayCommand("docker", arguments)}, nil
 }
 
 // DockerBuildArguments: i build arg segreti compaiono solo come nome.
@@ -276,7 +276,7 @@ func ComposeCommandSpec(file, target string, values []string) (CommandSpec, erro
 	// Senza TTY docker scrive ogni aggiornamento delle barre come riga nuova: la console Run le
 	// ridisegna sul posto (dockerRedrawKey nel frontend), quindi l'avanzamento del pull resta visibile.
 	full := append([]string{"compose", "-f", file}, arguments...)
-	spec := CommandSpec{Executable: docker, Arguments: full, DisplayCommand: displayCommand("docker", append([]string{"compose", "-f", target}, arguments...))}
+	spec := CommandSpec{Executable: docker, Arguments: full, DisplayCommand: DisplayCommand("docker", append([]string{"compose", "-f", target}, arguments...))}
 	if arguments[0] == "up" {
 		services := arguments[1:]
 		spec.OnStop = func() { stopCompose(docker, file, services) }
@@ -328,7 +328,7 @@ func (s *Tools) DockerRunSpec(session Session, workingDirectory string, request 
 	}
 	arguments = append(arguments, ImageTag(session, options))
 	arguments = append(arguments, request.ProgramArguments...)
-	display := displayCommand("docker", arguments[:len(arguments)-len(request.ProgramArguments)])
+	display := DisplayCommand("docker", arguments[:len(arguments)-len(request.ProgramArguments)])
 	if len(request.ProgramArguments) > 0 {
 		display += fmt.Sprintf(" <%d container args>", len(request.ProgramArguments))
 	}
