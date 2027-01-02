@@ -36,6 +36,7 @@ export const RUST_LANGUAGE: IdeLanguageContribution = {
   menuHeaderCommand: 'rust.selectToolchain',
   editorLanguages: ['rust'],
   manifests: ['Cargo.toml'],
+  lintsLikeBuild: true,
   languageServer: 'rust-analyzer',
   heavyFeatures: false,
   semanticTokens: true,

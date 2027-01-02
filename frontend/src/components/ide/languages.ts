@@ -35,6 +35,8 @@ export interface IdeLanguageContribution {
   manifests?: readonly string[]
   /** Funzioni, metodi e tipi riconosciuti senza server: colorano il file mentre il server carica il progetto. */
   syntacticTokens?: (source: string) => import('@/lib/code-studio/goSyntacticTokens').SyntacticToken[]
+  /** The lint is the same tool whose findings a Run reports (Cargo): the last of the two replaces the other in Problems. */
+  lintsLikeBuild?: boolean
   /** Nome del language server mostrato nella status bar (es. "gopls"). */
   languageServer?: string
   /** Menu proprio del linguaggio nella barra dei menu. */
