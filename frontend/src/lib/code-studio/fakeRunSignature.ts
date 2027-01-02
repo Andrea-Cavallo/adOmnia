@@ -73,9 +73,10 @@ function typeFirst({ plain }: SignatureText): Read {
   if (callback) return { name: callback[2], type: callback[1] + callback[3] }
   const match = /^([\s\S]*?)([\p{L}\p{N}_$]+)((?:\s*\[[^\]]*\])*)$/u.exec(plain.replace(/^final\s+/, ''))
   if (!match || TYPE_WORDS.has(match[2])) return null
-  const type = (match[1].trim() + match[3].replace(/\s+/g, '')).trim()
-  if (UNFINISHED_TYPE.test(type)) return null
-  return type || match[2].startsWith('$') ? { name: match[2], type } : null
+  // Foo[3] e const Foo[3] sono solo il tipo: le parentesi dopo il nome non bastano.
+  const before = match[1].trim()
+  if (UNFINISHED_TYPE.test(before) || (!before && !match[2].startsWith('$'))) return null
+  return { name: match[2], type: before + match[3].replace(/\s+/g, '') }
 }
 
 const SELF = /^(?:&\s*(?:'\w+\s+)?)?(?:mut\s+)?(?:self|cls)$/

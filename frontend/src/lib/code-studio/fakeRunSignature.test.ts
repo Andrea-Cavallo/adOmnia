@@ -46,6 +46,8 @@ describe('signatureInputs', () => {
     ['cpp', 'void foo(const Foo, int n) {}'],
     ['cpp', 'void foo(const std::vector<int>&) {}'],
     ['cpp', 'void foo(unsigned wchar_t) {}'],
+    ['cpp', 'void foo(Foo[3], int n) {}'],
+    ['c', 'void foo(const Foo[3]) {}'],
   ])('gives up on the whole signature when a part is unreadable: %s %s', (language, body) => expect(fields(language, 'foo', body)).toBeNull())
 
   it('is null when there is no readable signature', () => {

@@ -3,7 +3,7 @@ import { requestDocumentSymbols } from '@/lib/code-studio-lsp-api'
 import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { parseHttpInput, parseInputs, parseTrace } from '@/lib/code-studio/fakeRunParse'
 import { buildInputsPrompt, buildTracePrompt } from '@/lib/code-studio/fakeRunPrompt'
-import { redactContext, redactHttp, redactInputs, redactKnown, redactText, restoreHttp, restoreTrace, secretsIn } from '@/lib/code-studio/fakeRunRedact'
+import { redactContext, redactHttp, redactInputs, redactKnown, redactText, restoreHttp, restoreTrace, secretsIn, type FakeRunRedact } from '@/lib/code-studio/fakeRunRedact'
 import { alignInputs, sameSignature, signatureInputs } from '@/lib/code-studio/fakeRunSignature'
 import { relocateTarget, targetByScope } from '@/lib/code-studio/fakeRunSource'
 import type { FakeRunContext, FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from '@/lib/code-studio/fakeRunTypes'
@@ -61,7 +61,7 @@ interface Reading { context: FakeRunContext; sources: FakeRunSource[]; hidden: b
  * aggiunge i segreti di un testo della risposta a quelli da nascondere la prossima volta. I segreti già noti si
  * cercano solo in ciò che scrive l'utente: il codice si oscura sempre allo stesso modo.
  */
-async function askAboutRun(request: FakeRunRequest, documentId: string, target: ScopedExplainTarget, maxTokens: number, prompt: (context: FakeRunContext, redactWritten: (text: string) => string) => { system: string; user: string }) {
+async function askAboutRun(request: FakeRunRequest, documentId: string, target: ScopedExplainTarget, maxTokens: number, prompt: (context: FakeRunContext, redactWritten: FakeRunRedact) => { system: string; user: string }) {
   const { sessionId, relativePath, language, signal } = request
   let reading: Reading | null = null
   const { answer, restore } = await askAboutCode({

@@ -1,10 +1,10 @@
 /** Segreti della simulazione: nascosti in ciò che parte, rimessi solo in ciò che l'utente vede. */
-import { PRIVATE_KEY_BLOCK, isSecretName } from '@/lib/aiRedaction'
+import { PRIVATE_KEY_BLOCK, isSecretName, type AIRedact } from '@/lib/aiRedaction'
 import type { FakeRunContext, FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from './fakeRunTypes'
 
 type Convert = (text: string) => string
-/** redact di createAIRedactor, da solo o con i segreti già noti di redactKnown. */
-type Redact = Convert & { hide?: Convert; known?: RegExp }
+/** Il redattore di Fake Run, da redactKnown: nasconde un testo preciso e sa quali segreti si sono già visti. */
+export type FakeRunRedact = AIRedact & { known: RegExp | null }
 type Span = [start: number, end: number]
 
 // Valori che non rivelano nulla: nasconderli cambierebbe la simulazione.
@@ -26,40 +26,71 @@ function isCounter(name: string): boolean {
 
 const isHarmless = (name: string, value: string): boolean => PLAIN_VALUE.test(value) || (NUMBER.test(value) && isCounter(name))
 
-/** Nasconde proprio questo testo. Senza un redattore vero non si potrebbe rimettere, ma non esce. */
-const hide = (redact: Redact, text: string): string => (redact.hide ? redact.hide(text) : '[hidden]')
-
 /** Una chiave su più righe diventa un solo segnaposto: le righe vuote tengono validi i numeri di riga. */
-function redactCode(redact: Redact, code: string): string {
-  return redact(code.replace(PRIVATE_KEY_BLOCK, (block) => hide(redact, block) + '\n'.repeat(block.split('\n').length - 1)))
+function redactCode(redact: AIRedact, code: string): string {
+  return redact(code.replace(PRIVATE_KEY_BLOCK, (block) => redact.hide(block) + '\n'.repeat(block.split('\n').length - 1)))
 }
 
-const LABEL_END = /\\?["'`]?[ \t]{0,20}(?::=|=(?!=)|:(?!:)|\bis\b)/y
+// Un segreto noto uguale a una di queste parole, usata come etichetta, è solo il nome del campo. Tutto il resto si nasconde.
+const LABELS = new Set(['password', 'passwd', 'passphrase', 'secret', 'token', 'apikey', 'api_key', 'api-key', 'authorization', 'cookie', 'credential', 'signature', 'auth', 'session'])
+const LABEL_END = /\\{0,15}["'`]?[ \t]{0,20}(?::=|=(?!=)|:(?!:))/y
 
-/** Dove compaiono i segreti già noti. Uno uguale al nome di un campo, come "password", lì è solo il nome: serve a riconoscere il valore. */
-function knownSpans(text: string, known: RegExp | undefined): Span[] {
+/** Dove compaiono i segreti già noti. Il gruppo 1 è un segnaposto già messo. */
+function knownSpans(text: string, known: RegExp | null): Span[] {
   if (!known) return []
   return [...text.matchAll(known)].flatMap((match): Span[] => {
     const end = match.index + match[0].length
     LABEL_END.lastIndex = end
-    const skip = match[1] !== undefined || (isRequestSecret(match[0]) && /^[\w-]+$/.test(match[0]) && LABEL_END.test(text))
-    return skip ? [] : [[match.index, end]]
+    return match[1] !== undefined || (LABELS.has(match[0].toLowerCase()) && LABEL_END.test(text)) ? [] : [[match.index, end]]
   })
 }
 
-const KEY = /([\w.~%[\]-]{1,80})\\?["'`]?[ \t]{0,20}(:=|=(?!=)|:(?!:)|\bis\b)[ \t]{0,20}/g
-// Tra virgolette, anche con la barra davanti del JSON dentro una stringa; oppure nudo fino a uno spazio o a un separatore.
-const QUOTED_VALUE = /\\(["'])[^"'\\\n]+\\\1|(["'`])(?:\\.|(?!\2)[^\\\n])+\2/y
-// Anche "Bearer x" e i cookie "a=1; b=2".
-const BARE_VALUE = /(?![({[])(?:(?:Bearer|Basic|Digest|Token)[ \t]+)?(?:[^\s,;&"'`}\]]|[,;](?=[^\s"'{}[\]]))+(?:;[ \t]*[\w.-]+=[^\s;"'`]*)*/iy
+const KEY = /([\w.~%[\]-]{1,80})\\{0,15}["'`]?[ \t]{0,20}(:=|=(?!=)|:(?!:)|\bis\b)[ \t]{0,20}/g
+// Dopo una virgoletta che chiude davvero: quella di "it's" è seguita da altro testo.
+const CLOSED = String.raw`(?=[\s,;:.()}\]&|+<>"'\`\\]|$)`
+const OPEN_QUOTE = /(\\{0,15})(["'`])/y
+const ANY_QUOTE = new RegExp(String.raw`(?<!\\)(\\*)(["'\`])${CLOSED}|\n`, 'g')
+// Nudo, fino a uno spazio, a un separatore o a una virgoletta che chiude. Anche "Bearer x" e i cookie "a=1; b=2".
+// Dopo i due punti di un header anche & ne fa parte.
+const bareValue = (more: string) => new RegExp(String.raw`(?![({[])(?:(?:Bearer|Basic|Digest|Token)[ \t]+)?`
+  + String.raw`(?:[^\s,;&"'\`}\]\\]|[,;${more}](?=[^\s"'{}[\]])|[}\]](?=\w)|'\\''|\\+(?![\\"'\`])|\\*["'\`](?!${CLOSED}))+(?:;[ \t]*[\w.-]+=[^\s;"'\`]*)*`, 'iy')
+const BARE_VALUE = bareValue('')
+const HEADER_VALUE = bareValue('&')
 
-function valueAt(text: string, index: number): string {
-  for (const pattern of [QUOTED_VALUE, BARE_VALUE]) {
-    pattern.lastIndex = index
-    const match = pattern.exec(text)
-    if (match) return match[0]
+/**
+ * Dove finisce un valore tra virgolette, aperto con level barre davanti: 0, 1 nel JSON dentro una stringa, 3 se
+ * le stringhe sono due. Con più barre la virgoletta fa parte del valore, con meno chiude la stringa che lo contiene.
+ * Se la fine non è chiara il valore arriva in fondo alla riga, o al testo per una stringa Go su più righe.
+ */
+function quotedEnd(text: string, start: number, quote: string, level: number): Span {
+  ANY_QUOTE.lastIndex = start
+  for (let match = ANY_QUOTE.exec(text); match; match = ANY_QUOTE.exec(text)) {
+    const [found, slashes, closing] = match
+    if (closing === undefined) {
+      if (quote !== '`') return [match.index, match.index]
+    } else if (closing === quote && slashes.length < level) {
+      return [match.index, match.index]
+    } else if (closing === quote && slashes.length % (2 * level + 2) === level) {
+      // Le barre in più sono del valore: "a\\\\" finisce con una barra.
+      return [match.index + slashes.length - level, match.index + found.length]
+    }
   }
-  return ''
+  return [text.length, text.length]
+}
+
+/** Il valore che comincia a index, senza virgolette, e dove riprendere a leggere. */
+function valueAt(text: string, index: number, separator: string): { span: Span; next: number } {
+  OPEN_QUOTE.lastIndex = index
+  const open = OPEN_QUOTE.exec(text)
+  if (open) {
+    const start = index + open[0].length
+    const [end, next] = quotedEnd(text, start, open[2], open[1].length)
+    return { span: [start, end], next }
+  }
+  const bare = separator === ':' ? HEADER_VALUE : BARE_VALUE
+  bare.lastIndex = index
+  const end = index + (bare.exec(text)?.[0].length ?? 0)
+  return { span: [index, end], next: end }
 }
 
 /** I segreti in mezzo a una riga: "entra con password: x", '{"user":"Ada","password":1234}'. Troppo avido per il codice. */
@@ -67,21 +98,22 @@ function inlineSpans(text: string): Span[] {
   const spans: Span[] = []
   KEY.lastIndex = 0
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const [, name, separator] = match
-    const start = KEY.lastIndex
-    const value = isRequestSecret(name) ? valueAt(text, start) : ''
+    const [, word, separator] = match
+    // In "a\nsig=x" la n è dell'escape, non del nome.
+    const name = text[match.index - 1] === '\\' && /^[nrt]./.test(word) ? word.slice(1) : word
+    if (!isRequestSecret(name)) continue
+    const { span, next } = valueAt(text, KEY.lastIndex, separator)
+    const value = text.slice(...span)
     // "the token is expired" è una frase, "the password is hunter2" no.
     if (!value || (separator === 'is' && !/\d/.test(value))) continue
-    const quote = /^\\?["'`]/.exec(value)?.[0].length ?? 0
-    const inner = value.slice(quote, value.length - quote)
-    if (!isHarmless(name, inner)) spans.push([start + quote, start + quote + inner.length])
-    KEY.lastIndex = start + value.length
+    if (!isHarmless(name, value)) spans.push(span)
+    KEY.lastIndex = next
   }
   return spans
 }
 
 // "?sig=…", "user=a&password=…"; https://ada:password@host; curl -u ada:password.
-const PARAMETER = /(?:^|[?&])([\w.~%[\]-]+)=([^&#\s"'`)]*)/g
+const PARAMETER = /(?:^|[?&])([\w.~%[\]-]+)=((?:[^&#\s"'`)\\]|\\+(?![\\"'`])|\\*["'`)](?=\w))*)/g
 const USER_PASSWORD = [/:\/\/[^\s:@/"'`]{1,200}:([^\s@/"'`]{1,200})@/g, /(?:^|\s)(?:-u|--user)[ =]{0,5}["']?[^\s:"']{1,200}:([^\s"']+)/g]
 
 function parameterSpans(text: string): Span[] {
@@ -94,7 +126,7 @@ function parameterSpans(text: string): Span[] {
 }
 
 /** Nasconde gli intervalli; quelli che si toccano diventano uno solo, così non resta fuori la metà di un segreto. */
-function hideSpans(redact: Redact, text: string, spans: Span[]): string {
+function hideSpans(redact: AIRedact, text: string, spans: Span[]): string {
   const merged: Span[] = []
   for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
     const previous = merged[merged.length - 1]
@@ -104,23 +136,23 @@ function hideSpans(redact: Redact, text: string, spans: Span[]): string {
   let result = ''
   let copied = 0
   for (const [start, end] of merged) {
-    result += text.slice(copied, start) + hide(redact, text.slice(start, end))
+    result += text.slice(copied, start) + redact.hide(text.slice(start, end))
     copied = end
   }
   return result + text.slice(copied)
 }
 
 /** Testo scritto dall'utente e dati di una richiesta, dove i segreti stanno anche in mezzo alla riga. */
-export function redactText(redact: Redact, text: string): string {
+export function redactText(redact: FakeRunRedact, text: string): string {
   return redact(hideSpans(redact, text, [...knownSpans(text, redact.known), ...inlineSpans(text), ...parameterSpans(text)]))
 }
 
 /** Il valore da solo non dice di essere una password: lo dice il nome. Le virgolette restano fuori dal segnaposto. */
-export function redactNamed(redact: Redact, name: string, value: string, isSecret = isSecretName): string {
+export function redactNamed(redact: FakeRunRedact, name: string, value: string, isSecret = isSecretName): string {
   if (!isSecret(name) || isHarmless(name, value)) return redactText(redact, value)
   return redact(value.split('\n').map((line) => {
     const [, before, secret, after] = /^([\s"'`=:]*)(.*?)(["'`]?\s*)$/.exec(line) ?? ['', '', line, '']
-    return before + hide(redact, secret) + after
+    return before + redact.hide(secret) + after
   }).join('\n'))
 }
 
@@ -138,28 +170,51 @@ export function secretsIn(text: string, restore: Convert, { code, written }: { c
     && (written.includes(secret) || ['"', "'", '`'].some((quote) => code.includes(quote + secret + quote)) || !CODE_ONLY.test(secret)))
 }
 
-/** redact che nasconde anche i segreti già incontrati, dove compaiono come parole intere. Un solo passaggio, che non tocca i segnaposto. */
-export function redactKnown(redact: Redact, secrets: readonly string[]): Redact {
-  const words = secrets.filter((secret) => secret.length >= MIN_KNOWN_LENGTH).sort((a, b) => b.length - a.length).map((secret) => {
-    const escaped = secret.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
-    return `${/^\w/.test(secret) ? String.raw`(?<!\w)` : ''}${escaped}${/\w$/.test(secret) ? String.raw`(?!\w)` : ''}`
-  })
-  if (words.length === 0) return redact
-  const known = new RegExp(`(ADOMNIA_REDACTED_\\d+)|${words.join('|')}`, 'g')
+const jsonEscaped = (text: string): string => JSON.stringify(text).slice(1, -1)
+const quoteEscaped = (text: string): string => text.replace(/[\\']/g, String.raw`\$&`).replace(/\n/g, String.raw`\n`)
+
+/** encodeURIComponent, che si ferma su un carattere spezzato a metà. */
+function urlEncoded(text: string): string[] {
+  try {
+    return [encodeURIComponent(text)]
+  } catch {
+    return []
+  }
+}
+
+/** Il segreto come può comparire: da solo, in una stringa, in un JSON dentro una o due stringhe, in un URL. */
+function writings(secret: string): string[] {
+  const once = [secret, quoteEscaped(secret)].flatMap((text) => [text, jsonEscaped(text)])
+  const twice = once.map((text) => jsonEscaped(text))
+  return [...once, ...twice, ...twice.map((text) => jsonEscaped(text)), ...urlEncoded(secret)]
+}
+
+/**
+ * redact che nasconde anche i segreti già incontrati, in un solo passaggio che non tocca i segnaposto. Solo lettere
+ * o solo cifre contano come parola intera: "user" non è in "username". Gli altri si nascondono
+ * ovunque, con ciò che li segue: una cifra rimasta dopo un segnaposto ne cambierebbe il numero.
+ */
+export function redactKnown(redact: AIRedact, secrets: readonly string[]): FakeRunRedact {
+  const words = [...new Set(secrets.filter((secret) => secret.length >= MIN_KNOWN_LENGTH).flatMap((secret) => writings(secret)))]
+    .sort((a, b) => b.length - a.length).map((secret) => {
+      const escaped = secret.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+      return /^(?:[A-Za-z]+|\d+)$/.test(secret) ? String.raw`(?:(?<!\w)|(?<=\\[nrt]))${escaped}(?!\w)` : String.raw`${escaped}\w*`
+    })
+  const known = words.length > 0 ? new RegExp(`(ADOMNIA_REDACTED_\\d+)|${words.join('|')}`, 'g') : null
   return Object.assign((text: string) => redact(hideSpans(redact, text, knownSpans(text, known))), { hide: redact.hide, known })
 }
 
-export function redactContext(redact: Redact, context: FakeRunContext): FakeRunContext {
+export function redactContext(redact: AIRedact, context: FakeRunContext): FakeRunContext {
   const source = (item: FakeRunSource): FakeRunSource => ({ ...item, code: redactCode(redact, item.code) })
   return { ...context, target: source(context.target), called: context.called.map((item) => source(item)) }
 }
 
 /** Ogni testo passa da redact, anche nomi e tipi: possono venire dall'AI. */
-export function redactInputs(redact: Redact, inputs: FakeRunInput[]): FakeRunInput[] {
+export function redactInputs(redact: FakeRunRedact, inputs: FakeRunInput[]): FakeRunInput[] {
   return inputs.map(({ name, type, value }) => ({ name: redact(name), type: redact(type), value: redactNamed(redact, name, value) }))
 }
 
-export function redactHttp(redact: Redact, { method, path, headers, body }: HttpInput): HttpInput {
+export function redactHttp(redact: FakeRunRedact, { method, path, headers, body }: HttpInput): HttpInput {
   return {
     method: redact(method),
     path: redactText(redact, path),

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { buildInputsPrompt, buildTracePrompt } from './fakeRunPrompt'
-import { redactHttp, redactInputs, redactKnown, redactNamed, redactText, secretsIn } from './fakeRunRedact'
+import { redactHttp, redactInputs, redactKnown, redactNamed, redactText, secretsIn, type FakeRunRedact } from './fakeRunRedact'
 import type { FakeRunContext, HttpInput } from './fakeRunTypes'
+
+/** Un redattore di Fake Run che non conosce ancora nessun segreto. */
+const unawareRedactor = () => {
+  const { redact, restore } = createAIRedactor()
+  return { redact: redactKnown(redact, []), restore }
+}
 
 const SECRET = 'correct horse+9'
 const context: FakeRunContext = { language: 'go', target: { path: 'a.go', name: 'F', startLine: 1, code: 'func F() {}' }, called: [], unread: [] }
@@ -30,7 +36,7 @@ describe('known words equal to key names', () => {
 describe('every string the user or the AI wrote', () => {
   const http: HttpInput = { method: 'GET', path: '/a', headers: { Accept: 'json' }, body: '' }
   const input = { name: 'a', type: 'int', value: '1' }
-  const cases: [string, (redact: (text: string) => string, text: string) => { system: string; user: string }][] = [
+  const cases: [string, (redact: FakeRunRedact, text: string) => { system: string; user: string }][] = [
     ['description', (redact, text) => buildInputsPrompt(context, redactText(redact, text), false)],
     ...(['name', 'type', 'value'] as const).map((field): typeof cases[number] => [`input ${field}`, (redact, text) => buildTracePrompt(context, redactInputs(redact, [{ ...input, [field]: text }]))]),
     ...(['method', 'path', 'body'] as const).map((field): typeof cases[number] => [`http ${field}`, (redact, text) => buildTracePrompt(context, redactHttp(redact, { ...http, [field]: text }))]),
@@ -56,7 +62,7 @@ describe('request secrets', () => {
     `curl -u ada:s3cr3t -H 'X-Hub-Signature-256: sha256=s3cr3t' "https://ada:s3cr3t@host/a?sig=s3cr3t"`, `-H "Cookie: theme=dark; sid=s3cr3t; mine=s3cr3t"`,
   ])('are hidden in %s', (text) => {
     const http = { method: 'POST', path: '/', headers: { 'X-Hub-Signature-256': 's3cr3t' }, body: text }
-    const { redact, restore } = createAIRedactor()
+    const { redact, restore } = unawareRedactor()
     expect(redactText(redact, text)).not.toContain('s3cr3t')
     expect(restore(redactText(redact, text))).toBe(text)
     expect(JSON.stringify(redactHttp(redact, http))).not.toContain('s3cr3t')
@@ -66,7 +72,7 @@ describe('request secrets', () => {
 })
 
 it('takes a name as a counter only at a word boundary', () => {
-  const { redact } = createAIRedactor()
+  const { redact } = unawareRedactor()
   for (const name of ['numericPassword', 'mintToken', 'secretMessage', 'countessSecret', 'passwordstorage']) expect(redactNamed(redact, name, '12345678')).not.toContain('1234')
   for (const name of ['maxTokens', 'MAX_TOKENS', 'max_token', 'tokens', 'token_count', 'passwordLength', 'secretTTL']) expect(redactNamed(redact, name, '5')).toBe('5')
 })

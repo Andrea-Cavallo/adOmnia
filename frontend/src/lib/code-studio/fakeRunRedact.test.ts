@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { redactContext, redactHttp, redactInputs, redactKnown, redactNamed, redactText, restoreHttp, secretsIn } from './fakeRunRedact'
 
-it('hides a value because of its name, and restores it', () => {
+/** Un redattore di Fake Run che non conosce ancora nessun segreto. */
+const unawareRedactor = () => {
   const { redact, restore } = createAIRedactor()
+  return { redact: redactKnown(redact, []), restore }
+}
+
+it('hides a value because of its name, and restores it', () => {
+  const { redact, restore } = unawareRedactor()
   for (const value of ['"hunter2222"', '"hun\\"ter"', '[]byte("hunter")', '`hunter\nsecond`', 'hunter']) {
     const sent = redactNamed(redact, 'dbPassword', value)
     expect(sent).not.toMatch(/hunter|hun\\|second/)
@@ -15,7 +21,7 @@ it('hides a value because of its name, and restores it', () => {
 })
 
 it('hides the secrets of a request', () => {
-  const { redact, restore } = createAIRedactor()
+  const { redact, restore } = unawareRedactor()
   const http = { method: 'POST', path: '/pay?id=7&api_key=s3cr3t', headers: { Authorization: 'Bearer s3cr3t', Cookie: 'sid=s3cr3t', 'X-Api-Key': 's3cr3t', Accept: 'json' }, body: '{"password":"s3cr3t","user":"Ada"}' }
   const sent = redactHttp(redact, http)
   expect(JSON.stringify(sent)).not.toContain('s3cr3t')
@@ -26,7 +32,7 @@ it('hides the secrets of a request', () => {
 })
 
 it('keeps the line numbers after a secret on several lines', () => {
-  const { redact } = createAIRedactor()
+  const { redact } = unawareRedactor()
   const code = 'func F() {\n\tk := `-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----`\n\treturn k\n}'
   const source = { path: 'a.go', name: 'F', startLine: 1, code }
   const sent = redactContext(redact, { language: 'go', target: source, called: [source], unread: [] })
@@ -43,10 +49,10 @@ describe('known secrets', () => {
     return { sent, restored: redactor.restore(sent) }
   }
 
-  it('hides whole tokens in one pass, without touching placeholders', () => {
+  it('hides them in one pass, also inside a longer token, without touching placeholders', () => {
     const text = 'f("hunter2222", hunter22223) REDACTED ADOMNIA_REDACTED_7 2222'
     const { sent, restored } = known(['REDACTED', 'hunter2222', '2222', 'ADOMNIA'], text)
-    expect(sent).toContain('hunter22223')
+    expect(sent).not.toContain('hunter')
     expect(sent).toContain('ADOMNIA_REDACTED_7')
     expect(sent).not.toMatch(/"hunter2222"| REDACTED | 2222$/)
     expect(restored).toBe(text)
@@ -72,7 +78,7 @@ describe('free text and request data', () => {
     ['the password is hunter2 today', 'hunter2', 'today'],
     ['note: token=abc', 'abc', 'note'],
   ])('hides the secret inside %s', (text, secret, kept) => {
-    const { redact, restore } = createAIRedactor()
+    const { redact, restore } = unawareRedactor()
     const sent = redactText(redact, text)
     expect(sent).not.toContain(secret)
     expect(sent).toContain(kept)
@@ -80,22 +86,22 @@ describe('free text and request data', () => {
   })
 
   it.each(['The token is expired', 'with maxTokens: 5 and passwordRequired: true', 'the design: simple, author: Ada'])('leaves %s alone', (text) =>
-    expect(redactText(createAIRedactor().redact, text)).toBe(text))
+    expect(redactText(unawareRedactor().redact, text)).toBe(text))
 
   it('hides signatures and auth parameters', () => {
-    const { redact } = createAIRedactor()
+    const { redact } = unawareRedactor()
     const sent = redactHttp(redact, { method: 'GET', path: '/a?sig=s3cr3t&auth=s3cr3t&design=flat', headers: { 'X-Signature': 's3cr3t' }, body: '' })
     expect(JSON.stringify(sent)).not.toContain('s3cr3t')
     expect(sent.path).toContain('design=flat')
   })
 
   it('leaves counters alone, not numeric credentials', () => {
-    const { redact } = createAIRedactor()
+    const { redact } = unawareRedactor()
     for (const name of ['maxTokens', 'tokens', 'tokenCount', 'passwordLength']) expect(redactNamed(redact, name, '5')).toBe('5')
     for (const name of ['password', 'accessToken', 'secret']) expect(redactNamed(redact, name, '12345678')).not.toContain('1234')
   })
 
   it('ends quickly on long odd text', () => {
-    for (const text of ['token'.repeat(20_000), `password${' '.repeat(50_000)}`, 'a='.repeat(50_000)]) redactText((value) => value, text)
-  }, 3000)
+    for (const text of ['token'.repeat(20_000), `password${' '.repeat(50_000)}`, 'a='.repeat(50_000), `password:"${'\\'.repeat(50_000)}`]) redactText(Object.assign((value: string) => value, { hide: () => 'x', known: null }), text)
+  }, 1500)
 })
