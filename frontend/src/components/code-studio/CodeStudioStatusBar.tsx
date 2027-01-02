@@ -18,9 +18,7 @@ import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { CodeStudioStatusPopover } from './CodeStudioStatusPopover'
 import { CodeStudioCopilotStatus } from './CodeStudioCopilotStatus'
 import { diagnosticCounts, mergedReports, useCodeStudioLspStore } from '@/stores/codeStudioLsp'
-import { useThemesStore } from '@/stores/themes'
-import { useThemeContext } from '@/components/themes/ThemeProvider'
-import { inferThemeMode } from '@/lib/themeCatalog'
+import { useQuickLook } from '@/components/themes/useQuickLook'
 import { useCodeStudioTasksStore } from '@/stores/codeStudioTasks'
 import { CodeStudioPreviewStatus } from './CodeStudioPreviewStatus'
 import { useIdeLanguageServersStore, serverLanguageForEditor, serverEntry } from '@/stores/ideLanguageServers'
@@ -125,17 +123,7 @@ export function CodeStudioStatusBar({ session, toolchain, documentInfo, executio
   // lo vede come snapshot diverso) e causerebbe un loop infinito (React #185).
   const sessionTasks = useCodeStudioTasksStore((state) => state.tasks[session.id])
   const tasks = useMemo(() => (sessionTasks ?? []).filter((task) => task.status === 'running'), [sessionTasks])
-  const themes = useThemesStore((state) => state.themes)
-  const activeThemeId = useThemesStore((state) => state.activeThemeId)
-  const { applyTheme } = useThemeContext()
-  const activeTheme = themes.find((theme) => theme.id === activeThemeId)
-  const themeMode = inferThemeMode(activeTheme)
-  const applyThemeMode = (mode: 'light' | 'dark') => {
-    const preferredId = mode === 'light' ? 'builtin-light' : 'builtin-dark'
-    const next = themes.find((theme) => theme.id === preferredId)
-      ?? themes.find((theme) => inferThemeMode(theme) === mode)
-    if (next) applyTheme(next)
-  }
+  const { mode: themeMode, applyMode: applyThemeMode } = useQuickLook()
 
   const bar = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<ReturnType<typeof statusLayout>>('normal')

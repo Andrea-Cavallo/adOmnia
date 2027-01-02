@@ -30,7 +30,7 @@ vi.mock('@/stores/collections', () => ({ useCollectionsStore: { getState: () => 
 vi.mock('@/stores/environments', () => ({ useEnvironmentsStore: { getState: () => ({ load: vi.fn() }) } }))
 vi.mock('@/stores/hosts', () => ({ useHostsStore: { getState: () => ({ load: vi.fn() }) } }))
 
-const { routeToModule, showModule } = await import('./moduleRouting')
+const { openSettingsSection, routeToModule, showModule } = await import('./moduleRouting')
 const { usePanelWindowsStore } = await import('@/stores/panelWindows')
 const { useAppStore } = await import('@/stores/app')
 
@@ -68,6 +68,18 @@ describe('module routing', () => {
     showModule('database', { kind: 'handoff', key: 'k', value: 1 })
     expect(runtime.emit).toHaveBeenCalledWith('panelwindow:module-action', expect.objectContaining({ target: 'main', rail: 'database' }))
     expect(bindings.focusMain).toHaveBeenCalled()
+  })
+
+  it('asks the main window for a Settings section from a Code Studio project window', () => {
+    atUrl('?window=code-studio&session=s1&windowId=code-studio-s1')
+    openSettingsSection('appearance')
+    expect(runtime.emit).toHaveBeenCalledWith('panelwindow:module-action', expect.objectContaining({ target: 'main', rail: 'settings', action: { kind: 'settings-section', section: 'appearance' } }))
+    expect(sessionStorage.getItem('adomnia.settings.requested-section')).toBeNull()
+
+    atUrl('')
+    openSettingsSection('appearance')
+    expect(sessionStorage.getItem('adomnia.settings.requested-section')).toBe('appearance')
+    expect(useAppStore.getState().activeRail).toBe('settings')
   })
 
   it('imports without switching windows when reveal is false', () => {

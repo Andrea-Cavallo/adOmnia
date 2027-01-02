@@ -148,6 +148,27 @@ describe('Code Studio command availability', () => {
     expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: false } })).toBe(false)
   })
 
+  it('offers the quick looks and More Themes in View, also without a project or in a detached window', () => {
+    const themes = CODE_STUDIO_COMMANDS.filter((command) => command.group === 'Theme')
+    expect(themes.map(({ id, menu, label }) => [id, menu, label])).toEqual([
+      ['view.themeDark', 'view', 'Dark'], ['view.themeAnthracite', 'view', 'Anthracite'], ['view.themeWhite', 'view', 'White'], ['view.themeMore', 'view', 'More Themes…'],
+    ])
+    for (const { id } of themes) expect(commandAvailability(id, { ...ready, hasSession: false, hasEditor: false, detached: true })).toBe(true)
+    const checked = (look: CodeStudioCommandContext['look']) => themes.filter(({ id }) => commandChecked(id, { ...ready, look })).map(({ id }) => id)
+    expect(checked('dark')).toEqual(['view.themeDark'])
+    expect(checked('anthracite')).toEqual(['view.themeAnthracite'])
+    expect(checked('light')).toEqual(['view.themeWhite'])
+  })
+
+  it('offers the blood effect as a checkable item of the Blood menu and explains when low resources hides it', () => {
+    expect(CODE_STUDIO_COMMANDS.find((command) => command.id === 'blood.effect')).toMatchObject({ menu: 'blood', label: 'Blood Effect While Running', group: 'Appearance', requires: { language: 'blood' } })
+    const prefs = { stickyScroll: false, explainCard: false, fontLigatures: false, typeHints: false, autoSave: false, trimTrailingWhitespace: false }
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: true } })).toBe(true)
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: false } })).toBe(false)
+    expect(commandAvailability('blood.effect', { ...ready, hasSession: false, languages: undefined })).toBe(true)
+    expect(commandAvailability('blood.effect', { ...ready, languages: undefined, lowResources: true })).toBe('Low-Resource Mode hides the effect (View → Low-Resource Mode)')
+  })
+
   it('enables stepping only while paused and gives F8 back to the editor otherwise', () => {
     expect(commandAvailability('debug.stepOver', ready)).toMatch(/not paused/)
     expect(commandAvailability('debug.stepOver', { ...ready, debugState: 'stopped' })).toBe(true)
