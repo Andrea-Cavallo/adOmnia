@@ -70,6 +70,19 @@ func later(d time.Duration) time.Duration { return d * 2 }
 func copyOf(o *order) *order { c := *o; return &c }
 
 func callback() func() { return main }
+
+func location(at time.Time) time.Time { return at }
+
+type pair [2]int
+
+func (p pair) left() int { return p[0] }
+
+type hooked struct {
+	N   int
+	run func()
+}
+
+func withHook() hooked { return hooked{1, main} }
 `
 
 // runVerify previews and runs request on the function found by needle, and checks that nothing is left behind.
@@ -145,11 +158,16 @@ func TestRunVerification(t *testing.T) {
 		{"panic that did not happen", "func first", VerifyRequest{Arguments: []string{"[]int{1}"}, ExpectedPanic: true}, VerifyDifferent, "1", "", ""},
 		{"exit 0", "func leave", VerifyRequest{Arguments: []string{"0"}, Expected: []string{"0"}}, VerifyNotComparable, "", "", "exited before the function returned"},
 		{"exit 3", "func leave", VerifyRequest{Arguments: []string{"3"}, ExpectedPanic: true}, VerifyNotComparable, "", "", "exited before the function returned"},
+		{"expectation outside the allowlist", "func first", VerifyRequest{Arguments: []string{"[]int{7}"}, Expected: []string{"len(x)"}}, VerifyNotComparable, "7", "", ""},
+		{"given values that panic", "func location", VerifyRequest{Arguments: []string{"time.Date(1, 1, 1, 1, 1, 1, 1, nil)"}, ExpectedPanic: true}, VerifyNotComparable, "", "", "the given values panic: time: missing Location"},
+		{"receiver that panics", "func (p pair) left", VerifyRequest{Receiver: "pair([]int{1})", ExpectedPanic: true}, VerifyNotComparable, "", "", "the given values panic"},
+		{"expectation that panics", "func location", VerifyRequest{Arguments: []string{"time.Time{}"}, Expected: []string{"time.Date(1, 1, 1, 1, 1, 1, 1, nil)"}}, VerifyNotComparable, "time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)", "", ""},
+		{"struct with a function", "func withHook", VerifyRequest{Expected: []string{"hooked{N: 1}"}}, VerifyNotComparable, "", "", ""},
 		{"goexit", "func goexit", VerifyRequest{ExpectedPanic: true}, VerifyNotComparable, "", "", "exited before the function returned"},
 		{"expectation that does not compile", "func first", VerifyRequest{Arguments: []string{"[]int{7}"}, Expected: []string{`"seven"`}}, VerifyNotComparable, "7", "", ""},
 		{"expectation with its own import", "func first", VerifyRequest{Arguments: []string{"[]int{7}"}, Expected: []string{"time.UTC"}}, VerifyNotComparable, "7", "", ""},
 		{"argument that does not compile", "func first", VerifyRequest{Arguments: []string{`"x"`}, Expected: []string{"1"}}, VerifyNotComparable, "", "", "the given values do not compile"},
-		{"nothing to compare", "func nothing", VerifyRequest{}, VerifyNotComparable, "", "", ""},
+		{"nothing to compare", "func nothing", VerifyRequest{}, VerifyNotComparable, "", "", "returned normally, there is no value to compare"},
 		{"garbage on stdout", "func noisy", VerifyRequest{Expected: []string{"1"}}, VerifyMatches, "1", "", ""},
 		{"imported package", "func later", VerifyRequest{Arguments: []string{"time.Second"}, Expected: []string{"2 * time.Second"}}, VerifyMatches, "2000000000", "", ""},
 		{"pointers by content", "func copyOf", VerifyRequest{Arguments: []string{"&order{Qty: 1}"}, Expected: []string{"&order{Qty: 1}"}}, VerifyMatches, "&main.order{Qty:1, Price:0}", "", ""},
@@ -166,6 +184,12 @@ func TestRunVerification(t *testing.T) {
 			}
 			if test.text != "" && (len(result.Values) == 0 || result.Values[0].Text != test.text) {
 				t.Errorf("values = %+v, want %s", result.Values, test.text)
+			}
+			if test.name == "struct argument matches" && (!result.Values[0].Rounded || result.Values[1].Rounded) {
+				t.Errorf("rounding not reported: %+v", result.Values)
+			}
+			if test.name == "expectation outside the allowlist" && result.Values[0].Expected != "len(x)" {
+				t.Errorf("the simulated text is missing: %+v", result.Values[0])
 			}
 			if test.name == "expectation that does not compile" && len(result.Values) == 1 && result.Values[0].Expected != `"seven"` {
 				t.Errorf("the simulated text is missing: %+v", result.Values[0])

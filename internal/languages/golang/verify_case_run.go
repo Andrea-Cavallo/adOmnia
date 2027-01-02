@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -8,20 +9,16 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	ideprocess "github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
-	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 const (
 	verifyRunLimit = 30 * time.Second
 	// verifyBuildLimit is the extra time to compile the package before the run limit starts to count.
 	verifyBuildLimit = 5 * time.Minute
-	// verifyOutputHalf is what is kept from each end of the program output.
-	verifyOutputHalf = 32 << 10
 )
 
 // VerifyCommand is where and with which Go a verification runs.
@@ -35,17 +32,19 @@ type VerifyCommand struct {
 
 // verifyRecord is the file the generated test writes (verifyHarness).
 type verifyRecord struct {
-	Deadline                 int64
-	Returned, Panicked, Done bool
-	Panic                    string
-	Values                   []struct {
+	Step                    string
+	Panicked, Refused, Done bool
+	Panic                   string
+	Values                  []struct {
 		Type, Text, Expected string
 		Matches              *bool
+		Rounded              bool
 	}
 }
 
-// RunVerification runs the test the user confirmed. The project folder receives no file: the test and the
-// unsaved buffers exist only in an overlay, in a temporary folder removed before returning.
+// RunVerification builds and runs the test the user confirmed. The project folder receives no file: the test and
+// the package's sources, as they were when the source was confirmed, exist only in an overlay, in a temporary
+// folder removed before returning.
 func RunVerification(ctx context.Context, command VerifyCommand, request VerifyRequest, confirmedSource string) (VerifyResult, error) {
 	plan, blocked, err := planVerification(command.Root, request)
 	if err != nil {
@@ -59,7 +58,7 @@ func RunVerification(ctx context.Context, command VerifyCommand, request VerifyR
 		return VerifyResult{}, err
 	}
 	if source != confirmedSource {
-		return VerifyResult{}, errors.New("the test changed after you confirmed it: review it again")
+		return VerifyResult{}, errors.New("the code or the values changed after you confirmed the test: review it again")
 	}
 	if command.Limit <= 0 {
 		command.Limit = verifyRunLimit
@@ -70,7 +69,11 @@ func RunVerification(ctx context.Context, command VerifyCommand, request VerifyR
 		return VerifyResult{}, err
 	}
 	if plan.onlyExpectedFails(attempt) {
-		if attempt, err = plan.runWithoutExpected(ctx, command); err != nil {
+		// The function has not been called yet: ask only for the real values.
+		if source, err = plan.render(false); err != nil {
+			return VerifyResult{}, err
+		}
+		if attempt, err = plan.run(ctx, command, source); err != nil {
 			return VerifyResult{}, err
 		}
 	}
@@ -79,17 +82,21 @@ func RunVerification(ctx context.Context, command VerifyCommand, request VerifyR
 	return result, nil
 }
 
-// verifyAttempt is one execution of go test. record is nil when the test never started.
+// verifyAttempt is one build of the test and, when it compiles, one run of it.
 type verifyAttempt struct {
-	record   *verifyRecord
-	output   string
-	stopped  error
-	ended    time.Time
-	expected bool // the source compared the expected values
+	verifyExit
+	source string
+	built  bool
+	// excluded is true when build tags leave the target file out.
+	excluded bool
+	record   *verifyRecord // nil when the test never started
 }
 
+// run compiles the test and then runs the binary itself, as go test would. The two steps are separate so that
+// nothing runs before the package is known to be the confirmed one, and so that the limit covers the whole
+// program, including its init functions and TestMain.
 func (p *verifyPlan) run(ctx context.Context, command VerifyCommand, source string) (attempt verifyAttempt, err error) {
-	environment := newVerifyEnvironment(command.Environment)
+	environment := environmentValues(command.Environment)
 	directory, err := os.MkdirTemp(environment["GOTMPDIR"], "adomnia-verify-*")
 	if err != nil {
 		return verifyAttempt{}, fmt.Errorf("temporary folder unavailable: %w", err)
@@ -99,38 +106,47 @@ func (p *verifyPlan) run(ctx context.Context, command VerifyCommand, source stri
 	if err != nil {
 		return verifyAttempt{}, fmt.Errorf("could not prepare the test: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, verifyBuildLimit+command.Limit)
-	defer cancel()
-	// paniconexit0 would turn os.Exit(0) into a panic the function could recover: the program must really end.
-	test := procutil.CommandContext(ctx, command.Binary, "test", "-overlay", overlay, "-count=1", "-vet=off", "-v",
-		"-timeout", command.Limit.String(), "-run", "^"+p.testName+"$", ".", "-args", "-test.paniconexit0=false")
+	// PWD makes the go command see the same path as the overlay.
+	runEnvironment := append(WithGoFirstInPath(command.Environment, command.Binary), "PWD="+p.directory)
+	tool := verifyProcess{directory: p.directory, executable: command.Binary, arguments: []string{"env", "GOFLAGS"}, environment: runEnvironment, limit: verifyBuildLimit}
+	flags, err := tool.run(ctx)
+	if err != nil || flags.stopped != nil || flags.failed {
+		return verifyAttempt{verifyExit: flags, source: source}, err
+	}
+	// GOTMPDIR keeps the go command's own build folder in ours, so that a stop leaves nothing behind.
+	tool.environment = append(slices.Clone(runEnvironment), "GOTMPDIR="+directory, "GOFLAGS="+safeBuildFlags(flags.output))
+	binary := filepath.Join(directory, "verify.test.exe")
+	tool.arguments = []string{"test", "-c", "-overlay", overlay, "-vet=off", "-o", binary, "."}
+	build, err := tool.run(ctx)
+	build.output = originalPaths.Replace(build.output)
+	attempt = verifyAttempt{verifyExit: build, source: source, built: !build.failed}
+	if err != nil || build.stopped != nil {
+		return attempt, err
+	}
+	if added, err := p.addedFile(); err != nil || added != "" {
+		return attempt, cmp.Or(err, fmt.Errorf("%s was added to the package after you confirmed the test: review it again", added))
+	}
+	if build.failed {
+		attempt.excluded = p.targetExcluded(ctx, tool, overlay)
+		return attempt, nil
+	}
 	resultPath := filepath.Join(directory, "result.json")
-	test.Dir = p.directory
-	// GOTMPDIR keeps the go command's own build folder in ours, so that a stop leaves nothing behind. PWD makes
-	// it see the same path as the overlay.
-	test.Env = append(WithGoFirstInPath(command.Environment, command.Binary),
-		"GOTMPDIR="+directory, "PWD="+p.directory, verifyResultVariable+"="+resultPath)
-	ideprocess.Configure(test, false)
-	test.Cancel = func() error { return ideprocess.TerminateTree(test) }
-	test.WaitDelay = 2 * time.Second
-	var output verifyOutput
-	test.Stdout, test.Stderr = &output, &output
-	if err := test.Start(); err != nil {
-		return verifyAttempt{}, fmt.Errorf("go test could not start: %w", err)
-	}
-	ideprocess.RegisterManagedChild(test.Process.Pid, filepath.Base(command.Binary))
-	_ = test.Wait() // the record and the output tell what happened, the exit code adds nothing
-	ideprocess.ReleaseManagedChild(test.Process.Pid)
-	attempt = verifyAttempt{record: readVerifyRecord(resultPath), output: originalPaths.Replace(output.String()), stopped: ctx.Err(), ended: time.Now(), expected: true}
-	if attempt.timedOut() {
-		// go test ends the function but not the processes it started.
-		_ = ideprocess.TerminateTree(test) // best effort: usually nothing is left
-	}
-	return attempt, nil
+	test := verifyProcess{directory: p.directory, executable: binary, arguments: []string{"-test.run=^" + p.testName + "$"},
+		environment: append(runEnvironment, verifyResultVariable+"="+resultPath), limit: command.Limit}
+	attempt.verifyExit, err = test.run(ctx)
+	attempt.record = readVerifyRecord(resultPath)
+	return attempt, err
 }
 
-// newVerifyEnvironment reads the last value of each variable, which is the one a process sees.
-func newVerifyEnvironment(environment []string) map[string]string {
+// targetExcluded asks the go command whether build tags or the file name leave the target file out.
+func (p *verifyPlan) targetExcluded(ctx context.Context, tool verifyProcess, overlay string) bool {
+	tool.arguments = []string{"list", "-e", "-overlay", overlay, "-f", "{{range .IgnoredGoFiles}}{{println .}}{{end}}", "."}
+	list, err := tool.run(ctx)
+	return err == nil && !list.failed && slices.Contains(strings.Fields(list.output), p.targetFile)
+}
+
+// environmentValues reads the last value of each variable, which is the one a process sees.
+func environmentValues(environment []string) map[string]string {
 	values := make(map[string]string, len(environment))
 	for _, entry := range environment {
 		name, value, _ := strings.Cut(entry, "=")
@@ -191,59 +207,4 @@ func readVerifyRecord(path string) *verifyRecord {
 		return nil
 	}
 	return &record
-}
-
-func (a verifyAttempt) timedOut() bool {
-	return a.record != nil && !a.record.Done && a.record.Deadline > 0 && a.ended.UnixNano() >= a.record.Deadline
-}
-
-// onlyExpectedFails tells whether the generated test itself does not compile while it compares values: nothing
-// has run yet, and the comparison may be the only reason.
-func (p *verifyPlan) onlyExpectedFails(attempt verifyAttempt) bool {
-	if p.panics || len(p.expected) == 0 || attempt.record != nil || attempt.stopped != nil || !buildFailed.MatchString(attempt.output) {
-		return false
-	}
-	for _, match := range compilerMessage.FindAllStringSubmatch(attempt.output, -1) {
-		if filepath.Base(filepath.FromSlash(match[1])) == p.fileName {
-			return true
-		}
-	}
-	return false
-}
-
-// runWithoutExpected asks only for the real values: the user sees them next to the simulated text.
-func (p *verifyPlan) runWithoutExpected(ctx context.Context, command VerifyCommand) (verifyAttempt, error) {
-	source, err := p.render(false)
-	if err != nil {
-		return verifyAttempt{}, err
-	}
-	attempt, err := p.run(ctx, command, source)
-	attempt.expected = false
-	return attempt, err
-}
-
-// verifyOutput keeps the beginning, where the compiler speaks, and the end, where a program says why it stopped.
-type verifyOutput struct {
-	head, tail []byte
-	dropped    bool
-}
-
-func (o *verifyOutput) Write(data []byte) (int, error) {
-	written := len(data)
-	if room := verifyOutputHalf - len(o.head); room > 0 {
-		taken := min(room, len(data))
-		o.head, data = append(o.head, data[:taken]...), data[taken:]
-	}
-	o.tail = append(o.tail, data...)
-	if extra := len(o.tail) - verifyOutputHalf; extra > 0 {
-		o.tail, o.dropped = append(o.tail[:0], o.tail[extra:]...), true
-	}
-	return written, nil
-}
-
-func (o *verifyOutput) String() string {
-	if !o.dropped {
-		return string(o.head) + string(o.tail)
-	}
-	return string(o.head) + "\n… output omitted …\n" + string(o.tail)
 }

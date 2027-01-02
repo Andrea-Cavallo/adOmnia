@@ -1,26 +1,19 @@
 package golang
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
-
-	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 )
 
 // Verification runs one function of the project with given values and compares what it returns with
 // what a simulation predicted. The values come from an AI answer: verify_case_expr.go decides what may
 // reach the generated test, verify_case_source.go writes it and verify_case_run.go runs it.
-
-const maxVerifySourceBytes = 2 << 20
 
 // VerifyRequest names the function, the values to call it with and the simulated results.
 type VerifyRequest struct {
@@ -33,7 +26,8 @@ type VerifyRequest struct {
 	Receiver string `json:"receiver"`
 	// Arguments holds one Go expression per parameter; a variadic parameter takes one slice.
 	Arguments []string `json:"arguments"`
-	// Expected holds the simulated results as Go expressions: empty means unknown, as does a blank entry.
+	// Expected holds the simulated results as Go expressions: empty means unknown.
+	// An entry that is blank, or that is not a plain value, is unknown too.
 	Expected      []string `json:"expected"`
 	ExpectedPanic bool     `json:"expectedPanic"`
 }
@@ -49,17 +43,22 @@ type VerifyPreview struct {
 
 // verifyPlan is a checked request, ready to be rendered and run.
 type verifyPlan struct {
-	directory   string // real package directory
-	fileName    string // test file name, free in directory
-	testName    string
-	overlay     map[string]string // absolute path to unsaved text
+	directory  string // real package directory
+	targetFile string
+	// files is the one reading of the package's Go files: the checks, the fingerprint and the run all use it.
+	files map[string]string
+	// overlay adds the unsaved files of other packages to files, by absolute path.
+	overlay     map[string]string
 	scope       *packageScope
-	packageName string
 	function    *ast.FuncDecl
+	packageName string
 	receiver    verifyValue
 	arguments   []verifyValue
 	expected    []verifyValue
 	panics      bool
+	fingerprint string
+	fileName    string // test file name, free in directory
+	testName    string
 }
 
 // PreviewVerification renders the test for request without running anything. root is the real path of the project.
@@ -93,9 +92,13 @@ func planVerification(root string, request VerifyRequest) (plan *verifyPlan, blo
 	if err != nil {
 		return nil, "", err
 	}
-	source, err := readVerifySource(path, overlay)
+	files, err := snapshotPackage(filepath.Dir(path), overlay)
 	if err != nil {
 		return nil, "", err
+	}
+	source, found := files[path]
+	if !found {
+		return nil, "", fmt.Errorf("could not read %s", request.RelativePath)
 	}
 	fs := token.NewFileSet()
 	file, err := parser.ParseFile(fs, filepath.Base(path), source, parser.SkipObjectResolution)
@@ -106,12 +109,9 @@ func planVerification(root string, request VerifyRequest) (plan *verifyPlan, blo
 	if function == nil {
 		return nil, "", errors.New("select a function declaration")
 	}
-	scope, err := loadPackageScope(filepath.Dir(path), file, overlay)
-	if err != nil {
-		return nil, "", err
-	}
 	plan = &verifyPlan{
-		directory: filepath.Dir(path), overlay: overlay, scope: scope, function: function,
+		directory: filepath.Dir(path), targetFile: filepath.Base(path), files: files, overlay: maps.Clone(files),
+		scope: newPackageScope(file, files), function: function,
 		packageName: file.Name.Name, panics: request.ExpectedPanic,
 	}
 	if blocked := plan.unsupported(); blocked != "" {
@@ -120,7 +120,8 @@ func planVerification(root string, request VerifyRequest) (plan *verifyPlan, blo
 	if err := plan.checkValues(request); err != nil {
 		return plan, err.Error(), nil
 	}
-	plan.nameTest(request)
+	maps.Copy(plan.overlay, overlay)
+	plan.identify(request)
 	return plan, "", nil
 }
 
@@ -171,112 +172,31 @@ func (p *verifyPlan) checkValues(request VerifyRequest) error {
 		if index >= len(request.Arguments) || strings.TrimSpace(request.Arguments[index]) == "" {
 			return fmt.Errorf("%s has no value", parameter.label("parameter"))
 		}
-		text, err := p.scope.checkExpression(request.Arguments[index])
+		value, err := p.scope.checkExpression(request.Arguments[index])
 		if err != nil {
 			return fmt.Errorf("%s: %w", parameter.label("parameter"), err)
 		}
-		p.arguments = append(p.arguments, text)
+		if variadic, ok := parameter.typ.(*ast.Ellipsis); ok && !p.scope.isSlice(value.text) {
+			return fmt.Errorf("%s is variadic: write one slice, for example []%s{%s}", parameter.label("parameter"), nodeText(variadic.Elt), value.text)
+		}
+		p.arguments = append(p.arguments, value)
 	}
 	return p.checkExpected(request.Expected)
 }
 
+// checkExpected keeps the expected values that can be compared. One outside the allowlist is never compiled: it
+// stays unknown and the user sees its text next to the real value.
 func (p *verifyPlan) checkExpected(expected []string) error {
 	results := signatureFields(p.function.Type.Results)
-	if len(expected) == 0 {
-		return nil
-	}
-	if len(expected) != len(results) {
+	if len(expected) > 0 && len(expected) != len(results) {
 		return fmt.Errorf("%s returns %d values, %d are expected", p.function.Name.Name, len(results), len(expected))
 	}
-	for index, value := range expected {
-		if strings.TrimSpace(value) == "" {
-			p.expected = append(p.expected, verifyValue{})
-			continue
-		}
-		text, err := p.scope.checkExpression(value)
+	for _, text := range expected {
+		value, err := p.scope.checkExpression(text)
 		if err != nil {
-			return fmt.Errorf("expected %s: %w", results[index].label("result"), err)
+			value = verifyValue{simulated: strings.TrimSpace(text)}
 		}
-		p.expected = append(p.expected, text)
+		p.expected = append(p.expected, value)
 	}
 	return nil
-}
-
-// nameTest derives the names from the request, so that the preview and the run produce the same source.
-func (p *verifyPlan) nameTest(request VerifyRequest) {
-	parts := []string{request.RelativePath, p.function.Name.Name, p.receiver.text}
-	for _, value := range slices.Concat(p.arguments, p.expected) {
-		parts = append(parts, value.text)
-	}
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	id := hex.EncodeToString(sum[:6])
-	p.testName = "TestAdomniaVerify" + id
-	for suffix := ""; ; suffix += "x" {
-		p.fileName = "adomnia_verify_" + id + suffix + "_test.go"
-		path := filepath.Join(p.directory, p.fileName)
-		_, unsaved := p.overlay[path]
-		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) && !unsaved {
-			return
-		}
-	}
-}
-
-// projectFilePath is the absolute path of relative as the go command sees it: the real folder, then the
-// file name as written. Folders and links that lead outside the project are refused.
-func projectFilePath(root, relative string) (string, error) {
-	local := filepath.FromSlash(relative)
-	if !filepath.IsLocal(local) {
-		return "", fmt.Errorf("%q is not a path inside the project", relative)
-	}
-	path := filepath.Join(root, local)
-	directory, err := filepath.EvalSymlinks(filepath.Dir(path))
-	if err != nil {
-		return "", fmt.Errorf("could not resolve %s: %w", relative, err)
-	}
-	if err := project.EnsureWithin(root, directory); err != nil {
-		return "", err
-	}
-	path = filepath.Join(directory, filepath.Base(path))
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		if err := project.EnsureWithin(root, target); err != nil {
-			return "", err
-		}
-	}
-	return path, nil
-}
-
-func verifyOverlay(root string, buffers map[string]string) (map[string]string, error) {
-	overlay := make(map[string]string, len(buffers))
-	for relative, text := range buffers {
-		path, err := projectFilePath(root, relative)
-		if err != nil {
-			return nil, err
-		}
-		if !strings.EqualFold(filepath.Ext(path), ".go") {
-			return nil, fmt.Errorf("unsaved file %s is not a Go file", relative)
-		}
-		if len(text) > maxVerifySourceBytes {
-			return nil, fmt.Errorf("%s exceeds 2 MiB", relative)
-		}
-		overlay[path] = text
-	}
-	return overlay, nil
-}
-
-func readVerifySource(path string, overlay map[string]string) (string, error) {
-	if text, unsaved := overlay[path]; unsaved {
-		return text, nil
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", fmt.Errorf("could not read %s: %w", filepath.Base(path), err)
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxVerifySourceBytes {
-		return "", fmt.Errorf("%s is not a source file under 2 MiB", filepath.Base(path))
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("could not read %s: %w", filepath.Base(path), err)
-	}
-	return string(data), nil
 }

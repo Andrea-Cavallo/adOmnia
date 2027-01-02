@@ -34,6 +34,8 @@ func verifyLine(t *testing.T, source, needle string) int {
 const expressionPackage = `package orders
 
 import (
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -42,11 +44,18 @@ import (
 
 type order struct { Qty int; Items map[string]int; Next *order }
 type money int
+type lookup map[any]int
 type price float64
 
 const limit = 3
 
 var fallback order
+
+var action = helper
+
+var errStock = errors.New("stock")
+
+var errPlain error
 
 func price(v float64) float64 { return v }
 func helper() int { return 1 }
@@ -67,7 +76,7 @@ func TestVerifyExpressionAllowlist(t *testing.T) {
 		t.Fatal(err)
 	}
 	accepted := []string{
-		`5`, `-1`, `"a"`, `'x'`, `nil`, `true`, `limit`, `fallback`, `(1 + 2) * 3`, `!true`, `1 << 3`,
+		`5`, `-1`, `"a"`, `'x'`, `nil`, `true`, `limit`, `errStock`, `errPlain`, `io.EOF`, `time.UTC`, `os.ErrNotExist`, `(1 + 2) * 3`, `!true`, `1 << 3`,
 		`[]string{"a"}`, `map[string]int{"a": 1}`, `&order{Qty: 5}`, `order{Items: map[string]int{"a": 1}, Next: &order{}}`,
 		`[]order{{Qty: 1}, {Qty: 2}}`, `[...]int{1, 2}`, `[limit]int{}`, `[]*order{nil}`, `map[string]struct{}{"a": {}}`, `map[string]interface{}{"a": 1}`,
 		`5 * time.Second`, `time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)`, `errors.New("x")`, `context.Background()`, `context.TODO()`,
@@ -83,7 +92,7 @@ func TestVerifyExpressionAllowlist(t *testing.T) {
 		`price(5)`, `level(5)`, `int64(5)`, `limit(5)`, `unknown(5)`, `clock.Date(1)`, `time.Now()`, `(time.Now)()`, `time.Duration(5)`,
 		`[helper()]int{}`, `[len("a")]int{}`, `[]string{os.Getenv("X")}`, `map[string]int{helper(): 1}`, `order{Qty: helper()}`, `&order{Next: &order{Qty: helper()}}`,
 		`new(helper())`, `money(helper())`, `[]byte(helper())`, `-helper()`, `1 + helper()`, `errors.New(os.Getenv("X"))`, `[]helper{}`, `[]money(nil)`,
-		`&fallback`, `*new(int)`, `fallback.Qty`, `[]int{1}[0]`, `[]int{1}[helper():]`, `any(1).(int)`, `order{}.Next.Run()`, `[]func(){}`, `chan int(nil)`, `make([]int, 5)`,
+		`fallback`, `action`, `&action`, `new(action)`, `order{Qty: action}`, `map[any]int{action: 1}`, `lookup{action: 1}`, `[]any{action}`, `[]lookup{{action: 1}}`, `&fallback`, `*new(int)`, `fallback.Qty`, `[]int{1}[0]`, `[]int{1}[helper():]`, `any(1).(int)`, `order{}.Next.Run()`, `[]func(){}`, `chan int(nil)`, `make([]int, 5)`,
 		`1 == 1`, `struct{ A [1]func() }{}`, `adomniaVerifyGot0`, `order{Qty: adomniaVerifyGot0}`, `map[int]int{adomniaVerifyGot0: 1}`, `[]int{1, 2}...`, "1\nos.Exit(1)",
 		`"` + strings.Repeat("a", maxVerifyExpressionBytes) + `"`,
 	}
@@ -127,6 +136,11 @@ func wait(done chan int) {}
 func each(run callback) {}
 func add(qty, _ int) int { return qty }
 func init() {}
+
+type ints []int
+type point struct{}
+
+func sum(v ...int) int { return len(v) }
 `
 	root := verifyProject(t, map[string]string{
 		"a.go": source, "cgo.go": "package orders\n\nimport \"C\"\n\nfunc native() {}\n", "notes.txt": "x",
@@ -143,7 +157,12 @@ func init() {}
 		{"missing value", "a.go", "func add", `parameter "qty" has no value`, VerifyRequest{Arguments: []string{" ", "1"}}},
 		{"missing unnamed value", "a.go", "func add", "parameter 2 has no value", VerifyRequest{Arguments: []string{"1"}}},
 		{"refused value", "a.go", "func add", `parameter "qty": panic("x")`, VerifyRequest{Arguments: []string{`panic("x")`, "1"}}},
-		{"refused expectation", "a.go", "func add", "expected result 1", VerifyRequest{Arguments: []string{"1", "1"}, Expected: []string{"add(1, 1)"}}},
+		{"refused expectation is only unknown", "a.go", "func add", "", VerifyRequest{Arguments: []string{"1", "1"}, Expected: []string{"add(1, 1)"}}},
+		{"variadic value", "a.go", "func sum", `parameter "v" is variadic: write one slice, for example []int{5}`, VerifyRequest{Arguments: []string{"5"}}},
+		{"variadic struct", "a.go", "func sum", "is variadic", VerifyRequest{Arguments: []string{"point{}"}}},
+		{"variadic slice", "a.go", "func sum", "", VerifyRequest{Arguments: []string{"[]int{5}"}}},
+		{"variadic named slice", "a.go", "func sum", "", VerifyRequest{Arguments: []string{"ints{5}"}}},
+		{"variadic nil", "a.go", "func sum", "", VerifyRequest{Arguments: []string{"nil"}}},
 		{"init", "a.go", "func init", "init cannot be called", VerifyRequest{}},
 		{"cgo", "cgo.go", "", "cgo", VerifyRequest{Line: 5}},
 		{"not Go", "notes.txt", "", "only Go", VerifyRequest{Line: 1}},
@@ -214,4 +233,11 @@ func listFiles(t *testing.T, root string) []string {
 	}
 	slices.Sort(files)
 	return files
+}
+
+func TestSafeBuildFlags(t *testing.T) {
+	flags := `-mod=mod -tags=a,b "-ldflags=-s -w" -coverprofile=c.out --o=x '-mod=vendor' -cpuprofile=p -exec=sh go: -trimpath`
+	if got, want := safeBuildFlags(flags), `-vet=off -tags=a,b "-ldflags=-s -w" '-mod=vendor' -trimpath`; got != want {
+		t.Fatalf("flags = %s, want %s", got, want)
+	}
 }

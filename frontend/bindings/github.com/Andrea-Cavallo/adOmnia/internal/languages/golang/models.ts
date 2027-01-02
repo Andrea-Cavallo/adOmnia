@@ -3767,7 +3767,8 @@ export class VerifyRequest {
     "arguments": string[];
 
     /**
-     * Expected holds the simulated results as Go expressions: empty means unknown, as does a blank entry.
+     * Expected holds the simulated results as Go expressions: empty means unknown.
+     * An entry that is blank, or that is not a plain value, is unknown too.
      */
     "expected": string[];
     "expectedPanic": boolean;
@@ -3893,6 +3894,11 @@ export class VerifyValue {
     "expected": string;
     "matches": boolean | null;
 
+    /**
+     * Rounded is true when two floats match only within the tolerance (one part in a billion).
+     */
+    "rounded": boolean;
+
     /** Creates a new VerifyValue instance. */
     constructor($$source: Partial<VerifyValue> = {}) {
         if (!("type" in $$source)) {
@@ -3906,6 +3912,9 @@ export class VerifyValue {
         }
         if (!("matches" in $$source)) {
             this["matches"] = null;
+        }
+        if (!("rounded" in $$source)) {
+            this["rounded"] = false;
         }
 
         Object.assign(this, $$source);
