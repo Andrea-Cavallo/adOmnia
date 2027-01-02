@@ -151,6 +151,7 @@ Code Studio    →    实时服务        →    API Workspace    →    处理�
 - **编辑与导航：** gopls 补全、诊断、引用、重命名、重构、项目搜索和 Git。
 - **运行、测试与调试：** Go 配置、测试浏览器、覆盖率，以及支持条件断点和 goroutine 检查的 Delve。
 - **不止 Go：** TypeScript/JavaScript 和 Web 项目（Vite/npm 脚本、Vitest/Jest 结果、Live Preview）以及 Java（Maven/Gradle、JUnit、Spring Boot、断点和远程附加）使用同一套运行、测试和调试界面。在 `pom.xml` 中，可以到 Maven Central 检查是否有更新的版本，并针对已知漏洞扫描依赖，还能一键更新版本。语言服务器和调试器只会在你确认将要执行的确切命令之后才会安装。
+- **Python、Rust、Blood 等：** Python、Rust、C/C++、C#、F#、PHP、Swift 和 Blood（断点支持 macOS 和 Linux）也使用同一套界面运行、测试和调试。共有 46 种语言支持 LSP。
 - **理解项目：** 路由、依赖、接口、架构和变更影响视图。
 - **度量行为：** pprof 分析、执行追踪、基准测试和并发工具。
 - **让工作保持集中：** 终端、本地历史、恢复快照，以及同一个 adOmnia 实例中的多个项目/窗口。

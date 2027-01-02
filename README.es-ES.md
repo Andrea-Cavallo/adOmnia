@@ -89,6 +89,8 @@ Code Studio es el IDE de Go integrado en adOmnia, pensado para el trabajo diario
 | **Remoto y nube** | Las configuraciones de ejecución apuntan a distribuciones WSL, hosts SSH o contenedores en marcha. Kubernetes Studio cubre pods, deployments, services, config maps y secrets (solo nombres de claves), con Delve y pprof redirigidos desde un pod. |
 | **Toolchain** | Usa el SDK de Go del proyecto, `GOPROXY`, `GOPRIVATE`, `CGO_ENABLED`, `GOOS`/`GOARCH` y build tags por proyecto; cambiar de SDK reinicia gopls; sin descargas silenciosas de toolchains. |
 
+**No solo Go.** Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, Swift y Blood (breakpoints en macOS y Linux) se ejecutan, prueban y depuran en las mismas vistas. Hay 46 lenguajes con LSP.
+
 **Modelo de confianza.** Un proyecto recién abierto se puede explorar y editar, pero ninguna herramienta de Go, compilación ni proceso se ejecuta sobre él hasta que lo marques como confiable. Consulta la [guía de Code Studio](docs/CODE-STUDIO.md).
 
 ### Entiende tu código
