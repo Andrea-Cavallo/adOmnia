@@ -400,7 +400,7 @@ func TestCov2CLIRuntimeHelpersExtra(t *testing.T) {
 	if _, err := server.osgiRuntimeStop(mcpWorkspaceArgs{Workspace: missing}); err == nil {
 		t.Fatal("stop missing workspace must fail")
 	}
-	if got := markdownCell(" a | b\r\nc "); got != "a \\| b  c" {
+	if got := markdownCell(" a \\| b\r\nc "); got != "a \\\\\\| b  c" {
 		t.Fatalf("markdownCell = %q", got)
 	}
 

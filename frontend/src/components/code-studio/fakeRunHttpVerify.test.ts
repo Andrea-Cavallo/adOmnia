@@ -390,7 +390,7 @@ describe('verify an HTTP handler', () => {
   })
 
   it('with an unsaved edit inside the handler asks to save it, and does not take the handler for another one', async () => {
-    const edited = BODY.replace('{', '{ // new')
+    const edited = BODY.replace('{\n', '{ // new\n')
     setDocuments(document({ buffer: edited, dirty: true }))
     openFakeRun('s', 'd', 'orders.go', 'go', { ...target, body: edited })
     showDone()

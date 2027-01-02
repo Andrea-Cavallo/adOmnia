@@ -10,7 +10,7 @@ export interface VerificationInput {
   assertions: AssertionResult[]
 }
 
-const cell = (value: string): string => value.replace(/\r?\n|\r/g, ' ').replace(/\|/g, '\\|').trim()
+const cell = (value: string): string => value.replace(/\r?\n|\r/g, ' ').replace(/[\\|]/g, '\\$&').trim()
 
 /**
  * A short Markdown block to paste into a pull request: the request, its status and time, and

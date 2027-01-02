@@ -283,7 +283,7 @@ describe('edited code', () => {
   })
   it.each(['add.go', 'sum.go'])('marks the result when %s changes, and clears it on undo', (path) => {
     const files: Record<string, string> = { 'add.go': BODY, 'sum.go': CALLED }
-    setFiles({ ...files, [path]: files[path].replace('{', '{\n\tx()') })
+    setFiles({ ...files, [path]: files[path].replace('{\n', '{\n\tx()\n') })
     expect(state()).toMatchObject({ phase: 'done', stale: true })
     setFiles({ 'add.go': BODY, 'sum.go': CALLED })
     expect(state().stale).toBe(false)

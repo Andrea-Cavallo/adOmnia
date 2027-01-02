@@ -4,7 +4,7 @@ import { VERIFIED_FOOTER, verificationMarkdown } from './verificationReport'
 
 const response: ResponseData = {
   status: 201, statusText: 'Created', headers: {}, body: '{}', contentType: 'application/json', ms: 42, size: 2,
-  scripts: { mutations: {}, runs: [{ phase: 'tests', passed: false, durationMs: 1, logs: [], tests: [{ name: 'has id', passed: true }, { name: 'price | total', passed: false, error: 'expected 10\ngot 0' }] }] },
+  scripts: { mutations: {}, runs: [{ phase: 'tests', passed: false, durationMs: 1, logs: [], tests: [{ name: 'has id', passed: true }, { name: 'price | total \\| net', passed: false, error: 'expected 10\ngot 0' }] }] },
 }
 
 describe('verificationMarkdown', () => {
@@ -16,7 +16,7 @@ describe('verificationMarkdown', () => {
     expect(md).toContain('## API verification: `POST https://api.test/orders`')
     expect(md).toContain('❌ **201 Created** in 42 ms')
     expect(md).toContain('2 of 3 checks passed.')
-    expect(md).toContain('| ❌ | price \\| total | expected 10 got 0 |')
+    expect(md).toContain('| ❌ | price \\| total \\\\\\| net | expected 10 got 0 |')
     expect(md).toContain(VERIFIED_FOOTER)
     expect(md).not.toContain('secret')
   })
