@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   beginToolInstall: vi.fn(),
   endToolInstall: vi.fn(),
+  listeners: new Set<(event: unknown) => void>(),
   state: { sessions: [{ id: 's1', project: { authorization: 'tooling-permitted' } }], documents: [] as unknown[] },
 }))
 
@@ -20,7 +21,12 @@ vi.mock('@/lib/ide-servers-api', () => ({
   previewServerInstall: mocks.previewServerInstall,
   installLanguageServer: mocks.installLanguageServer,
 }))
-vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: () => () => undefined }))
+vi.mock('@/lib/code-studio-api', () => ({
+  subscribeGoIDEEvents: (listener: (event: unknown) => void) => {
+    mocks.listeners.add(listener)
+    return () => { mocks.listeners.delete(listener) }
+  },
+}))
 vi.mock('@/lib/confirmDialog', () => ({ confirm: mocks.confirm }))
 vi.mock('@/stores/codeStudioToast', () => ({ studioToast: vi.fn() }))
 vi.mock('@/stores/codeStudioToolInstall', () => ({ beginToolInstall: mocks.beginToolInstall, endToolInstall: mocks.endToolInstall }))
@@ -143,6 +149,23 @@ describe('web language servers', () => {
     expect(useIdeLanguageServersStore.getState().installing.s1.html.runId).toBe('run-9')
     // L'installazione parte in background: console Run in primo piano e attività nella status bar.
     expect(mocks.beginToolInstall).toHaveBeenCalledWith('s1', 'install-web-language-servers', expect.stringContaining('language servers'))
+  })
+
+  it('notices an install that ends before its run id is known', async () => {
+    mocks.previewServerInstall.mockResolvedValue({ task: 'install-web-language-servers', label: 'Installing language servers…', languages: ['html'] })
+    useIdeLanguageServersStore.setState({ servers: { s1: { html: { state: 'missing' } } } })
+    mocks.state.documents = []
+    mocks.installLanguageServer.mockImplementation(async () => {
+      for (const listener of [...mocks.listeners]) listener({ version: 1, type: 'run.finished', sessionId: 's1', sequence: 3, timestamp: '', payload: { id: 'run-9', status: 'exited', exitCode: 0 } })
+      return { id: 'run-9' }
+    })
+    const before = mocks.listeners.size
+    await useIdeLanguageServersStore.getState().install('s1', 'html')
+    expect(mocks.endToolInstall).toHaveBeenCalledExactlyOnceWith('s1', 'install-web-language-servers', true)
+    expect(useIdeLanguageServersStore.getState().installing.s1).toEqual({})
+    expect(entry('html').state).toBe('stopped')
+    // Only the store's own subscription may stay.
+    expect(mocks.listeners.size).toBeLessThanOrEqual(Math.max(before, 1))
   })
 
   it('starts missing servers again once the install succeeds', async () => {
