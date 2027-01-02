@@ -7,9 +7,10 @@ import { ensureDebugSession, waitForService } from '@/lib/devsession/debugReques
 import { finishLiveSend, liveVars, prepareLiveSend } from '@/lib/devsession/liveRequest'
 import type { LiveSession } from '@/lib/devsession-api'
 import { executeRequest } from '@/lib/executeRequest'
-import type { ResponseData } from '@/lib/types'
+import type { RequestItem, ResponseData } from '@/lib/types'
 import { useFakeRunStore } from '@/stores/codeStudioFakeRun'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCollectionsStore } from '@/stores/collections'
 import { endDebuggerBehind, startDebuggerBehind } from '@/stores/codeStudioDebugBehind'
 import { flushTyping } from '@/stores/codeStudioFreshDocuments'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -92,14 +93,32 @@ export async function previewHttpVerification(sessionId: string): Promise<void> 
   }
 }
 
-/** Apre la richiesta in un tab nuovo, collegato alla route; le richieste salvate non cambiano. */
+/** Il tab aperto per una route, e la richiesta com'era stata scritta: se è ancora quella, nessuno l'ha modificata. */
+const openedTabs = new Map<string, { tabId: string; written: string }>()
+
+/** Rimette la nuova richiesta nel tab della verifica precedente; null se non c'è più, o se ora è dell'utente. */
+function reuseTab(key: string, request: RequestItem): string | null {
+  const opened = openedTabs.get(key)
+  const { tabs, detachedTabIds, setActiveTab } = useTabsStore.getState()
+  const tab = tabs.find(({ id }) => id === opened?.tabId)
+  const workspace = useCollectionsStore.getState().activeWorkspaceId
+  if (!tab || tab.dirty || tab.loading || tab.pinned || tab.collectionId || detachedTabIds[tab.id] || (tab.workspaceId ?? workspace) !== workspace || JSON.stringify(tab.request) !== opened?.written) return null
+  useTabsStore.setState({ tabs: tabs.map((item) => (item.id === tab.id ? { ...item, request, response: null } : item)) })
+  setActiveTab(tab.id)
+  return tab.id
+}
+
+/** Apre la richiesta nel suo tab, uno per ogni route, e lo collega; le richieste salvate non cambiano. */
 function openTab({ http, route }: HttpPlan, sessionId: string, name: string, { service }: LiveSession, base: string): string {
   // Con il nome del servizio il tab vale anche dopo un riavvio su un'altra porta.
   const origin = liveVars({})[`service:${service}`] === base ? `{{service:${service}}}` : base
   const request = requestFor(http, `${origin}${http.path}`, name)
-  useTabsStore.getState().openTab(request)
-  const tabId = useTabsStore.getState().tabs.find((tab) => tab.request.id === request.id)?.id
+  const key = `${sessionId}\u0000${route.id}`
+  const reused = reuseTab(key, request)
+  if (!reused) useTabsStore.getState().openTab(request)
+  const tabId = reused ?? useTabsStore.getState().tabs.find((tab) => tab.request.id === request.id)?.id
   if (!tabId) throw new Error('The request tab could not be opened.')
+  openedTabs.set(key, { tabId, written: JSON.stringify(request) })
   useApiCodeLinkStore.getState().setLink(linkFromRoute(sessionId, route, tabId))
   return tabId
 }

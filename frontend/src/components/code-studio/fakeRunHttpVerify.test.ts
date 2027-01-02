@@ -125,6 +125,25 @@ describe('verify an HTTP handler', () => {
     expect(state()).toMatchObject({ verdict: { outcome: 'different' } })
   })
 
+  it('uses its tab again for the same route, until the user edits it', async () => {
+    const again = async (path: string) => {
+      vi.clearAllMocks()
+      showDone({ path })
+      const respond = await sent()
+      await respond()
+      return tabs().map(({ request }) => request.url.replace(/^.*?orders/, ''))
+    }
+    expect(await again('/orders/1')).toEqual(['/1'])
+    const [{ id }] = tabs()
+    expect(await again('/orders/2')).toEqual(['/2'])
+    expect(tabs()[0]).toMatchObject({ id, response: { status: 200 }, dirty: false })
+    useTabsStore.getState().updateRequest(id, { ...tabs()[0].request, name: 'Mine' })
+    expect(await again('/orders/3')).toEqual(['/2', '/3'])
+    expect(tabs()[0].request.name).toBe('Mine')
+    useTabsStore.setState({ tabs: tabs().filter((tab) => tab.id === id) })
+    expect(await again('/orders/4')).toEqual(['/2', '/4'])
+  })
+
   it('goes to the local service even when its name points to a remote target', async () => {
     const { prefs } = useDevSessionStore.getState()
     useDevSessionStore.setState({ prefs: { ...prefs, targets: { shop: { kind: 'remote', url: 'https://prod.example' } } } })
@@ -298,7 +317,7 @@ describe('verify an HTTP handler', () => {
       ['requests go through an SSH server', () => mocks.route.mockResolvedValue('server-1'), 'SSH server'],
       ['the hosts map moves localhost', () => mapHost(' LOCALHOST ', '10.0.0.9'), '10.0.0.9'],
       ['the hosts map moves this port', () => mapHost('localhost:8080', '10.0.0.9'), '10.0.0.9'],
-      ['the route of the requests is unknown', () => mocks.route.mockRejectedValue(new Error('no answer')), 'no answer'],
+      ['the route of the requests is unknown', () => mocks.route.mockRejectedValue(new Error('no answer')), 'No answer'],
     ])('refuses when %s', async (_, arrange, reason) => {
       arrange()
       await previewHttpVerification('s')

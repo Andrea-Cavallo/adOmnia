@@ -41,7 +41,7 @@ describe('parseTrace', () => {
   it('drops a step with a field of the wrong type', () => {
     const steps = [
       null, 'x', step({ line: '11' }), step({ path: 1 }), step({ function: null }), step({ note: 2 }), step({ stack: 'x' }),
-      step({ variables: {} }), step({ variables: [{ name: 'a', value: 1 }] }), step({ stack: [null] }), step({ note: 'good' }),
+      step({ variables: {} }), step({ variables: [{ name: 'a', value: {} }] }), step({ stack: [null] }), step({ note: 'good' }),
     ]
     expect(parseTrace(answer({ steps }), context)?.steps.map((s) => s.note)).toEqual(['good'])
   })
@@ -51,6 +51,22 @@ describe('parseTrace', () => {
     const stack = [frame, { function: 'x', path: 'c.go', line: 1 }, { function: 'y', path: 'a.go', line: 99 }]
     expect(parseTrace(answer({ steps: [step({ stack })] }), context)?.steps[0].stack).toEqual([frame])
     expect(parseTrace(answer({ steps: [step({ stack: [{ function: 1, path: 'a.go', line: 11 }] })] }), context)).toBeNull()
+  })
+
+  it('accepts values written without quotes, and a step without a stack', () => {
+    const variables = [{ name: 'n', value: 2.5 }, { name: 'ok', value: false }, { name: 'err', value: null }]
+    const text = JSON.stringify({ ...JSON.parse(answer({ returns: [12, true, null] })), steps: [{ ...step({ variables } as object), stack: undefined }] })
+    const parsed = parseTrace(text, context)
+    expect(parsed?.steps[0]).toMatchObject({ stack: [], variables: [{ value: '2.5' }, { value: 'false' }, { value: 'nil' }] })
+    expect(parsed?.returns).toEqual(['12', 'true', 'nil'])
+    expect(parseTrace(text, { ...context, language: 'python' })?.returns[2]).toBe('None')
+    expect(parseTrace(answer({ returns: [200, null] }), context, true)?.returns).toEqual(['200', ''])
+  })
+
+  it('never changes a long number', () => {
+    const text = answer({ returns: ['LONG', 'the id 9007199254740993 stays'] }).replace('"LONG"', '9007199254740993')
+    expect(parseTrace(text, context)?.returns).toEqual(['9007199254740993', 'the id 9007199254740993 stays'])
+    expect(parseTrace(text.replace('9007199254740993', '1e999'), context)).toBeNull()
   })
 
   it('keeps only the known fields', () => {
@@ -64,7 +80,8 @@ describe('parseTrace', () => {
     expect(parseTrace(answer({ steps: 'x' }), context)).toBeNull()
     expect(parseTrace(answer({ returns: undefined }), context)).toBeNull()
     expect(parseTrace(answer({ returns: '12' }), context)).toBeNull()
-    expect(parseTrace(answer({ returns: [12] }), context)).toBeNull()
+    expect(parseTrace(answer({ returns: [[12]] }), context)).toBeNull()
+    expect(parseTrace(answer({ returns: [{ a: 1 }] }), context)).toBeNull()
     expect(parseTrace(answer({ panic: 1 }), context)).toBeNull()
   })
 
@@ -195,9 +212,9 @@ describe('parseInputs', () => {
     expect(parseInputs('{"inputs":[]}')).toEqual([])
   })
 
-  it('leaves a value that is not text empty for the user', () => {
-    expect(parseInputs('{"inputs":[{"name":"n","type":"int","value":5},{"name":"m","type":"int"}]}'))
-      .toEqual([{ name: 'n', type: 'int', value: '' }, { name: 'm', type: 'int', value: '' }])
+  it('reads plain values, and leaves the others empty for the user', () => {
+    expect(parseInputs('{"inputs":[{"name":"n","type":"int","value":5},{"name":"m","type":"int"},{"name":"o","type":"T","value":{}},{"name":"p","type":"*T","value":null}]}')?.map(({ value }) => value))
+      .toEqual(['5', '', '', ''])
   })
 
   it.each(['', 'no', '{}', '{"inputs":{}}', '{"inputs":[null]}', '{"inputs":[{"name":1,"type":"int","value":"1"}]}', '{"inputs":[{"name":"n","value":"1"}]}', '{"inputs":[{"name":"","type":"int"}]}'])(
@@ -227,13 +244,14 @@ describe('parseHttpInput', () => {
   })
 
   it('parses a request, with optional headers and body', () => {
+    expect(parseHttpInput(JSON.stringify({ ...request, headers: { 'X-Count': 2 }, body: null }))).toMatchObject({ headers: { 'X-Count': '2' }, body: '' })
     expect(parseHttpInput(JSON.stringify(request))).toEqual(request)
     expect(parseHttpInput('```json\n{"method":"get","path":"/"}\n```')).toEqual({ method: 'GET', path: '/', headers: {}, body: '' })
   })
 
   it.each([
     { method: 1 }, { method: 'GET /' }, { path: 'http://example.com/x' }, { path: '//example.com' }, { path: undefined },
-    { headers: [] }, { headers: { a: 1 } }, { body: { qty: 1 } },
+    { headers: [] }, { headers: { a: [1] } }, { body: { qty: 1 } },
   ])('rejects %j', (over) => expect(parseHttpInput(JSON.stringify({ ...request, ...over }))).toBeNull())
 
   it('rejects text that is not JSON', () => expect(parseHttpInput('POST /orders')).toBeNull())

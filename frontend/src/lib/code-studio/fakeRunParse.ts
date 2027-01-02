@@ -22,6 +22,16 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isWhole = (value: unknown): value is string => isText(value) && value.length <= MAX_WHOLE_TEXT
 
+/** Un valore scritto senza virgolette è lo stesso valore; empty è come si scrive null. Il resto non è un valore: null. */
+function valueText(value: unknown, empty: string): string | null {
+  if (value === null) return empty
+  const text = typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) ? String(value) : value
+  return isWhole(text) ? text : null
+}
+
+const EMPTY_VALUES = new Map([['go', 'nil'], ['python', 'None'], ['rust', 'None']])
+const emptyValue = (language: string): string => EMPTY_VALUES.get(language) ?? 'null'
+
 const cut = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
 
@@ -43,9 +53,13 @@ export function codeLines(code: string): string[] {
   return lines
 }
 
+// Oltre 15 cifre un numero di JavaScript perde le ultime: resta come testo.
+const LONG_NUMBER = /"(?:\\.|[^"\\])*"|-?\d[\d.]{15,}(?:[eE][+-]?\d+)?/g
+
 function parseJson(text: string): unknown {
   try {
-    return JSON.parse(text)
+    JSON.parse(text)
+    return JSON.parse(text.replace(LONG_NUMBER, (token) => (token.startsWith('"') ? token : `"${token}"`)))
   } catch {
     return undefined
   }
@@ -105,7 +119,7 @@ function allOf<T>(list: unknown, convert: (item: unknown) => T | null): T[] | nu
 function toInput(item: unknown): FakeRunInput | null {
   if (!isRecord(item) || !isText(item.name) || !item.name || !isText(item.type)) return null
   if (item.name.length > MAX_TEXT.name || item.type.length > MAX_TEXT.note) return null
-  return { name: item.name, type: item.type, value: isWhole(item.value) ? item.value : '' }
+  return { name: item.name, type: item.type, value: valueText(item.value, '') ?? '' }
 }
 
 /** Un parametro illeggibile invalida tutto: saltarlo cambierebbe la chiamata. */
@@ -116,7 +130,14 @@ export function parseInputs(answer: string): FakeRunInput[] | null {
   })
 }
 
-function toHttpInput({ method, path, headers = {}, body = '' }: Record<string, unknown>): HttpInput | null {
+/** Un header può essere un numero, come Content-Length. */
+function toHeaders(value: unknown): unknown {
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([name, text]) => [name, typeof text === 'number' ? valueText(text, '') : text])) : value
+}
+
+function toHttpInput({ method, path, headers: written, body: content = '' }: Record<string, unknown>): HttpInput | null {
+  const headers = toHeaders(written ?? {})
+  const body = valueText(content, '')
   if (!isText(method) || !/^[a-z]{1,20}$/i.test(method)) return null
   if (!isText(path) || path.length > MAX_PATH || !isLocalPath(path)) return null
   if (!isHeaders(headers) || !isWhole(body)) return null
@@ -143,17 +164,18 @@ function toFrame(item: unknown): Frame | null {
   return { function: cut(item.function, MAX_TEXT.name), path: item.path, line: item.line }
 }
 
-function toVariable(item: unknown): FakeRunStep['variables'][number] | null {
-  if (!isRecord(item) || !isText(item.name) || !isText(item.value)) return null
-  return { name: cut(item.name, MAX_TEXT.name), value: cut(item.value, MAX_TEXT.value) }
+function toVariable(item: unknown, empty: string): FakeRunStep['variables'][number] | null {
+  const value = isRecord(item) ? valueText(item.value, empty) : null
+  if (!isRecord(item) || !isText(item.name) || value === null) return null
+  return { name: cut(item.name, MAX_TEXT.name), value: cut(value, MAX_TEXT.value) }
 }
 
 interface ReadStep { step: FakeRunStep; leftOut: string[] }
 
-function toStep(item: unknown, sent: Sent): ReadStep | null {
+function toStep(item: unknown, sent: Sent, empty: string): ReadStep | null {
   if (!isRecord(item) || !sent(item.path, item.line) || !isText(item.function) || !isText(item.note)) return null
-  const frames = allOf(item.stack, (frame) => toFrame(frame))
-  const variables = allOf(item.variables, (variable) => toVariable(variable))
+  const frames = allOf(item.stack ?? [], (frame) => toFrame(frame))
+  const variables = allOf(item.variables, (variable) => toVariable(variable, empty))
   if (!frames || !variables) return null
   const stack = frames.filter((frame) => sent(frame.path, frame.line))
   const leftOut = [
@@ -191,10 +213,10 @@ function readAssumptions(value: unknown): string[] {
 }
 
 /** Valori di ritorno o panic, interi; null quando la risposta non dice come va a finire. */
-function toOutcome({ returns, panic = null }: Record<string, unknown>, http: boolean): Pick<FakeRunTrace, 'returns' | 'panic'> | null {
+function toOutcome({ returns, panic = null }: Record<string, unknown>, http: boolean, empty: string): Pick<FakeRunTrace, 'returns' | 'panic'> | null {
   if (panic !== null && !isWhole(panic)) return null
   if (panic) return { returns: [], panic }
-  const values = allOf(returns, (item) => (isWhole(item) ? item : null))
+  const values = allOf(returns, (item) => valueText(item, http ? '' : empty))
   if (!values || values.length > MAX_LIST.returns) return null
   // Per un handler: [status, body].
   if (http && !(values.length === 2 && /^\d{3}$/.test(values[0]))) return null
@@ -204,8 +226,9 @@ function toOutcome({ returns, panic = null }: Record<string, unknown>, http: boo
 function toTrace(value: Record<string, unknown>, context: FakeRunContext, http: boolean): FakeRunTrace | null {
   if (!Array.isArray(value.steps)) return null
   const sent = sentLines(context)
-  const read = value.steps.map((item) => toStep(item, sent)).filter((item) => item !== null)
-  const outcome = toOutcome(value, http)
+  const empty = emptyValue(context.language)
+  const read = value.steps.map((item) => toStep(item, sent, empty)).filter((item) => item !== null)
+  const outcome = toOutcome(value, http, empty)
   if (read.length === 0 || !outcome) return null
   const kept = read.slice(0, MAX_TRACE_STEPS)
   const assumptions = new Set([

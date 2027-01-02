@@ -10,7 +10,6 @@ import { aiDestination } from './aiPolicyGate'
 import { requestProjectTools } from './codeStudioAuthorize'
 import { REMOTE_NO_AI } from './codeStudioCommands'
 import { clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, useFakeRunLookup } from './fakeRunEditor'
-import { forgetOtherCase } from './fakeRunLoadedCase'
 import { FakeRunInputs } from './FakeRunInputs'
 import { FakeRunResult, type DoneFakeRun } from './FakeRunResult'
 import { useHandlerRoutes } from './fakeRunRoutes'
@@ -64,7 +63,6 @@ function FakeRunView({ run, visible, searching, panel, onSteps }: FakeRunViewPro
   const trace = result?.trace ?? null
   const step = result?.step ?? 0
   const keepFocus = () => panel()?.focus()
-  useEffect(() => forgetOtherCase(sessionId, run.functionKey), [sessionId, run.functionKey])
   useEffect(() => onSteps(trace !== null), [onSteps, trace])
   useEffect(() => {
     if (!trace || !visible) return

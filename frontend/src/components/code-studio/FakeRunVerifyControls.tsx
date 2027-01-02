@@ -12,12 +12,15 @@ import { confirmVerification, declineVerification, isOutsideProject, previewVeri
 import './fakeRunVerify.css'
 
 // Riguardano la funzione o il risultato simulato: cambiare gli input non basta.
-const NOT_AN_INPUT = /^(?:only Go|files that use cgo|generic functions|init cannot)| is a (?:channel|function): it cannot be written| takes \d+ values?, | returns \d+ values?, /
+const NOT_AN_INPUT = /^(?:only Go|files that use cgo|generic functions|init cannot)| is a (?:channel|function): it cannot be written/
 
 const WORKING: Partial<Record<FakeRunVerification['phase'], string>> = { previewing: 'Preparing the test…', running: 'Running your code…', stopping: 'Stopping…' }
 
+const WRONG_COUNT = / (?:takes|returns) \d+ values?, /
+
 function blockedText(reason: string): string {
   const text = `Cannot verify: ${reason}.`
+  if (WRONG_COUNT.test(reason)) return `${text} Run the simulation again.`
   return NOT_AN_INPUT.test(reason) ? text : `${text} Change the value with Edit input.`
 }
 

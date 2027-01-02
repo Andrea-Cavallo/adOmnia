@@ -62,6 +62,21 @@ describe('opening', () => {
     expect(state()).toMatchObject({ phase: 'inputs', inputs: [{ name: 'input', type: '', value: '' }] })
   })
 
+  it('keeps what was typed for each function until the project closes', () => {
+    const other = { ...target, name: 'Sub', scope: 'Sub#0', body: 'func Sub(a int) int {\n\treturn -a\n}' }
+    setDescription('s', 'three and four')
+    setInputs('s', [{ name: 'a', type: 'int', value: '3' }, { name: 'b', type: 'int', value: '4' }])
+    open(other)
+    expect(state()).toMatchObject({ description: '', inputs: [{ name: 'a', value: '' }] })
+    open({ ...target, body: BODY.replace('b int', 'b int, c int') })
+    expect(state()).toMatchObject({ phase: 'inputs', description: 'three and four', inputs: [{ value: '3' }, { value: '4' }, { value: '' }] })
+    open(other)
+    setSessions()
+    setSessions('s')
+    open()
+    expect(state()).toMatchObject({ description: '', inputs: [{ value: '' }, { value: '' }] })
+  })
+
   it('does nothing over SSH or without the project', () => {
     setSessions('s', 'ssh~host~1')
     open(target, 'ssh~host~1')

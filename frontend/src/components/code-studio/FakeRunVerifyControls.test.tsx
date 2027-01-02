@@ -112,6 +112,14 @@ describe('Verify for real', () => {
     expect(verdict()!.querySelector('summary')!.textContent).toBe('DifferentReturn 2: simulated ErrEmpty, real nil (1 of 2 values)')
   })
 
+  it('a wrong number of results asks for a new simulation, not for other values', async () => {
+    mocks.preview.mockResolvedValue({ source: '', blocked: 'Quote returns 2 values, 1 are expected', hasTestMain: false })
+    await render()
+    await click('Verify for real')
+    expect(host.textContent).toContain('Cannot verify: Quote returns 2 values, 1 are expected. Run the simulation again.')
+    expect(host.textContent).not.toContain('Change the value')
+  })
+
   it('a dialog left behind does not open again with the panel', async () => {
     await render()
     await click('Verify for real')

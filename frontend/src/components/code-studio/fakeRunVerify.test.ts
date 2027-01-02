@@ -151,7 +151,7 @@ describe('verification', () => {
     const finish = await running()
     mocks.stop.mockRejectedValueOnce(new Error('no answer'))
     await stopVerification('s')
-    expect(state()).toMatchObject({ phase: 'stopping', problem: 'no answer' })
+    expect(state()).toMatchObject({ phase: 'stopping', problem: 'No answer' })
     await stopVerification('s')
     expect(state()).toMatchObject({ phase: 'stopping', problem: null })
     await finish(result({ outcome: 'not-comparable', error: 'stopped before the function returned; some of its processes may still be running: 42' }))
@@ -186,7 +186,7 @@ describe('verification', () => {
     const finish = await running()
     await stopVerification('s')
     await finish(NOT_REMOVED)
-    expect(state()).toMatchObject({ phase: 'refused', reason: NOT_REMOVED.message })
+    expect(state()).toMatchObject({ phase: 'refused', reason: 'Could not remove the temporary folder /tmp/adomnia-1: busy' })
     expect(useCodeStudioStore.getState().error).toBeNull()
   })
 
@@ -194,7 +194,7 @@ describe('verification', () => {
     ['the inputs change', () => setInputs('s', [])],
     ['the project closes', () => useCodeStudioStore.setState({ sessions: [] })],
   ])('what is left behind is told also when %s', async (_name, change) => {
-    for (const [answer, told] of [[NOT_REMOVED, NOT_REMOVED.message], [result({ error: 'stopped before the function returned; some of its processes may still be running: 42' }), 'may still be running: 42']] as const) {
+    for (const [answer, told] of [[NOT_REMOVED, 'Could not remove the temporary folder'], [result({ error: 'stopped before the function returned; some of its processes may still be running: 42' }), 'may still be running: 42']] as const) {
       useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], error: null } as never)
       openFakeRun('s', 'cart.go', 'cart.go', 'go', target)
       showDone()

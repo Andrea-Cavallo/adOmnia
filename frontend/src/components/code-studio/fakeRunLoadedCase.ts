@@ -4,21 +4,18 @@ import { keepValues, signatureInputs } from '@/lib/code-studio/fakeRunSignature'
 import type { FakeRunCase } from '@/lib/code-studio/fakeRunTypes'
 import { prepareInputs, setDescription, setHttp, setInputs, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
 
-/** Per sessione, il caso da cui vengono gli input. Vive fuori dal pannello, che si smonta quando si apre un altro strumento. */
-export const useLoadedCase = create<Readonly<Record<string, { functionKey: string; description: string } | undefined>>>(() => ({}))
+type Loaded = Readonly<Record<string, { description: string } | undefined>>
 
-const forget = (sessionId: string) => useLoadedCase.setState({ [sessionId]: undefined })
+/** Per funzione di una sessione, il caso da cui vengono gli input. Vive fuori dal pannello, che si smonta quando si apre un altro strumento. */
+export const useLoadedCase = create<Loaded>(() => ({}))
 
-/** Aperta un'altra funzione: tornando alla prima gli input sono di nuovo vuoti. */
-export function forgetOtherCase(sessionId: string, functionKey: string): void {
-  const loaded = useLoadedCase.getState()[sessionId]
-  if (loaded && loaded.functionKey !== functionKey) forget(sessionId)
-}
+export const loadedCaseKey = ({ sessionId, functionKey }: Pick<FakeRunState, 'sessionId' | 'functionKey'>): string => `${sessionId}\u0000${functionKey}`
 
 /** Mette il caso al posto degli input. Restituisce quanti valori non valgono più, perché nel frattempo i parametri sono cambiati. */
-export function loadCase({ sessionId, functionKey, target, language }: FakeRunState, { description, inputs, http }: FakeRunCase): number {
+export function loadCase(run: FakeRunState, { description, inputs, http }: FakeRunCase): number {
+  const { sessionId, target, language } = run
   setDescription(sessionId, description)
-  useLoadedCase.setState({ [sessionId]: { functionKey, description } })
+  useLoadedCase.setState({ [loadedCaseKey(run)]: { description } })
   if (http || !inputs) {
     setHttp(sessionId, http)
     return 0
@@ -31,10 +28,20 @@ export function loadCase({ sessionId, functionKey, target, language }: FakeRunSt
 
 /** Prepara gli input; se ne arrivano di nuovi, non vengono più dal caso caricato. */
 export async function prepareFromDescription(sessionId: string): Promise<void> {
-  const loaded = useLoadedCase.getState()[sessionId]
   const before = useFakeRunStore.getState().runs[sessionId]
+  if (!before) return
+  const key = loadedCaseKey(before)
+  const loaded = useLoadedCase.getState()[key]
   await prepareInputs(sessionId)
   const now = useFakeRunStore.getState().runs[sessionId]
-  const replaced = now?.inputs !== before?.inputs || now?.http !== before?.http
-  if (loaded && replaced && useLoadedCase.getState()[sessionId] === loaded) forget(sessionId)
+  const replaced = now?.functionKey === before.functionKey && (now.inputs !== before.inputs || now.http !== before.http)
+  if (loaded && replaced && useLoadedCase.getState()[key] === loaded) useLoadedCase.setState({ [key]: undefined })
 }
+
+useFakeRunStore.subscribe(({ runs }, previous) => {
+  // Un progetto chiuso porta via i suoi casi.
+  const closed = Object.keys(previous.runs).filter((id) => !runs[id])
+  if (closed.length === 0) return
+  const kept = Object.entries(useLoadedCase.getState()).filter(([key]) => !closed.some((id) => key.startsWith(`${id}\u0000`)))
+  useLoadedCase.setState(Object.fromEntries(kept), true)
+})

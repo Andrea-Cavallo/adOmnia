@@ -6,7 +6,7 @@ import { cancel, run as simulate, setDescription, setInputs, type FakeRunState }
 import { FakeRunCases } from './FakeRunCases'
 import { clearFakeRunLookup } from './fakeRunEditor'
 import { pathProblem } from './fakeRunHttpRequest'
-import { prepareFromDescription, useLoadedCase } from './fakeRunLoadedCase'
+import { loadedCaseKey, prepareFromDescription, useLoadedCase } from './fakeRunLoadedCase'
 import { FakeRunMode, FakeRunRequestFields, rowsOf } from './FakeRunRequestFields'
 
 interface FakeRunInputsProps {
@@ -41,7 +41,7 @@ export function FakeRunInputs({ run, routes, canSend, destination, keepFocus, sa
   const retry = phase === 'error' ? run.failed : null
   const canPrepare = inputs.length > 0 || http !== null
   const wrongPath = http && pathProblem(http)
-  const loaded = useLoadedCase((state) => state[sessionId])
+  const loaded = useLoadedCase((state) => state[loadedCaseKey(run)])
   // Da quale descrizione vengono questi input: quella del caso caricato, o quella usata dall'AI.
   const source = loaded?.description ?? run.preparedFrom
   const outdated = canPrepare && description.trim() !== '' && description.trim() !== source?.trim()

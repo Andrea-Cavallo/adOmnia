@@ -76,6 +76,15 @@ function retarget(setup: FakeRunSetup, target: ScopedExplainTarget): FakeRunSetu
   return { ...setup, target, inputs: keepValues(fields ?? [FREE_INPUT], setup.inputs), prepared: setup.http ? setup.prepared : fields?.length === 0, preparedFrom: setup.http ? setup.preparedFrom : null }
 }
 
+/** Ciò che si era scritto per le altre funzioni della sessione: tornandoci si ritrova. Solo in memoria. */
+const leftSetups = new Map<string, Map<string, FakeRunSetup>>()
+
+function leave(state: FakeRunState): void {
+  stop(state)
+  const setups = leftSetups.get(state.sessionId) ?? new Map<string, FakeRunSetup>()
+  leftSetups.set(state.sessionId, setups.set(state.functionKey, setupOf(state)))
+}
+
 /** Prepara la simulazione della funzione. Riaprirla sulla stessa, non modificata, lascia tutto com'è. */
 export function openFakeRun(sessionId: string, documentId: string, relativePath: string, language: string, target: ScopedExplainTarget): void {
   const projectPath = useCodeStudioStore.getState().sessions.find(({ id }) => id === sessionId)?.project.realPath
@@ -92,7 +101,13 @@ export function openFakeRun(sessionId: string, documentId: string, relativePath:
     put(atRest({ ...retarget({ ...setupOf(previous), documentId }, target), preparedFrom: null }))
     return
   }
-  stop(previous)
+  if (previous) leave(previous)
+  const left = leftSetups.get(sessionId)?.get(key)
+  if (left) {
+    const setup = retarget({ ...left, documentId }, target)
+    put(atRest(left.target.body === target.body ? setup : { ...setup, preparedFrom: null }))
+    return
+  }
   const fields = signatureInputs(target, language)
   put(atRest({
     sessionId, documentId, relativePath, language, target, functionKey: key,
@@ -230,5 +245,8 @@ function refreshStale(onDisk?: (sessionId: string, path: string) => boolean): vo
 useCodeStudioStore.subscribe((state, previous) => {
   if (state.sessions !== previous.sessions) dropClosedSessions(new Set(state.sessions.map(({ id }) => id)))
   if (state.documents !== previous.documents) refreshStale()
+})
+useFakeRunStore.subscribe(({ runs }, previous) => {
+  for (const id of Object.keys(previous.runs)) if (!runs[id]) leftSetups.delete(id)
 })
 useDiskLog.subscribe((now, previous) => refreshStale((id, path) => now[id] !== previous[id] && changedOnDiskAt(id, path, now[id]) > changedOnDiskAt(id, path, previous[id])))

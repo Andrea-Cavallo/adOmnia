@@ -38,9 +38,9 @@ const STOPPED = 'Stopped. Nothing was compared.'
 const ALREADY_SENT = 'The request was already sent: it may have changed data.'
 
 /** Ciò che il backend non è riuscito a togliere: si dice sempre, anche se il risultato non serve più. */
-const LEFT_BEHIND = /could not remove the temporary folder|may still be running/
+const LEFT_BEHIND = /could not remove the temporary folder|may still be running/i
 
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const messageOf = (error: unknown): string => readable(error instanceof Error ? error.message : String(error))
 const current = (sessionId: string) => useFakeRunVerifyStore.getState().verifications[sessionId]
 const set = (sessionId: string, next: FakeRunVerification | undefined): void =>
   useFakeRunVerifyStore.setState(({ verifications }) => ({ verifications: { ...verifications, [sessionId]: next } }))
