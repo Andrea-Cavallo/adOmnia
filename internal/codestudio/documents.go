@@ -606,7 +606,7 @@ var languageByExtension = map[string]string{
 	".py": "python", ".rs": "rust", ".java": "java", ".kt": "kotlin",
 	".c": "cpp", ".h": "cpp", ".cpp": "cpp", ".hpp": "cpp",
 	".tf": "hcl", ".hcl": "hcl", ".lua": "lua", ".rb": "ruby", ".php": "php",
-	".dockerfile": "dockerfile", ".mk": "makefile",
+	".dockerfile": "dockerfile", ".mk": "makefile", ".blood": "blood",
 	".http": "http", ".rest": "http",
 	// MANIFEST.MF di JAR e bundle OSGi: colorazione dedicata in Code Studio.
 	".mf": "manifest",

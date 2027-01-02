@@ -362,7 +362,7 @@ When one is missing, the editor notice says how to install it, and *Dismiss* hid
 
 **SQL and PowerShell.** `.sql` files use sql-language-server (one-click install into adOmnia's tools folder) or `sqls` on PATH. PowerShell Editor Services ships as a module folder: *Install…* downloads it and adOmnia starts `Start-EditorServices.ps1 -Stdio` with `pwsh`, or Windows PowerShell 5.1 when `pwsh` is missing. A `powershell-editor-services` wrapper script on PATH still works.
 
-Every other declared language is editor-only. Each one is a row in `internal/languages/declared/table.go`, which also holds its interpreter, debugger and test command; the capabilities reported to the UI follow the row. A language that grows framework knowledge moves to its own adapter.
+Every other declared language is editor-only. Each one is a row in `internal/languages/declared/table.go`, which also holds its interpreter, debugger and test command; the capabilities reported to the UI follow the row. A language that grows framework knowledge moves to its own adapter, as Blood did (`internal/languages/declared/blood`).
 
 ## Java and Spring in the same product
 

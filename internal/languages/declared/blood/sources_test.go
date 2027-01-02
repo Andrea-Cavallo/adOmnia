@@ -1,4 +1,4 @@
-package declared
+package blood
 
 import (
 	"os"
@@ -23,8 +23,8 @@ func TestBloodPackagesReadsTheLockAndTheCache(t *testing.T) {
 	}
 	write("package.blood", "Package {\n    deps: [\n        Dep { name: \"mcp\", source: .Blood }\n        Dep { name: \"fresh\", source: .Blood }\n        // Dep { name: \"old\" }\n    ]\n}\n")
 	write("package.lock", "Lock {\n  deps: [\n    LockedDep {\n      name: \"mcp\"\n      version: \"0.1.0\"\n      hash: \"blake3:"+hash+"\"\n    }\n    LockedDep {\n      name: \"jsonrpc\"\n      hash: \"blake3:../../evil\"\n    }\n  ]\n}\n")
-	got := map[string]BloodPackage{}
-	for _, item := range BloodPackages(root) {
+	got := map[string]Package{}
+	for _, item := range Packages(root) {
 		got[item.Name] = item
 	}
 	if item := got["mcp"]; !item.Direct || item.Version != "0.1.0" || item.Directory != filepath.Join(cache, hash) {

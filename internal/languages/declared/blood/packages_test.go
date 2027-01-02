@@ -1,4 +1,4 @@
-package declared
+package blood
 
 import (
 	"os"
@@ -122,7 +122,7 @@ func TestBloodPackagesSkipsLockEntriesWithoutAName(t *testing.T) {
 		"    LockedDep {\n      name: \"mcp\"\n      version: \"0.1.0\"\n      hash: \"blake3:"+hash+"\"\n    }\n"+
 		"    LockedDep {\n      version: \"9.9.9\"\n      hash: \"blake3:"+strings.Repeat("cd", 32)+"\"\n    }\n"+
 		"  ]\n}\n")
-	got := BloodPackages(root)
+	got := Packages(root)
 	if len(got) != 1 || got[0].Name != "mcp" || !got[0].Direct || got[0].Version != "0.1.0" ||
 		got[0].Directory != filepath.Join(cache, hash) {
 		t.Fatalf("packages = %+v", got)
@@ -135,7 +135,7 @@ func TestBloodPackagesListsTheToolchainStd(t *testing.T) {
 	t.Setenv("BLOOD_PKG_CACHE", t.TempDir())
 	guide := fakeBloodToolchain(t, map[string]string{".version": "1.2.3\n", "std.sig": "sig\n"})
 	writeProjectFile(t, root, "package.blood", "Package {\n    name: \"demo\"\n}\n")
-	got := BloodPackages(root)
+	got := Packages(root)
 	if len(got) != 1 {
 		t.Fatalf("packages = %+v", got)
 	}

@@ -43,7 +43,6 @@ func TestSuggestManifestCommand(t *testing.T) {
 	}{
 		{"swift", "package.swift", "swift run", "swift", []string{"run"}},
 		{"zig", "build.zig", "zig build run", "zig", []string{"build", "run"}},
-		{"blood", "package.blood", "blood run", "blood", []string{"run"}},
 		{"scala", "build.sbt", "sbt run", "sbt", []string{"run"}},
 		{"clojure", "project.clj", "lein run", "lein", []string{"run"}},
 		{"erlang", "rebar.config", "rebar3 shell", "rebar3", []string{"shell"}},

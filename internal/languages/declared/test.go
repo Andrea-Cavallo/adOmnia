@@ -339,6 +339,23 @@ type testResult struct {
 	failure *idetesting.TestLocation
 }
 
+// TestCase is one finished test of a runner whose parser lives in a language package.
+type TestCase struct {
+	Suite, Name string
+	// Outcome is "pass", "fail" or "skip".
+	Outcome, Output string
+	Failure         *idetesting.TestLocation
+}
+
+// CaseEvents builds the test tree of cases, the same way as for the parsers of this package.
+func CaseEvents(cases []TestCase) []idetesting.Event {
+	results := make([]testResult, 0, len(cases))
+	for _, c := range cases {
+		results = append(results, testResult{suite: c.Suite, name: c.Name, outcome: c.Outcome, output: c.Output, failure: c.Failure})
+	}
+	return resultEvents(results)
+}
+
 // slashReplacer: the tree nests on "/", which test names may contain (data sets, display names).
 var slashReplacer = strings.NewReplacer("/", "∕")
 

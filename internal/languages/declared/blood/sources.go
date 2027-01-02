@@ -1,4 +1,4 @@
-package declared
+package blood
 
 import (
 	"bytes"
@@ -19,8 +19,8 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
-// BloodPackage is a dependency of a Blood package, with its source in the package cache.
-type BloodPackage struct {
+// Package is a dependency of a Blood package, with its source in the package cache.
+type Package struct {
 	Name, Version string
 	Direct        bool
 	Toolchain     bool   // std: the signatures and the guide shipped with the compiler
@@ -35,21 +35,21 @@ var (
 	bloodHash     = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// BloodPackages reads package.lock and package.blood; no process is started.
-func BloodPackages(root string) []BloodPackage {
+// Packages reads package.lock and package.blood; no process is started.
+func Packages(root string) []Package {
 	declared := map[string]bool{}
 	manifest, _ := os.ReadFile(filepath.Join(root, "package.blood")) // no manifest: nothing is declared
 	for _, match := range bloodDeclared.FindAllSubmatch(manifest, -1) {
 		declared[string(match[1])] = true
 	}
 	lock, _ := os.ReadFile(filepath.Join(root, "package.lock")) // no lock yet: only the declared names are listed
-	packages := []BloodPackage{}
+	packages := []Package{}
 	for _, block := range bloodLocked.FindAllSubmatch(lock, -1) {
 		fields := map[string]string{}
 		for _, field := range bloodField.FindAllSubmatch(block[1], -1) {
 			fields[string(field[1])] = string(field[2])
 		}
-		item := BloodPackage{Name: fields["name"], Version: fields["version"], Direct: declared[fields["name"]]}
+		item := Package{Name: fields["name"], Version: fields["version"], Direct: declared[fields["name"]]}
 		if item.Name == "" {
 			continue
 		}
@@ -63,11 +63,11 @@ func BloodPackages(root string) []BloodPackage {
 		packages = append(packages, item)
 	}
 	for name := range declared {
-		packages = append(packages, BloodPackage{Name: name, Direct: true, Note: "not in package.lock: run `blood pkg lock`"})
+		packages = append(packages, Package{Name: name, Direct: true, Note: "not in package.lock: run `blood pkg lock`"})
 	}
 	if directory := bloodGuideDirectory(); directory != "" {
 		version, _ := os.ReadFile(filepath.Join(directory, ".version")) // informative only
-		packages = append(packages, BloodPackage{Name: "std", Version: strings.TrimSpace(string(version)), Toolchain: true, Directory: directory})
+		packages = append(packages, Package{Name: "std", Version: strings.TrimSpace(string(version)), Toolchain: true, Directory: directory})
 	}
 	return packages
 }

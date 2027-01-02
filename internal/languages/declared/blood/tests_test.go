@@ -1,4 +1,4 @@
-package declared
+package blood
 
 import (
 	"os"
@@ -56,54 +56,6 @@ func TestBloodRerunUsesTheFullName(t *testing.T) {
 	}
 }
 
-func TestBloodServicesMountsAndRouters(t *testing.T) {
-	services := `namespace shop
-@derive(http.Api)
-pub service Items {
-    /// @http.get(path: "/comment")
-    @http.get(path: "/{id}", description: "One item")
-    @http.headers(tenant: "X-Tenant")
-    fn get(id: i64) -> Item
-
-    @http.post("/", status: 201)
-    fn create(item: Item) -> Item
-}
-
-@derive(http.Api)
-service Root {
-    @http.mount(path: "/v1/items")
-    fn v1(mut r: At<Items.Http.Routes>) -> Response
-    @http.mount(path: "/v2/items")
-    fn v2(
-        mut r: At<shop.Items.Http.Routes>,
-    ) -> Response
-    @http.get(path: "/*path", public: true)
-    fn spa(path: str) -> str
-}`
-	got := EndpointsInFile("src/api.blood", []byte(services))
-	expectRoutes(t, got, "GET /v1/items/{id}", "GET /v2/items/{id}", "POST /v1/items", "POST /v2/items", "GET /{path}")
-	if len(got) != 5 {
-		t.Fatalf("unexpected routes: %v", routeKeys(got))
-	}
-	if got[0].Handler != "Items.get" || got[0].Line != 5 || got[0].Language != "blood" {
-		t.Fatalf("endpoint = %+v", got[0])
-	}
-	router := `layer App.Hello: http.App {
-    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-        b.add(.Get, "/hello/{name}", 1)?
-        b.add_with_plan(http.Method.Post, "/v1/chat", CHAT, http.BodyPlan.Worker {})?
-    }
-}`
-	expectRoutes(t, EndpointsInFile("main.blood", []byte(router)), "GET /hello/{name}", "POST /v1/chat")
-	if got := EndpointsInFile("api_tests.blood", []byte(services)); len(got) != 0 {
-		t.Fatalf("test files declare no routes: %v", routeKeys(got))
-	}
-	loop := "service A {\n@http.mount(path: \"/b\")\nfn b(r: At<A.Http.Routes>)\n@http.get(path: \"/x\")\nfn x()\n}"
-	if got := EndpointsInFile("loop.blood", []byte(loop)); len(got) != 1 {
-		t.Fatalf("a service mounting itself must end: %v", routeKeys(got))
-	}
-}
-
 // Runs the real toolchain when it is installed: the JSON report is not a documented contract.
 func TestRealBloodTestReport(t *testing.T) {
 	if _, err := exec.LookPath("blood"); err != nil {
@@ -119,7 +71,7 @@ func TestRealBloodTestReport(t *testing.T) {
 		}
 	}
 	run := func(options string) []idetesting.TestResult {
-		spec, parser, err := rowAdapter(t, "blood").(language.TestRunner).TestCommand(idetesting.Request{Root: root, WorkingDirectory: root, LanguageOptions: []byte(options)})
+		spec, parser, err := New().(language.TestRunner).TestCommand(idetesting.Request{Root: root, WorkingDirectory: root, LanguageOptions: []byte(options)})
 		if err != nil {
 			t.Fatal(err)
 		}

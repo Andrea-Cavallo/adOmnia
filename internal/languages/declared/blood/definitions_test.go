@@ -1,4 +1,4 @@
-package declared
+package blood
 
 import (
 	"fmt"
@@ -296,20 +296,26 @@ func TestNewBloodDefinitionsFolder(t *testing.T) {
 	}
 }
 
-// The blood row hands the std definition fallback to the language server spec.
+// The Blood adapter hands the std definition fallback to the language server spec.
 func TestBloodRowWiresTheDefinitionFallback(t *testing.T) {
-	t.Cleanup(func() { lookPath = defaultLookPath })
-	lookPath = func(string) (string, error) { return filepath.Join(t.TempDir(), "blood"), nil }
+	fakeBloodToolchain(t, nil)
 	root := t.TempDir()
-	spec, err := rowAdapter(t, "blood").(language.UnitServers).UnitServerSpec(root, root, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if spec.DefinitionFallback == nil {
-		t.Fatal("the blood row must wire the std definition fallback")
-	}
-	// A position without a symbol answers nothing and starts no process.
-	if got := spec.DefinitionFallback(t.Context(), "namespace x\n", lsp.Position{Line: 3, Character: 0}); got != nil {
-		t.Errorf("fallback = %+v", got)
+	for name, spec := range map[string]func() (lsp.ServerSpec, error){
+		"project": func() (lsp.ServerSpec, error) { return New().(language.ServerProvider).ServerSpec(root, t.TempDir()) },
+		"unit": func() (lsp.ServerSpec, error) {
+			return New().(language.UnitServers).UnitServerSpec(root, root, t.TempDir())
+		},
+	} {
+		got, err := spec()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.DefinitionFallback == nil {
+			t.Fatalf("%s: the Blood adapter must wire the std definition fallback", name)
+		}
+		// A position without a symbol answers nothing and starts no process.
+		if locations := got.DefinitionFallback(t.Context(), "namespace x\n", lsp.Position{Line: 3, Character: 0}); locations != nil {
+			t.Errorf("%s: fallback = %+v", name, locations)
+		}
 	}
 }

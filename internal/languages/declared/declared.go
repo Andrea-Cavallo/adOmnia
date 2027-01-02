@@ -54,6 +54,8 @@ type definition struct {
 	debugger *debugger
 	// test runs the unit's tests into a report folder; nil means no Test.
 	test *tester
+	// run is the "run this project" command when projectCommands has none for the manifest.
+	run []string
 	// build: adOmnia can compile one source file (and its folder's sources) and run it, so a C/C++
 	// file with main gets a Play action without a pre-built executable.
 	build bool
@@ -181,11 +183,7 @@ func (a adapter) UnitServerSpec(projectRoot, root, toolsRoot string) (lsp.Server
 	if candidate.command == "clangd" {
 		arguments = clangdArguments(projectRoot, root, toolsRoot, arguments)
 	}
-	spec := lsp.ServerSpec{Language: a.id, Name: candidate.command, Binary: binary, Arguments: arguments}
-	if a.id == "blood" {
-		spec.DefinitionFallback = newBloodDefinitions(binary).find
-	}
-	return spec, nil
+	return lsp.ServerSpec{Language: a.id, Name: candidate.command, Binary: binary, Arguments: arguments}, nil
 }
 
 // InstallPlan installs npm-distributed servers into adOmnia's tools folder, after confirmation.
