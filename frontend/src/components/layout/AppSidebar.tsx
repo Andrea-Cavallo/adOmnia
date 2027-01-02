@@ -11,8 +11,6 @@ import { HubBranchedMenu, type BranchSection } from './HubBranchedMenu'
 import './AppSidebar.css'
 
 const PRIMARY = ['development', 'api', 'data', 'protocols']
-// Focus mode: the verification loop (code, requests, agents) up front, everything else under Tools.
-const FOCUS_PRIMARY = ['development', 'api', 'workspace']
 const SECTION_LABELS: Record<string, string> = { data: 'Database', protocols: 'Messaging', api: 'API Core' }
 
 function openSettings(section?: 'about') {
@@ -50,10 +48,9 @@ export function AppSidebar() {
 
   const categories = useMemo(() => {
     const visible = visibleRailCategories(flags)
-    const primary = flags.focusMode ? FOCUS_PRIMARY : PRIMARY
-    const tools = visible.filter(cat => !primary.includes(cat.key))
+    const tools = visible.filter(cat => !PRIMARY.includes(cat.key))
     return [
-      ...primary.flatMap(key => visible.filter(cat => cat.key === key)),
+      ...PRIMARY.flatMap(key => visible.filter(cat => cat.key === key)),
       ...(tools.length ? [{ key: 'tools', label: 'Tools', directItem: undefined, groups: tools.flatMap(cat => cat.groups) }] : []),
     ]
   }, [flags])

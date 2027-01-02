@@ -100,6 +100,11 @@ export async function runHandlerAction(goSessionId: string, route: DevEntity, ac
     const { AttachRequestToMainWindow } = await import('@/wailsjs/go/main/App')
     await AttachRequestToMainWindow(tabId)
   }
+  // Debug stays on the code: a small card follows the request, unless the split is already open.
+  if (action === 'debug' && !useAppStore.getState().splitView) {
+    const { debugTabInPopup } = await import('./sendTab')
+    return debugTabInPopup(tabId)
+  }
   const { enterApiCodeSplit } = await import('@/lib/api-code-link/actions')
   enterApiCodeSplit()
   useAppStore.getState().keepPanel('codestudio')

@@ -37,7 +37,7 @@ import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 import { useSettingsStore } from '@/stores/settings'
 import { EXPLAIN_CACHE_KEY, writeExplanation } from '@/lib/code-studio/explainCache'
 import { explainKey } from '@/lib/code-studio/explainTarget'
-import { CodeStudioExplainCard, ExplainCardView, type ExplainCardViewProps } from './CodeStudioExplainCard'
+import { CodeStudioExplainCard, ExplainCardView, useExplainCardsHidden, type ExplainCardViewProps } from './CodeStudioExplainCard'
 import { registerCodeStudioEditor } from './codeStudioEditorRegistry'
 import { editorModelUri } from './codeStudioModelUri'
 import { useCodeStudioDocumentSymbols } from './codeStudioSymbols'
@@ -48,7 +48,7 @@ const props: ExplainCardViewProps = {
   target: { name: 'PlaceOrder', kind: 'function', line: 30, column: 6, startLine: 30, endLine: 40, body: 'func PlaceOrder() {}' },
   counts: { callers: 3, calls: 5, callerItems: [] },
   explanation: null, status: 'idle', error: null, canExplain: true, explainTitle: 'Sends this function to openai', historyDisabledReason: null,
-  onExplain: noop, onRegenerate: noop, onCalls: noop, onClose: noop,
+  onExplain: noop, onRegenerate: noop, onCalls: noop, onClose: noop, onHideAll: noop,
 }
 
 describe('ExplainCardView', () => {
@@ -435,6 +435,20 @@ describe('CodeStudioExplainCard', () => {
     await wait(50)
     // La riga occupa 0..60 px su 70: la scheda va sotto la sola riga visiva del cursore (0..20).
     expect((card() as HTMLElement).style.top).toBe('28px')
+  })
+
+  it('stays away in every function after "Don\'t show again"', async () => {
+    await show()
+    await wait(1000)
+    await click(button("Don't show again"))
+    expect(card()).toBeNull()
+    await moveTo(1)
+    await wait(1000)
+    await moveTo(3)
+    await wait(1000)
+    expect(card()).toBeNull()
+    expect(icon()).toBeNull()
+    useExplainCardsHidden.setState({ hidden: false })
   })
 
   it('closes with Escape and gives the focus back to the editor', async () => {

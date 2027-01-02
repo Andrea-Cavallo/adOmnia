@@ -13,8 +13,7 @@ import { TabBar } from '@/components/layout/TabBar'
 import { REQUEST_DRAG_TYPE } from '@/lib/collectionMoves'
 import { openDroppedRequests } from '@/components/collections/useTreeInteraction'
 import { LoadTestDrawer } from '@/components/loadtest/LoadTestDrawer'
-import { executeRequest } from '@/lib/executeRequest'
-import { uid, type EnvVariable, type RequestItem, type Tab } from '@/lib/types'
+import { type RequestItem, type Tab } from '@/lib/types'
 
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import { ResizeHandle } from '@/components/ui/ResizeHandle'
@@ -33,8 +32,9 @@ import { renameRequest } from '@/lib/renameRequest'
 import { useWorkspaceHydration } from '@/hooks/useWorkspaceHydration'
 import { useFlowRecorderStore } from '@/stores/flowRecorder'
 import { createRecordedFlowDefinition, saveFlowDefinitions } from '@/lib/flowStorage'
-import { usePanelActiveRef } from '@/components/layout/PanelActivity'
-import { finishLiveSend, liveVars, prepareLiveSend } from '@/lib/devsession/liveRequest'
+import { usePanelActiveRef, usePanelVisibleRef } from '@/components/layout/PanelActivity'
+import { liveVars } from '@/lib/devsession/liveRequest'
+import { sendTabRequest } from '@/lib/devsession/sendTab'
 import { prepareDebugRequest } from '@/lib/devsession/debugRequest'
 import { showEntityNotice } from '@/lib/entities/notice'
 import { useDevSessionStore } from '@/stores/devSession'
@@ -112,6 +112,8 @@ export function HubPanel() {
 
 export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'collections' }: RequestWorkspaceProps) {
   const panelActive = usePanelActiveRef()
+  // Send and Debug also come from the code side of the split, which keeps the keyboard.
+  const panelVisible = usePanelVisibleRef()
   const workspaceHydrated = useWorkspaceHydration()
   useEffect(() => {
     if (!workspaceHydrated || standaloneTabId) return
@@ -137,7 +139,6 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   const duplicateTab = useTabsStore((s) => s.duplicateTab)
   const togglePinned = useTabsStore((s) => s.togglePinned)
   const updateRequest = useTabsStore((s) => s.updateRequest)
-  const setLoading = useTabsStore((s) => s.setLoading)
   const setResponse = useTabsStore((s) => s.setResponse)
   const markClean = useTabsStore((s) => s.markClean)
   const updateViewState = useTabsStore((s) => s.updateViewState)
@@ -188,9 +189,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }, [protocolModule, workspaceHydrated, pendingFileImport])
   const confirmBeforeClosingDirtyTabs = useSettingsStore((s) => s.settings.general.confirmBeforeClosingDirtyTabs)
 
-  const environments = useEnvironmentsStore((s) => s.environments)
   const activeEnvId = useEnvironmentsStore((s) => s.activeEnvId)
-  const updateVariables = useEnvironmentsStore((s) => s.updateVariables)
   const getResolvedVars = useEnvironmentsStore((s) => s.getResolvedVars)
   const setActiveRail = useAppStore((s) => s.setActiveRail)
   const recording = useFlowRecorderStore((s) => s.recording)
@@ -360,17 +359,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     setParamIssues([])
     const controller = new AbortController()
     sendAbortRef.current.set(activeTab.id, controller)
-    setLoading(activeTab.id, true)
-    const live = await prepareLiveSend(activeTab.id, override ?? activeTab.request, getResolvedVars(), liveSessionId)
-    const activeEnvironment = environments.find((env) => env.id === activeEnvId) ?? null
-    const result = await executeRequest(live.request, live.vars, { signal: controller.signal, recordingEnvironment: activeEnvironment })
-    void finishLiveSend(live, result.response)
-    if (activeEnvId && Object.keys(result.mutations).length > 0) {
-      const env = environments.find((e) => e.id === activeEnvId)
-      if (env) updateVariables(activeEnvId, applyEnvironmentMutations(env.variables, result.mutations))
-    }
-    const response = result.response
-    setResponse(activeTab.id, response)
+    await sendTabRequest(activeTab.id, override ?? activeTab.request, controller.signal, liveSessionId)
     sendAbortRef.current.delete(activeTab.id)
   }
 
@@ -485,7 +474,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   useEffect(() => {
     const onSendActiveRequest = (event: Event) => {
-      if (!panelActive.current) return
+      if (!panelVisible.current) return
       const command = event as CustomEvent<{ handled: boolean }>
       command.detail.handled = true
       void handleSend()
@@ -496,7 +485,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   useEffect(() => {
     const onDebugActiveRequest = (event: Event) => {
-      if (!panelActive.current) return
+      if (!panelVisible.current) return
       const command = event as CustomEvent<{ handled: boolean }>
       command.detail.handled = true
       void handleDebugRequest()
@@ -934,25 +923,4 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
       />
     </div>
   )
-}
-
-export function applyEnvironmentMutations(
-  variables: EnvVariable[],
-  mutations: Record<string, string | null>,
-): EnvVariable[] {
-  let next = [...variables]
-  for (const [key, value] of Object.entries(mutations)) {
-    if (!key) continue
-    if (value === null) {
-      next = next.filter((v) => v.key !== key)
-      continue
-    }
-    const idx = next.findIndex((v) => v.key === key)
-    if (idx >= 0) {
-      next[idx] = { ...next[idx], value, enabled: true }
-    } else {
-      next.push({ id: uid(), key, value, enabled: true, type: 'text' })
-    }
-  }
-  return next
 }

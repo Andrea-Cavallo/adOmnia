@@ -1,3 +1,4 @@
+import { create } from 'zustand'
 import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
@@ -23,6 +24,9 @@ import './understanding.css'
 
 const CodeStudioGitHistoryDialog = lazy(() => import('./CodeStudioGitHistoryDialog').then((m) => ({ default: m.CodeStudioGitHistoryDialog })))
 
+/** "Don't show again": hides the cards until the app is opened again. Memory only, on purpose. */
+export const useExplainCardsHidden = create<{ hidden: boolean }>(() => ({ hidden: false }))
+
 export interface ExplainCardViewProps {
   target: ExplainTarget
   counts: CallCounts
@@ -45,10 +49,11 @@ export interface ExplainCardViewProps {
   /** Senza handler il pulsante non c'è. */
   onFakeRun?: () => void
   onClose: () => void
+  onHideAll: () => void
 }
 
 export function ExplainCardView(props: ExplainCardViewProps) {
-  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, historyBusy = false, onExplain, onRegenerate, onHistory, onCalls, onAsk, onFakeRun, onClose } = props
+  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, historyBusy = false, onExplain, onRegenerate, onHistory, onCalls, onAsk, onFakeRun, onClose, onHideAll } = props
   const loading = status === 'loading'
   const explainLabel = { idle: 'Explain', loading: 'Explaining…', error: 'Try again' }[status]
   return <>
@@ -77,6 +82,7 @@ export function ExplainCardView(props: ExplainCardViewProps) {
       {onAsk && <button type="button" className="cs-card-action" title="Prepares the question in the AI chat. Nothing is sent until you press Enter." onClick={onAsk}>Ask</button>}
       {onFakeRun && <button type="button" className="cs-card-action" title="Simulates this function with your inputs, without running it. Nothing is sent until you press Prepare or Run." onClick={onFakeRun}>Fake Run</button>}
     </footer>}
+    <button type="button" className="self-start text-[11.5px] text-text-3 hover:text-text-1 hover:underline" title="Hide these cards until you open adOmnia again" onClick={onHideAll}>Don't show again</button>
   </>
 }
 
@@ -85,10 +91,11 @@ interface ExplainCardProps { editor: monaco.editor.IStandaloneCodeEditor | null;
 /** Scheda accanto alla funzione al cursore: con più editor affiancati, solo in quello attivo. */
 export function CodeStudioExplainCard({ editor, document }: ExplainCardProps) {
   const active = useSyncExternalStore(subscribeCodeStudioEditor, activeCodeStudioEditor)
+  const hidden = useExplainCardsHidden((state) => state.hidden)
   // Qui e non nella scheda: il modale resta aperto anche se il cursore lascia la funzione.
   const [history, setHistory] = useState<{ document: GoIDEEditorDocument; range: HeadRange; line: number } | null>(null)
   return <>
-    {editor && active === editor && <ActiveExplainCard editor={editor} document={document} onShowHistory={(range, line) => setHistory({ document, range, line })} />}
+    {!hidden && editor && active === editor && <ActiveExplainCard editor={editor} document={document} onShowHistory={(range, line) => setHistory({ document, range, line })} />}
     {history && <Suspense fallback={null}><CodeStudioGitHistoryDialog open document={history.document} range={history.range} line={history.line} onClose={() => setHistory(null)} /></Suspense>}
   </>
 }
@@ -205,6 +212,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
         onAsk={isRemoteSessionId(sessionId) ? undefined : () => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
         onFakeRun={canExplain ? () => showFakeRun(document, shown) : undefined}
         onClose={close}
+        onHideAll={() => { useExplainCardsHidden.setState({ hidden: true }); editor.focus() }}
       />
     </div>
   </>

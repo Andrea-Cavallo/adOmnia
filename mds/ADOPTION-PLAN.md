@@ -42,7 +42,7 @@ Obiettivo: dal primo avvio al breakpoint in meno di 2 minuti.
 - [x] Primo avvio: una sola azione, "Apri una cartella" (Hub al primo avvio, `components/layout/hubStart.ts`).
 - [x] Dopo l'apertura: mostra subito la mappa delle route (tool window Routes, `CodeStudioRoutesPanel.tsx`).
 - [x] Click su una route: parte Debug Request e ti fermi nell'handler (solo Go, breakpoint automatico sulla dichiarazione).
-- [x] Sposta gli altri moduli dietro una voce "Strumenti" (solo nuove installazioni; Settings → Feature Surface → Focused sidebar).
+- [x] Sposta gli altri moduli dietro una voce "Strumenti" (provato e tolto il 2027-01-02: Code Studio, API Core, Database e Messaging restano in primo piano per tutti, il resto sta sotto Tools).
 - [x] Progetto demo incluso, per provare senza avere codice proprio (template `demo-orders`, creato in `~/adOmnia-demo`).
 - [ ] Riscrivi l'inizio del README: frase guida, una GIF da 15 secondi, un pulsante di download. (Frase guida e download fatti; la GIF va registrata dall'app.)
 

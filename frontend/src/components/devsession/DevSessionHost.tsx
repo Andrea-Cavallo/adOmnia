@@ -6,6 +6,7 @@ import { openFrameInCodeStudio, openSplitDebugView } from '@/lib/devsession/navi
 import { isAuxiliaryPane, isInSplit, placeAuxiliary } from '@/lib/workspaceLayout'
 import { useTabsStore } from '@/stores/tabs'
 import { ContextSwitcher } from './ContextSwitcher'
+import { DebugRequestPopup } from './DebugRequestPopup'
 import { ServiceLogsDrawer } from './ServiceLogsDrawer'
 
 /** Alt+Shift+1…5: move between the tools of one development flow (Code Studio keeps Alt+digit for its panes). */
@@ -91,6 +92,7 @@ export function DevSessionHost() {
   return (
     <>
       <ContextSwitcher onOpenLogs={setLogsSession} />
+      <DebugRequestPopup />
       {logsSession && <ServiceLogsDrawer sessionId={logsSession} onClose={() => setLogsSession(null)} />}
     </>
   )

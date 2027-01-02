@@ -6,6 +6,9 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **Debug a route without leaving the code.** Clicking a route now follows the request in a small card over Code Studio: where it is paused, the body, the response, Continue and Stop. **Open the full request** shows it beside the code. The first click no longer gets lost.
+- **Variables that are easier to read.** Short package names, coloured fields and values, and no repeated type in the debugger's Variables pane.
+- **"Don't show again" on the explanation card.** It hides the cards until adOmnia is opened again.
 - **Code completion for Blood.** Keywords, variables, the names of your package and its dependencies, and the standard library, with signatures and documentation. After a dot you get the members of a namespace, a type or a value whose type is written. Ten live templates (`fn`, `test`, `struct`, `match`, `main`…) write the rest.
 - **Find Usages for Blood.** Alt+F7 lists where a function, a type or a constant is used in your project, as the Blood compiler sees it, and where a variable is used in its function. If the code does not compile, you see the compiler's message. A long search can be cancelled, in every language.
 - **Install Blood from Code Studio, and choose its version.** When the Blood compiler is missing, adOmnia offers to install it: you see the exact command, the official installer is checked before it runs, and the language server starts by itself. *Blood → Select Blood Version…* lists the installed versions, adds another one and sets the one your project uses.
@@ -20,6 +23,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **Navigation commands work in Blood and Rust files.** Find Usages, Declaration and similar menu commands no longer stay on "Waiting for the language server".
 - **Enter confirms what you have just asked for.** In Code Studio, the confirmations to install Blood or switch its version, to install most other tools, and to add or update Cargo dependencies and build their documentation, start on the confirm button. All the others, trusting a folder included, still start on Cancel.
 - **Fixes in Code Studio.** An install that ends at once no longer stays running, change previews show the file name of a long path, selects in dialogs have their arrow, Settings switches are readable on White, and the Blood standard library is found in official Linux and macOS installs.
+- **Docs opens from its button in every layout** of Code Studio.
 - **Output limits are enforced.** A linter or secret provider tool that prints too much is now held to its output limit.
 - **Errors no longer move your editor.** In Code Studio and the agent windows, errors appear as notices at the bottom right. They stay until you close them, offer their actions next to the message, and the same error shows once.
 - **DuckDB has its logo** in Database Studio.
@@ -43,7 +47,6 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **Your agent writes the code. adOmnia proves it works.** The new slogan leads the first Hub, the README and the website.
 - **From the first launch to a breakpoint in under two minutes.** Until you open something, the Hub offers one action, **Open a folder**, plus **Try the demo project** (a small Go orders API created in `~/adOmnia-demo`). The project opens in Code Studio with its route map on screen.
 - **Routes tool window in Code Studio.** Every HTTP route of the project, in one list. Click a Go route and adOmnia puts a breakpoint on the handler, starts the service under Delve, sends the request and stops there. Send and Go to handler work for every detected framework. Open it from the tool stripe or **View → Routes**.
-- **A focused sidebar for new installs.** Code Studio, API Core and Agents stay up front; Database, Messaging, Diagrams, Security and the Power Tools move under **Tools**. Existing installs keep their sidebar; **Settings → Feature Surface → Focused sidebar** switches either way.
 - **Agents can check dependencies.** The new MCP tool `project_scan_dependencies` checks go.mod, pom.xml, Gradle, Cargo.toml and Python manifests against public advisories and returns a Markdown report with the fixed versions. It starts no process; only package names and versions leave the machine.
 - **Verify what your agent wrote, step by step.** `docs/MCP.md` has a five-step guide for Claude Code, setup for GitHub Copilot (VS Code and CLI) and OpenCode, and ready-to-paste verification prompts.
 - **A verification report for the pull request.** `adomnia run --reporter markdown`, `collection_run` with `report: true` over MCP (add `project` to list vulnerable dependencies too) and **Copy for PR** in the response bar all produce a short Markdown report: requests, status, times, failed checks, and a closing "Verified with adOmnia" line. Query strings are left out.

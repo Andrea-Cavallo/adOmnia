@@ -4,7 +4,8 @@ import { ChevronDown, ChevronRight, Copy, Cpu, Eye, ScrollText, LoaderCircle, Pl
 import { Clipboard as WailsClipboard } from '@wailsio/runtime'
 import { evaluateGoIDEDebug, showGoIDEDebugRegisters, type GoIDEDebugVariable } from '@/lib/code-studio-debug-api'
 import { useCodeStudioDebugStore, type GoIDEDebugConsoleLine, type GoIDEDebugView, type GoIDEWatchValue } from '@/stores/codeStudioDebug'
-import { PaneHeader, valueTone } from './CodeStudioDebugUi'
+import { PaneHeader } from './CodeStudioDebugUi'
+import { isCompositeValue, shortScope, shortType, valueTokens, type ValueTokenKind } from './debugValueFormat'
 import { codeStudioUnwrapCandidates, isNilCodeStudioDebugValue } from './codeStudioErrorChain'
 import { codeStudioCollectionExpressions } from './codeStudioCollectionInspector'
 import { codeStudioContextFields, codeStudioContextTraceId } from './codeStudioContextInspector'
@@ -16,6 +17,19 @@ const EMPTY_WATCHES: string[] = []
 const MAX_EVALUATE_HISTORY = 50
 const INDENT_PX = 14
 const VariableChanges = createContext<ReadonlySet<string>>(new Set())
+
+const TOKEN_TONE: Record<ValueTokenKind, string> = {
+  string: 'text-success', number: 'text-info', keyword: 'text-accent', nil: 'italic text-text-4', field: 'text-text-3', text: 'text-text-4',
+}
+
+function VariableValue({ value, type }: { value: string; type?: string }) {
+  let offset = 0
+  return valueTokens(value, type).map((token) => {
+    const key = offset
+    offset += token.text.length
+    return <span key={key} className={TOKEN_TONE[token.kind]}>{token.text}</span>
+  })
+}
 
 interface VariableRowProps {
   debugId: string
@@ -47,21 +61,23 @@ const VariableRow = memo(function VariableRow({ debugId, name, value, type, refe
     if (event.target !== event.currentTarget) return
     if (event.key === 'Enter' || (event.key === 'ArrowRight' && !expanded) || (event.key === 'ArrowLeft' && expanded)) { event.preventDefault(); toggle() }
   }
-  const tone = muted ? 'italic text-text-4' : error ? 'text-danger' : valueTone(value)
+  const composite = !error && !muted && isCompositeValue(value)
+  const shownValue = error || muted ? <span className={error ? 'text-danger' : 'italic text-text-4'}>{value}</span> : <VariableValue value={value} type={type} />
   return (
     <>
       <div role="treeitem" aria-expanded={expandable ? expanded : undefined} aria-level={depth + 1} tabIndex={0} onClick={toggle} onKeyDown={onKeyDown}
         data-value-changed={changed || undefined}
-        className={`group relative flex items-start gap-1 border-b border-border-1 py-1 pr-1.5 font-mono text-[13px] outline-none hover:bg-surface-2 focus-visible:bg-accent/10 ${changed ? 'bg-warning/10 ring-1 ring-inset ring-warning/25' : ''}`}
+        className={`group relative flex items-start gap-1 rounded-md py-1 pr-1.5 font-mono text-[13px] outline-none hover:bg-surface-2 focus-visible:bg-accent/10 ${changed ? 'bg-warning/10 ring-1 ring-inset ring-warning/25' : ''}`}
         style={{ paddingLeft: 6 + Math.min(depth, 7) * INDENT_PX }} title={type ? `${name} (${type})\n${value}` : value}>
         <span className="grid w-3.5 shrink-0 place-items-center text-text-4">{expandable ? (expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}</span>
         <span className="min-w-0 flex-1 leading-[18px]">
           <span className="flex items-baseline gap-2">
             {changed && <span className="text-warning" title="Changed since the previous pause" aria-label="Changed since the previous pause">●</span>}
-            <span className="truncate font-semibold text-text-1">{name}</span>
-            {type && <span className="max-w-[45%] truncate text-[11px] text-text-3" title={type}>{type}</span>}
+            <span className={`shrink-0 truncate font-semibold text-text-1 ${composite ? 'max-w-[60%]' : 'max-w-[45%]'}`}>{name}</span>
+            {!composite && <span className="min-w-0 flex-1 truncate">{shownValue}</span>}
+            {type && <span className="ml-auto min-w-0 max-w-[50%] truncate text-[11px] text-text-4" title={type}>{shortType(type)}</span>}
           </span>
-          <span className={`block truncate ${tone}`}>{value || '""'}</span>
+          {composite && !expanded && <span className="line-clamp-2 break-words">{shownValue}</span>}
         </span>
         <span className="pointer-events-none absolute right-1 top-0.5 flex rounded bg-surface-2 opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
         <button type="button" aria-label={`Copy value of ${name}`} title="Copy value" onClick={(event) => { event.stopPropagation(); void WailsClipboard.SetText(value) }} className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-4 hover:text-text-1"><Copy size={11} /></button>
@@ -171,8 +187,8 @@ export function CodeStudioDebugVariables({ view, sessionId }: { view: GoIDEDebug
           const variables = query ? entries?.filter(item => [item.name, item.type, item.value].some(field => field?.toLowerCase().includes(query))) : entries
           return (
             <div key={scope.variablesReference}>
-              <div className="flex items-center gap-2 px-2 pb-0.5 pt-2 text-[12.5px] font-semibold text-text-3">
-                {scope.name}
+              <div className="flex items-center gap-2 px-2 pb-1 pt-3 text-[12px] font-semibold text-text-3" title={scope.name}>
+                {shortScope(scope.name)}
                 {variables && <span className="font-normal text-text-4">{variables.length}</span>}
               </div>
               {(variables ?? []).map((variable, index) => (
