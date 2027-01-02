@@ -46,17 +46,17 @@ beforeEach(() => {
 describe('lintLanguage', () => {
   it('shows the findings in Problems and replaces only its own on the next run', async () => {
     useCodeStudioLspStore.getState().handleEvent({ version: 1, type: 'build.diagnostics', sessionId: 's1', sequence: 1, timestamp: '', payload: { reports: [report('a', 'build error')] } })
-    useCodeStudioLspStore.getState().setLanguageLintReports('s1', 'rust', [report('r', 'clippy')] as never)
+    useCodeStudioLspStore.getState().setLanguageLintReports('s1', 'python', [report('r', 'ruff')] as never)
     api.lint.mockReturnValueOnce(request(Promise.resolve(found(report('a', 'unused'), report('b', 'other')))))
     await lintLanguage('s1', 'blood')
     expect(api.lint).toHaveBeenCalledWith('s1', 'blood')
     expect(useCodeStudioLspStore.getState().toolWindow).toBe('problems')
-    expect(problems().sort((a, b) => a.localeCompare(b))).toEqual(['build error', 'clippy', 'other', 'unused'])
+    expect(problems().sort((a, b) => a.localeCompare(b))).toEqual(['build error', 'other', 'ruff', 'unused'])
     expect(api.toast).not.toHaveBeenCalled()
 
     api.lint.mockReturnValueOnce(request(Promise.resolve(found())))
     await lintLanguage('s1', 'blood')
-    expect(problems()).toEqual(['build error', 'clippy'])
+    expect(problems()).toEqual(['build error', 'ruff'])
     expect(api.toast).toHaveBeenCalledWith('No lint problems')
   })
 

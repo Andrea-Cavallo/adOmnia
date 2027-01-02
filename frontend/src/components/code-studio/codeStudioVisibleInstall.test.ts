@@ -28,6 +28,14 @@ describe('runVisibleInstall', () => {
     expect(mocks.stop).toHaveBeenCalledTimes(1)
   })
 
+  it('starts on Cancel unless the caller says otherwise', async () => {
+    const target = { preview: async () => plan, install: async () => ({ id: 'r1' }), confirmLabel: 'Go', done: 'Ready' }
+    await runVisibleInstall('s1', target)
+    expect(mocks.confirm.mock.lastCall![0]).toMatchObject({ initialFocus: undefined, variant: undefined })
+    await runVisibleInstall('s1', { ...target, initialFocus: 'confirm', variant: 'danger' })
+    expect(mocks.confirm.mock.lastCall![0]).toMatchObject({ initialFocus: 'confirm', variant: 'danger' })
+  })
+
   it('waits for the end of a slower command, and reports a failure', async () => {
     const onDone = vi.fn()
     await runVisibleInstall('s1', { preview: async () => plan, install: async () => ({ id: 'r1' }), confirmLabel: 'Install', done: 'Ready', onDone })

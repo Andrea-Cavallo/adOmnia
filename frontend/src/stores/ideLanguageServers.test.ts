@@ -152,6 +152,7 @@ describe('web language servers', () => {
     await useIdeLanguageServersStore.getState().confirmInstall('s1', 'typescript')
     expect(mocks.installLanguageServer).not.toHaveBeenCalled()
     expect(mocks.confirm.mock.calls[0][0].message).toContain('npm install --prefix')
+    expect(mocks.confirm.mock.calls[0][0].initialFocus).toBe('confirm')
 
     mocks.confirm.mockResolvedValueOnce(true)
     mocks.installLanguageServer.mockResolvedValue({ id: 'run-9' })

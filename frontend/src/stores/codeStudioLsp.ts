@@ -9,6 +9,7 @@ import { nextLanguageServerProgress } from '@/lib/code-studio/lspProgress'
 import { isStaleLinterError } from '@/lib/code-studio/staleLinter'
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import type { CancellablePromise } from '@wailsio/runtime'
+import { ideLanguage } from '@/components/ide/languages'
 import { GO_LANGUAGE_ID } from '@/lib/code-studio/goLanguage'
 import { projectHasGo } from '@/lib/code-studio/goProject'
 import { subscribeGoIDEEvents, type GoIDEEvent, type GoIDEExecution } from '@/lib/code-studio-api'
@@ -484,8 +485,9 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
 
   setLanguageLintReports: (sessionId, language, reports) => set((state) => {
     const current = state.lint[sessionId] ?? EMPTY_LINT
-    const languageReports = { ...current.languageReports, [language]: Object.fromEntries(reports.map((report) => [report.uri, report])) }
-    return { lint: { ...state.lint, [sessionId]: { ...current, ...withReports(current, { languageReports }) } } }
+    const own = Object.fromEntries(reports.map((report) => [report.uri, report]))
+    const patch = ideLanguage(language)?.lintsLikeBuild ? { buildReports: own } : { languageReports: { ...current.languageReports, [language]: own } }
+    return { lint: { ...state.lint, [sessionId]: { ...current, ...withReports(current, patch) } } }
   }),
 
   updateSettings: async (sessionId, patch) => {

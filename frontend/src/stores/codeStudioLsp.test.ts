@@ -218,6 +218,17 @@ describe('Code Studio language server store', () => {
     expect(diagnosticCounts(useCodeStudioLspStore.getState().lint.rs?.reports)).toEqual({ errors: 0, warnings: 0 })
   })
 
+  it('replaces the findings of Run clippy with those of the lint after a fix, and the other way round', () => {
+    const { handleEvent, setLanguageLintReports } = useCodeStudioLspStore.getState()
+    const main = report('file:///rs/src/main.rs', 1), lib = report('file:///rs/src/lib.rs', 1)
+    const errors = () => diagnosticCounts(useCodeStudioLspStore.getState().lint.rs?.reports).errors
+    handleEvent(event('rs', 'build.diagnostics', { reports: [main, lib] }))
+    setLanguageLintReports('rs', 'rust', [lib])
+    expect(errors()).toBe(1)
+    handleEvent(event('rs', 'build.diagnostics', { reports: [] }))
+    expect(errors()).toBe(0)
+  })
+
   it('keeps the same state when the server republishes identical diagnostics', () => {
     const { handleEvent } = useCodeStudioLspStore.getState()
     handleEvent(event('a', 'lsp.diagnostics', report('file:///a/main.go', 1)))

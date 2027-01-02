@@ -49,7 +49,7 @@ function ToolRow({ tool, sessionId, host, goReady, loading }: { tool: ServerTool
         note: 'It runs on the server and installs into ~/.adomnia-server/tools. An older compatible version is used when the Go of the server needs it. Output appears in the Run console.',
         task: `remote-${tool.name}-install`, label: `Installing ${tool.name}…`,
       }),
-      install: () => module.install(sessionId), confirmLabel: 'Install on Server', done: `${tool.name} is installed on ${host}`,
+      install: () => module.install(sessionId), confirmLabel: 'Install on Server', initialFocus: 'confirm', done: `${tool.name} is installed on ${host}`,
       onDone: () => void detect(sessionId),
     })
   }

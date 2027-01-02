@@ -9,12 +9,14 @@ const JAVA_TOOLS = new Map<CodeStudioCommandId, (sessionId: string) => VisibleIn
     preview: () => previewTestRunnerInstall(sessionId, 'java'),
     install: () => installTestRunner(sessionId, 'java'),
     confirmLabel: 'Install JUnit launcher',
+    initialFocus: 'confirm',
     done: 'JUnit Console Launcher installed. Run the tests of Ant and Eclipse projects from the Test panel.',
   })],
   ['java.installDecompiler', (sessionId) => ({
     preview: () => previewJavaDecompilerInstall(sessionId),
     install: () => installJavaDecompiler(sessionId),
     confirmLabel: 'Install decompiler',
+    initialFocus: 'confirm',
     done: 'Java decompiler installed. Right-click a .jar and choose Decompile; libraries without sources open decompiled.',
   })],
 ])
