@@ -12,7 +12,7 @@ import {
   Type, Undo2, Unplug, Wand2, WandSparkles, Workflow, Wrench, X, Zap, type LucideIcon, ArrowUpToLine, ArrowUpRight, Boxes, Eraser, Flame, Focus, Ligature, ZoomIn, ZoomOut, PenLine, ShieldAlert, CircleSlash
 } from 'lucide-react'
 import {
-  AppWindow, ArrowLeftRight, Brackets, Building2, Cable, Coffee, Columns3, Cpu, ExternalLink, FileStack, Globe, Leaf, MonitorPlay,
+  AppWindow, ArrowLeftRight, Brackets, Building2, Cable, Coffee, Columns3, Cpu, Droplets, ExternalLink, FileStack, Globe, Leaf, MonitorPlay,
   Puzzle, Radio, Route, ScrollText, Share2, Shuffle, SlidersHorizontal, TriangleAlert, Upload, GitMerge,
 } from 'lucide-react'
 import { GoGopherIcon } from './GoGopherIcon'
@@ -349,6 +349,7 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'python.installDebugpy': icon(Download),
   'python.attach': icon(Cable, DEBUG),
   'blood.selectToolchain': icon(Cog),
+  'blood.effect': icon(Droplets),
   'rust.selectToolchain': icon(Cog),
   'rust.environment': icon(SlidersHorizontal),
   'rust.installDebugger': icon(Download),

@@ -65,6 +65,8 @@ export interface GoIDEEditorPreferences {
   codeVision: boolean
   /** Scheda accanto alla funzione al cursore: cosa fa, chi la chiama. */
   explainCard: boolean
+  /** Il sangue sull'IDE mentre gira un programma Blood. */
+  bloodEffect: boolean
   /** Intestazioni di funzioni e blocchi fissate in alto mentre si scorre. */
   stickyScroll: boolean
   inlineDiagnostics: boolean
@@ -220,7 +222,7 @@ const DEFAULT_SETTINGS: GoIDELanguageServerSettings = { gofumpt: false, staticch
 const DEFAULT_PREFERENCES: GoIDEEditorPreferences = {
   formatOnSave: true, organizeImportsOnSave: true, lintOnSave: false, semanticHighlighting: true, inlayHints: true,
   inlineDiagnostics: true, inlineDiagnosticWarnings: true, inlineDiagnosticInfo: true,
-  typeHints: false, codeVision: true, explainCard: true, stickyScroll: true, fontLigatures: false, fontSize: EDITOR_FONT_SIZE.default,
+  typeHints: false, codeVision: true, explainCard: true, bloodEffect: true, stickyScroll: true, fontLigatures: false, fontSize: EDITOR_FONT_SIZE.default,
   autoSave: false, autoSaveDelayMs: 0, trimTrailingWhitespace: false, previewTab: false, multilineTabs: false, resourceMode: 'normal', editorMode: 'default',
 }
 const EMPTY_LINT: GoIDELintState = { running: false, result: null, error: null, reports: {} }

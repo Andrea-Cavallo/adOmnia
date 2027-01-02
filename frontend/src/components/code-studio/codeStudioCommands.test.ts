@@ -148,6 +148,15 @@ describe('Code Studio command availability', () => {
     expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: false } })).toBe(false)
   })
 
+  it('offers the blood effect as a checkable item of the Blood menu and explains when low resources hides it', () => {
+    expect(CODE_STUDIO_COMMANDS.find((command) => command.id === 'blood.effect')).toMatchObject({ menu: 'blood', label: 'Blood Effect While Running', group: 'Appearance', requires: { language: 'blood' } })
+    const prefs = { stickyScroll: false, explainCard: false, fontLigatures: false, typeHints: false, autoSave: false, trimTrailingWhitespace: false }
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: true } })).toBe(true)
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: false } })).toBe(false)
+    expect(commandAvailability('blood.effect', { ...ready, hasSession: false, languages: undefined })).toBe(true)
+    expect(commandAvailability('blood.effect', { ...ready, languages: undefined, lowResources: true })).toBe('Low-Resource Mode hides the effect (View → Low-Resource Mode)')
+  })
+
   it('enables stepping only while paused and gives F8 back to the editor otherwise', () => {
     expect(commandAvailability('debug.stepOver', ready)).toMatch(/not paused/)
     expect(commandAvailability('debug.stepOver', { ...ready, debugState: 'stopped' })).toBe(true)

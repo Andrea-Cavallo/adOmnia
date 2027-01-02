@@ -192,6 +192,7 @@ import { errorActions, offerMissingTool } from './codeStudioErrorGuidance'
 import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
+import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { usePanelVisible, usePanelActiveRef } from '@/components/layout/PanelActivity'
 import type { GoDebugStartDetail } from '@/lib/devsession/debugRequest'
@@ -224,6 +225,7 @@ export function CodeStudioPanel() {
   const titlebar = useCodeStudioTitlebar()
   const toggleCodeStudioMaximized = useAppStore((state) => state.toggleCodeStudioMaximized)
   const zen = useAppStore((state) => state.codeStudioZen)
+  const lowResources = useCodeStudioLowResources((state) => state.restore !== null)
   const setZen = useAppStore((state) => state.setCodeStudioZen)
   // Zen Mode: nasconde la chrome di Code Studio e chiude i pannelli; all'uscita li ripristina com'erano.
   const toggleZen = () => {
@@ -811,9 +813,10 @@ export function CodeStudioPanel() {
     bottomOpen: store.layout.bottomOpen,
     showIgnored: !!activeSession && (store.showIgnoredBySession[activeSession.id] ?? false),
     maximized: codeStudioMaximized,
+    lowResources,
     zen,
     editorPrefs: {
-      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, explainCard: lsp.preferences.explainCard, fontLigatures: lsp.preferences.fontLigatures,
+      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, explainCard: lsp.preferences.explainCard, bloodEffect: lsp.preferences.bloodEffect, fontLigatures: lsp.preferences.fontLigatures,
       typeHints: lsp.preferences.typeHints, autoSave: lsp.preferences.autoSave, trimTrailingWhitespace: lsp.preferences.trimTrailingWhitespace,
     },
     projectOpen: store.layout.projectOpen,

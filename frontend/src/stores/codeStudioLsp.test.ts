@@ -57,6 +57,28 @@ describe('Code Studio language server store', () => {
     }
   })
 
+  it('keeps the blood effect on for preferences saved before it existed, and remembers the choice', async () => {
+    const saved = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) })
+    vi.stubGlobal('window', { dispatchEvent: vi.fn() })
+    const reload = async () => { vi.resetModules(); return (await import('./codeStudioLsp')).useCodeStudioLspStore.getState() }
+    try {
+      const fresh = await reload()
+      fresh.updatePreferences({ fontSize: 17 })
+      const [key, raw] = [...saved.entries()][0]
+      const older = JSON.parse(raw) as { preferences: Record<string, unknown> }
+      delete older.preferences.bloodEffect
+      saved.set(key, JSON.stringify(older))
+
+      const migrated = await reload()
+      expect(migrated.preferences).toMatchObject({ fontSize: 17, bloodEffect: true })
+      migrated.updatePreferences({ bloodEffect: false })
+      expect((await reload()).preferences).toMatchObject({ fontSize: 17, bloodEffect: false })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('updates the diagnostics store once for an import burst of 1000 files', async () => {
     vi.useFakeTimers()
     let receive: ((event: GoIDEEvent) => void) | undefined

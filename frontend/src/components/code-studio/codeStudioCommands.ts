@@ -429,7 +429,9 @@ export interface CodeStudioCommandContext {
   canGoForward: boolean
   bookmarkCount: number
   /** Preferenze dell'editor mostrate con spunta nei menu. */
-  editorPrefs?: { resourceMode?: 'normal' | 'low' | 'auto'; editorMode?: 'default' | 'vim' | 'emacs'; previewTab?: boolean; multilineTabs?: boolean; stickyScroll: boolean; explainCard: boolean; fontLigatures: boolean; typeHints: boolean; autoSave: boolean; trimTrailingWhitespace: boolean }
+  editorPrefs?: { resourceMode?: 'normal' | 'low' | 'auto'; editorMode?: 'default' | 'vim' | 'emacs'; previewTab?: boolean; multilineTabs?: boolean; stickyScroll: boolean; explainCard: boolean; bloodEffect?: boolean; fontLigatures: boolean; typeHints: boolean; autoSave: boolean; trimTrailingWhitespace: boolean }
+  /** Low-Resource Mode is on and pauses the optional work, the blood effect included. */
+  lowResources?: boolean
   zen?: boolean
   /** Finestra Code Studio separata: mostra un solo progetto e non ha rail né pannelli adOmnia. */
   detached?: boolean
@@ -530,6 +532,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'view.zenMode') return context.detached ? 'Available in the main window' : true
   if (id === 'file.openProject' || id === 'file.newProject' || id === 'file.clone' || id === 'help.shortcuts') return true
   if (id === 'remote.connect' || id === 'remote.openFolder') return true
+  if (id === 'blood.effect') return context.lowResources ? 'Low-Resource Mode hides the effect (View → Low-Resource Mode)' : true
   // Files, actions and panels need no language server (Shift Shift already opens it without one).
   if (id === 'nav.searchEverywhere') return context.hasSession ? true : NO_PROJECT
   const remote = remoteAvailability(id, !!context.remoteSession, context.authorized)
@@ -686,6 +689,7 @@ export function commandChecked(id: CodeStudioCommandId, context: CodeStudioComma
     case 'view.zenMode': return !!context.zen
     case 'view.stickyScroll': return !!context.editorPrefs?.stickyScroll
     case 'view.explainCard': return !!context.editorPrefs?.explainCard
+    case 'blood.effect': return !!context.editorPrefs?.bloodEffect
     case 'view.previewTab': return !!context.editorPrefs?.previewTab
     case 'view.multilineTabs': return !!context.editorPrefs?.multilineTabs
     case 'view.lowResourceMode': return context.editorPrefs?.resourceMode === 'low'

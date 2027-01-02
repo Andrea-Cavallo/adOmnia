@@ -3,7 +3,15 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { CodeStudioBloodRun } from './CodeStudioBloodRun'
+import { runLanguageCommand } from './codeStudioLanguageCommands'
+
+const overlayChunk = vi.hoisted(() => ({ loads: 0 }))
+vi.mock('./CodeStudioBloodOverlay', async (load) => {
+  overlayChunk.loads += 1
+  return load()
+})
 
 const run = (status: string, command = 'blood run', sessionId = 's1') => useCodeStudioStore.setState({
   executions: [{ id: 'r1', sessionId, kind: 'command', status, command, workingDirectory: '/shop', startedAt: '', durationMillis: 0 }] as never,
@@ -11,17 +19,38 @@ const run = (status: string, command = 'blood run', sessionId = 's1') => useCode
 
 let root: Root
 let host: HTMLDivElement
+const toggleEffect = () => act(() => { runLanguageCommand('blood.effect', 's1') })
 const overlay = () => host.querySelector('[data-testid="blood-overlay"]')
 
 describe('CodeStudioBloodRun', () => {
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     useCodeStudioStore.setState({ sessions: [], executions: [] })
+    useCodeStudioLspStore.getState().updatePreferences({ bloodEffect: true })
     host = document.createElement('div')
     root = createRoot(host)
     act(() => root.render(<CodeStudioBloodRun sessionId="s1" />))
   })
   afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals() })
+
+  // First on purpose: no earlier test has loaded the overlay chunk yet.
+  it('draws nothing and never loads the overlay while the effect is off', async () => {
+    toggleEffect()
+    act(() => run('running'))
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(overlay()).toBeNull()
+    expect(overlayChunk.loads).toBe(0)
+  })
+
+  it('starts and drains when the effect is switched during a run', async () => {
+    toggleEffect()
+    act(() => run('running'))
+    expect(overlay()).toBeNull()
+    toggleEffect()
+    await vi.waitFor(async () => { await act(async () => undefined); expect(overlay()).not.toBeNull() })
+    toggleEffect()
+    expect(overlay()).toBeNull()
+  })
 
   it('bleeds while the program runs and is gone after Stop', async () => {
     expect(overlay()).toBeNull()
