@@ -1,6 +1,6 @@
 /** "Ask why": una domanda su un passo della simulazione, pronta nella chat. Non invia nulla. */
 import { createAIRedactor } from '@/lib/aiRedaction'
-import { redactContext, redactHttp, redactInputs, redactKnown, redactNamed, redactText } from '@/lib/code-studio/fakeRunRedact'
+import { redactContext, redactHttp, redactInputs, redactKnown, redactNamed, redactText, type FakeRunRedact } from '@/lib/code-studio/fakeRunRedact'
 import { codeLines } from '@/lib/code-studio/fakeRunParse'
 import type { FakeRunSource } from '@/lib/code-studio/fakeRunTypes'
 import { fenced } from '@/lib/code-studio/promptFence'
@@ -13,12 +13,12 @@ import { targetAssistant } from './codeStudioAIActionsRunner'
 type DoneRun = Extract<FakeRunState, { phase: 'done' }>
 
 /** Il codice con i numeri di riga, oscurato prima: dopo il numero un segreto a inizio riga non si riconosce. */
-function numberedCode(source: FakeRunSource, language: string, redact: (text: string) => string): string {
+function numberedCode(source: FakeRunSource, language: string, redact: FakeRunRedact): string {
   const { code } = redactContext(redact, { language, target: source, called: [], unread: [] }).target
   return fenced(codeLines(code).map((line, index) => `${source.startLine + index}| ${line}`).join('\n'), language)
 }
 
-function buildQuestion(run: DoneRun, redact: (text: string) => string): string {
+function buildQuestion(run: DoneRun, redact: FakeRunRedact): string {
   const { language, sources, trace: { steps } } = run
   const step = steps[run.step]
   const at = ({ path, line }: { path: string; line: number }) => `${pathForAI(path)}:${line}`
