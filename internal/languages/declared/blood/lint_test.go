@@ -173,7 +173,7 @@ mkdir .blood; echo x > .blood/cache
 printf 'namespace shop\n' > src/main.blood
 echo '{"ok":false,"lint":`+lintDocument("")+`,"sites":1,"written":true,"remaining":2,"unported":0}'; exit 1`)
 	changes, err := New().(lint.ProjectLinter).PreviewFix(t.Context(), root)
-	if err != nil || len(changes) != 1 || changes[main] != "namespace shop\n" {
+	if err != nil || len(changes) != 1 || changes[0] != (lint.FixedFile{Path: main, Original: string(before), Fixed: "namespace shop\n"}) {
 		t.Fatalf("changes = %q, %v", changes, err)
 	}
 	if after, _ := os.ReadFile(main); string(after) != string(before) {

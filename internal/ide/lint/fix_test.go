@@ -12,18 +12,11 @@ func newTestFix(t *testing.T) (fix Fix, a, b string) {
 	t.Helper()
 	root := t.TempDir()
 	a, b = write(t, root, "a.txt", "a1"), write(t, root, "b.txt", "b1")
-	fix, err := NewFix(map[string]string{b: "b2", a: "a2"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return fix, a, b
+	return Fix{Files: []FixedFile{{Path: a, Original: "a1", Fixed: "a2"}, {Path: b, Original: "b1", Fixed: "b2"}}}, a, b
 }
 
 func TestFixWritesEveryFileAndKeepsItsMode(t *testing.T) {
 	fix, a, b := newTestFix(t)
-	if len(fix.Files) != 2 || fix.Files[0] != (FixedFile{Path: a, Original: "a1", Fixed: "a2"}) {
-		t.Fatalf("files = %+v", fix.Files)
-	}
 	if err := fix.Apply(); err != nil {
 		t.Fatal(err)
 	}
