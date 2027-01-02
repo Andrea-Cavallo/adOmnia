@@ -25,8 +25,6 @@ const (
 	maxSignatureBytes = 8 << 20
 	// rescanInterval is how long the files on disk are trusted: completion runs at every key.
 	rescanInterval = 2 * time.Second
-	manifestName   = "package.blood"
-	workspaceName  = "workspace.blood"
 )
 
 // origin orders the suggestions: what is nearer to the cursor comes first.
@@ -205,8 +203,8 @@ func (t *sourceTree) VisitDirectory(visit project.DirectoryVisit) bool {
 		t.files, t.packages = map[string][]string{}, map[string]string{}
 	}
 	owner := t.owners[filepath.Dir(visit.Path)]
-	if slices.Contains(visit.Files, manifestName) {
-		if manifest, ok := readManifest(filepath.Join(visit.Path, manifestName)); ok {
+	if slices.Contains(visit.Files, packageManifest) {
+		if manifest, ok := readManifest(filepath.Join(visit.Path, packageManifest)); ok {
 			owner = visit.Path
 			if name := bloodPackageName.FindStringSubmatch(manifest); name != nil {
 				t.packages[name[1]] = visit.Path
@@ -351,7 +349,7 @@ func mentionsPackage(line string, packages []string) bool {
 // packageFolder is the nearest folder above path, inside root, with a package.blood; "" when there is none.
 func packageFolder(root, path string) string {
 	for folder := filepath.Dir(path); project.EnsureWithin(root, folder) == nil; folder = filepath.Dir(folder) {
-		if info, err := os.Lstat(filepath.Join(folder, manifestName)); err == nil && info.Mode().IsRegular() {
+		if info, err := os.Lstat(filepath.Join(folder, packageManifest)); err == nil && info.Mode().IsRegular() {
 			return folder
 		}
 		if project.SamePath(folder, root) {
@@ -364,7 +362,7 @@ func packageFolder(root, path string) string {
 // isBloodSource excludes the manifests: they configure a package and declare no names.
 func isBloodSource(path string) bool {
 	name := filepath.Base(path)
-	return strings.HasSuffix(name, ".blood") && name != manifestName && name != workspaceName
+	return strings.HasSuffix(name, ".blood") && name != packageManifest && name != workspaceManifest
 }
 
 // isBloodTest follows the names that gen-std-sig leaves out.

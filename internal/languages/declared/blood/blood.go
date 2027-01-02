@@ -21,7 +21,7 @@ func New() language.Language {
 	return adapter{declared.NewNative(declared.NativeConfig{
 		ID: ID, Name: "Blood", Extension: ".blood",
 		Server: []string{"blood", "lsp"}, Hint: hint,
-		Manifest: "package.blood", RunCommand: []string{"blood", "run"},
+		Manifest: packageManifest, RunCommand: []string{"blood", "run"},
 		Test: declared.TestConfig{Command: "blood", Args: []string{"--json", "test"}, Parser: newBloodParser, Rerun: rerunBlood},
 	})}
 }

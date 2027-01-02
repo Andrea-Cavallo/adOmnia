@@ -39,7 +39,7 @@ var (
 // Packages reads package.lock and package.blood; no process is started.
 func Packages(root string) []Package {
 	declared := map[string]bool{}
-	manifest, _ := os.ReadFile(filepath.Join(root, "package.blood")) // no manifest: nothing is declared
+	manifest, _ := os.ReadFile(filepath.Join(root, packageManifest)) // no manifest: nothing is declared
 	for _, match := range bloodDeclared.FindAllSubmatch(manifest, -1) {
 		declared[string(match[1])] = true
 	}
@@ -199,7 +199,7 @@ func (d *bloodDefinitions) prepare() error {
 		return err
 	}
 	manifest := "Package {\n    name: \"adomnia_std\"\n    version: \"0.1.0\"\n    src: \"src\"\n}\n"
-	if err := os.WriteFile(filepath.Join(d.folder, "package.blood"), []byte(manifest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(d.folder, packageManifest), []byte(manifest), 0o644); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(d.folder, "src", "main.blood"), []byte("namespace adomnia_std\n"), 0o644)
