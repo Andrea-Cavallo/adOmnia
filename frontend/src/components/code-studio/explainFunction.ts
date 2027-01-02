@@ -1,15 +1,12 @@
-import * as AIEngine from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine'
-import { ensureAIConfigured } from '@/lib/aiEngine'
-import { createAIRedactor } from '@/lib/aiRedaction'
-import { isLocalAIProvider, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
+import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import type { GoIDEHierarchyItem } from '@/lib/code-studio-lsp-api'
 import { getGoIDEFileAtRevision, getGoIDELineHistory } from '@/lib/code-studio-vcs-api'
 import { writeExplanation } from '@/lib/code-studio/explainCache'
 import { EXPLAIN_MAX_TOKENS, buildExplainPrompt, parseExplanation, type Explanation } from '@/lib/code-studio/explainPrompt'
 import { explainKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { headRange } from '@/lib/code-studio/headRange'
-import { useSettingsStore } from '@/stores/settings'
-import { blockedByPolicy, pathForAI } from './aiPolicyGate'
+import { pathForAI } from './aiPolicyGate'
+import { askAboutCode } from './askAI'
 import { sourceNotes } from './contextSource'
 
 const MAX_CALLERS = 10
@@ -63,31 +60,29 @@ async function commitMessages({ sessionId, relativePath, lines, target }: Explai
 /** Chiede all'AI cosa fa la funzione e perché esiste. Parte solo da un click dell'utente. */
 export async function explainFunction(input: ExplainInput): Promise<Explanation> {
   const { sessionId, projectPath, relativePath, language, lines, target, callerItems } = input
-  const ai = useSettingsStore.getState().settings.ai
-  const local = isLocalAIProvider(ai)
-  const blocked = await blockedByPolicy(sessionId, relativePath, local)
-  if (blocked) throw new Error(`Not sent: ${blocked}.`)
-  const [items, commits] = await Promise.all([settledCallers(callerItems), commitMessages(input)])
-  const callers = await allowedCallers(sessionId, items ?? [], local)
-  const redactor = createAIRedactor()
-  const prompt = buildExplainPrompt({
-    relativePath: pathForAI(relativePath),
-    language,
-    // Ogni prova da sola, prima che il prompt la tagli o le metta davanti un trattino: dopo, un
-    // segreto a metà o non più a inizio riga non si riconosce.
-    target: { ...target, body: redactor.redact(target.body) },
-    comment: redactor.redact(sourceNotes(lines, target.startLine)),
-    callers: callers.map((item) => redactor.redact(item)),
-    commits: commits.map((item) => redactor.redact(item)),
-  })
-  await ensureAIConfigured()
-  // Le regole del progetto sono state verificate per quel provider, non per uno scelto nel frattempo.
-  const now = useSettingsStore.getState().settings.ai
-  if (now.provider !== ai.provider || now.baseURL !== ai.baseURL || now.model !== ai.model) throw new Error('Not sent: the AI settings changed while preparing the request. Try again.')
+  let callersKnown = true
   // Nessun restore: i segreti non tornano nella spiegazione, che viene salvata.
-  const explanation = parseExplanation(await AIEngine.Complete(redactor.redact(prompt.system), redactor.redact(prompt.user), EXPLAIN_MAX_TOKENS))
+  const { answer } = await askAboutCode({
+    sessionId,
+    relativePath,
+    maxTokens: EXPLAIN_MAX_TOKENS,
+    build: async (redact, local) => {
+      const [items, commits] = await Promise.all([settledCallers(callerItems), commitMessages(input)])
+      callersKnown = items !== null
+      const callers = await allowedCallers(sessionId, items ?? [], local)
+      return buildExplainPrompt({
+        relativePath: pathForAI(relativePath),
+        language,
+        target: { ...target, body: redact(target.body) },
+        comment: redact(sourceNotes(lines, target.startLine)),
+        callers: callers.map((item) => redact(item)),
+        commits: commits.map((item) => redact(item)),
+      })
+    },
+  })
+  const explanation = parseExplanation(answer)
   if (!explanation) throw new Error('The AI answer was not readable. Try again.')
   // Senza sapere i chiamanti il perché può mancare solo per questo: vale per ora, non va ricordata.
-  if (items) writeExplanation(explainKey(projectPath, relativePath, target), explanation)
+  if (callersKnown) writeExplanation(explainKey(projectPath, relativePath, target), explanation)
   return explanation
 }

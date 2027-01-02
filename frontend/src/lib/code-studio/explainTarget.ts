@@ -49,6 +49,16 @@ export function explainTargetAt(chain: GoIDESymbolNode[], lines: string[], langu
   }
 }
 
+/** Un passo di scope: il nome con l'ordinale tra i fratelli omonimi. */
+export function scopeSegment(siblings: GoIDESymbolNode[], node: GoIDESymbolNode): string {
+  return `${node.name}#${siblings.filter((item) => item.name === node.name).indexOf(node)}`
+}
+
+/** La funzione, qualunque sia il suo corpo. */
+export function functionKey(projectPath: string, relativePath: string, { scope }: Pick<ScopedExplainTarget, 'scope'>): string {
+  return [projectPath, relativePath, scope].join('\u0000')
+}
+
 // FNV-1a a 32 bit: basta per accorgersi che il corpo è cambiato.
 function hash(text: string): string {
   let value = 0x811c9dc5
@@ -60,5 +70,5 @@ function hash(text: string): string {
 
 /** Chiave della spiegazione: distingue funzioni identiche nello stesso file e non contiene la riga, così resta valida se la funzione si sposta. */
 export function explainKey(projectPath: string, relativePath: string, target: ScopedExplainTarget): string {
-  return [projectPath, relativePath, target.scope, hash(target.body)].join('\u0000')
+  return `${functionKey(projectPath, relativePath, target)}\u0000${hash(target.body)}`
 }

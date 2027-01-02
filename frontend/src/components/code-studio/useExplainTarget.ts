@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { monaco } from '@/lib/monacoSetup'
 import type { GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
-import { explainTargetAt, type ExplainTarget, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
+import { explainTargetAt, scopeSegment, type ExplainTarget, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { editorModelUri } from './codeStudioModelUri'
 import { symbolPathAt, useCurrentCodeStudioSymbols } from './codeStudioSymbols'
@@ -12,10 +12,7 @@ const SETTLE_MS = 400
 /** Percorso dei nomi fino alla funzione, con l'ordinale tra i fratelli omonimi. */
 function symbolScope(symbols: GoIDESymbolNode[], chain: GoIDESymbolNode[], target: ExplainTarget): string {
   const end = chain.findIndex(({ selectionRange }) => selectionRange.startLine === target.line && selectionRange.startColumn === target.column)
-  return chain.slice(0, end + 1).map((node, index) => {
-    const siblings = index === 0 ? symbols : chain[index - 1].children ?? []
-    return `${node.name}#${siblings.filter((item) => item.name === node.name).indexOf(node)}`
-  }).join('/')
+  return chain.slice(0, end + 1).map((node, index) => scopeSegment(index === 0 ? symbols : chain[index - 1].children ?? [], node)).join('/')
 }
 
 function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string, language: string): ScopedExplainTarget | null {

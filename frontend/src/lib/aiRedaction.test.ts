@@ -27,6 +27,14 @@ describe('createAIRedactor', () => {
     expect(redactor.restore('x := ADOMNIA_REDACTED_99')).toBe('x := ADOMNIA_REDACTED_99')
   })
 
+  it('restores a secret that contains another one', () => {
+    const redactor = createAIRedactor()
+    const source = 'token := login(password: "hunter22")'
+    const sent = redactor.redact(source)
+    expect(sent).not.toContain('hunter22')
+    expect(redactor.restore(sent)).toBe(source)
+  })
+
   it('redacts a whole PEM private key block', () => {
     const redactor = createAIRedactor()
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----'

@@ -1,9 +1,12 @@
 // Redazione dei segreti nel testo inviato a un provider AI. È reversibile: ogni segreto diventa un
 // segnaposto e restore() lo rimette nella risposta, così una correzione proposta non lo cancella.
 
+/** Una chiave privata PEM, l'unico segreto su più righe. */
+export const PRIVATE_KEY_BLOCK = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g
+
 // Solo pattern ad alta precisione: nel codice un falso positivo cambierebbe il contesto per l'AI.
 const SECRET_PATTERNS: RegExp[] = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+  PRIVATE_KEY_BLOCK,
   /eyJ[A-Za-z0-9\-_]{20,}\.[A-Za-z0-9\-_]{20,}\.[A-Za-z0-9\-_]*/g,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{36,}\b/g,
@@ -19,6 +22,11 @@ const CONNECTION_PASSWORD = /((?:mongodb(?:\+srv)?|mysql|postgres(?:ql)?|redis|r
 
 // Nomi di campo sensibili, con prefisso/suffisso flessibili e forme camelCase / snake_case.
 const SENSITIVE_KEY = '(?:password|passwd|passphrase|secret|token|apikey|api[_-]?key|access[_-]?key|private[_-]?key|credential|client[_-]?secret|authorization)'
+
+const SENSITIVE_NAME = new RegExp(`${SENSITIVE_KEY}|cookie`, 'i')
+
+/** Il nome di un campo, parametro o header il cui valore è probabilmente un segreto. */
+export const isSecretName = (name: string): boolean => SENSITIVE_NAME.test(name)
 
 // Valore quotato, chiave opzionalmente quotata (JSON/JS/YAML): password: "x", "password": "x", apiKey = 'x'.
 const SENSITIVE_QUOTED = new RegExp(`(["'\`]?[A-Za-z_]*${SENSITIVE_KEY}[A-Za-z_0-9]*["'\`]?\\s*(?::=|=|:)\\s*)(["'\`])([^"'\`\\n]{4,})\\2`, 'gi')
@@ -75,6 +83,11 @@ export function createAIRedactor(): AIRedactor {
     if (index < 0) index = secrets.push(secret) - 1
     return `ADOMNIA_REDACTED_${index + 1}`
   }
+  // Un segreto può contenere il segnaposto di uno trovato prima (indice minore): si risale fino al testo vero.
+  const restore = (text: string, known = secrets.length): string => text.replace(PLACEHOLDER, (placeholder) => {
+    const index = Number(placeholder.slice('ADOMNIA_REDACTED_'.length)) - 1
+    return index >= 0 && index < known ? restore(secrets[index], index) : placeholder
+  })
   return {
     redact: (input) => {
       let text = input.replace(SENSITIVE_QUOTED, (_match, prefix: string, quote: string, value: string) => `${prefix}${quote}${hide(value)}${quote}`)
@@ -83,7 +96,7 @@ export function createAIRedactor(): AIRedactor {
       for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, (secret) => hide(secret))
       return text
     },
-    restore: (output) => output.replace(PLACEHOLDER, (placeholder) => secrets[Number(placeholder.slice('ADOMNIA_REDACTED_'.length)) - 1] ?? placeholder),
+    restore: (output) => restore(output),
     count: () => secrets.length,
   }
 }
