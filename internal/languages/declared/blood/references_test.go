@@ -11,12 +11,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 	"unicode/utf16"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process/proctest"
 )
 
 // bloodCallersEnv names the folder where the tests put the answer of `blood --json show --callers`: the files
@@ -187,7 +187,7 @@ func TestReferencesListsEveryUseInsideTheUsingDefinitions(t *testing.T) {
 		"src/till.blood:9:65=add",
 	)
 	directory, arguments := p.command()
-	if directory != canon(t, p.root) || arguments != "--json show --callers --kind all shop.math.add" {
+	if directory != canon(t, p.root) || arguments != "--json show --callers --kind all -- shop.math.add" {
 		t.Errorf("ran %q in %q", arguments, directory)
 	}
 }
@@ -228,12 +228,106 @@ func TestReferencesOfAMethodIncludeRecursion(t *testing.T) {
 	p.want(got, err, "src/cart.blood:3:13=total", "src/cart.blood:3:39=total", "src/use.blood:3:48=total", "src/use.blood:3:7=total")
 }
 
+// A place whose type is known to be another one is not a use; what is not known stays, because the compiler
+// says that the definition uses the target somewhere.
+func TestReferencesOfAMethodFollowTheTypeOfTheReceiver(t *testing.T) {
+	const cart = `namespace shop
+pub struct Line { total: u64, qty: u64 }
+pub struct Cart { total: u64, line: Line }
+pub trait Priced { fn price(l: Self) -> u64; }
+type Row = Line
+pub fn Line.total(l: Line) -> u64 { 1 }
+pub fn Cart.total(c: Cart) -> u64 { 2 }
+`
+	for name, test := range map[string]struct {
+		code string
+		uses []string
+	}{
+		"another type":          {"fn all(l: Line, c: Cart) -> u64 { l.total() + c.total() + c.total }", []string{"8:37"}},
+		"a field of the type":   {"fn all(l: Line) -> u64 { l.total + l.total() }", []string{"8:38"}},
+		"through a field":       {"fn all(c: Cart) -> u64 { c.line.total() + c.total() }", []string{"8:33"}},
+		"built in the function": {"fn all() { let c = Cart { total: 1 }\n    let l: Line = make()\n    c.total() + l.total()\n}", []string{"10:19"}},
+		"type of the language":  {"fn all(s: str, l: Line) { s.total() + l.total() }", []string{"8:41"}},
+		"unknown types":         {"fn all(l: Gone) { let x = make()\n    l.total() + x.total() + make().total() + x.total\n}", []string{"9:19", "9:36", "9:48", "9:7"}},
+		"alias and trait":       {"fn all(r: Row, p: Priced, c: Cart) { r.total() + p.total() + Row.total(r) + c.total() }", []string{"8:40", "8:52", "8:66"}},
+		"full names":            {"fn all(l: Line) { shop.Line.total(l) + Line.total(l) + shop.Cart.total(c) }", []string{"8:29", "8:45"}},
+		"variable like a type":  {"fn all(shop: Cart, l: Line) { shop.total() + l.total() }", []string{"8:48"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newReferencesProject(t, map[string]string{"package.blood": "Package { name: \"shop\" }\n"})
+			p.answers(0, report("shop.Line.total", hit{"shop.all", "src/cart.blood", 8}), "")
+			got, err := p.ask("src/cart.blood", strings.Replace(cart, "Line.total(l: Line)", "Line.tot|al(l: Line)", 1)+test.code+"\n")
+			want := []string{"src/cart.blood:6:13=total"}
+			for _, use := range test.uses {
+				want = append(want, "src/cart.blood:"+use+"=total")
+			}
+			slices.Sort(want)
+			p.want(got, err, want...)
+		})
+	}
+}
+
+// A method of a type of the language lives in a namespace of std.
+func TestReferencesOfAStdMethod(t *testing.T) {
+	p := newReferencesProject(t, map[string]string{"package.blood": "Package { name: \"shop\" }\n"})
+	p.answers(0, report("std.text.len", hit{"shop.f", "src/a.blood", 3}), "")
+	got, err := p.ask("src/a.blood", "namespace shop\npub struct Line { len: u64 }\nfn f(s: str, l: Line) -> u64 { s.len() + l.len + std.text.le|n(s) }\n")
+	p.want(got, err, "src/a.blood:3:34=len", "src/a.blood:3:59=len")
+}
+
+// `blood show` also answers for the only public name that ends like the one it is asked (k2_show_pick).
+func TestReferencesRefusesTheAnswerForAnotherName(t *testing.T) {
+	p := newReferencesProject(t, map[string]string{"package.blood": "Package { name: \"shop\" }\n"})
+	p.answers(0, report("other.lib.helper", hit{"other.lib.use", "src/a.blood", 1}), "")
+	got, err := p.ask("src/a.blood", "fn f() { hel|per() }\n")
+	wantProblem(t, got, err, "no definition named `helper`", "`other.lib.helper`")
+
+	p.answers(0, report("shop.r#test"), "")
+	got, err = p.ask("src/a.blood", "namespace shop\npub fn r#te|st() {}\n")
+	p.want(got, err, "src/a.blood:2:10=test")
+}
+
+// The declaration is part of the answer wherever it is; Code Studio marks it as external.
+func TestReferencesKeepADeclarationOutsideTheProject(t *testing.T) {
+	outside := canon(t, t.TempDir())
+	writeProjectFile(t, outside, "src/lib.blood", mathSource)
+	p := mathProject(t)
+	declaration := filepath.Join(outside, "src", "lib.blood")
+	got, err := p.index.usages(t.Context(), p.root, usageTarget{name: "shop.math.add", file: declaration},
+		callersReport{Target: "shop.math.add", Callers: []callerHit{{Name: "shop.till.sum", File: "src/till.blood", Line: 5}}})
+	if err != nil || len(got) != 4 || lsp.PathFromFileURI(got[0].URI) != declaration || got[0].Range.Start.Line != 3 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+// The line is all that is left when the definition of a hit cannot be found in its file.
+func TestReferencesFallBackToTheReportedLine(t *testing.T) {
+	const text = "namespace late\n// x\n\n    print(1)\n"
+	p := newReferencesProject(t, map[string]string{"package.blood": "Package { name: \"late\" }\n", "src/late.blood": text})
+	path := filepath.Join(p.root, "src", "late.blood")
+	for line, place := range map[int]string{4: "src/late.blood:4:5=print(1)", 90: "src/late.blood:5:1=", 0: "src/late.blood:1:1="} {
+		file := p.index.savedFile(t.Context(), savedFiles{}, path)
+		file.definitions = nil
+		p.want(locationsAt(path, text, file.uses(callerHit{Name: "late.gone", Line: line}, "shop.math.add")), nil, place)
+	}
+}
+
+func TestReferencesStopMappingWhenCancelled(t *testing.T) {
+	p := mathProject(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	got, err := p.index.usages(ctx, p.root, usageTarget{name: "shop.math.add"}, callersReport{Callers: []callerHit{{File: "src/till.blood", Line: 5}}})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
 func TestReferencesOfAPrivateNameSayItsFile(t *testing.T) {
 	p := newReferencesProject(t, map[string]string{"package.blood": "Package { name: \"shop\" }\n"})
 	p.answers(0, report("shop.cart.hidden"), "")
 	got, err := p.ask("src/my cart.blood", "namespace shop.cart\npriv fn hid|den() {}\n")
 	p.want(got, err, "src/my cart.blood:2:9=hidden")
-	if _, arguments := p.command(); !strings.HasSuffix(arguments, " --kind all src/my cart.blood:shop.cart.hidden") {
+	if _, arguments := p.command(); !strings.HasSuffix(arguments, " --kind all -- src/my cart.blood:shop.cart.hidden") {
 		t.Errorf("ran %q", arguments)
 	}
 }
@@ -354,15 +448,12 @@ func TestReferencesStopsTheWholeProcessTree(t *testing.T) {
 	}
 }
 
-// endsSoon waits for a process; one that nobody collected yet (a zombie) has ended too.
+// endsSoon waits for a process. On Linux one that nobody collected yet (a zombie) has ended too; elsewhere the
+// system collects the orphans at once.
 func endsSoon(pid int) bool {
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return true
-	}
 	for range 50 {
 		state, _ := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
-		if process.Signal(syscall.Signal(0)) != nil || strings.Contains(string(state), ") Z ") {
+		if !proctest.Alive(pid) || strings.Contains(string(state), ") Z ") {
 			return true
 		}
 		time.Sleep(50 * time.Millisecond)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
@@ -97,5 +98,44 @@ func TestReferencesFallbackLeavesOtherRequestsToTheServer(t *testing.T) {
 				t.Errorf("params = %s", params)
 			}
 		})
+	}
+}
+
+// Closing the project, or revoking its trust (StopSession), ends a search that runs its own process.
+func TestReferencesFallbackEndsWithTheSession(t *testing.T) {
+	for name, end := range map[string]func(*serverHarness){
+		"closed":  func(h *serverHarness) { h.manager.CloseSession(h.session.ID) },
+		"stopped": func(h *serverHarness) { h.manager.StopSession(h.session.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			started := make(chan struct{})
+			h := newServerHarness(t, lsp.ServerSpec{ReferencesFallback: func(ctx context.Context, _ lsp.ReferencesRequest) ([]lsp.Location, error) {
+				close(started)
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}})
+			id, _ := h.open(t, "main.go", "a\n")
+			go func() {
+				<-started
+				end(h)
+			}()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if result, err := h.manager.Locations(ctx, h.session.ID, id, "references", 1, 1); !errors.Is(err, errSearchStopped) {
+				t.Fatalf("result = %+v, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestReferencesFallbackDoesNotStartWhileStopping(t *testing.T) {
+	h := newServerHarness(t, lsp.ServerSpec{})
+	h.state.mu.Lock()
+	h.state.stopping = true
+	h.state.mu.Unlock()
+	ctx, cancel := h.state.untilStopped(t.Context())
+	defer cancel()
+	if !errors.Is(context.Cause(ctx), errSearchStopped) {
+		t.Errorf("cause = %v", context.Cause(ctx))
 	}
 }

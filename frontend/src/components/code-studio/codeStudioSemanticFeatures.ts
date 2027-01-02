@@ -9,7 +9,6 @@ import {
   requestDocumentHighlights,
   requestHover,
   requestInlayHints,
-  requestLocations,
   requestQuickDefinition,
   requestPrepareHierarchy,
   requestRecursiveCalls,
@@ -17,6 +16,7 @@ import {
 } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { currentCodeStudioDocumentVersion } from './codeStudioLspSync'
+import { findLocations } from './codeStudioLocationSearch'
 import { prepareDocument, toEditorRange, toMonacoRange } from './codeStudioLanguageFeatures'
 import { CLIENT_TOKEN_MODIFIERS, CLIENT_TOKEN_TYPES, encodeSyntacticTokens, isLiteralArgument, remapSemanticTokens, type SemanticRemapContext, semanticRetryDelay, typeInfoFromHover } from './codeStudioSemanticTokens'
 
@@ -322,7 +322,8 @@ export async function showUsagesPopup(editor: Monaco.editor.ICodeEditor): Promis
   if (!context) return
   const word = context.model.getWordAtPosition(context.position)?.word ?? 'symbol'
   try {
-    const locations = await requestLocations(context.prepared.sessionId, context.prepared.documentId, 'references', context.position.lineNumber, context.position.column)
+    const locations = await findLocations({ sessionId: context.prepared.sessionId, documentId: context.prepared.documentId, kind: 'references', line: context.position.lineNumber, column: context.position.column })
+    if (!locations) return
     const anchor = caretAnchor(editor)
     if (locations.length === 0 || !anchor) return report(`No usages of ${word} found.`)
     useCodeStudioLspStore.getState().showCaretPopup({ kind: 'usages', anchor, sessionId: context.prepared.sessionId, title: `Usages of ${word}`, locations })

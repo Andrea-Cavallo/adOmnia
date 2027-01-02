@@ -3,20 +3,67 @@ package langserver
 import (
 	"context"
 	jsonv1 "encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
 )
 
+type referencesFinder = func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error)
+
 // referencesFallback is the adapter's own Find Usages, nil when the server offers one: the server wins.
-func (s *lspSession) referencesFallback(process *serverProcess) func(context.Context, lsp.ReferencesRequest) ([]lsp.Location, error) {
+func (s *lspSession) referencesFallback(process *serverProcess) referencesFinder {
 	if s == nil || providerEnabled(process.capabilities.ReferencesProvider) {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.options.ReferencesFallback
+}
+
+var errSearchStopped = errors.New("the search was stopped with the language server")
+
+// untilStopped is ctx, cancelled also when the server is stopped on purpose: the project is closed, or no longer
+// trusted. A search that runs its own process must not outlive that.
+func (s *lspSession) untilStopped(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.stopping {
+		cancel(errSearchStopped)
+		return ctx, func() { cancel(nil) }
+	}
+	if s.searches == nil {
+		s.searches = map[int]context.CancelCauseFunc{}
+	}
+	s.searchID++
+	id := s.searchID
+	s.searches[id] = cancel
+	return ctx, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.searches, id)
+		cancel(nil)
+	}
+}
+
+// stopSearches needs s.mu.
+func (s *lspSession) stopSearches() {
+	for _, cancel := range s.searches {
+		cancel(errSearchStopped)
+	}
+}
+
+// fallbackReferences runs the adapter's Find Usages for as long as the session may run processes.
+func (s *lspSession) fallbackReferences(ctx context.Context, request lsp.ReferencesRequest, find referencesFinder) ([]lsp.Location, error) {
+	ctx, cancel := s.untilStopped(ctx)
+	defer cancel()
+	locations, err := find(ctx, request)
+	if errors.Is(context.Cause(ctx), errSearchStopped) {
+		return nil, errSearchStopped
+	}
+	return locations, err
 }
 
 func (m *LSPManager) referencesRequest(state *lspSession, document trackedDocument, position lsp.Position) lsp.ReferencesRequest {
