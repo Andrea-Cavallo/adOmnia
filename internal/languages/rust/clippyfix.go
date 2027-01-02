@@ -2,8 +2,11 @@ package rust
 
 import (
 	"context"
-	"errors"
+	"crypto/sha256"
 	"fmt"
+	"io/fs"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,217 +16,230 @@ import (
 )
 
 const (
-	cargoManifest = "Cargo.toml"
-	cargoTarget   = "target"
-	// fixedStatus is the line Cargo prints for each source file it fixed.
-	fixedStatus = " Fixed "
-	// rejectedFixes ends the note of Cargo about a crate whose fixes do not compile, and were taken back.
-	rejectedFixes = "original diagnostics will follow"
+	rustExtension = ".rs"
+	// maxNamedItems bounds the files and the packages that one note names.
+	maxNamedItems = 5
 )
 
-// PreviewFix runs `cargo clippy --fix` on a private copy of the workspace of root, then compiles the result: the
-// fixes of one target can break another one, and Cargo does not notice. The copy has its own target folder.
+// PreviewFix is PreviewPartialFix without its notes.
 func (c clippy) PreviewFix(ctx context.Context, root string) ([]lint.FixedFile, error) {
+	fix, err := c.PreviewPartialFix(ctx, root)
+	return fix.Files, err
+}
+
+// FixCommand reads the workspace, and compiles nothing.
+func (c clippy) FixCommand(ctx context.Context, root string) (string, error) {
 	run, err := c.in(ctx, root)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	sources, err := run.sources(ctx)
+	return "cargo " + strings.Join(run.fixArguments(), " "), nil
+}
+
+// PreviewPartialFix runs Clippy as Lint does and applies its suggestions in memory. `cargo clippy --fix` is not
+// used: it writes, and a build can reach the real files from any copy of them.
+func (c clippy) PreviewPartialFix(ctx context.Context, root string) (lint.Fix, error) {
+	run, err := c.in(ctx, root)
 	if err != nil {
-		return nil, err
+		return lint.Fix{}, err
 	}
-	// Builds also read files beside the workspace, such as a proto folder or the pages of a desktop app. A folder
-	// too large to copy is left out: most builds do not need it.
-	opened := sources.with(c.projectRoot)
-	files, err := run.previewCopy(ctx, opened)
-	if errors.Is(err, lint.ErrTooLarge) && len(opened) > len(sources) {
-		files, err = run.previewCopy(ctx, sources)
-	}
-	return files, err
-}
-
-func (r clippyRun) previewCopy(ctx context.Context, sources copiedPaths) ([]lint.FixedFile, error) {
-	base, rejected := sources.base(), false
-	scope := lint.Scope{
-		Root: base, SkipDirectory: sources.skipDirectory, SkipFile: sources.skipFile,
-		// Cargo.lock and what a build.rs writes are not fixes.
-		Fixes:         func(path string) bool { return filepath.Ext(path) == ".rs" },
-		IgnoreCreated: true,
-	}
-	files, err := lint.PreviewScope(ctx, scope, func(ctx context.Context, directory string) error {
-		var err error
-		rejected, err = r.fixCopy(ctx, privateCopy{base: base, directory: directory})
-		return err
-	})
-	if err == nil && rejected && len(files) == 0 {
-		return nil, errors.New("the code does not compile with the fixes of Clippy, so Cargo took them back: fix the problems by hand")
-	}
-	return files, err
-}
-
-// fixCopy fixes and compiles the workspace in the copy. rejected is true when Cargo took back the fixes of a crate.
-func (r clippyRun) fixCopy(ctx context.Context, copied privateCopy) (rejected bool, err error) {
-	target := filepath.Join(copied.path(r.workspace), cargoTarget)
-	place := []string{"--manifest-path", filepath.Join(copied.path(r.directory), cargoManifest), "--target-dir", target}
-	// The configuration of the project can choose another folder for the intermediate files too.
-	r.environment = append(slices.Clone(r.environment), "CARGO_BUILD_BUILD_DIR="+target)
-
-	output, err := r.cargo(ctx, append(r.arguments("--fix", "--allow-no-vcs"), place...)...)
+	opened, err := filepath.EvalSymlinks(c.projectRoot)
 	if err != nil {
-		return false, err
+		return lint.Fix{}, fmt.Errorf("could not read the project: %w", err)
 	}
-	report := string(output.Stderr)
-	if output.ExitCode != 0 {
-		return false, copied.failure(output, strings.Contains(report, fixedStatus))
-	}
-	// Only errors can fail this build, not lints: the project may deny warnings that have no automatic fix.
-	check := append(append(r.arguments(), place...), "--", "--cap-lints", "warn")
-	output, err = r.cargo(ctx, check...)
+	sources, err := readRustSources(ctx, opened, run.metadata.TargetDirectory)
 	if err != nil {
-		return false, err
+		return lint.Fix{}, err
 	}
-	if output.ExitCode != 0 {
-		return false, copied.failure(output, true)
-	}
-	return strings.Contains(strings.ToLower(report), rejectedFixes), nil
-}
-
-// privateCopy is the copy, in directory, of files below base.
-type privateCopy struct{ base, directory string }
-
-func (c privateCopy) path(original string) string {
-	relative, err := filepath.Rel(c.base, original)
+	output, err := run.cargo(ctx, run.fixArguments()...)
 	if err != nil {
-		return original // never: base is above every copied path
+		return lint.Fix{}, err
 	}
-	return filepath.Join(c.directory, relative)
+	report, err := run.readReport(output)
+	if err != nil {
+		return lint.Fix{}, err
+	}
+	return newFixPlan(report, sources).fix(), nil
 }
 
-// failure is the error of Cargo, which compiled the original code or the fixed one.
-func (c privateCopy) failure(output lint.Output, fixed bool) error {
-	text := c.originalPaths(cargoFailure(output.Stderr).Error())
-	if fixed {
-		return fmt.Errorf("the code does not compile after the automatic fixes, so they are not offered. Your files did not change:\n%s", text)
-	}
-	return errors.New(text)
+// rustSources remembers the source files of the opened folder as they were before Clippy read them.
+type rustSources struct {
+	opened  string
+	digests map[string][sha256.Size]byte
 }
 
-// originalPaths names the files of the user in a message about the copy.
-func (c privateCopy) originalPaths(text string) string {
-	const separator = string(filepath.Separator)
-	if resolved, err := filepath.EvalSymlinks(c.directory); err == nil {
-		text = strings.ReplaceAll(text, resolved, c.directory) // macOS: /private/var and /var
-	}
-	text = strings.ReplaceAll(text, c.directory+separator, strings.TrimSuffix(c.base, separator)+separator)
-	return strings.ReplaceAll(text, c.directory, c.base)
-}
-
-// copiedPaths are the files and folders that Cargo needs, in their real places: relative paths work in the copy.
-type copiedPaths []string
-
-// with adds a path, unless a folder in the list already holds it. A link is copied with its destination.
-func (p copiedPaths) with(path string) copiedPaths {
-	paths := []string{filepath.Clean(path)}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil && resolved != paths[0] {
-		paths = append(paths, resolved)
-	}
-	for _, path := range paths {
-		held := slices.ContainsFunc(p, func(folder string) bool { return project.EnsureWithin(folder, path) == nil })
-		// An absolute path to another Windows drive works from the copy as it is.
-		if held || (len(p) > 0 && !strings.EqualFold(filepath.VolumeName(p[0]), filepath.VolumeName(path))) {
-			continue
+// readRustSources leaves out build output. What cannot be read gets no fix.
+func readRustSources(ctx context.Context, opened, target string) (rustSources, error) {
+	sources := rustSources{opened: opened, digests: map[string][sha256.Size]byte{}}
+	err := filepath.WalkDir(opened, func(path string, entry fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
-		p = append(slices.Clone(p), path)
-	}
-	return p
-}
-
-// base is the deepest folder above every path.
-func (p copiedPaths) base() string {
-	base := p[0]
-	for _, path := range p {
-		for project.EnsureWithin(base, path) != nil {
-			base = filepath.Dir(base)
-		}
-	}
-	return base
-}
-
-func (p copiedPaths) skipFile(path string) bool {
-	return !slices.ContainsFunc(p, func(copied string) bool {
-		// A link above a copied path leads to it.
-		return project.EnsureWithin(copied, path) == nil || project.EnsureWithin(path, copied) == nil
-	})
-}
-
-func (p copiedPaths) skipDirectory(parent, name string) bool {
-	path := filepath.Join(parent, name)
-	if slices.ContainsFunc(p, func(copied string) bool { return project.EnsureWithin(path, copied) == nil }) {
-		return false
-	}
-	return p.skipFile(path) || name == "node_modules" || project.BuildOutputDirectory(parent, name)
-}
-
-// sources finds what the workspace needs: itself, the packages it takes from other folders, and the configuration
-// of Clippy above it.
-func (r clippyRun) sources(ctx context.Context) (copiedPaths, error) {
-	paths := copiedPaths(nil).with(r.workspace)
-	if config := clippyConfiguration(r.workspace); config != "" {
-		paths = paths.with(config)
-	}
-	external := r.metadata.localPackages(func(metadataPackage) bool { return true })
-	external = append(external, patchPaths(r.workspace)...)
-	for visited := map[string]bool{}; len(external) > 0; external = external[1:] {
-		folder := filepath.Clean(external[0])
-		if visited[folder] || !hasFile(filepath.Join(folder, cargoManifest)) {
-			continue // Cargo says what is wrong with a missing one
-		}
-		visited[folder] = true
-		paths = paths.with(folder)
-		if project.EnsureWithin(r.workspace, folder) == nil {
-			continue
-		}
-		metadata, err := r.readMetadata(ctx, folder)
 		if err != nil {
-			return nil, err
+			return nil //nolint:nilerr // an unreadable folder is not a reason to refuse the others
 		}
-		// A package can inherit fields from the manifest of its own workspace.
-		paths = paths.with(filepath.Join(metadata.WorkspaceRoot, cargoManifest))
-		external = append(external, metadata.localPackages(func(other metadataPackage) bool {
-			return project.SamePath(filepath.Dir(other.ManifestPath), folder)
-		})...)
-	}
-	return paths, nil
+		if entry.IsDir() {
+			name := entry.Name()
+			output := name == ".git" || name == "node_modules" || project.SamePath(path, target) || project.BuildOutputDirectory(filepath.Dir(path), name)
+			if output && path != opened {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Type().IsRegular() && filepath.Ext(path) == rustExtension {
+			if content, err := readLimited(path, maxManifestBytes); err == nil {
+				sources.digests[path] = sha256.Sum256(content)
+			}
+		}
+		return nil
+	})
+	return sources, err
 }
 
-// localPackages are the folders of the chosen packages and of the ones they depend on by path.
-func (m cargoMetadata) localPackages(chosen func(metadataPackage) bool) []string {
-	var folders []string
-	for _, member := range m.Packages {
-		if !chosen(member) {
+func (s rustSources) has(path string) bool {
+	_, known := s.digests[path]
+	return known
+}
+
+// unchanged returns the content of a file, when it is still the one that Clippy read.
+func (s rustSources) unchanged(path string) (string, bool) {
+	content, err := os.ReadFile(path)
+	return string(content), err == nil && sha256.Sum256(content) == s.digests[path]
+}
+
+// fixPlan chooses, among the suggestions of a report, the ones that are safe to apply together.
+type fixPlan struct {
+	report  clippyReport
+	sources rustSources
+	// files are the files with suggestions, and refused the ones that Clippy did not read as they are now.
+	files   map[string]sourceText
+	refused map[string]bool
+	// reached are the files that the targets without a report may compile.
+	reached moduleFiles
+	// skipped counts what cannot be fixed here, overlapping what another run can fix, and shared what is in reached.
+	skipped, overlapping, shared int
+}
+
+func newFixPlan(report clippyReport, sources rustSources) *fixPlan {
+	reached := reachModules(report.incomplete, slices.Collect(maps.Keys(sources.digests)))
+	return &fixPlan{report: report, sources: sources, reached: reached, files: map[string]sourceText{}, refused: map[string]bool{}}
+}
+
+func (p *fixPlan) fix() lint.Fix {
+	edits := map[string][]suggestedEdit{}
+	for _, suggestion := range p.applicable() {
+		if slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return edit.overlapsAny(edits[edit.path]) }) {
+			p.overlapping++
 			continue
 		}
-		folders = append(folders, filepath.Dir(member.ManifestPath))
-		for _, dependency := range member.Dependencies {
-			if dependency.Path != "" {
-				folders = append(folders, dependency.Path)
-			}
+		for _, edit := range suggestion.edits {
+			edits[edit.path] = append(edits[edit.path], edit)
 		}
 	}
-	return folders
+	fix := lint.Fix{}
+	for _, path := range slices.Sorted(maps.Keys(edits)) {
+		original := p.files[path]
+		if fixed := original.with(edits[path]); fixed != original.content {
+			fix.Files = append(fix.Files, lint.FixedFile{Path: path, Original: original.content, Fixed: fixed})
+		}
+	}
+	fix.Notes = p.notes()
+	return fix
 }
 
-// clippyConfiguration is the nearest configuration file above the workspace, "" when there is none. Clippy looks
-// in every parent folder.
-func clippyConfiguration(workspace string) string {
-	for directory := filepath.Dir(workspace); ; directory = filepath.Dir(directory) {
-		for _, name := range []string{".clippy.toml", "clippy.toml"} {
-			if path := filepath.Join(directory, name); hasFile(path) {
-				return path
-			}
+// applicable returns the suggestions that are valid on their own, in the order of their position.
+func (p *fixPlan) applicable() []suggestion {
+	candidates := make([]suggestion, 0, len(p.report.suggestions))
+	for _, suggestion := range p.report.suggestions {
+		if suggestion.fromMacro || slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return !p.sources.has(edit.path) }) {
+			p.skipped++
+			continue
 		}
-		if directory == filepath.Dir(directory) {
-			return ""
+		p.read(suggestion)
+		candidates = append(candidates, *suggestion)
+	}
+	seen := map[string]bool{}
+	chosen := make([]suggestion, 0, len(candidates))
+	for _, suggestion := range candidates {
+		if slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return p.refused[edit.path] }) {
+			continue
+		}
+		if suggestion.reports < p.report.compilations(suggestion, p.inTests(suggestion)) {
+			p.skipped++
+			continue
+		}
+		if slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return p.reached.has(edit.path) }) {
+			p.shared++
+			continue
+		}
+		if edits := suggestion.editKey(); !seen[edits] { // two lints can suggest the same change
+			seen[edits] = true
+			chosen = append(chosen, suggestion)
 		}
 	}
+	slices.SortFunc(chosen, compareSuggestions)
+	return chosen
+}
+
+// read loads the files of a suggestion, and refuses the ones that do not match what Clippy says about them.
+func (p *fixPlan) read(suggestion *suggestion) {
+	for _, edit := range suggestion.edits {
+		text, known := p.files[edit.path]
+		if !known {
+			content, unchanged := p.sources.unchanged(edit.path)
+			text = newSourceText(content)
+			p.files[edit.path], p.refused[edit.path] = text, !unchanged
+		}
+		if !text.matches(edit.span) {
+			p.refused[edit.path] = true
+		}
+	}
+}
+
+// inTests is true for code that only the targets with tests compile.
+func (p *fixPlan) inTests(suggestion suggestion) bool {
+	return !slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return !p.files[edit.path].onlyInTests(edit) })
+}
+
+func (p *fixPlan) notes() []string {
+	var notes []string
+	if packages := p.report.leftOut; len(packages) > 0 {
+		notes = append(notes, fmt.Sprintf("No fixes for %s: the code, or a dependency, does not compile. Run the lint to see the errors.", nameSome(packages)))
+	}
+	if targets := p.report.unchecked; len(targets) > 0 {
+		notes = append(notes, fmt.Sprintf("Clippy did not check %s: a denied lint stopped the build, or the target needs a feature that is off.", nameSome(targets)))
+	}
+	if p.shared > 0 {
+		notes = append(notes, fmt.Sprintf("%s left out: code that Clippy did not fully check may use the same file. Run the lint to see them, and fix them by hand.", countFixes(p.shared)))
+	}
+	var refused []string
+	for _, path := range slices.Sorted(maps.Keys(p.refused)) {
+		if p.refused[path] {
+			refused = append(refused, project.RelativeWithin(p.sources.opened, path))
+		}
+	}
+	if len(refused) > 0 {
+		notes = append(notes, fmt.Sprintf("No fixes for %s: the content is not what Clippy read. Save the changes and ask for the fixes again.", nameSome(refused)))
+	}
+	if p.skipped > 0 {
+		notes = append(notes, fmt.Sprintf("%s left out: in a macro, in generated code, outside the opened folder, or wrong for another target of the package. Run the lint to see them, and fix them by hand.", countFixes(p.skipped)))
+	}
+	if p.overlapping > 0 {
+		notes = append(notes, fmt.Sprintf("%s left out because of an overlap with another one. Apply these, then ask for the fixes again to find more.", countFixes(p.overlapping)))
+	}
+	return notes
+}
+
+func countFixes(count int) string {
+	if count == 1 {
+		return "1 fix is"
+	}
+	return fmt.Sprintf("%d fixes are", count)
+}
+
+func nameSome(names []string) string {
+	if more := len(names) - maxNamedItems; more > 0 {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:maxNamedItems], ", "), more)
+	}
+	return strings.Join(names, ", ")
 }

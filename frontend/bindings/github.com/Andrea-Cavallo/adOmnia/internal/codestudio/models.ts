@@ -3440,6 +3440,37 @@ export class LanguageLibrary {
 }
 
 /**
+ * LanguageLintCommand is one command that the preview of the fixes runs.
+ */
+export class LanguageLintCommand {
+    /**
+     * Folder is relative to the opened folder, "." for the folder itself.
+     */
+    "folder": string;
+    "command": string;
+
+    /** Creates a new LanguageLintCommand instance. */
+    constructor($$source: Partial<LanguageLintCommand> = {}) {
+        if (!("folder" in $$source)) {
+            this["folder"] = "";
+        }
+        if (!("command" in $$source)) {
+            this["command"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LanguageLintCommand instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LanguageLintCommand {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LanguageLintCommand($$parsedSource as Partial<LanguageLintCommand>);
+    }
+}
+
+/**
  * LanguageLintFix is a preview of the automatic fixes. Nothing is written before ApplyLanguageLintFix.
  */
 export class LanguageLintFix {
@@ -3448,6 +3479,11 @@ export class LanguageLintFix {
      */
     "id": string;
     "change": WorkspaceChange;
+
+    /**
+     * Notes say which problems keep their fix for later or for the user.
+     */
+    "notes"?: string[];
 
     /** Creates a new LanguageLintFix instance. */
     constructor($$source: Partial<LanguageLintFix> = {}) {
@@ -3466,9 +3502,13 @@ export class LanguageLintFix {
      */
     static createFrom($$source: any = {}): LanguageLintFix {
         const $$createField1_0 = $$createType88;
+        const $$createField2_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("change" in $$parsedSource) {
             $$parsedSource["change"] = $$createField1_0($$parsedSource["change"]);
+        }
+        if ("notes" in $$parsedSource) {
+            $$parsedSource["notes"] = $$createField2_0($$parsedSource["notes"]);
         }
         return new LanguageLintFix($$parsedSource as Partial<LanguageLintFix>);
     }

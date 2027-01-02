@@ -17,7 +17,11 @@ var ErrStale = errors.New("the file changed after the preview: preview the fixes
 type FixedFile struct{ Path, Original, Fixed string }
 
 // Fix is a previewed set of changes, ordered by path. It is written whole or not at all.
-type Fix struct{ Files []FixedFile }
+type Fix struct {
+	Files []FixedFile
+	// Notes are sentences for the user about the fixes that are not here.
+	Notes []string
+}
 
 type writeFile func(path string, data []byte, mode os.FileMode) error
 

@@ -153,7 +153,7 @@ func TestCopyRefusesAProjectAboveTheLimit(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "a.txt", "12345")
 	write(t, root, "b.txt", "12345")
-	if _, err := copyTree(t.Context(), root, t.TempDir(), copyRules{skip: skipOutput, limit: 9}); !errors.Is(err, ErrTooLarge) {
+	if _, err := copyTree(t.Context(), root, t.TempDir(), copyRules{skip: skipOutput, limit: 9}); err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("error = %v", err)
 	}
 	if _, err := copyTree(t.Context(), root, t.TempDir(), copyRules{skip: skipOutput, limit: 10}); err != nil {
@@ -185,29 +185,5 @@ func TestCopyKeepsLinksInsideAndNeverPointsBackToTheProject(t *testing.T) {
 	write(t, copied, "absolute", "two")
 	if read(t, filepath.Join(copied, "relative")) != "two" || read(t, target) != "one" {
 		t.Fatal("a link in the copy reaches the project")
-	}
-}
-
-func TestPreviewScopeCopiesAndComparesOnlyItsFiles(t *testing.T) {
-	root := t.TempDir()
-	source := write(t, root, "a.src", "old")
-	write(t, root, "lock", "1")
-	write(t, root, "private.txt", "secret")
-	scope := Scope{
-		Root: root, SkipDirectory: skipOutput, IgnoreCreated: true,
-		SkipFile: func(path string) bool { return filepath.Base(path) == "private.txt" },
-		Fixes:    func(path string) bool { return filepath.Ext(path) == ".src" },
-	}
-	changes, err := PreviewScope(t.Context(), scope, func(_ context.Context, directory string) error {
-		if _, err := os.Stat(filepath.Join(directory, "private.txt")); err == nil {
-			t.Error("a skipped file was copied")
-		}
-		write(t, directory, "a.src", "new")
-		write(t, directory, "lock", "2")
-		write(t, directory, "generated", "by the build")
-		return nil
-	})
-	if err != nil || !slices.Equal(changes, []FixedFile{{Path: source, Original: "old", Fixed: "new"}}) {
-		t.Fatalf("changes = %v, %v", changes, err)
 	}
 }

@@ -23,6 +23,7 @@ import type {
   WorkspaceChange,
   WorkspaceSymbol,
   Execution,
+  LanguageLintCommand,
   LanguageLintFix,
   LanguageLintFixed,
   LanguageLintResult,
@@ -170,6 +171,13 @@ export function requestLint(sessionId: string, changedOnly = false): Cancellable
 /** Lints every project of a language with its own tool. cancel() stops it. */
 export function lintLanguageProject(sessionId: string, language: string): CancellablePromise<LanguageLintResult> {
   return GoIDEBindings.LintLanguageProject(sessionId, language)
+}
+
+export type { LanguageLintCommand }
+
+/** The commands that previewLanguageLintFix runs, to confirm them first. cancel() stops it. */
+export function languageLintFixCommands(sessionId: string, language: string): CancellablePromise<LanguageLintCommand[]> {
+  return GoIDEBindings.LanguageLintFixCommands(sessionId, language)
 }
 
 /** Prepares the automatic fixes of a linter without writing them. cancel() stops it. */
