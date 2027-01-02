@@ -19,7 +19,7 @@ function Outcome({ run: { trace: { returns, panic }, http } }: { run: DoneFakeRu
 }
 
 /** La simulazione al passo scelto: stack, variabili, ritorno e ipotesi. Tutto ciò che viene dall'AI è solo testo. */
-export function FakeRunResult({ run, keepFocus, onEdit }: { run: DoneFakeRun; keepFocus: () => void; onEdit: () => void }) {
+export function FakeRunResult({ run, keepFocus, say, onEdit }: { run: DoneFakeRun; keepFocus: () => void; say: (message: string) => void; onEdit: () => void }) {
   const { trace } = run
   const step = trace.steps[run.step]
   const verification = useFakeRunVerifyStore((state) => state.verifications[run.sessionId])
@@ -28,6 +28,7 @@ export function FakeRunResult({ run, keepFocus, onEdit }: { run: DoneFakeRun; ke
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const ask = async () => {
+    if (asking) return
     setAsking(true)
     setProblem(null)
     try {
@@ -74,8 +75,8 @@ export function FakeRunResult({ run, keepFocus, onEdit }: { run: DoneFakeRun; ke
     {verification?.phase === 'done' && <FakeRunVerdict verdict={verification.verdict} onOpen={(path, line) => void useCodeStudioStore.getState().openLocation(path, line)} />}
     <footer className="fake-run-actions">
       <button type="button" className="cs-card-action" disabled={verifying} title={verifying ? 'Stop the verification first' : undefined} onClick={() => { keepFocus(); onEdit() }}>Edit input</button>
-      <button type="button" className="cs-card-action" disabled={asking} title="Prepares a question about this step in the AI chat. Nothing is sent until you press Enter." onClick={() => void ask()}>Ask why</button>
-      <FakeRunCases run={run} keepFocus={keepFocus} />
+      <button type="button" className="cs-card-action" aria-disabled={asking} title="Prepares a question about this step in the AI chat. Nothing is sent until you press Enter." onClick={() => void ask()}>Ask why</button>
+      <FakeRunCases run={run} keepFocus={keepFocus} say={say} />
       {run.language === 'go' && !run.http && <FakeRunVerifyControls run={run} verification={verification} keepFocus={keepFocus} />}
     </footer>
   </>

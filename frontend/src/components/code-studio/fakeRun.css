@@ -1,6 +1,4 @@
 /* Fake Run: pulsanti, pillole ed etichette vengono da understanding.css. */
-:root { --fake-run-step: #6d4bd1; }
-html.dark { --fake-run-step: #a78bfa; }
 
 .fake-run {
   display: flex;
@@ -19,13 +17,16 @@ html.dark { --fake-run-step: #a78bfa; }
 .fake-run-header, .fake-run-actions, .fake-run-strip, .fake-run-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs) var(--spacing-sm); padding: var(--spacing-xs) var(--spacing-md); }
 .fake-run-header { border-bottom: 1px solid var(--color-border-1); }
 .fake-run-header > strong { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-1); font: 600 13px/1.5 var(--font-mono); }
-.fake-run-label { border-color: var(--fake-run-step); }
+.fake-run-label { border-color: var(--color-fake-run-step); }
 .fake-run-steps { display: flex; align-items: center; gap: var(--spacing-xs); margin-left: auto; font-variant-numeric: tabular-nums; }
 .fake-run-pick { margin-left: auto; }
 .fake-run-steps + .fake-run-pick { margin-left: 0; }
 .fake-run-strip { border-bottom: 1px solid var(--color-border-1); user-select: text; }
 .fake-run-error { color: var(--color-error); }
 .fake-run-warning { color: var(--color-warning); }
+.fake-run-hint { border-top: 1px solid var(--color-border-1); border-bottom: 0; }
+.fake-run-message { padding: 0 var(--spacing-md); color: var(--color-text-3); }
+.fake-run-message:not(:empty) { padding-bottom: var(--spacing-sm); }
 .fake-run-busy { display: inline-flex; align-items: center; gap: 6px; }
 .fake-run-actions { padding-block: var(--spacing-sm); border-top: 1px solid var(--color-border-1); }
 .fake-run-save { flex-basis: 100%; padding: 0; }
@@ -64,5 +65,5 @@ html.dark { --fake-run-step: #a78bfa; }
 }
 
 /* La riga del passo: un colore suo, per non confonderla con quella del debugger. */
-.monaco-editor .fake-run-line { background: color-mix(in srgb, var(--fake-run-step) 18%, transparent); }
-.monaco-editor .fake-run-line-mark { width: 3px !important; margin-left: 5px; background: var(--fake-run-step); }
+.monaco-editor .fake-run-line { background: color-mix(in srgb, var(--color-fake-run-step) 18%, transparent); }
+.monaco-editor .fake-run-line-mark { width: 3px !important; margin-left: 5px; background: var(--color-fake-run-step); }

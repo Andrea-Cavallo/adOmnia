@@ -1,8 +1,10 @@
 import { useId } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { FakeRunInput } from '@/lib/code-studio/fakeRunTypes'
-import { cancel, prepareInputs, run as simulate, setDescription, setInputs, type FakeRunState } from '@/stores/codeStudioFakeRun'
+import { cancel, run as simulate, setDescription, setInputs, type FakeRunState } from '@/stores/codeStudioFakeRun'
 import { FakeRunCases } from './FakeRunCases'
+import { clearFakeRunLookup } from './fakeRunEditor'
+import { prepareFromDescription, useLoadedCase } from './fakeRunLoadedCase'
 
 interface FakeRunInputsProps {
   run: FakeRunState
@@ -12,6 +14,8 @@ interface FakeRunInputsProps {
   destination: string
   /** Il pulsante premuto sparisce: il focus passa al pannello. */
   keepFocus: () => void
+  /** L'esito di salva e carica, che resta quando la vista cambia. */
+  say: (message: string) => void
   /** Torna al risultato che c'è ancora. */
   onBack?: () => void
 }
@@ -27,21 +31,33 @@ function InputField({ input, disabled, onChange }: { input: FakeRunInput; disabl
 }
 
 /** Gli input della simulazione: descritti a parole e proposti dall'AI, oppure scritti a mano. */
-export function FakeRunInputs({ run, canSend, destination, keepFocus, onBack }: FakeRunInputsProps) {
+export function FakeRunInputs({ run, canSend, destination, keepFocus, say, onBack }: FakeRunInputsProps) {
   const { sessionId, phase, description, inputs } = run
   const descriptionId = useId()
   const busy = phase === 'preparing' || phase === 'running'
   const retry = phase === 'error' ? run.failed : null
+  const canPrepare = inputs.length > 0 || run.http !== null
+  const loaded = useLoadedCase((state) => state[sessionId])
+  // Da quale descrizione vengono questi input: quella del caso caricato, o quella usata dall'AI.
+  const source = loaded?.description ?? run.preparedFrom
+  const outdated = canPrepare && description.trim() !== '' && description.trim() !== source?.trim()
   // Un solo pulsante pieno: il prossimo passo.
-  const primary = retry ?? (phase === 'inputs' ? 'prepare' : 'run')
+  const primary = outdated ? 'prepare' : retry ?? (phase === 'inputs' ? 'prepare' : 'run')
   const style = (action: 'prepare' | 'run') => (primary === action ? 'cs-card-primary' : 'cs-card-action')
-  const start = (action: 'prepare' | 'run') => { keepFocus(); void (action === 'prepare' ? prepareInputs : simulate)(sessionId) }
+  const start = (action: 'prepare' | 'run') => {
+    keepFocus()
+    say('')
+    clearFakeRunLookup(sessionId)
+    void (action === 'prepare' ? prepareFromDescription : simulate)(sessionId)
+  }
 
   return <>
     <div className="fake-run-body" role="region" aria-label="Inputs">
-      <label htmlFor={descriptionId} className="cs-section-label">Describe the call</label>
-      <textarea id={descriptionId} className="fake-run-field fake-run-description" rows={2} value={description} disabled={busy}
-        placeholder="Ada orders 5 cans, she is a member" onChange={(event) => setDescription(sessionId, event.target.value)} />
+      {canPrepare && <>
+        <label htmlFor={descriptionId} className="cs-section-label">Describe the call</label>
+        <textarea id={descriptionId} className="fake-run-field fake-run-description" rows={2} value={description} disabled={busy}
+          placeholder="Ada orders 5 cans, she is a member" onChange={(event) => setDescription(sessionId, event.target.value)} />
+      </>}
       <h4 className="cs-section-label">Inputs</h4>
       {inputs.length === 0
         ? <p className="cs-card-line">This function takes no inputs.</p>
@@ -53,6 +69,9 @@ export function FakeRunInputs({ run, canSend, destination, keepFocus, onBack }: 
         </>}
     </div>
     {phase === 'error' && <p role="alert" className="fake-run-strip fake-run-error">{run.error}</p>}
+    {outdated && run.prepared && !busy && <p role="status" className="fake-run-strip fake-run-hint">
+      {source ? 'The description changed: prepare the input again, or run with these values.' : 'These values do not come from the description: prepare the input, or run with these values.'}
+    </p>}
     <footer className="fake-run-actions">
       {busy
         ? <>
@@ -60,10 +79,10 @@ export function FakeRunInputs({ run, canSend, destination, keepFocus, onBack }: 
           <button type="button" className="cs-card-action" onClick={() => { keepFocus(); cancel(sessionId) }}>Cancel</button>
         </>
         : <>
-          {(inputs.length > 0 || run.http) && <button type="button" className={style('prepare')} disabled={!canSend} title={destination} onClick={() => start('prepare')}>{retry === 'prepare' ? 'Retry' : 'Prepare'}</button>}
+          {canPrepare && <button type="button" className={style('prepare')} disabled={!canSend} title={destination} onClick={() => start('prepare')}>{retry === 'prepare' ? 'Retry' : 'Prepare'}</button>}
           <button type="button" className={style('run')} disabled={!canSend} title={destination} onClick={() => start('run')}>{retry === 'run' ? 'Retry' : 'Run'}</button>
           {canSend && <span className="cs-card-line">{destination}</span>}
-          <FakeRunCases run={run} keepFocus={keepFocus} />
+          <FakeRunCases run={run} keepFocus={keepFocus} say={say} />
           {onBack && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); onBack() }}>Back to result</button>}
         </>}
     </footer>

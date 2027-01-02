@@ -25,6 +25,9 @@ export const useFakeRunLookup = create<{ lookups: Readonly<Record<string, Lookup
 
 const setLookup = (sessionId: string, lookup?: Lookup) => useFakeRunLookup.setState(({ lookups }) => ({ lookups: { ...lookups, [sessionId]: lookup } }))
 
+/** Toglie il problema dell'ultima ricerca; una ancora in corso non cambierà più la funzione mostrata. */
+export const clearFakeRunLookup = (sessionId: string): void => setLookup(sessionId)
+
 function showPanel(sessionId: string): void {
   useFakeRunLookup.setState({ focus: sessionId })
   useCodeStudioLspStore.getState().showToolWindow('fakerun')

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Crosshair, Loader2, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Crosshair, Loader2, RotateCcw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
@@ -8,7 +8,8 @@ import { goToStep, useFakeRunStore, type FakeRunState } from '@/stores/codeStudi
 import { useSettingsStore } from '@/stores/settings'
 import { aiDestination } from './aiPolicyGate'
 import { REMOTE_NO_AI } from './codeStudioCommands'
-import { highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, useFakeRunLookup } from './fakeRunEditor'
+import { clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, useFakeRunLookup } from './fakeRunEditor'
+import { forgetOtherCase } from './fakeRunLoadedCase'
 import { FakeRunInputs } from './FakeRunInputs'
 import { FakeRunResult, type DoneFakeRun } from './FakeRunResult'
 import './understanding.css'
@@ -44,10 +45,12 @@ function FakeRunView({ run, visible, searching, panel, onSteps }: FakeRunViewPro
   const canSend = isAICompanionAvailable(ai)
   // Edit input tiene il risultato finché gli input restano quelli: vale per questa simulazione, non per la prossima.
   const [edited, setEdited] = useState<FakeRunTrace | null>(null)
+  const [message, setMessage] = useState('')
   const result = run.phase === 'done' && run.trace !== edited ? run : null
   const trace = result?.trace ?? null
   const step = result?.step ?? 0
   const keepFocus = () => panel()?.focus()
+  useEffect(() => forgetOtherCase(sessionId, run.functionKey), [sessionId, run.functionKey])
   useEffect(() => onSteps(trace !== null), [onSteps, trace])
   useEffect(() => {
     if (!trace || !visible) return
@@ -69,8 +72,10 @@ function FakeRunView({ run, visible, searching, panel, onSteps }: FakeRunViewPro
     {run.stale && <p role="status" className="fake-run-strip fake-run-warning">Code changed since this run</p>}
     {!canSend && <p className="fake-run-strip">Fake Run needs a working AI provider: it reads the code and simulates it. <button type="button" className="cs-card-action" onClick={() => openSettingsSection('ai')}>Open AI settings</button></p>}
     {result
-      ? <FakeRunResult run={result} keepFocus={keepFocus} onEdit={() => setEdited(result.trace)} />
-      : <FakeRunInputs run={run} canSend={canSend} destination={aiDestination(ai, 'the code and the inputs')} keepFocus={keepFocus} onBack={run.phase === 'done' ? () => setEdited(null) : undefined} />}
+      ? <FakeRunResult run={result} keepFocus={keepFocus} say={setMessage} onEdit={() => setEdited(result.trace)} />
+      : <FakeRunInputs run={run} canSend={canSend} destination={aiDestination(ai, 'the code and the inputs')} keepFocus={keepFocus} say={setMessage} onBack={run.phase === 'done' ? () => setEdited(null) : undefined} />}
+    {/* Sempre presente, e qui: caricare un caso dal risultato cambia la vista, ma il messaggio resta. */}
+    <p role="status" className="fake-run-message">{message}</p>
   </>
 }
 
@@ -104,7 +109,10 @@ export function CodeStudioFakeRunPanel({ sessionId, visible }: { sessionId: stri
   if (isRemoteSessionId(sessionId)) return <Notice><p>{REMOTE_NO_AI}</p></Notice>
   const problem = lookup && !lookup.searching ? lookup.problem : null
   return <div ref={root} className="fake-run" role="group" aria-label="Fake Run" tabIndex={-1} onKeyDown={onKeyDown}>
-    {problem && run && <p role="alert" className="fake-run-strip fake-run-warning">{problem}</p>}
+    {problem && run && <div className="fake-run-strip fake-run-warning">
+      <span role="alert">{problem}</span>
+      <button type="button" className="cs-card-icon-button" aria-label="Dismiss" title="Dismiss" onClick={() => { root.current?.focus(); clearFakeRunLookup(sessionId) }}><X size={13} /></button>
+    </div>}
     {run
       ? <FakeRunView key={run.functionKey} run={run} visible={visible} searching={searching} panel={panel} onSteps={setStepping} />
       : <Notice>

@@ -29,7 +29,7 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useFakeRunStore } from '@/stores/codeStudioFakeRun'
 import { registerCodeStudioEditor } from './codeStudioEditorRegistry'
 import { editorModelUri } from './codeStudioModelUri'
-import { NO_FUNCTION, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, useFakeRunLookup } from './fakeRunEditor'
+import { NO_FUNCTION, clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, showFakeRun, useFakeRunLookup } from './fakeRunEditor'
 
 const ADD = 'func Add() {\n\treturn\n}'
 const document = (path: string, buffer = ADD) => ({ document: { id: path, sessionId: 's', uri: `file:///shop/${path}`, relativePath: path, language: 'go' }, buffer })
@@ -153,6 +153,22 @@ describe('openFakeRunAtCaret', () => {
     await openFakeRunAtCaret('s')
     expect(problem()).toMatchObject({ problem: expect.stringContaining('language server') })
     expect(useFakeRunStore.getState().runs.s).toBe(before)
+  }))
+
+  it('showFakeRun opens the known function, takes the focus and the old problem away', () => {
+    useFakeRunLookup.setState({ lookups: { s: { searching: false, problem: NO_FUNCTION } } })
+    showFakeRun(document('add.go') as never, { name: 'Add', scope: 'Add#0', kind: 'function', line: 1, column: 6, startLine: 1, endLine: 3, body: ADD })
+    expect(useFakeRunStore.getState().runs.s).toMatchObject({ relativePath: 'add.go', target: { name: 'Add' } })
+    expect(mocks.toolWindow).toHaveBeenCalledWith('fakerun')
+    expect(useFakeRunLookup.getState()).toMatchObject({ lookups: { s: undefined }, focus: 's' })
+  })
+
+  it('a cleared lookup never replaces the function shown', () => withEditor(async () => {
+    const before = useFakeRunStore.getState().runs.s
+    mocks.symbols.mockImplementation(async () => { clearFakeRunLookup('s'); return { symbols } })
+    await openFakeRunAtCaret('s')
+    expect(useFakeRunStore.getState().runs.s).toBe(before)
+    expect(problem()).toBeUndefined()
   }))
 
   it('without an editor asks to choose a function', async () => {

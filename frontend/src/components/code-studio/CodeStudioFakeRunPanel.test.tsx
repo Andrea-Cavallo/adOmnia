@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn(), simulate: vi.fn(), policy: vi.fn(), openWithDraft: vi.fn(), settings: vi.fn(),
-  highlight: vi.fn(), unhighlight: vi.fn(), stepFile: vi.fn(), atCaret: vi.fn(),
+  highlight: vi.fn(), unhighlight: vi.fn(), stepFile: vi.fn(), atCaret: vi.fn(), clearLookup: vi.fn(),
 }))
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
 vi.mock('./fakeRunEngine', () => ({ prepareFakeRun: mocks.prepare, simulateFakeRun: mocks.simulate }))
 vi.mock('./fakeRunEditor', async () => {
   const { create } = await import('zustand')
-  return { useFakeRunLookup: create(() => ({ lookups: {}, focus: null })), openFakeRunAtCaret: mocks.atCaret, openFakeRunStepFile: mocks.stepFile, highlightFakeRunStep: mocks.highlight }
+  return { useFakeRunLookup: create(() => ({ lookups: {}, focus: null })), openFakeRunAtCaret: mocks.atCaret, clearFakeRunLookup: mocks.clearLookup, openFakeRunStepFile: mocks.stepFile, highlightFakeRunStep: mocks.highlight }
 })
 vi.mock('./aiPolicyGate', async (original) => ({ ...await original<typeof import('./aiPolicyGate')>(), blockedByPolicy: mocks.policy }))
 vi.mock('./codeStudioAIActionsRunner', () => ({ targetAssistant: () => 'claude' }))
@@ -25,7 +25,7 @@ vi.mock('@/stores/codeStudio', async () => {
   return { useCodeStudioStore: create(() => ({ sessions: [], documents: [] })) }
 })
 
-import { FAKE_RUN_CASES_KEY, readCases } from '@/lib/code-studio/fakeRunCases'
+import { FAKE_RUN_CASES_KEY, readCases, saveCase } from '@/lib/code-studio/fakeRunCases'
 import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -75,7 +75,7 @@ describe('CodeStudioFakeRunPanel', () => {
     mocks.highlight.mockReturnValue(mocks.unhighlight)
     mocks.policy.mockResolvedValue(null)
     setAI({ enabled: true, provider: 'openai', model: 'm', connectionVerifiedAt: 1, connectionProvider: 'openai', connectionModel: 'm' })
-    useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], documents: [] } as never)
+    useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], activeSessionId: 's', documents: [] } as never)
     useFakeRunLookup.setState({ lookups: {}, focus: null })
     useFakeRunStore.setState({ runs: {} })
     openFakeRun('s', 'd', 'pricing.go', 'go', target)
@@ -106,6 +106,50 @@ describe('CodeStudioFakeRunPanel', () => {
     await render()
     expect(host.querySelector('[role=alert]')!.textContent).toBe('No function here.')
     expect(host.textContent).toContain('Quote')
+    await click('Dismiss')
+    expect(mocks.clearLookup).toHaveBeenCalledWith('s')
+  })
+
+  it.each(['Prepare', 'Run'])('%s takes the old lookup problem away', async (label) => {
+    mocks.prepare.mockReturnValue(new Promise(() => {}))
+    mocks.simulate.mockReturnValue(new Promise(() => {}))
+    await render()
+    await click(label)
+    expect(mocks.clearLookup).toHaveBeenCalledWith('s')
+  })
+
+  it('asks to prepare again when the description is newer than the inputs', async () => {
+    mocks.prepare.mockImplementation(async () => ({ target, inputs: [{ name: 'o', type: 'Order', value: 'a' }, { name: 'token', type: 'string', value: 'b' }], http: null, secrets: [] }))
+    await render()
+    const description = () => host.querySelector<HTMLTextAreaElement>('.fake-run-description')!
+    await type(description(), 'Ada orders')
+    expect(host.textContent).not.toContain('description changed')
+    await click('Prepare')
+    await vi.waitFor(() => expect(primaries()).toEqual(['Run']))
+    await type(field('o'), 'mine')
+    expect(primaries()).toEqual(['Run'])
+    await type(description(), 'Bob orders')
+    expect(primaries()).toEqual(['Prepare'])
+    expect(button('Run')!.disabled).toBe(false)
+    expect(host.textContent).toContain('The description changed: prepare the input again, or run with these values')
+    await type(description(), ' ')
+    expect(primaries()).toEqual(['Run'])
+  })
+
+  it('does not run typed values by default when the description was never used', async () => {
+    await render()
+    await type(field('o'), 'Order{}')
+    expect(primaries()).toEqual(['Run'])
+    await type(host.querySelector('.fake-run-description')!, 'Ada orders')
+    expect(primaries()).toEqual(['Prepare'])
+    expect(host.textContent).toContain('do not come from the description')
+  })
+
+  it('has no description for a function without inputs', async () => {
+    openFakeRun('s', 'd', 'now.go', 'go', { ...target, name: 'Now', scope: 'Now#0', body: 'func Now() {}' })
+    await render()
+    expect(host.querySelector('.fake-run-description')).toBeNull()
+    expect(primaries()).toEqual(['Run'])
   })
 
   it('does not exist in a remote folder, and says why', async () => {
@@ -242,14 +286,18 @@ describe('CodeStudioFakeRunPanel', () => {
 
   it('prepares a question without secrets and sends nothing', async () => {
     useFakeRunStore.setState({ runs: { s: { ...state(), inputs: [{ name: 'note', type: 'string', value: '"call hunter2-abc"' }], secrets: ['hunter2-abc'] } as never } })
-    await showDone({}, { step: 2 })
+    await showDone({ steps: [trace.steps[0], trace.steps[1], { ...trace.steps[2], note: 'Uses password: swordfish here' }] }, { step: 2 })
+    button('Ask why')!.focus()
     await click('Ask why')
     await vi.waitFor(() => expect(mocks.openWithDraft).toHaveBeenCalled())
+    // Il pulsante resta a fuoco mentre prepara la domanda.
+    expect(window.document.activeElement).toBe(button('Ask why'))
     const [assistant, draft] = mocks.openWithDraft.mock.calls[0]
     expect(assistant).toBe('claude')
     expect(draft).toContain('step 3 of 3')
     expect(draft).toContain('33| \treturn o.Total + tax, nil')
     expect(draft).not.toContain('hunter2')
+    expect(draft).not.toContain('swordfish')
     // Le ipotesi possono nominare funzioni escluse.
     expect(draft).not.toContain('Country')
     expect(mocks.policy.mock.calls.map(([, path]) => path)).toEqual(['pricing.go'])
@@ -261,6 +309,70 @@ describe('CodeStudioFakeRunPanel', () => {
     await click('Ask why')
     await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('tax/vat.go is excluded'))
     expect(mocks.openWithDraft).not.toHaveBeenCalled()
+  })
+
+  it('keeps the question and the focus right while the policy is read', async () => {
+    let allow = (_reason: null) => {}
+    mocks.policy.mockReturnValue(new Promise((resolve) => { allow = resolve }))
+    await showDone()
+    button('Ask why')!.focus()
+    await click('Ask why')
+    expect(button('Ask why')!.disabled).toBe(false)
+    expect(button('Ask why')!.getAttribute('aria-disabled')).toBe('true')
+    await click('Ask why')
+    expect(mocks.policy).toHaveBeenCalledTimes(1)
+    // Intanto si è passati a un altro progetto: la chat che si vede è la sua.
+    useCodeStudioStore.setState({ activeSessionId: 'other' })
+    await act(async () => allow(null))
+    expect(mocks.openWithDraft).not.toHaveBeenCalled()
+  })
+
+  const choose = (label: string) => act(async () => [...window.document.querySelectorAll<HTMLElement>('[role=menuitem]')].find((item) => item.querySelector('.truncate')?.textContent === label)!.click())
+
+  it('a loaded case brings its description with its inputs', async () => {
+    saveCase(state().functionKey, { id: '1', name: 'Member', description: 'Ada orders', inputs: [{ name: 'o', type: 'Order', value: 'x' }, { name: 'token', type: 'string', value: 'y' }], http: null })
+    await render()
+    await click('Saved cases (1)')
+    await choose('Member')
+    expect(primaries()).toEqual(['Run'])
+    await type(field('o'), 'z')
+    expect(primaries()).toEqual(['Run'])
+    await type(host.querySelector('.fake-run-description')!, 'Bob orders')
+    expect(primaries()).toEqual(['Prepare'])
+    // Con input nuovi il caso non conta più, nemmeno se si torna alla sua descrizione.
+    mocks.prepare.mockResolvedValue({ target, inputs: [{ name: 'o', type: 'Order', value: 'bob' }, { name: 'token', type: 'string', value: 'b' }], http: null, secrets: [] })
+    await click('Prepare')
+    await vi.waitFor(() => expect(primaries()).toEqual(['Run']))
+    await type(host.querySelector('.fake-run-description')!, 'Ada orders')
+    expect(primaries()).toEqual(['Prepare'])
+  })
+
+  it('says how many values of a case no longer match, also from the result', async () => {
+    saveCase(state().functionKey, { id: '1', name: 'Old', description: '', inputs: [{ name: 'o', type: 'Order', value: 'x' }, { name: 'token', type: 'int', value: '1' }, { name: 'gone', type: 'int', value: '2' }, { name: 'empty', type: 'int', value: '' }], http: null })
+    await showDone()
+    await click('Saved cases (1)')
+    await choose('Old')
+    expect(field('o').value).toBe('x')
+    expect(host.textContent).toContain('Loaded "Old". 2 values no longer match the parameters.')
+  })
+
+  it('says when a replaced case could not be saved', async () => {
+    saveCase(state().functionKey, { id: '1', name: 'Member', description: '', inputs: [], http: null })
+    await render()
+    await click('Save case')
+    await type(host.querySelector('[aria-label="Case name"]')!, 'Member')
+    const stored = localStorage.getItem(FAKE_RUN_CASES_KEY)
+    vi.stubGlobal('localStorage', { getItem: () => stored, setItem: () => { throw new Error('full') }, removeItem: () => {} })
+    await act(async () => host.querySelector('form')!.requestSubmit())
+    expect(host.textContent).toContain('Not saved')
+    expect(host.querySelector('form')).not.toBeNull()
+  })
+
+  it('warns about a secret inside the description too', async () => {
+    await render()
+    await type(host.querySelector('.fake-run-description')!, 'Ada logs in with password: swordfish then pays')
+    await click('Save case')
+    expect(host.querySelector('[role=note]')).not.toBeNull()
   })
 
   it('saves a case, warns first when a value looks like a secret, loads and deletes it', async () => {
