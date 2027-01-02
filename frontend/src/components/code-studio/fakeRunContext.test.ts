@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ excluded: vi.fn(), prepare: vi.fn(), expand: vi.fn(), preview: vi.fn(), flush: vi.fn(), store: { sessions: [] as unknown[], documents: [] as unknown[] } }))
+const mocks = vi.hoisted(() => ({ excluded: vi.fn(), prepare: vi.fn(), expand: vi.fn(), preview: vi.fn(), flush: vi.fn(), used: vi.fn(), store: { sessions: [] as unknown[], documents: [] as unknown[] } }))
 vi.mock('@/lib/code-studio-api', () => ({ listGoIDEAIExcludedPaths: mocks.excluded }))
-vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview }))
+vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview, requestUsedDefinitions: mocks.used }))
 vi.mock('./codeStudioLspSync', () => ({ flushCodeStudioDocument: mocks.flush }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: { getState: () => mocks.store } }))
 
 import { queueBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
+import { STANDARD_LIBRARY } from '@/lib/code-studio/fakeRunParse'
+import { TYPES_UNKNOWN } from './fakeRunDeclarations'
 import { CALLS_UNKNOWN, CONTEXT_TIMEOUT_MS, EXCLUDED_FUNCTION, collectFakeRunContext } from './fakeRunContext'
 
 interface Fn { path: string; line?: number; code?: string; calls?: string[]; truncated?: boolean }
@@ -30,6 +32,7 @@ beforeEach(() => {
   mocks.store.sessions = [{ id: 's', project: { realPath: '/shop' } }]
   mocks.store.documents = []
   mocks.excluded.mockImplementation(async (_session: string, paths: string[]) => paths.filter((path) => path.startsWith('secret/')))
+  mocks.used.mockResolvedValue([])
   mocks.prepare.mockImplementation(async () => [item('Main')])
   mocks.expand.mockImplementation(async (_session: string, _direction: string, token: string) => (project[token].calls ?? []).map((name) => item(name)))
   mocks.preview.mockImplementation(async (_session: string, token: string) => ({ found: true, code: project[token].code ?? code(token), startLine: project[token].line ?? 1, truncated: project[token].truncated ?? false }))
@@ -44,6 +47,7 @@ describe('collectFakeRunContext', () => {
     expect(context).toEqual({
       language: 'go', target: { path: 'main.go', name: 'Main', startLine: 1, code: code('Main') },
       called: [{ path: 'pricing.go', name: 'Quote', startLine: 4, code: code('Quote') }, { path: 'tax/vat.go', name: 'VAT', startLine: 1, code: code('VAT') }],
+      declared: [],
       unread: ['Deep'],
     })
     expect(mocks.expand).toHaveBeenCalledWith('s', 'outgoing', 'Quote')
@@ -70,6 +74,36 @@ describe('collectFakeRunContext', () => {
     const context = await collectFakeRunContext(input)
     expect(context).toMatchObject({ called: [], unread: ['Sprintf', 'Long'] })
     expect(JSON.stringify(context)).not.toContain('/home/me')
+  })
+
+  it.each([['/usr/local/go/src/fmt/print.go'], ['/home/me/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.5.linux-amd64/src/fmt/print.go'], ['C:\\Program Files\\Go\\src\\net\\http\\server.go']])('says once that the standard library is not read: %s', async (path) => {
+    Object.assign(project, { Main: { path: 'main.go', calls: ['Sprintf', 'Errorf', 'Query'] }, Sprintf: { path: '/x' }, Errorf: { path: '/x', line: 9 }, Query: { path: '/home/me/go/pkg/mod/github.com/lib/pq@v1.0.0/src/pq/conn.go', line: 2 } })
+    mocks.expand.mockResolvedValueOnce(['Sprintf', 'Errorf', 'Query'].map((name) => (name === 'Query' ? item(name) : { ...item(name), location: { ...item(name).location, path } })))
+    const context = await collectFakeRunContext(input)
+    expect(context.unread).toEqual([STANDARD_LIBRARY, 'Query'])
+  })
+
+  it('reads the declarations after the calls, and says what it did not read in another language', async () => {
+    const order = { found: true, truncated: false, code: 'type Order struct {\n}', startLine: 9, location: { path: '/shop/pricing.go', range: { startLine: 9, startColumn: 6 } } }
+    mocks.used.mockImplementation(async (_session: string, path: string) => (path === 'pricing.go' ? [order] : []))
+    project.Quote.code = 'func Quote(o Order) {\n}'
+    expect((await collectFakeRunContext(input)).declared).toEqual([{ path: 'pricing.go', name: 'Order', startLine: 9, code: order.code }])
+    mocks.used.mockClear()
+    const other = await collectFakeRunContext({ ...input, language: 'python' })
+    expect(other).toMatchObject({ declared: [], unread: [TYPES_UNKNOWN] })
+    expect(mocks.used).not.toHaveBeenCalled()
+  })
+
+  it('keeps the calls when only the declarations are late', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.used.mockReturnValue(new Promise(() => {}))
+      const running = collectFakeRunContext(input)
+      await vi.advanceTimersByTimeAsync(CONTEXT_TIMEOUT_MS)
+      const context = await running
+      expect(names(context)).toEqual(['Quote'])
+      expect(context.unread).toEqual([TYPES_UNKNOWN])
+    } finally { vi.useRealTimers() }
   })
 
   it('does not name a function when its file cannot be checked', async () => {
@@ -137,7 +171,7 @@ describe('collectFakeRunContext', () => {
       mocks.expand.mockReturnValue(new Promise(() => {}))
       const running = collectFakeRunContext(input)
       await vi.advanceTimersByTimeAsync(CONTEXT_TIMEOUT_MS)
-      expect(await running).toMatchObject({ called: [], unread: [CALLS_UNKNOWN] })
+      expect(await running).toMatchObject({ called: [], unread: [CALLS_UNKNOWN, TYPES_UNKNOWN] })
     } finally { vi.useRealTimers() }
   })
 

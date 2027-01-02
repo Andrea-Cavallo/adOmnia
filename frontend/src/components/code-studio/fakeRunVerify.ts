@@ -2,11 +2,11 @@
 import { create } from 'zustand'
 import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { previewGoIDEVerification, runGoIDEVerification, stopGoIDEVerification, type GoIDEVerifyPreview, type GoIDEVerifyRequest } from '@/lib/code-studio-debug-api'
-import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import type { GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { fakeRunTargetLocation, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
+import { flushTyping } from '@/stores/codeStudioFreshDocuments'
 import type { Verdict } from './FakeRunVerdict'
 import type { HttpPlan } from './fakeRunHttpVerify'
 import { readable, verdictOf } from './fakeRunVerifyOutcome'
@@ -48,17 +48,12 @@ const set = (sessionId: string, next: FakeRunVerification | undefined): void =>
 export { current as currentVerification, set as setVerification }
 
 /** I file che contano sono quelli del linguaggio della funzione; solo un handler HTTP può non essere Go. */
-const sourceExtension = (sessionId: string): string => /\.[^./]+$/.exec(useFakeRunStore.getState().runs[sessionId]?.relativePath ?? '')?.[0] ?? '.go'
+export const sourceExtension = (sessionId: string): string => /\.[^./]+$/.exec(useFakeRunStore.getState().runs[sessionId]?.relativePath ?? '')?.[0] ?? '.go'
 
 /** I file sorgente del progetto aperti nell'editor. */
 export function sourceDocuments(documents: GoIDEEditorDocument[], sessionId: string): GoIDEEditorDocument[] {
   const extension = sourceExtension(sessionId)
   return documents.filter(({ document }) => document.sessionId === sessionId && !document.external && document.relativePath.endsWith(extension))
-}
-
-/** Porta nello store ciò che si sta ancora scrivendo. */
-export function flushTyping(sessionId: string): void {
-  for (const { document } of sourceDocuments(useCodeStudioStore.getState().documents, sessionId)) flushBufferSync(document.id)
 }
 
 /** Una funzione di libreria: il suo percorso è assoluto e il backend verifica solo il progetto. */

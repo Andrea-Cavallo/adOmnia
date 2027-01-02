@@ -6,6 +6,7 @@ const context: FakeRunContext = {
   language: 'go',
   target: { path: 'a.go', name: 'Quote', startLine: 10, code: 'l10\nl11\nl12\n' },
   called: [{ path: 'b.go', name: 'VAT', startLine: 5, code: 'l5\r\nl6' }, { path: 'a.go', name: 'helper', startLine: 30, code: 'l30' }],
+  declared: [],
   unread: ['db.Query'],
 }
 

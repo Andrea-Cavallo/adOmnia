@@ -16,7 +16,8 @@ export interface FakeRunStep {
 
 export interface FakeRunTrace { steps: FakeRunStep[]; returns: string[]; panic: string | null; assumptions: string[] }
 
-export interface FakeRunContext { language: string; target: FakeRunSource; called: FakeRunSource[]; unread: string[] }
+/** declared: i tipi, le costanti e le variabili di package usati dalle funzioni. unread: ciò che usano e che non si è letto. */
+export interface FakeRunContext { language: string; target: FakeRunSource; called: FakeRunSource[]; declared: FakeRunSource[]; unread: string[] }
 
 export interface HttpInput { method: string; path: string; headers: Record<string, string>; body: string }
 

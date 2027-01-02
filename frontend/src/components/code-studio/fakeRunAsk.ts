@@ -14,7 +14,7 @@ type DoneRun = Extract<FakeRunState, { phase: 'done' }>
 
 /** Il codice con i numeri di riga, oscurato prima: dopo il numero un segreto a inizio riga non si riconosce. */
 function numberedCode(source: FakeRunSource, language: string, redact: FakeRunRedact): string {
-  const { code } = redactContext(redact, { language, target: source, called: [], unread: [] }).target
+  const { code } = redactContext(redact, { language, target: source, called: [], declared: [], unread: [] }).target
   return fenced(codeLines(code).map((line, index) => `${source.startLine + index}| ${line}`).join('\n'), language)
 }
 

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), prepare:
 vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: mocks.complete }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: mocks.configure }))
 vi.mock('@/lib/code-studio-api', () => ({ listGoIDEAIExcludedPaths: mocks.excluded, getGoIDEAIPolicy: async () => 'allowed', isLocalAIProvider: () => false }))
-vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview, requestDocumentSymbols: mocks.symbols }))
+vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview, requestUsedDefinitions: async () => [], requestDocumentSymbols: mocks.symbols }))
 vi.mock('@/components/code-studio/codeStudioLspSync', () => ({ flushCodeStudioDocument: async () => 1 }))
 vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ settings: { ai: mocks.ai } }) } }))
 vi.mock('./codeStudio', async () => {
@@ -15,6 +15,7 @@ vi.mock('./codeStudio', async () => {
 
 import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { useCodeStudioStore } from './codeStudio'
+import { logDiskChanges } from './codeStudioDiskLog'
 import { cancel, fakeRunStepLine, fakeRunTargetLocation, goToStep, openFakeRun, prepareInputs, reset, run, setDescription, setHttp, setInputs, useFakeRunStore } from './codeStudioFakeRun'
 
 const BODY = 'func Add(a, b int) int {\n\treturn a + b\n}'
@@ -296,5 +297,43 @@ describe('edited code', () => {
     expect(fakeRunStepLine(state(), 'other.go', 2)).toBeNull()
     setFiles({ 'add.go': 'package x' })
     expect(fakeRunTargetLocation(state())).toBeNull()
+  })
+
+  const disk = (path: string, kind: 1 | 2 | 3 = 2, sessionId = 's') => logDiskChanges(sessionId, { changes: [{ path: `/shop/${path}`, relativePath: path, kind }], overflow: false, limited: false })
+
+  it('marks the result when a closed file it read changes on the disk', async () => {
+    setFiles({ 'add.go': BODY })
+    disk('other.go')
+    disk('sum.go', 2, 'z')
+    disk('add.go')
+    expect(state().stale).toBe(false)
+    disk('sum.go')
+    expect(state()).toMatchObject({ stale: true, changed: [false, true] })
+    // Aperto, conta il suo testo: è quello letto.
+    setFiles({ 'add.go': BODY, 'sum.go': CALLED })
+    expect(state().stale).toBe(false)
+    setFiles({ 'add.go': BODY })
+    expect(state().stale).toBe(false)
+    logDiskChanges('s', { changes: [], overflow: true, limited: false })
+    expect(state().stale).toBe(true)
+  })
+
+  it('marks an answer about a closed file that changed on the disk while it was coming', async () => {
+    setFiles({ 'add.go': BODY })
+    const answer = pendingAnswer()
+    mocks.complete.mockClear()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const running = run('s')
+      await sending()
+      vi.setSystemTime(Date.now() + 1000)
+      disk('sum.go')
+      answer(trace())
+      await running
+      expect(state()).toMatchObject({ phase: 'done', stale: true })
+      vi.setSystemTime(Date.now() + 1000)
+      await run('s')
+      expect(state().stale).toBe(false)
+    } finally { vi.useRealTimers() }
   })
 })

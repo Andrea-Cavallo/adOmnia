@@ -7,7 +7,7 @@ import { FakeRunCases } from './FakeRunCases'
 import { clearFakeRunLookup } from './fakeRunEditor'
 import { pathProblem } from './fakeRunHttpRequest'
 import { prepareFromDescription, useLoadedCase } from './fakeRunLoadedCase'
-import { FakeRunMode, FakeRunRequestFields } from './FakeRunRequestFields'
+import { FakeRunMode, FakeRunRequestFields, rowsOf } from './FakeRunRequestFields'
 
 interface FakeRunInputsProps {
   run: FakeRunState
@@ -24,8 +24,6 @@ interface FakeRunInputsProps {
   /** Torna al risultato che c'è ancora. */
   onBack?: () => void
 }
-
-const rowsOf = (text: string) => Math.min(8, text.split('\n').length)
 
 function InputField({ input, disabled, onChange }: { input: FakeRunInput; disabled: boolean; onChange: (value: string) => void }) {
   const id = useId()

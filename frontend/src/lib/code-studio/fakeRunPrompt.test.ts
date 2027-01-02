@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { buildInputsPrompt, buildTracePrompt } from './fakeRunPrompt'
+import { STANDARD_LIBRARY } from './fakeRunParse'
 import type { FakeRunContext } from './fakeRunTypes'
 
 const context: FakeRunContext = {
   language: 'go',
   target: { path: 'shop/pricing.go', name: 'Quote', startLine: 36, code: 'func Quote(o Order) (float64, error) {\n\treturn VAT(o.Total)\n}\n' },
   called: [{ path: 'shop/vat.go', name: 'VAT', startLine: 9, code: 'func VAT(t float64) (float64, error) {\r\n\treturn t * 1.22, nil\r\n}' }],
+  declared: [],
   unread: ['strings.ToUpper', 'db.Query'],
 }
+
+describe('what is not sent', () => {
+  it('the standard library is known to the AI: only the rest is named', () => {
+    const { user } = buildInputsPrompt({ ...context, unread: [STANDARD_LIBRARY, 'db.Query'] }, '', false)
+    expect(user).toContain('Used but not sent to you (their code is unknown): db.Query')
+    expect(user).not.toContain(STANDARD_LIBRARY)
+    expect(buildInputsPrompt({ ...context, unread: [STANDARD_LIBRARY] }, '', false).user).not.toContain('not sent to you')
+  })
+})
 
 describe('buildInputsPrompt', () => {
   it('sends numbered code, the description and the unread names', () => {

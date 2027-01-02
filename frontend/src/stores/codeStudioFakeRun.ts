@@ -1,12 +1,13 @@
 /** Fake Run: una simulazione per sessione. Gli stati impossibili non si possono scrivere. */
 import { create } from 'zustand'
-import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
 import { functionKey, type ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { FREE_INPUT, keepValues, sameSignature, signatureInputs } from '@/lib/code-studio/fakeRunSignature'
 import { currentLine, locateCode, relocateTarget } from '@/lib/code-studio/fakeRunSource'
 import type { FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from '@/lib/code-studio/fakeRunTypes'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useCodeStudioStore } from './codeStudio'
+import { changedOnDiskAt, useDiskLog } from './codeStudioDiskLog'
+import { flushTyping } from './codeStudioFreshDocuments'
 
 interface FakeRunSetup {
   sessionId: string
@@ -60,17 +61,12 @@ function stop(state: FakeRunState | undefined): void {
 const openBuffer = (sessionId: string, relativePath: string): string | undefined =>
   useCodeStudioStore.getState().documents.find(({ document }) => document.sessionId === sessionId && document.relativePath === relativePath)?.buffer
 
-/** Per ogni codice letto, se è cambiato. Di un file chiuso resta ciò che si sapeva. */
-function changedSources(sessionId: string, sources: FakeRunSource[], before: readonly boolean[] = []): boolean[] {
+/** Per ogni codice letto, se è cambiato. Di un file chiuso resta ciò che si sapeva, o ciò che dice il disco. */
+function changedSources(sessionId: string, sources: FakeRunSource[], before: readonly boolean[] = [], onDisk: (path: string) => boolean = () => false): boolean[] {
   return sources.map(({ path, code, startLine }, index) => {
     const buffer = openBuffer(sessionId, path)
-    return buffer === undefined ? before[index] ?? false : locateCode(buffer, code, startLine) === null
+    return buffer === undefined ? (before[index] ?? false) || onDisk(path) : locateCode(buffer, code, startLine) === null
   })
-}
-
-/** Porta nello store ciò che si sta ancora scrivendo. */
-function flushTyping(sessionId: string): void {
-  for (const { document } of useCodeStudioStore.getState().documents) if (document.sessionId === sessionId) flushBufferSync(document.id)
 }
 
 /** La stessa funzione con un altro testo: restano la descrizione e i valori ancora validi. */
@@ -168,11 +164,12 @@ export function prepareInputs(sessionId: string): Promise<void> {
 /** Chiede all'AI la simulazione. Solo da un click. */
 export function run(sessionId: string): Promise<void> {
   return request(sessionId, 'run', async (engine, setup) => {
+    const asked = Date.now()
     const { target, result } = await engine.simulateFakeRun(setup)
     if (!result) return (now) => ({ ...retarget(now, target), ...NO_RESULT, phase: 'error', failed: 'run', error: 'The parameters changed. Check the inputs, then run again.' })
     return (now) => {
       flushTyping(sessionId)
-      const changed = changedSources(sessionId, result.sources)
+      const changed = changedSources(sessionId, result.sources, [], (path) => changedOnDiskAt(sessionId, path) > asked)
       return { ...retarget(now, target), phase: 'done', ...result, step: 0, error: null, stale: changed.includes(true), changed }
     }
   })
@@ -222,10 +219,10 @@ function dropClosedSessions(open: ReadonlySet<string>): void {
   useFakeRunStore.setState({ runs: Object.fromEntries(runs.filter(([id]) => open.has(id))) })
 }
 
-function refreshStale(): void {
+function refreshStale(onDisk?: (sessionId: string, path: string) => boolean): void {
   for (const state of Object.values(useFakeRunStore.getState().runs)) {
     if (state.phase !== 'done') continue
-    const changed = changedSources(state.sessionId, state.sources, state.changed)
+    const changed = changedSources(state.sessionId, state.sources, state.changed, (path) => onDisk?.(state.sessionId, path) ?? false)
     if (changed.some((value, index) => value !== (state.changed?.[index] ?? false))) put({ ...state, stale: changed.includes(true), changed })
   }
 }
@@ -234,3 +231,4 @@ useCodeStudioStore.subscribe((state, previous) => {
   if (state.sessions !== previous.sessions) dropClosedSessions(new Set(state.sessions.map(({ id }) => id)))
   if (state.documents !== previous.documents) refreshStale()
 })
+useDiskLog.subscribe((now, previous) => refreshStale((id, path) => now[id] !== previous[id] && changedOnDiskAt(id, path, now[id]) > changedOnDiskAt(id, path, previous[id])))

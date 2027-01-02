@@ -15,7 +15,7 @@ func TestAllowlistAndNilSlices(t *testing.T) {
 	service := codestudio.NewService(&MemoryStore{}, nil)
 	defer service.Shutdown()
 	dispatcher := NewDispatcher(service)
-	for _, method := range []string{"ConfigureToolchainStorage", "PreviewVerification", "RunVerification", "StopVerification"} {
+	for _, method := range []string{"ConfigureToolchainStorage", "PreviewVerification", "RunVerification", "StopVerification", "UsedDefinitions"} {
 		_, err := dispatcher.Invoke(t.Context(), method, jsontext.Value(`{"args":[]}`))
 		var failure *protocol.Failure
 		if !errors.As(err, &failure) || failure.Code != "unsupported" {

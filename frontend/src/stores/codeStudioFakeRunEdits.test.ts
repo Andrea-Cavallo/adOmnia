@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), prepare:
 vi.mock('../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: mocks.complete }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: mocks.configure }))
 vi.mock('@/lib/code-studio-api', () => ({ listGoIDEAIExcludedPaths: mocks.excluded, getGoIDEAIPolicy: async () => 'allowed', isLocalAIProvider: () => false }))
-vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview, requestDocumentSymbols: mocks.symbols }))
+vi.mock('@/lib/code-studio-lsp-api', () => ({ requestPrepareHierarchy: mocks.prepare, requestExpandHierarchy: mocks.expand, requestHierarchyPreview: mocks.preview, requestUsedDefinitions: async () => [], requestDocumentSymbols: mocks.symbols }))
 vi.mock('@/components/code-studio/codeStudioLspSync', () => ({ flushCodeStudioDocument: async () => 1 }))
 vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ settings: { ai: mocks.ai } }) } }))
 vi.mock('./codeStudio', async () => {

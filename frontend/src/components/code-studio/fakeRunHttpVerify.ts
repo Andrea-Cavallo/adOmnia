@@ -11,6 +11,7 @@ import type { ResponseData } from '@/lib/types'
 import { useFakeRunStore } from '@/stores/codeStudioFakeRun'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { endDebuggerBehind, startDebuggerBehind } from '@/stores/codeStudioDebugBehind'
+import { flushTyping } from '@/stores/codeStudioFreshDocuments'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useDevSessionStore } from '@/stores/devSession'
 import { baseUrlFor } from '@/stores/devSessionModel'
@@ -21,7 +22,7 @@ import { asConfirmed, requestFor, resolvedRequest, sendProblem, urlOnService, ty
 import { checkCode, checkLocal, checkSaved, checkStarted, serviceOf } from './fakeRunHttpTarget'
 import { otherHandler } from './fakeRunPrograms'
 import { chosenRoute, currentRoutes, routeLabel, routeServing } from './fakeRunRoutes'
-import { currentVerification, flushTyping, isOutsideProject, messageOf, setVerification, stopVerification, useFakeRunVerifyStore, watchDisk, type DoneRun, type FakeRunVerification } from './fakeRunVerify'
+import { currentVerification, isOutsideProject, messageOf, setVerification, stopVerification, useFakeRunVerifyStore, watchDisk, type DoneRun, type FakeRunVerification } from './fakeRunVerify'
 
 /** Ciò che si conferma: la richiesta che parte, con le variabili già risolte. */
 export interface HttpPlan extends ResolvedRequest {

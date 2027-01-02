@@ -3652,11 +3652,21 @@ export function UseGlobalToolchain(sessionID: string): $CancellablePromise<void>
 }
 
 /**
+ * UsedDefinitions resolves the symbols at the given positions of a project file, open or not. Fake Run reads with it
+ * the types and values a function uses.
+ */
+export function UsedDefinitions(sessionID: string, relativePath: string, positions: codestudio$0.EditorRange[]): $CancellablePromise<codestudio$0.QuickDefinitionResult[]> {
+    return $Call.ByID(181146727, sessionID, relativePath, positions).then(($result: any) => {
+        return $$createType266($result);
+    });
+}
+
+/**
  * VCSBlame restituisce autore e commit di ogni riga del file.
  */
 export function VCSBlame(sessionID: string, relativePath: string): $CancellablePromise<codestudio$0.VCSBlameLine[]> {
     return $Call.ByID(3401291297, sessionID, relativePath).then(($result: any) => {
-        return $$createType267($result);
+        return $$createType268($result);
     });
 }
 
@@ -3665,7 +3675,7 @@ export function VCSBlame(sessionID: string, relativePath: string): $CancellableP
  */
 export function VCSChangedSymbols(sessionID: string): $CancellablePromise<codestudio$0.VCSChangedSymbol[]> {
     return $Call.ByID(2852524783, sessionID).then(($result: any) => {
-        return $$createType269($result);
+        return $$createType270($result);
     });
 }
 
@@ -3681,7 +3691,7 @@ export function VCSCheckout(sessionID: string, branch: string): $CancellableProm
  */
 export function VCSCommitFiles(sessionID: string, message: string, relativePaths: string[]): $CancellablePromise<git$0.CommitResult> {
     return $Call.ByID(2017164414, sessionID, message, relativePaths).then(($result: any) => {
-        return $$createType270($result);
+        return $$createType271($result);
     });
 }
 
@@ -3697,7 +3707,7 @@ export function VCSFileAtRevision(sessionID: string, relativePath: string, revis
  */
 export function VCSFileHistory(sessionID: string, relativePath: string): $CancellablePromise<codestudio$0.VCSCommit[]> {
     return $Call.ByID(4154237980, sessionID, relativePath).then(($result: any) => {
-        return $$createType272($result);
+        return $$createType273($result);
     });
 }
 
@@ -3706,7 +3716,7 @@ export function VCSFileHistory(sessionID: string, relativePath: string): $Cancel
  */
 export function VCSLineHistory(sessionID: string, relativePath: string, start: number, end: number): $CancellablePromise<codestudio$0.VCSCommit[]> {
     return $Call.ByID(3679175152, sessionID, relativePath, start, end).then(($result: any) => {
-        return $$createType272($result);
+        return $$createType273($result);
     });
 }
 
@@ -3715,7 +3725,7 @@ export function VCSLineHistory(sessionID: string, relativePath: string, start: n
  */
 export function VCSPatchLines(sessionID: string, base: string): $CancellablePromise<{ [_ in string]?: git$0.LineRange[] }> {
     return $Call.ByID(447699899, sessionID, base).then(($result: any) => {
-        return $$createType275($result);
+        return $$createType276($result);
     });
 }
 
@@ -3742,7 +3752,7 @@ export function VCSRevert(sessionID: string, relativePaths: string[]): $Cancella
 
 export function VCSSelectRepository(sessionID: string, root: string): $CancellablePromise<codestudio$0.VCSStatus> {
     return $Call.ByID(156071826, sessionID, root).then(($result: any) => {
-        return $$createType276($result);
+        return $$createType277($result);
     });
 }
 
@@ -3758,7 +3768,7 @@ export function VCSStage(sessionID: string, relativePaths: string[], staged: boo
  */
 export function VCSStatus(sessionID: string): $CancellablePromise<codestudio$0.VCSStatus> {
     return $Call.ByID(2262380148, sessionID).then(($result: any) => {
-        return $$createType276($result);
+        return $$createType277($result);
     });
 }
 
@@ -3767,7 +3777,7 @@ export function VCSStatus(sessionID: string): $CancellablePromise<codestudio$0.V
  */
 export function VCSWorkingDiff(sessionID: string, relativePath: string): $CancellablePromise<codestudio$0.VCSWorkingDiff> {
     return $Call.ByID(4260236086, sessionID, relativePath).then(($result: any) => {
-        return $$createType277($result);
+        return $$createType278($result);
     });
 }
 
@@ -3776,7 +3786,7 @@ export function VCSWorkingDiff(sessionID: string, relativePath: string): $Cancel
  */
 export function VulnerabilityScan(sessionID: string, moduleDirectory: string): $CancellablePromise<codestudio$0.VulnReport> {
     return $Call.ByID(416955177, sessionID, moduleDirectory).then(($result: any) => {
-        return $$createType278($result);
+        return $$createType279($result);
     });
 }
 
@@ -3785,7 +3795,7 @@ export function VulnerabilityScan(sessionID: string, moduleDirectory: string): $
  */
 export function WatcherStatus(sessionID: string): $CancellablePromise<codestudio$0.WatcherStatus> {
     return $Call.ByID(999645628, sessionID).then(($result: any) => {
-        return $$createType279($result);
+        return $$createType280($result);
     });
 }
 
@@ -3794,7 +3804,7 @@ export function WatcherStatus(sessionID: string): $CancellablePromise<codestudio
  */
 export function WorkspaceGraph(sessionID: string): $CancellablePromise<graph$0.Graph> {
     return $Call.ByID(1900983137, sessionID).then(($result: any) => {
-        return $$createType280($result);
+        return $$createType281($result);
     });
 }
 
@@ -3803,7 +3813,7 @@ export function WorkspaceGraph(sessionID: string): $CancellablePromise<graph$0.G
  */
 export function WorkspaceGraphSummary(sessionID: string, rebuild: boolean): $CancellablePromise<codestudio$0.GraphSummary> {
     return $Call.ByID(4166878463, sessionID, rebuild).then(($result: any) => {
-        return $$createType281($result);
+        return $$createType282($result);
     });
 }
 
@@ -3812,7 +3822,7 @@ export function WorkspaceGraphSummary(sessionID: string, rebuild: boolean): $Can
  */
 export function WorkspaceModuleGraph(sessionID: string): $CancellablePromise<codestudio$0.WorkspaceModule[]> {
     return $Call.ByID(368877389, sessionID).then(($result: any) => {
-        return $$createType283($result);
+        return $$createType284($result);
     });
 }
 
@@ -3821,7 +3831,7 @@ export function WorkspaceModuleGraph(sessionID: string): $CancellablePromise<cod
  */
 export function WorkspaceSymbols(sessionID: string, query: string): $CancellablePromise<codestudio$0.WorkspaceSymbol[]> {
     return $Call.ByID(3951183568, sessionID, query).then(($result: any) => {
-        return $$createType285($result);
+        return $$createType286($result);
     });
 }
 
@@ -4106,23 +4116,24 @@ const $$createType262 = codestudio$0.SearchStreamInfo.createFrom;
 const $$createType263 = codestudio$0.StartupReport.createFrom;
 const $$createType264 = codestudio$0.ModuleRegistryCheck.createFrom;
 const $$createType265 = golang$0.ToolchainSettings.createFrom;
-const $$createType266 = codestudio$0.VCSBlameLine.createFrom;
-const $$createType267 = $Create.Array($$createType266);
-const $$createType268 = codestudio$0.VCSChangedSymbol.createFrom;
-const $$createType269 = $Create.Array($$createType268);
-const $$createType270 = git$0.CommitResult.createFrom;
-const $$createType271 = codestudio$0.VCSCommit.createFrom;
-const $$createType272 = $Create.Array($$createType271);
-const $$createType273 = git$0.LineRange.createFrom;
-const $$createType274 = $Create.Array($$createType273);
-const $$createType275 = $Create.Map($Create.Any, $$createType274);
-const $$createType276 = codestudio$0.VCSStatus.createFrom;
-const $$createType277 = codestudio$0.VCSWorkingDiff.createFrom;
-const $$createType278 = govuln$0.Report.createFrom;
-const $$createType279 = codestudio$0.WatcherStatus.createFrom;
-const $$createType280 = graph$0.Graph.createFrom;
-const $$createType281 = codestudio$0.GraphSummary.createFrom;
-const $$createType282 = codestudio$0.WorkspaceModule.createFrom;
-const $$createType283 = $Create.Array($$createType282);
-const $$createType284 = langserver$0.WorkspaceSymbol.createFrom;
-const $$createType285 = $Create.Array($$createType284);
+const $$createType266 = $Create.Array($$createType111);
+const $$createType267 = codestudio$0.VCSBlameLine.createFrom;
+const $$createType268 = $Create.Array($$createType267);
+const $$createType269 = codestudio$0.VCSChangedSymbol.createFrom;
+const $$createType270 = $Create.Array($$createType269);
+const $$createType271 = git$0.CommitResult.createFrom;
+const $$createType272 = codestudio$0.VCSCommit.createFrom;
+const $$createType273 = $Create.Array($$createType272);
+const $$createType274 = git$0.LineRange.createFrom;
+const $$createType275 = $Create.Array($$createType274);
+const $$createType276 = $Create.Map($Create.Any, $$createType275);
+const $$createType277 = codestudio$0.VCSStatus.createFrom;
+const $$createType278 = codestudio$0.VCSWorkingDiff.createFrom;
+const $$createType279 = govuln$0.Report.createFrom;
+const $$createType280 = codestudio$0.WatcherStatus.createFrom;
+const $$createType281 = graph$0.Graph.createFrom;
+const $$createType282 = codestudio$0.GraphSummary.createFrom;
+const $$createType283 = codestudio$0.WorkspaceModule.createFrom;
+const $$createType284 = $Create.Array($$createType283);
+const $$createType285 = langserver$0.WorkspaceSymbol.createFrom;
+const $$createType286 = $Create.Array($$createType285);

@@ -251,6 +251,14 @@ func (g *GoIDE) StartAutomaticLanguageServer(sessionID string, settings codestud
 func (g *GoIDE) RestartAutomaticLanguageServer(sessionID string, settings codestudio.LanguageServerSettings) (codestudio.LanguageServerStatus, error) {
 	return g.service.RestartLanguageServer(sessionID, settings)
 }
+
+// UsedDefinitions resolves the symbols at the given positions of a project file, open or not. Fake Run reads with it
+// the types and values a function uses.
+func (g *GoIDE) UsedDefinitions(ctx context.Context, sessionID, relativePath string, positions []codestudio.EditorRange) ([]codestudio.QuickDefinitionResult, error) {
+	value, err := g.service.UsedDefinitions(ctx, sessionID, relativePath, positions)
+	return settleCancelled(ctx, value, err)
+}
+
 func (g *GoIDE) HierarchyPreview(sessionID, token string) (codestudio.QuickDefinitionResult, error) {
 	return g.service.HierarchyPreview(sessionID, token)
 }

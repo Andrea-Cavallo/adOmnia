@@ -1,6 +1,7 @@
 /** Segreti della simulazione: nascosti in ciò che parte, rimessi solo in ciò che l'utente vede. */
 import { PRIVATE_KEY_BLOCK, isSecretName, type AIRedact } from '@/lib/aiRedaction'
 import type { FakeRunContext, FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from './fakeRunTypes'
+import { maskText } from './signatureText'
 
 type Convert = (text: string) => string
 /** Il redattore di Fake Run, da redactKnown: nasconde un testo preciso e sa quali segreti si sono già visti. */
@@ -26,9 +27,42 @@ function isCounter(name: string): boolean {
 
 const isHarmless = (name: string, value: string): boolean => PLAIN_VALUE.test(value) || (NUMBER.test(value) && isCounter(name))
 
-/** Una chiave su più righe diventa un solo segnaposto: le righe vuote tengono validi i numeri di riga. */
-function redactCode(redact: AIRedact, code: string): string {
-  return redact(code.replace(PRIVATE_KEY_BLOCK, (block) => redact.hide(block) + '\n'.repeat(block.split('\n').length - 1)))
+/** Un segreto su più righe diventa un solo segnaposto: le righe vuote tengono validi i numeri di riga. */
+const hideLines = (redact: AIRedact, text: string): string => redact.hide(text) + '\n'.repeat(text.split('\n').length - 1)
+
+// "apiKey string =", "var apiKey =", "apiKey: string =", "APIKey: …" in un elenco di campi.
+const ASSIGNED = /(?<![\w$])([\w$]+)(?:(?:[ \t]+|[ \t]*:[ \t]*)([\w$.*[\]<>|]+))?[ \t]*(:=|=(?![=>])|:(?!:))/g
+const STRING = /"((?:\\.|[^"\\\n])*)"|'((?:\\.|[^'\\\n])*)'|`([^`]*)`/g
+
+/** Fine dell'espressione che comincia a start: la riga, la parentesi che chiude, o per un campo la virgola. */
+function expressionEnd(masked: string, start: number, field: boolean): number {
+  let depth = 0
+  for (let index = start; index < masked.length; index++) {
+    const char = masked[index]
+    if ('([{'.includes(char)) depth++
+    else if (')]}'.includes(char)) depth--
+    if (depth < 0 || (depth === 0 && (char === '\n' || (field && char === ',')))) return index
+  }
+  return masked.length
+}
+
+/** Le stringhe assegnate a un nome che indica un segreto, anche con un tipo, in una conversione o in un elenco: []byte("…"). */
+function assignedSpans(code: string, language: string): Span[] {
+  const { plain, masked } = maskText(code, language)
+  return [...masked.matchAll(ASSIGNED)].flatMap((match): Span[] => {
+    const name = [match[1], match[2]].find((word) => word && isSecretName(word))
+    if (!name) return []
+    const start = match.index + match[0].length
+    return [...plain.slice(start, expressionEnd(masked, start, match[3] === ':')).matchAll(STRING)].flatMap((literal): Span[] => {
+      const length = literal[0].length - 2
+      return length < MIN_KNOWN_LENGTH || isHarmless(name, literal[0].slice(1, -1)) ? [] : [[start + literal.index + 1, start + literal.index + 1 + length]]
+    })
+  })
+}
+
+function redactCode(redact: AIRedact, code: string, language: string): string {
+  const hidden = hideSpans((text) => hideLines(redact, text), code, assignedSpans(code, language))
+  return redact(hidden.replace(PRIVATE_KEY_BLOCK, (block) => hideLines(redact, block)))
 }
 
 // Un segreto noto uguale a una di queste parole, usata come etichetta, è solo il nome del campo. Tutto il resto si nasconde.
@@ -126,7 +160,7 @@ function parameterSpans(text: string): Span[] {
 }
 
 /** Nasconde gli intervalli; quelli che si toccano diventano uno solo, così non resta fuori la metà di un segreto. */
-function hideSpans(redact: AIRedact, text: string, spans: Span[]): string {
+function hideSpans(hide: Convert, text: string, spans: Span[]): string {
   const merged: Span[] = []
   for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
     const previous = merged[merged.length - 1]
@@ -136,7 +170,7 @@ function hideSpans(redact: AIRedact, text: string, spans: Span[]): string {
   let result = ''
   let copied = 0
   for (const [start, end] of merged) {
-    result += text.slice(copied, start) + redact.hide(text.slice(start, end))
+    result += text.slice(copied, start) + hide(text.slice(start, end))
     copied = end
   }
   return result + text.slice(copied)
@@ -144,7 +178,7 @@ function hideSpans(redact: AIRedact, text: string, spans: Span[]): string {
 
 /** Testo scritto dall'utente e dati di una richiesta, dove i segreti stanno anche in mezzo alla riga. */
 export function redactText(redact: FakeRunRedact, text: string): string {
-  return redact(hideSpans(redact, text, [...knownSpans(text, redact.known), ...inlineSpans(text), ...parameterSpans(text)]))
+  return redact(hideSpans(redact.hide, text, [...knownSpans(text, redact.known), ...inlineSpans(text), ...parameterSpans(text)]))
 }
 
 /** Il valore da solo non dice di essere una password: lo dice il nome. Le virgolette restano fuori dal segnaposto. */
@@ -201,12 +235,12 @@ export function redactKnown(redact: AIRedact, secrets: readonly string[]): FakeR
       return /^(?:[A-Za-z]+|\d+)$/.test(secret) ? String.raw`(?:(?<!\w)|(?<=\\[nrt]))${escaped}(?!\w)` : String.raw`${escaped}\w*`
     })
   const known = words.length > 0 ? new RegExp(`(ADOMNIA_REDACTED_\\d+)|${words.join('|')}`, 'g') : null
-  return Object.assign((text: string) => redact(hideSpans(redact, text, knownSpans(text, known))), { hide: redact.hide, known })
+  return Object.assign((text: string) => redact(hideSpans(redact.hide, text, knownSpans(text, known))), { hide: redact.hide, known })
 }
 
 export function redactContext(redact: AIRedact, context: FakeRunContext): FakeRunContext {
-  const source = (item: FakeRunSource): FakeRunSource => ({ ...item, code: redactCode(redact, item.code) })
-  return { ...context, target: source(context.target), called: context.called.map((item) => source(item)) }
+  const source = (item: FakeRunSource): FakeRunSource => ({ ...item, code: redactCode(redact, item.code, context.language) })
+  return { ...context, target: source(context.target), called: context.called.map((item) => source(item)), declared: context.declared.map((item) => source(item)) }
 }
 
 /** Ogni testo passa da redact, anche nomi e tipi: possono venire dall'AI. */

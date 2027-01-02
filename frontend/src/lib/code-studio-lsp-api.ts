@@ -271,6 +271,11 @@ export function requestQuickDefinition(sessionId: string, documentId: string, li
   return GoIDEBindings.QuickDefinition(sessionId, documentId, line, column)
 }
 
+/** Le dichiarazioni dei simboli alle posizioni indicate di un file, anche chiuso; il sorgente c'è solo per quelle del progetto. */
+export function requestUsedDefinitions(sessionId: string, relativePath: string, positions: GoIDEEditorRange[]): Promise<GoIDEQuickDefinition[]> {
+  return GoIDEBindings.UsedDefinitions(sessionId, relativePath, positions)
+}
+
 export type GoIDEHierarchyItem = HierarchyItem
 
 /** Call Hierarchy ("call") o Type Hierarchy ("type") sul simbolo alla posizione indicata. */

@@ -41,7 +41,8 @@ export function readHeaders(text: string): { headers: Record<string, string>; wr
   return { headers, wrong }
 }
 
-const rowsOf = (text: string, min: number) => Math.min(8, Math.max(min, text.split('\n').length))
+/** Le righe di un campo: quelle del testo, entro un limite. */
+export const rowsOf = (text: string, min = 1): number => Math.min(8, Math.max(min, text.split('\n').length))
 
 /** Metodo, percorso, header e body della richiesta simulata. */
 export function FakeRunRequestFields({ sessionId, http, disabled }: { sessionId: string; http: HttpInput; disabled: boolean }) {

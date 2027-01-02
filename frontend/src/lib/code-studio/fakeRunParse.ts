@@ -2,6 +2,8 @@
 import type { FakeRunContext, FakeRunInput, FakeRunStep, FakeRunTrace, HttpInput } from './fakeRunTypes'
 
 export const MAX_TRACE_STEPS = 60
+/** Tra le cose non lette: una riga sola, non un nome per ogni chiamata. */
+export const STANDARD_LIBRARY = 'Standard library calls are not read'
 const CUT_ASSUMPTION = `The trace was cut after ${MAX_TRACE_STEPS} steps`
 const UNREADABLE_ASSUMPTION = 'Some assumptions could not be read'
 const FENCED_BLOCK = /(`{3,})[^\n`]*\n([\s\S]*?)\n[ \t]*\1/g
@@ -208,7 +210,7 @@ function toTrace(value: Record<string, unknown>, context: FakeRunContext, http: 
   const kept = read.slice(0, MAX_TRACE_STEPS)
   const assumptions = new Set([
     ...readAssumptions(value.assumptions),
-    ...context.unread.map((name) => `Not read: ${name}`),
+    ...context.unread.map((name) => (name === STANDARD_LIBRARY ? name : `Not read: ${name}`)),
     ...kept.flatMap((item) => item.leftOut),
     ...(read.length > MAX_TRACE_STEPS ? [CUT_ASSUMPTION] : []),
   ])

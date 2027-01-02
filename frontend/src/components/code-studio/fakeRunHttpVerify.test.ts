@@ -27,6 +27,7 @@ import { useDevSessionStore } from '@/stores/devSession'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { useHostsStore } from '@/stores/hosts'
 import { useTabsStore } from '@/stores/tabs'
+import { logDiskChanges, useDiskLog } from '@/stores/codeStudioDiskLog'
 import { endDebuggerBehind } from '@/stores/codeStudioDebugBehind'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { confirmHttpVerification, openDebugger, previewHttpVerification } from './fakeRunHttpVerify'
@@ -74,6 +75,7 @@ beforeEach(() => {
   useEnvironmentsStore.setState({ getResolvedVars: () => ({ id: '42' }) })
   useTabsStore.setState({ tabs: [], activeTabId: null })
   useDevSessionStore.setState({ runs: {}, runOrder: [], runByTab: {} })
+  useDiskLog.setState({ s: undefined })
   setService(service())
   setRoutes(route('POST', '/orders/{id}'))
   openFakeRun('s', 'd', 'orders.go', 'go', target)
@@ -196,6 +198,11 @@ describe('verify an HTTP handler', () => {
   it.each([
     ['unsaved code', () => setDocuments(document(), document({ document: { id: 't', sessionId: 's', relativePath: 'tax.go' }, dirty: true })), 'Save tax.go first'],
     ['a service older than the code', () => setDocuments(document({ modifiedAt: '2027-01-02T12:00:00+01:00' })), 'started before the last change to orders.go'],
+    ['a service older than a closed file changed on the disk', () => {
+      setService(service({ startedAt: '2025-01-02T10:00:00Z' }))
+      setDocuments(document({ modifiedAt: '2025-01-02T09:00:00Z' }))
+      logDiskChanges('s', { changes: [{ path: '/shop/tax.go', relativePath: 'tax.go', kind: 2 }], overflow: false, limited: false })
+    }, 'started before the last change to tax.go'],
     ['a route that is gone', () => setRoutes(), 'no longer the handler'],
     ['more routes and none chosen', () => { setRoutes(route('GET', '/a'), route('GET', '/b')) }, 'Choose the route'],
     ['a path still to fill in', () => showDone({ path: '/orders/{id}' }), 'Replace {id}'],

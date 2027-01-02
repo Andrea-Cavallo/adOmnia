@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { buildInputsPrompt, buildTracePrompt } from './fakeRunPrompt'
-import { redactHttp, redactInputs, redactKnown, redactText, restoreHttp, type FakeRunRedact } from './fakeRunRedact'
+import { redactContext, redactHttp, redactInputs, redactKnown, redactText, restoreHttp, type FakeRunRedact } from './fakeRunRedact'
 import type { FakeRunContext } from './fakeRunTypes'
 
 const SECRETS = [
@@ -41,7 +41,7 @@ function expectHidden(prompt: string, secret: string): void {
   expect(prompt).not.toContain(core)
 }
 
-const context: FakeRunContext = { language: 'go', target: { path: 'a.go', name: 'F', startLine: 1, code: 'func F() {}' }, called: [], unread: [] }
+const context: FakeRunContext = { language: 'go', target: { path: 'a.go', name: 'F', startLine: 1, code: 'func F() {}' }, called: [], declared: [], unread: [] }
 const inputsWith = (change: object) => [{ name: 'a', type: 'int', value: '1', ...change }]
 const promptOf = (sent: Parameters<typeof buildTracePrompt>[1]) => buildTracePrompt(context, sent).user
 
@@ -91,6 +91,27 @@ describe('whole fields', () => {
       expect(restore(sent[0][field])).toBe(secret)
     }
     for (const headers of [{ [secret]: 'x' }, { 'X-Api-Key': secret }]) expectHidden(promptOf(redactHttp(redact, { method: 'GET', path: '/', headers, body: '' })), secret)
+  })
+})
+
+describe('a package variable or constant sent with the function', () => {
+  // Solo segreti scrivibili tra virgolette Go: il codice si oscura come codice.
+  const secrets = SECRETS.filter((secret) => !/[\n\\"]/.test(secret))
+  it.each(secrets)('hides %j in every declaration', (secret) => {
+    const redactor = createAIRedactor()
+    const literal = JSON.stringify(secret)
+    const declared = [
+      `var apiToken = ${literal}`, `const DBPassword = ${literal}`, `var (\n\t// Used by Quote.\n\tclientSecret string = ${literal}\n\tretries = 3\n)`,
+      `var jwtSecret = []byte(${literal})`, `var oldTokens = []string{\n\t"a", // one\n\t${literal},\n}`,
+      `var defaults = Settings{\n\tUser: "ada",\n\tPassword: ${literal},\n}`, `type Login struct {\n\tToken string \`default:"x"\`\n}`,
+    ].map((code, index) => ({ path: 'config.go', name: `D${index}`, startLine: 1, code }))
+    const sent = redactContext(redactor.redact, { ...context, declared })
+    for (const { user } of [buildInputsPrompt(sent, '', false), buildTracePrompt(sent, [])]) {
+      expectHidden(user, secret)
+      expect(user).toMatch(/Declaration: D0\nPath: config\.go/)
+      expect(user).toContain('retries = 3')
+    }
+    expect(sent.declared.map(({ code }) => redactor.restore(code))).toEqual(declared.map(({ code }) => code))
   })
 })
 

@@ -11,7 +11,7 @@ const unawareRedactor = () => {
 }
 
 const SECRET = 'correct horse+9'
-const context: FakeRunContext = { language: 'go', target: { path: 'a.go', name: 'F', startLine: 1, code: 'func F() {}' }, called: [], unread: [] }
+const context: FakeRunContext = { language: 'go', target: { path: 'a.go', name: 'F', startLine: 1, code: 'func F() {}' }, called: [], declared: [], unread: [] }
 const WORDS = ['secret', 'password', 'token', 'ADOMNIA', 'REDACTED']
 
 describe('known words equal to key names', () => {

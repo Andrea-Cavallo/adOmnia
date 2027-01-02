@@ -8,6 +8,7 @@ import { startSharedEnvironmentSync } from '@/lib/code-studio/sharedEnvironment'
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import { markStartup, recordStudioSwitch } from '@/lib/startupPerformance'
 import { rememberedStudioSession, studioSessionMemoryKey } from '@/lib/code-studio/studioSessionMemory'
+import { logDiskChanges } from '@/stores/codeStudioDiskLog'
 import { createOutputBatcher, type OutputBatcher } from '@/lib/code-studio/outputBatcher'
 import {
   checkGoIDEDocument,
@@ -1295,6 +1296,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       return
     }
     if (event.type === 'files.changed' && event.sessionId) {
+      logDiskChanges(event.sessionId, event.payload as GoIDEFilesChanged)
       void get().handleFilesChanged(event.sessionId, event.payload as GoIDEFilesChanged)
       return
     }

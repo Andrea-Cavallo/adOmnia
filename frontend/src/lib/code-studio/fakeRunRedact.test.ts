@@ -35,7 +35,7 @@ it('keeps the line numbers after a secret on several lines', () => {
   const { redact } = unawareRedactor()
   const code = 'func F() {\n\tk := `-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----`\n\treturn k\n}'
   const source = { path: 'a.go', name: 'F', startLine: 1, code }
-  const sent = redactContext(redact, { language: 'go', target: source, called: [source], unread: [] })
+  const sent = redactContext(redact, { language: 'go', target: source, called: [source], declared: [], unread: [] })
   for (const item of [sent.target, sent.called[0]]) {
     expect(item.code).not.toContain('MIIabc')
     expect(item.code.split('\n').indexOf('\treturn k')).toBe(4)
@@ -104,4 +104,12 @@ describe('free text and request data', () => {
   it('ends quickly on long odd text', () => {
     for (const text of ['token'.repeat(20_000), `password${' '.repeat(50_000)}`, 'a='.repeat(50_000), `password:"${'\\'.repeat(50_000)}`]) redactText(Object.assign((value: string) => value, { hide: () => 'x', known: null }), text)
   }, 1500)
+})
+
+it('hides what is assigned to a secret name, and only that', () => {
+  const sent = (code: string, language = 'go') => redactContext(createAIRedactor().redact, { language, target: { path: 'a', name: 'a', startLine: 1, code }, called: [], declared: [], unread: [] }).target.code
+  expect(sent('var s = Login{Password: "it\'s me", User: "adalovelace"}')).toBe('var s = Login{Password: "ADOMNIA_REDACTED_1", User: "adalovelace"}')
+  expect(sent('const apiKey: string = "abcd1234"', 'typescript')).toBe('const apiKey: string = "ADOMNIA_REDACTED_1"')
+  expect(sent('var secretPem = `line one\nline two`\nvar next = "plain"')).toBe('var secretPem = `ADOMNIA_REDACTED_1\n`\nvar next = "plain"')
+  for (const code of ['var maxTokens = 4096', 'if token == "admin" {\n}', 'type T struct {\n\tName string `json:"name"`\n}']) expect(sent(code)).toBe(code)
 })

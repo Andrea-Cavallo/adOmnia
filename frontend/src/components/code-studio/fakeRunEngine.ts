@@ -8,10 +8,11 @@ import { alignInputs, sameSignature, signatureInputs } from '@/lib/code-studio/f
 import { relocateTarget, targetByScope } from '@/lib/code-studio/fakeRunSource'
 import type { FakeRunContext, FakeRunInput, FakeRunSource, FakeRunTrace, HttpInput } from '@/lib/code-studio/fakeRunTypes'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
+import { freshDocuments } from '@/stores/codeStudioFreshDocuments'
 import { pathForAI } from './aiPolicyGate'
 import { askAboutCode } from './askAI'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
-import { collectFakeRunContext, freshDocuments } from './fakeRunContext'
+import { collectFakeRunContext } from './fakeRunContext'
 import { routeOfRun } from './fakeRunRoutes'
 
 const INPUTS_MAX_TOKENS = 2048
@@ -73,7 +74,7 @@ async function askAboutRun(request: FakeRunRequest, documentId: string, target: 
       const question = prompt(context, redactKnown(redact, request.secrets))
       reading = {
         context,
-        sources: [{ ...plain.target, path: relativePath }, ...plain.called],
+        sources: [{ ...plain.target, path: relativePath }, ...plain.called, ...plain.declared],
         hidden: /ADOMNIA_REDACTED_\d/.test(redact(question.user)),
       }
       return question

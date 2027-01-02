@@ -4,11 +4,12 @@ import type { DevEntity } from '@/lib/devcontext-api'
 import type { LiveSession } from '@/lib/devsession-api'
 import { relativeToRoots } from '@/lib/sourcePaths'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { changedOnDiskSince } from '@/stores/codeStudioDiskLog'
 import { useDevSessionStore } from '@/stores/devSession'
 import { liveSessions, primarySession, timeOf } from '@/stores/devSessionModel'
 import { useHostsStore } from '@/stores/hosts'
 import { programFolders, programOf, routeFiles } from './fakeRunPrograms'
-import { sourceDocuments } from './fakeRunVerify'
+import { sourceDocuments, sourceExtension } from './fakeRunVerify'
 
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const join = (...parts: string[]) => parts.join('/').split(/[\\/]/).filter((part) => part && part !== '.').join('/')
@@ -113,7 +114,11 @@ export function checkCode(sessionId: string, service: LiveSession | null): void 
   const sources = sourceDocuments(useCodeStudioStore.getState().documents, sessionId)
   if (service?.kind !== 'debug') return
   const newer = sources.find(({ modifiedAt }) => timeOf(modifiedAt) > timeOf(service.startedAt))
-  if (newer) throw new Error(`${service.service} started before the last change to ${fileName(newer.document.relativePath)}. Stop it, then verify again: it starts with the new code.`)
+  // Un file chiuso può averlo cambiato un agente o un git checkout.
+  const open = new Set(sources.map(({ document }) => document.relativePath))
+  const closed = changedOnDiskSince(sessionId, timeOf(service.startedAt), (path) => path.endsWith(sourceExtension(sessionId)) && !open.has(path))
+  const changed = newer?.document.relativePath ?? closed
+  if (changed !== null) throw new Error(`${service.service} started before the last change to ${changed ? fileName(changed) : 'the files of this project'}. Stop it, then verify again: it starts with the new code.`)
 }
 
 const LOOPBACK = /^(?:127(?:\.\d{1,3}){3}|::1)$/

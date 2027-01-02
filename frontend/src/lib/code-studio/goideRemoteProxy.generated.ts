@@ -427,6 +427,7 @@ export const UnsuppressSecurityFinding: typeof Local.UnsuppressSecurityFinding =
 export const UpdateDocumentBuffer: typeof Local.UpdateDocumentBuffer = (...args) => routeGoIDE('UpdateDocumentBuffer', Local.UpdateDocumentBuffer, args)
 export const UpdateGoWork: typeof Local.UpdateGoWork = (...args) => routeGoIDE('UpdateGoWork', Local.UpdateGoWork, args)
 export const UseGlobalToolchain: typeof Local.UseGlobalToolchain = (...args) => routeGoIDE('UseGlobalToolchain', Local.UseGlobalToolchain, args)
+export const UsedDefinitions: typeof Local.UsedDefinitions = (...args) => routeGoIDE('UsedDefinitions', Local.UsedDefinitions, args)
 export const VCSBlame: typeof Local.VCSBlame = (...args) => routeGoIDE('VCSBlame', Local.VCSBlame, args)
 export const VCSChangedSymbols: typeof Local.VCSChangedSymbols = (...args) => routeGoIDE('VCSChangedSymbols', Local.VCSChangedSymbols, args)
 export const VCSCheckout: typeof Local.VCSCheckout = (...args) => routeGoIDE('VCSCheckout', Local.VCSCheckout, args)
