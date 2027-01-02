@@ -27,6 +27,15 @@ func (c clippy) PreviewFix(ctx context.Context, root string) ([]lint.FixedFile, 
 	return fix.Files, err
 }
 
+// FixCommand reads the workspace, and compiles nothing.
+func (c clippy) FixCommand(ctx context.Context, root string) (string, error) {
+	run, err := c.in(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	return "cargo " + strings.Join(run.fixArguments(), " "), nil
+}
+
 // PreviewPartialFix runs Clippy as Lint does and applies its suggestions in memory. `cargo clippy --fix` is not
 // used: it writes, and a build can reach the real files from any copy of them.
 func (c clippy) PreviewPartialFix(ctx context.Context, root string) (lint.Fix, error) {
@@ -42,7 +51,7 @@ func (c clippy) PreviewPartialFix(ctx context.Context, root string) (lint.Fix, e
 	if err != nil {
 		return lint.Fix{}, err
 	}
-	output, err := run.cargo(ctx, run.arguments("--message-format=json", "--keep-going")...)
+	output, err := run.cargo(ctx, run.fixArguments()...)
 	if err != nil {
 		return lint.Fix{}, err
 	}
@@ -105,12 +114,15 @@ type fixPlan struct {
 	// files are the files with suggestions, and refused the ones that Clippy did not read as they are now.
 	files   map[string]sourceText
 	refused map[string]bool
-	// skipped counts what cannot be fixed here, and overlapping what another run can fix.
-	skipped, overlapping int
+	// reached are the files that the targets without a report may compile.
+	reached moduleFiles
+	// skipped counts what cannot be fixed here, overlapping what another run can fix, and shared what is in reached.
+	skipped, overlapping, shared int
 }
 
 func newFixPlan(report clippyReport, sources rustSources) *fixPlan {
-	return &fixPlan{report: report, sources: sources, files: map[string]sourceText{}, refused: map[string]bool{}}
+	reached := reachModules(report.incomplete, slices.Collect(maps.Keys(sources.digests)))
+	return &fixPlan{report: report, sources: sources, reached: reached, files: map[string]sourceText{}, refused: map[string]bool{}}
 }
 
 func (p *fixPlan) fix() lint.Fix {
@@ -156,6 +168,10 @@ func (p *fixPlan) applicable() []suggestion {
 			p.skipped++
 			continue
 		}
+		if slices.ContainsFunc(suggestion.edits, func(edit suggestedEdit) bool { return p.reached.has(edit.path) }) {
+			p.shared++
+			continue
+		}
 		if edits := suggestion.editKey(); !seen[edits] { // two lints can suggest the same change
 			seen[edits] = true
 			chosen = append(chosen, suggestion)
@@ -189,6 +205,12 @@ func (p *fixPlan) notes() []string {
 	var notes []string
 	if packages := p.report.leftOut; len(packages) > 0 {
 		notes = append(notes, fmt.Sprintf("No fixes for %s: the code, or a dependency, does not compile. Run the lint to see the errors.", nameSome(packages)))
+	}
+	if targets := p.report.unchecked; len(targets) > 0 {
+		notes = append(notes, fmt.Sprintf("Clippy did not check %s: a denied lint stopped the build, or the target needs a feature that is off.", nameSome(targets)))
+	}
+	if p.shared > 0 {
+		notes = append(notes, fmt.Sprintf("%s left out: code that Clippy did not fully check may use the same file. Run the lint to see them, and fix them by hand.", countFixes(p.shared)))
 	}
 	var refused []string
 	for _, path := range slices.Sorted(maps.Keys(p.refused)) {

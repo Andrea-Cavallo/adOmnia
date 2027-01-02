@@ -101,6 +101,11 @@ func (r clippyRun) arguments(options ...string) []string {
 	return append(arguments, "--all-targets")
 }
 
+// fixArguments also checks what does not depend on a package that fails.
+func (r clippyRun) fixArguments() []string {
+	return r.arguments("--message-format=json", "--keep-going")
+}
+
 func (r clippyRun) wholeWorkspace() bool { return project.SamePath(r.directory, r.workspace) }
 
 func (r clippyRun) cargo(ctx context.Context, arguments ...string) (lint.Output, error) {
@@ -130,6 +135,8 @@ type metadataPackage struct {
 
 type metadataTarget struct {
 	cargoTarget
+	// SourcePath is the root file of the target.
+	SourcePath string `json:"src_path"`
 	// Test is true when --all-targets also compiles the target with its tests.
 	Test bool `json:"test"`
 }

@@ -35,7 +35,10 @@ type ProjectLinter interface {
 }
 
 // PartialFixer is for a linter that can leave fixes out of its preview: the notes of the result say which and why.
+// A project that it cannot fix does not stop the preview of the others.
 type PartialFixer interface {
+	// FixCommand is the command line that PreviewPartialFix runs, to show before it runs.
+	FixCommand(ctx context.Context, root string) (string, error)
 	PreviewPartialFix(ctx context.Context, root string) (Fix, error)
 }
 

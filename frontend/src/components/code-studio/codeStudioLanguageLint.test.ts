@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
-  lint: vi.fn(), preview: vi.fn(), apply: vi.fn(), discard: vi.fn(async () => undefined), toast: vi.fn(), filesChanged: vi.fn(),
+  lint: vi.fn(), commands: vi.fn(), preview: vi.fn(), apply: vi.fn(), discard: vi.fn(async () => undefined), toast: vi.fn(), filesChanged: vi.fn(),
   documents: [] as unknown[], sessions: [{ id: 's1' }] as Array<{ id: string }>, listeners: new Set<(state: unknown) => void>(),
 }))
 vi.mock('@/lib/code-studio-lsp-api', async (original) => ({
   ...await original<typeof import('@/lib/code-studio-lsp-api')>(),
-  lintLanguageProject: api.lint, previewLanguageLintFix: api.preview, applyLanguageLintFix: api.apply, discardLanguageLintFix: api.discard,
+  lintLanguageProject: api.lint, languageLintFixCommands: api.commands, previewLanguageLintFix: api.preview, applyLanguageLintFix: api.apply, discardLanguageLintFix: api.discard,
 }))
 vi.mock('@/stores/codeStudioToast', () => ({ studioToast: api.toast }))
 vi.mock('@/stores/codeStudio', () => {
@@ -36,6 +36,7 @@ const fix = { id: 'fix-1', change: { label: 'Fix Blood lint problems', files: [{
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.commands.mockImplementation(() => request(Promise.resolve([{ folder: '.', command: 'cargo clippy' }])))
   api.documents = []
   api.sessions = [{ id: 's1' }]
   useCodeStudioLspStore.setState({ lint: {}, diagnostics: {}, pendingChange: null, pendingChangeApply: null, toolWindow: 'run', pendingChangeOnCancel: null, message: null })
@@ -199,8 +200,15 @@ describe('previewLintFix', () => {
   })
 
   it('runs a tool that compiles the project only after the user agrees', async () => {
-    await previewLintFix('s1', 'rust', () => Promise.resolve(false))
+    const refuse = vi.fn(() => Promise.resolve(false))
+    await previewLintFix('s1', 'rust', refuse)
+    expect(refuse).toHaveBeenCalledWith([{ folder: '.', command: 'cargo clippy' }])
     expect(api.preview).not.toHaveBeenCalled()
+
+    api.commands.mockReturnValueOnce(request(Promise.reject(new Error('the toolchain is not installed'))))
+    await previewLintFix('s1', 'rust', refuse)
+    expect(refuse).toHaveBeenCalledOnce()
+    expect(useLanguageLintStore.getState().status.s1.rust.error).toBe('the toolchain is not installed')
 
     const slow = pending<typeof fix>()
     api.preview.mockReturnValueOnce(slow.request)

@@ -116,6 +116,7 @@ export {
     JavaLibraries,
     LanguageLibraries,
     LanguageLibrary,
+    LanguageLintCommand,
     LanguageLintFix,
     LanguageLintFixed,
     LanguageLintResult,

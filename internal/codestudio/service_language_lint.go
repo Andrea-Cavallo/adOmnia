@@ -63,6 +63,23 @@ func (s *Service) PreviewLanguageLintFix(ctx context.Context, sessionID, languag
 	return job.fixPreview(id, fix), nil
 }
 
+// LanguageLintCommand is one command that the preview of the fixes runs.
+type LanguageLintCommand struct {
+	// Folder is relative to the opened folder, "." for the folder itself.
+	Folder  string `json:"folder"`
+	Command string `json:"command"`
+}
+
+// LanguageLintFixCommands returns what PreviewLanguageLintFix runs, to confirm it first. It is empty for a tool that
+// does not run code of the project. A project that cannot start is left out: the preview says why.
+func (s *Service) LanguageLintFixCommands(ctx context.Context, sessionID, languageID string) ([]LanguageLintCommand, error) {
+	job, err := s.languageLintJob(sessionID, languageID)
+	if err != nil {
+		return nil, err
+	}
+	return job.fixCommands(ctx)
+}
+
 // DiscardLanguageLintFix drops a preview the user closed.
 func (s *Service) DiscardLanguageLintFix(sessionID, languageID, previewID string) {
 	s.lintFixes.take(lintFixKey{SessionID(sessionID), languageID}, previewID)
@@ -270,17 +287,48 @@ func (j languageLintJob) report(relative string, findings []lint.Finding) Diagno
 	return report
 }
 
-// previewFix is all or nothing for the projects. A linter that leaves some fixes out says it in the notes.
+func (j languageLintJob) fixCommands(ctx context.Context) ([]LanguageLintCommand, error) {
+	commands := []LanguageLintCommand{}
+	partial, ok := j.linter.(lint.PartialFixer)
+	if !ok {
+		return commands, nil
+	}
+	var failures []error
+	for _, root := range j.roots {
+		command, err := partial.FixCommand(ctx, root)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			failures = append(failures, j.inProject(root, err))
+			continue
+		}
+		commands = append(commands, LanguageLintCommand{Folder: cmp.Or(projectRelativePath(j.session.Project, root), "."), Command: command})
+	}
+	if len(commands) == 0 {
+		return nil, errors.Join(failures...)
+	}
+	return commands, nil
+}
+
+// previewFix is all or nothing for the projects, unless the linter can leave fixes out: then it says so in the notes.
 func (j languageLintJob) previewFix(ctx context.Context) (lint.Fix, error) {
 	byPath := map[string]lint.FixedFile{}
 	fix := lint.Fix{}
+	_, mayLeaveOut := j.linter.(lint.PartialFixer)
+	var failures []error
 	for _, root := range j.roots {
 		fixed, err := j.previewRoot(ctx, root)
 		if ctx.Err() != nil {
 			return lint.Fix{}, ctx.Err()
 		}
-		if err != nil {
+		if err != nil && !mayLeaveOut {
 			return lint.Fix{}, j.inProject(root, err)
+		}
+		if err != nil {
+			failures = append(failures, j.inProject(root, err))
+			fix.Notes = append(fix.Notes, fmt.Sprintf("No fixes for %s: %v", cmp.Or(projectRelativePath(j.session.Project, root), "the project in the opened folder"), err))
+			continue
 		}
 		for _, note := range fixed.Notes {
 			fix.Notes = append(fix.Notes, j.projectPrefix(root)+note)
@@ -288,6 +336,9 @@ func (j languageLintJob) previewFix(ctx context.Context) (lint.Fix, error) {
 		if err := j.merge(byPath, fixed.Files); err != nil {
 			return lint.Fix{}, err
 		}
+	}
+	if len(failures) == len(j.roots) {
+		return lint.Fix{}, errors.Join(failures...)
 	}
 	for _, path := range slices.Sorted(maps.Keys(byPath)) {
 		fix.Files = append(fix.Files, byPath[path])

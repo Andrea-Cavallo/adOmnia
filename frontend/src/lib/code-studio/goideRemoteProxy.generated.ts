@@ -214,6 +214,7 @@ export const JavaOsgiTychoTarget: typeof Local.JavaOsgiTychoTarget = (...args) =
 export const JavaOsgiWorkspace: typeof Local.JavaOsgiWorkspace = (...args) => routeGoIDE('JavaOsgiWorkspace', Local.JavaOsgiWorkspace, args)
 export const JavaStartJFR: typeof Local.JavaStartJFR = (...args) => routeGoIDE('JavaStartJFR', Local.JavaStartJFR, args)
 export const JavaStopJFR: typeof Local.JavaStopJFR = (...args) => routeGoIDE('JavaStopJFR', Local.JavaStopJFR, args)
+export const LanguageLintFixCommands: typeof Local.LanguageLintFixCommands = (...args) => routeGoIDE('LanguageLintFixCommands', Local.LanguageLintFixCommands, args)
 export const LintLanguageProject: typeof Local.LintLanguageProject = (...args) => routeGoIDE('LintLanguageProject', Local.LintLanguageProject, args)
 export const LinterConfigFile: typeof Local.LinterConfigFile = (...args) => routeGoIDE('LinterConfigFile', Local.LinterConfigFile, args)
 export const ListBreakpoints: typeof Local.ListBreakpoints = (...args) => routeGoIDE('ListBreakpoints', Local.ListBreakpoints, args)

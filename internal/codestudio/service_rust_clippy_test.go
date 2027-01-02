@@ -64,3 +64,41 @@ func TestClippyFixIsPreviewedThenApplied(t *testing.T) {
 	assertFile(t, filepath.Join(root, "app", "src", "lib.rs"), "fixed")
 	assertFile(t, filepath.Join(root, "old", "src", "lib.rs"), "another")
 }
+
+// One project with a broken manifest, or with a toolchain that is not installed, does not stop the others.
+func TestRealClippyFixKeepsHealthyProjectsGoing(t *testing.T) {
+	if os.Getenv("ADOMNIA_TEST_CARGO") == "" {
+		t.Skip("set ADOMNIA_TEST_CARGO=1 to run Cargo")
+	}
+	root := t.TempDir()
+	const manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+	for _, name := range []string{"good", "broken", "pinned"} {
+		writeFixtureFile(t, root, name+"/Cargo.toml", manifest)
+		writeFixtureFile(t, root, name+"/src/lib.rs", "pub fn one() -> i32 {\n    return 1;\n}\n")
+	}
+	writeFixtureFile(t, root, "broken/Cargo.toml", manifest+"[dependencies\n")
+	writeFixtureFile(t, root, "pinned/rust-toolchain.toml", "[toolchain]\nchannel = \"1.2.3\"\n")
+	service, id := openTrustedFolder(t, root)
+
+	commands, err := service.LanguageLintFixCommands(t.Context(), id, rust.ID)
+	want := LanguageLintCommand{Folder: "good", Command: "cargo clippy --message-format=json --keep-going --workspace --all-targets"}
+	if err != nil || len(commands) != 1 || commands[0] != want {
+		t.Fatalf("commands = %+v, %v", commands, err)
+	}
+	preview, err := service.PreviewLanguageLintFix(t.Context(), id, rust.ID)
+	if err != nil || preview.ID == "" || len(preview.Change.Files) != 1 || preview.Change.Files[0].RelativePath != "good/src/lib.rs" {
+		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+	notes := strings.Join(preview.Notes, "\n")
+	if len(preview.Notes) != 2 || !strings.Contains(notes, "No fixes for broken: error") || !strings.Contains(notes, "No fixes for pinned: ") {
+		t.Fatalf("notes = %q", notes)
+	}
+
+	writeFixtureFile(t, root, "good/Cargo.toml", "[package\n")
+	if _, err := service.PreviewLanguageLintFix(t.Context(), id, rust.ID); err == nil || !strings.Contains(err.Error(), "good: ") || !strings.Contains(err.Error(), "pinned: ") {
+		t.Fatalf("no healthy project = %v", err)
+	}
+	if _, err := service.LanguageLintFixCommands(t.Context(), id, rust.ID); err == nil {
+		t.Fatal("commands of projects that cannot start")
+	}
+}

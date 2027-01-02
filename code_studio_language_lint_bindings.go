@@ -12,6 +12,12 @@ func (g *GoIDE) LintLanguageProject(ctx context.Context, sessionID, language str
 	return settleCancelled(ctx, value, err)
 }
 
+// LanguageLintFixCommands returns the commands that PreviewLanguageLintFix runs, to show them first.
+func (g *GoIDE) LanguageLintFixCommands(ctx context.Context, sessionID, language string) ([]codestudio.LanguageLintCommand, error) {
+	value, err := g.service.LanguageLintFixCommands(ctx, sessionID, language)
+	return settleCancelled(ctx, value, err)
+}
+
 // PreviewLanguageLintFix prepares the automatic lint fixes without writing them.
 func (g *GoIDE) PreviewLanguageLintFix(ctx context.Context, sessionID, language string) (codestudio.LanguageLintFix, error) {
 	value, err := g.service.PreviewLanguageLintFix(ctx, sessionID, language)

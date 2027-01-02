@@ -31,6 +31,10 @@ type clippyReport struct {
 	targets     map[string]*targetReport
 	// leftOut are the names of the packages that do not compile, or whose dependencies do not.
 	leftOut []string
+	// unchecked describes the targets of the other packages that Cargo did not compile.
+	unchecked []string
+	// incomplete are the root files of every target without a full report.
+	incomplete []string
 }
 
 // targetReport is one target of a package. Cargo compiles most of them twice: without their tests and with them.
@@ -149,9 +153,7 @@ func (r clippyRun) readReport(output lint.Output) (clippyReport, error) {
 	if !reader.finished {
 		return clippyReport{}, fmt.Errorf("unexpected output of `cargo clippy`: %s", process.CleanToolError(output.Stdout, 0))
 	}
-	if !reader.success {
-		reader.findFailures()
-	}
+	reader.findGaps()
 	if len(reader.report.leftOut) == len(reader.packages) && !reader.success && !reader.explained {
 		return clippyReport{}, cargoFailure(output.Stderr)
 	}
@@ -298,27 +300,20 @@ func parseDependencyFile(text string) []string {
 	return files
 }
 
-// findFailures names the packages that did not compile, and drops their suggestions: the report about them is not
-// complete. For the others it counts the compilations that a denied lint stopped.
-func (r *reportReader) findFailures() {
+// findGaps names what Cargo did not compile, and drops the suggestions for the packages that fail: the report about
+// them is not complete.
+func (r *reportReader) findGaps() {
 	dropped := map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(r.packages)) {
-		member, checked, broken := r.packages[id], false, false
-		for _, described := range member.Targets {
-			key := targetKey(id, described.cargoTarget)
-			target, reported := r.report.targets[key]
-			if !reported {
-				continue
-			}
-			checked = checked || !slices.Contains(described.Kind, buildScriptKind)
-			broken = broken || target.broken
-			target.countMissing(described)
+		gaps := r.gapsOf(r.packages[id])
+		r.report.incomplete = append(r.report.incomplete, gaps.files...)
+		if r.success || (gaps.checked && !gaps.broken) {
+			r.report.unchecked = append(r.report.unchecked, gaps.unchecked...)
+			continue
 		}
-		if !checked || broken {
-			r.report.leftOut = append(r.report.leftOut, member.Name)
-			for _, described := range member.Targets {
-				dropped[targetKey(id, described.cargoTarget)] = true
-			}
+		r.report.leftOut = append(r.report.leftOut, r.packages[id].Name)
+		for _, described := range r.packages[id].Targets {
+			dropped[targetKey(id, described.cargoTarget)] = true
 		}
 	}
 	maps.DeleteFunc(r.report.suggestions, func(_ string, suggestion *suggestion) bool {
@@ -326,6 +321,35 @@ func (r *reportReader) findFailures() {
 	})
 }
 
+// packageGaps is what is missing from the report of a package. checked is true when a target that is not its build
+// script has one.
+type packageGaps struct {
+	checked, broken  bool
+	unchecked, files []string
+}
+
+func (r *reportReader) gapsOf(member metadataPackage) packageGaps {
+	gaps := packageGaps{}
+	for _, described := range member.Targets {
+		target, reported := r.report.targets[targetKey(member.ID, described.cargoTarget)]
+		if !reported {
+			gaps.unchecked = append(gaps.unchecked, fmt.Sprintf("%s (%s of %s)", described.Name, strings.Join(described.Kind, ", "), member.Name))
+			gaps.files = append(gaps.files, described.SourcePath)
+			continue
+		}
+		gaps.checked = gaps.checked || !slices.Contains(described.Kind, buildScriptKind)
+		if target.broken {
+			gaps.broken = true
+			gaps.files = append(gaps.files, described.SourcePath)
+		}
+		if !r.success {
+			target.countMissing(described)
+		}
+	}
+	return gaps
+}
+
+// countMissing counts the compilations that a denied lint stopped.
 func (t *targetReport) countMissing(described metadataTarget) {
 	onlyTests := slices.Contains(described.Kind, "test") || slices.Contains(described.Kind, "bench")
 	if !onlyTests {

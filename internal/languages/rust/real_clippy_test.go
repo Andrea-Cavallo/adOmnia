@@ -197,6 +197,13 @@ func TestRealClippyFixCoversOnlyTheOpenedMember(t *testing.T) {
 	for _, name := range []string{"a", "b"} {
 		writeFile(t, root, name+"/src/lib.rs", needlessReturn)
 	}
+	command, err := realClippy(t, root, "a").FixCommand(t.Context(), filepath.Join(root, "a"))
+	if err != nil || command != "cargo clippy --message-format=json --keep-going --all-targets" {
+		t.Fatalf("command = %q, %v", command, err)
+	}
+	if command, err = realClippy(t, root, "").FixCommand(t.Context(), root); err != nil || command != "cargo clippy --message-format=json --keep-going --workspace --all-targets" {
+		t.Fatalf("command = %q, %v", command, err)
+	}
 	if fixed, notes := previewReal(t, root, "a", "a"); len(fixed) != 1 || fixed["a/src/lib.rs"] == "" || notes != "" {
 		t.Fatalf("fixed = %q, notes %q", fixed, notes)
 	}
@@ -224,8 +231,41 @@ func TestRealClippyFixLeavesOutWhatDoesNotCompile(t *testing.T) {
 		t.Fatalf("fixed = %q, notes %q", fixed, notes)
 	}
 	strict := fixed["strict/src/lib.rs"]
-	if strings.Contains(strict, "return") || strings.Contains(strict, "std::io") || !strings.Contains(strict, "use std::fs;") || !strings.Contains(notes, "1 fix is left out: ") {
+	if strings.Contains(strict, "return") || strings.Contains(strict, "std::io") || !strings.Contains(strict, "use std::fs;") || !strings.Contains(notes, "1 fix is left out: ") || !strings.Contains(notes, "did not check all (test of strict):") {
 		t.Fatalf("strict = %s\nnotes %q", strict, notes)
+	}
+}
+
+// The library does not use an import that only the binary needs, and a denied lint keeps the binary unchecked.
+func TestRealClippyFixLeavesOutAFileSharedWithAnUncheckedTarget(t *testing.T) {
+	for name, test := range map[string]struct {
+		attributes string
+		fixed      int
+		unchecked  string
+		shared     bool
+	}{
+		"denied lint":       {attributes: "#![deny(warnings)]\n", fixed: 2, unchecked: "did not check demo (bin of demo), optional (bin of demo):", shared: true},
+		"only the warnings": {fixed: 3, unchecked: "did not check optional (bin of demo):"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := realRoot(t)
+			writeFile(t, root, "Cargo.toml", cargoToml("demo", "[features]\nextra = []\n[[bin]]\nname = \"optional\"\nrequired-features = [\"extra\"]\n"))
+			writeFile(t, root, "src/lib.rs", test.attributes+"mod shared;\nmod own;\npub fn two() -> i32 {\n    return shared::one() + own::one();\n}\n")
+			writeFile(t, root, "src/own.rs", needlessReturn)
+			writeFile(t, root, "src/shared.rs", "pub(crate) use std::collections::HashMap;\n"+needlessReturn)
+			writeFile(t, root, "src/main.rs", "mod shared;\nfn main() {\n    let _: shared::HashMap<i32, i32> = Default::default();\n    shared::one();\n}\n")
+			writeFile(t, root, "src/bin/optional.rs", "fn main() {}\n")
+			fixed, notes := previewReal(t, root, "", "")
+			if len(fixed) != test.fixed || fixed["src/lib.rs"] == "" || fixed["src/own.rs"] == "" || !strings.Contains(notes, test.unchecked) {
+				t.Fatalf("fixed = %q, notes %q", fixed, notes)
+			}
+			if shared := fixed["src/shared.rs"]; shared != "" && !strings.Contains(shared, "HashMap") {
+				t.Fatalf("shared = %s", shared)
+			}
+			if strings.Contains(notes, "2 fixes are left out: code that Clippy did not fully check") != test.shared {
+				t.Fatalf("notes = %q", notes)
+			}
+		})
 	}
 }
 

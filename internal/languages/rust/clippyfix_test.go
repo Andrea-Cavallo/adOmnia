@@ -3,6 +3,7 @@ package rust
 import (
 	"crypto/sha256"
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -59,9 +60,10 @@ mod tests {
 	for _, target := range library {
 		run.metadata.Packages = append(run.metadata.Packages, metadataPackage{
 			ID: "path+file://" + filepath.ToSlash(root) + "/" + target.Name + "#0.1.0", Name: target.Name,
-			Targets: []metadataTarget{{cargoTarget: target, Test: true}},
+			Targets: []metadataTarget{{cargoTarget: target, SourcePath: filepath.Join(root, target.Name, "src", "lib.rs"), Test: true}},
 		})
 	}
+	writeFile(t, root, "bad/src/lib.rs", "pub fn bad() {}\n")
 	sources, err := readRustSources(t.Context(), root, "")
 	if err != nil {
 		t.Fatal(err)
@@ -285,5 +287,45 @@ func TestReadRustSourcesSkipsBuildOutput(t *testing.T) {
 		if sources.digests[path] != digest {
 			t.Errorf("no %s", path)
 		}
+	}
+}
+
+func TestReachModules(t *testing.T) {
+	root := realRoot(t)
+	sources := make([]string, 0, 8)
+	for _, name := range []string{"src/lib.rs", "src/shared.rs", "src/net/mod.rs", "src/net/tcp.rs", "other/shared.rs", "other/gen.rs", "src/only.rs"} {
+		sources = append(sources, writeFile(t, root, name, ""))
+	}
+	writeFile(t, root, "src/net/mod.rs", "pub mod tcp;")
+	for name, test := range map[string]struct {
+		source string
+		all    bool
+		want   []string
+	}{
+		"alone":              {source: "// mod shared;\nuse demo::only;\nfn main() { let s = \"mod only;\"; println!(\"{}\", only); }"},
+		"modules":            {source: "mod shared; pub(crate) mod r#net;", want: []string{"src/shared.rs", "src/net/mod.rs", "src/net/tcp.rs"}},
+		"inline modules":     {source: "mod a { mod only; }", want: []string{"src/only.rs"}},
+		"path and include":   {source: "#[path = \"../other/shared.rs\"] mod x; include!(concat!(env!(\"DIR\"), \"/gen.rs\"));", want: []string{"src/shared.rs", "other/shared.rs", "other/gen.rs"}},
+		"modules of a macro": {source: "declare! { shared, only }", want: []string{"src/shared.rs", "src/only.rs"}},
+		"unnamed include":    {source: "include!(env!(\"TABLE\"));", all: true},
+		"whole folder":       {source: "automod::dir!(\"src\");", all: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			main := writeFile(t, root, "src/main.rs", test.source)
+			reached := reachModules([]string{main}, sources)
+			want := map[string]bool{main: true}
+			for _, name := range test.want {
+				want[filepath.Join(root, filepath.FromSlash(name))] = true
+			}
+			if reached.all != test.all || (!test.all && !maps.Equal(reached.paths, want)) {
+				t.Fatalf("reached = %+v, want %v", reached, want)
+			}
+		})
+	}
+	if reached := reachModules([]string{filepath.Join(root, "gone.rs")}, sources); !reached.all {
+		t.Fatalf("missing file = %+v", reached)
+	}
+	if reached := reachModules(nil, sources); reached.has(sources[0]) {
+		t.Fatal("no target, but a file")
 	}
 }

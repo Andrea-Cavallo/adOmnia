@@ -1,6 +1,7 @@
 import { confirm } from '@/lib/confirmDialog'
 import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { installRustDebugger, previewRustDebuggerInstall } from '@/lib/code-studio-debug-api'
+import type { LanguageLintCommand } from '@/lib/code-studio-lsp-api'
 import { RUST_LANGUAGE_ID } from '@/components/ide/languages/rust'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
@@ -39,11 +40,11 @@ async function installDebugger(sessionId: string): Promise<void> {
 }
 
 /** Clippy compiles the project: the user agrees to run its code, then sees the fixes before they are written. */
-function confirmClippyFix(): Promise<boolean> {
+function confirmClippyFix(commands: readonly LanguageLintCommand[]): Promise<boolean> {
   return confirm({
     title: 'Prepare the Clippy fixes?',
-    message: 'Clippy compiles the project, so its build.rs files and procedural macros run. Cargo downloads the dependencies that are missing, and a first build can take minutes. Your source files change only if you accept the preview. Then Clippy runs again: a fix that breaks the build shows up in Problems.',
-    details: [{ label: 'Command', value: 'cargo clippy --message-format=json --keep-going --workspace --all-targets', mono: true }],
+    message: 'Clippy compiles the project, so its build.rs files and procedural macros run. Cargo downloads the dependencies that are missing, and a first build can take minutes. Cargo.lock and the target folder can change before you accept the preview; your source files change only after. Then Clippy runs again: a fix that breaks the build shows up in Problems.',
+    details: commands.map(({ folder, command }) => ({ label: commands.length > 1 ? folder : 'Command', value: command, mono: true })),
     confirmLabel: 'Prepare fixes',
   })
 }

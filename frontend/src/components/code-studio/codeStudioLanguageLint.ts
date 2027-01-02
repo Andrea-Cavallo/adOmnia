@@ -1,7 +1,7 @@
 import type { CancellablePromise } from '@wailsio/runtime'
 import { create } from 'zustand'
 import { ideLanguage, ideLanguageForEditor } from '@/components/ide/languages'
-import { applyLanguageLintFix, discardLanguageLintFix, lintLanguageProject, previewLanguageLintFix, type GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
+import { applyLanguageLintFix, discardLanguageLintFix, languageLintFixCommands, lintLanguageProject, previewLanguageLintFix, type GoIDEWorkspaceChange, type LanguageLintCommand } from '@/lib/code-studio-lsp-api'
 import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -133,11 +133,16 @@ function refuseOpenPreview(sessionId: string, language: string): boolean {
 
 /**
  * Prepares the automatic fixes and shows them. They are written only when the user confirms the preview.
- * mayRun asks first, for a tool that runs code of the project.
+ * mayRun shows the commands and asks first, for a tool that runs code of the project.
  */
-export async function previewLintFix(sessionId: string, language: string, mayRun?: () => Promise<boolean>): Promise<void> {
+export async function previewLintFix(sessionId: string, language: string, mayRun?: (commands: readonly LanguageLintCommand[]) => Promise<boolean>): Promise<void> {
   if (refuseOpenPreview(sessionId, language) || refuseUnsaved(sessionId, language)) return
-  if (mayRun && !(await mayRun())) return
+  if (mayRun) {
+    const commands = await track(sessionId, language, 'fix', () => languageLintFixCommands(sessionId, language))
+    if (!commands) return
+    setStatus(sessionId, language, {})
+    if (!(await mayRun(commands))) return
+  }
   const preview = await track(sessionId, language, 'fix', () => previewLanguageLintFix(sessionId, language))
   if (!preview) return
   setStatus(sessionId, language, {})

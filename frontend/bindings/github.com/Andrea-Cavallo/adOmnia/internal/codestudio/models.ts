@@ -3440,6 +3440,37 @@ export class LanguageLibrary {
 }
 
 /**
+ * LanguageLintCommand is one command that the preview of the fixes runs.
+ */
+export class LanguageLintCommand {
+    /**
+     * Folder is relative to the opened folder, "." for the folder itself.
+     */
+    "folder": string;
+    "command": string;
+
+    /** Creates a new LanguageLintCommand instance. */
+    constructor($$source: Partial<LanguageLintCommand> = {}) {
+        if (!("folder" in $$source)) {
+            this["folder"] = "";
+        }
+        if (!("command" in $$source)) {
+            this["command"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LanguageLintCommand instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LanguageLintCommand {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LanguageLintCommand($$parsedSource as Partial<LanguageLintCommand>);
+    }
+}
+
+/**
  * LanguageLintFix is a preview of the automatic fixes. Nothing is written before ApplyLanguageLintFix.
  */
 export class LanguageLintFix {
