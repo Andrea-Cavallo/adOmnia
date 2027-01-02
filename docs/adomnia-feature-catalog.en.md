@@ -1062,6 +1062,10 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 | J2.14 | **Fake Run** | Simulates the function at the caret with your inputs, described in words or typed, without running it: steps with call stack, variables, return value and stated assumptions, always labelled *Simulated, not executed*. For Go the AI also reads the called functions, the types and the package values. Ask why, and saved cases kept locally in plain text. *Verify for real* compares with an actual run after a confirmation each time: a temporary Go test (nothing added to the project), or a request to the HTTP handler through Debug Request, with Fake Run in view while the service starts. Needs a trusted project. Only Prepare and Run send code to the configured AI provider (project AI rules respected, secret redaction is best effort). Not on Remote SSH. The real run was not exercised on Windows and macOS yet. Native acceptance pending. |
 | J2.15 | **Blood effect** | While a Blood program runs, blood drips over the IDE and drains when it ends. *Blood → Blood Effect While Running* turns it on or off at any time (on by default, remembered); Low-Resource Mode hides it. |
 | J2.16 | **Theme from the IDE menu** | *View → Theme* switches Code Studio and every other adOmnia window between Dark, Anthracite and White, also with no project open; *More Themes…* opens Settings on Appearance. The terminal follows the app unless a terminal theme was chosen. |
+| J2.17 | **Blood completion** | Keywords, variables, names of the package and its dependencies, `std`, and members after a dot when the type is written; ten live templates. Built by adOmnia from files, without starting a process. |
+| J2.18 | **Blood Find Usages** | Alt+F7 on functions, types and constants through the Blood compiler, on saved files of a trusted project, with Cancel; variables and parameters are searched in their function. |
+| J2.19 | **Rust Expand Macro** | *Expand Macro* in the editor context menu opens what rust-analyzer expands in a read-only tab. Not on Remote SSH. |
+| J2.20 | **Rust usages by kind** | Find Usages marks declaration, read and write where rust-analyzer tells them apart (first 50 files). |
 
 ### J3. Lint & AI
 
@@ -1073,6 +1077,7 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 | J3.4 | **Copilot Ask Chat** | Per-project streaming chat backed by the official Copilot language server, with optional current-file, live-selection and filtered workspace-manifest context, Stop and New Chat. Its header lists account-available chat models and starts a clean conversation when the model changes. Secret patterns and `.adomnia/aiignore` are enforced before context is sent; history remains session-only. |
 | J3.5 | **AI di a0 Tool Window** | The existing provider-configured a0 assistant lives in the same closable right tool window as Structure, Project and Copilot instead of a floating launcher. Its header switches cached or custom model IDs after live verification, without opening Settings. It keeps its API-workspace actions, local permission boundary and verified-provider requirement. |
 | J3.6 | **Inline Assistant** | **Ctrl+Enter on a selection** (or the enclosing declaration) opens a small instruction popup anchored under the code; Enter sends the fragment and the instruction to the configured AI provider and the proposal opens as an **inline diff in the editor**: removed lines struck through, proposed lines in green blocks, ✓/✗ per change block plus Accept all / Reject all. Nothing is written without accepting; accepted changes are unsaved, undoable edits and stay inside the edited fragment. Secrets are redacted, `.adomnia/aiignore` and the project AI policy are enforced, and a prose reply is refused instead of replacing code. |
+| J3.7 | **Blood lint and fixes** | *Blood → Lint Project* lists `blood lint` findings in Problems; *Fix Lint Problems…* runs the fixer on a private copy and writes only after you confirm the preview. |
 
 ### J4. Run, Test & Debug
 
@@ -1097,6 +1102,8 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 | J5.3 | **Dependencies** | Previewed `go get`, `go mod tidy`, update, download and verify. Python units get a read-only tab in the same dialog: declared spec, version resolved by `poetry.lock`/`uv.lock`, dev marker, file and line, and the worst advisory of the manifest open in the editor. |
 | J5.5 | **Dependency source code** | `View code` and `Browse files` on each go.mod requirement (and Ctrl+click on the module path) open the module source: a local `replace` folder, another module of the project or a project imported in adOmnia (editable), or the Go module cache (read-only). A missing module is downloaded on demand with `go mod download <module>`. |
 | J5.4 | **Extra Go Tools** | Detects, installs with confirmation and runs govulncheck, goimports, mockgen, stringer and user-defined tools with structured arguments, the project SDK and Run-console output. |
+| J5.6 | **Blood install and versions** | Confirmed install through the official installer, pinned by commit and SHA-256; *Blood → Select Blood Version…* lists versions, adds one and sets the one a project uses. |
+| J5.7 | **Cargo dependencies and documentation** | *Rust → Add / Remove / Update Dependencies…* and *Build Documentation…*, confirmed before they run; a failed or stopped add or remove restores `Cargo.toml` and `Cargo.lock` (not if adOmnia is killed meanwhile). |
 
 ### J6. Git & adOmnia Integration
 
