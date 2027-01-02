@@ -16,8 +16,9 @@ readonly DOC_PATH_PATTERN='(\.md$|^docs/|^assets/images/)'
 # The compare API lists at most 300 files: a diff that reaches the cap is treated as code.
 readonly COMPARE_FILE_LIMIT=300
 readonly ZERO_SHA='0000000000000000000000000000000000000000'
-# What the real-tool Rust tests exercise, plus the CI files that define their job.
-readonly RUST_PATH_PATTERN='^(internal/(languages/rust|ide|codestudio)/|\.github/workflows/(build|changes)\.yml$|scripts/ci-code-changed\.sh$)'
+# What the real-tool Rust tests exercise (their internal packages and modules), plus the CI files
+# that define their job.
+readonly RUST_PATH_PATTERN='^(internal/(languages/rust|ide|codestudio|jsonutil|procutil|netpolicy)/|go\.(mod|sum)$|\.github/workflows/(build|changes)\.yml$|scripts/ci-code-changed\.sh$)'
 
 # rust defaults to code: a run that cannot compare the diff runs the Rust tests too.
 emit() {

@@ -61,8 +61,9 @@ func TestRealCodeLLDBLaunchFailureIsExplained(t *testing.T) {
 			}
 		}
 	})
+	// La launch è asincrona: un errore di Start vuol dire che l'adapter non è partito.
 	if _, err := manager.Start(dap.Launch{SessionID: dap.SessionID("rs-m1-launch-fail"), Root: root, Spec: spec}); err != nil {
-		return // l'errore può arrivare già dalla Start: è comunque un fallimento spiegato
+		t.Fatalf("the adapter did not start: %v", err)
 	}
 	select {
 	case failure := <-failures:
