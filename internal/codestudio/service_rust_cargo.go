@@ -39,26 +39,37 @@ func (s *Service) RustDependencies(ctx context.Context, sessionID string) ([]Rus
 		return nil, err
 	}
 	var known []rust.Package
-	problems := map[string]string{} // by workspace: Cargo refuses all its crates for one malformed manifest
+	problems := map[string]string{} // by folder that Cargo was asked about; "" when it answered
+	ask := func(folder string) {
+		if _, asked := problems[folder]; asked {
+			return
+		}
+		packages, err := s.cargoPackages(ctx, session, folder)
+		known = append(known, packages...)
+		problems[folder] = ""
+		if err != nil {
+			problems[folder] = err.Error()
+		}
+	}
 	crates := []RustCrate{}
 	for _, unit := range languageUnits(session.Project, rust.ID) {
-		workspace := rust.WorkspaceRoot(session.Project.RealPath, unit.Root)
-		if _, found := rust.PackageAt(known, unit.Root); !found && problems[workspace] == "" {
-			// One answer covers the whole workspace; only a crate outside it asks again.
-			packages, err := s.cargoPackages(ctx, session, unit.Root)
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if err != nil {
-				problems[workspace] = err.Error()
-			}
-			known = append(known, packages...)
+		// One answer, or one error, covers the whole workspace. Only a crate that is not in it is asked by itself.
+		source := rust.WorkspaceRoot(session.Project.RealPath, unit.Root)
+		ask(source)
+		item, found := rust.PackageAt(known, unit.Root)
+		if !found && problems[source] == "" {
+			source = unit.Root
+			ask(source)
+			item, found = rust.PackageAt(known, unit.Root)
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		crate := RustCrate{Module: projectRelativePath(session.Project, unit.Root), Dependencies: []rust.PackageDependency{}}
-		if item, found := rust.PackageAt(known, unit.Root); found {
+		if found {
 			crate.Package, crate.Dependencies = item.Name, item.Dependencies
 		} else {
-			crate.Problem = problems[workspace]
+			crate.Problem = problems[source]
 		}
 		crates = append(crates, crate)
 	}

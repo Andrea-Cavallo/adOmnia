@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
@@ -237,6 +238,19 @@ func TestWorkspaceRootFollowsTheManifests(t *testing.T) {
 	}
 	if got := WorkspaceRoot(filepath.Join(root, "app"), filepath.Join(root, "app")); got != filepath.Join(root, "app") {
 		t.Errorf("above the opened folder = %q", got)
+	}
+	// A whole drive can be the opened folder: its parent is itself.
+	drive := filepath.VolumeName(root) + string(filepath.Separator)
+	found := make(chan string, 1)
+	alone := filepath.Join(drive, "adomnia-no-such-folder", "crate")
+	go func() { found <- WorkspaceRoot(drive, alone) }()
+	select {
+	case got := <-found:
+		if got != alone {
+			t.Errorf("in a drive = %q", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the search does not stop at the root of the drive")
 	}
 }
 
