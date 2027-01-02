@@ -150,10 +150,10 @@ func TestRustCoverageCommandWritesTheReportOutsideTheProject(t *testing.T) {
 func TestRealCargoLlvmCovProducesCoverageReport(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	if !coverageAvailable() {
-		t.Skip("cargo-llvm-cov is not installed: install it explicitly to run this check")
+		skipMissingTool(t, "cargo-llvm-cov is not installed: install it explicitly to run this check")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")

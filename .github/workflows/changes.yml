@@ -9,6 +9,9 @@ on:
       code:
         description: "'true' when the run must build and test the code, 'false' for documentation-only changes"
         value: ${{ jobs.detect.outputs.code }}
+      rust:
+        description: "'true' when the run must also run the real-tool Rust tests"
+        value: ${{ jobs.detect.outputs.rust }}
 
 permissions:
   contents: read
@@ -20,6 +23,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.decide.outputs.code }}
+      rust: ${{ steps.decide.outputs.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

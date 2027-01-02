@@ -164,7 +164,7 @@ func TestDebugAdapterRejectsFlagLikeTestNames(t *testing.T) {
 func TestRealCargoTestDebugBuildsTheTestBinary(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")

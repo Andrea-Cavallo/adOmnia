@@ -30,7 +30,7 @@ func TestRealCodeLLDBLaunchFailureIsExplained(t *testing.T) {
 	requireRealCargo(t)
 	adapterPath, _, _ := LocateCodeLLDB(os.Getenv("ADOMNIA_TEST_TOOLS"))
 	if adapterPath == "" {
-		t.Skip("CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
+		skipMissingTool(t, "CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
@@ -50,19 +50,27 @@ func TestRealCodeLLDBLaunchFailureIsExplained(t *testing.T) {
 	}
 	manager := dap.NewDebugManager()
 	t.Cleanup(manager.Shutdown)
-	info, err := manager.Start(dap.Launch{SessionID: dap.SessionID("rs-m1-launch-fail"), Root: root, Spec: spec})
-	if err != nil {
+	// Una launch fallita chiude la sessione, che esce subito da Active: il messaggio viaggia
+	// nell'evento debug.state, come lo riceve la UI.
+	failures := make(chan string, 1)
+	manager.SetEmitter(func(_ string, _ dap.SessionID, _ string, payload any) {
+		if state, ok := payload.(dap.DebugSessionInfo); ok && state.Error != "" {
+			select {
+			case failures <- state.Error:
+			default:
+			}
+		}
+	})
+	if _, err := manager.Start(dap.Launch{SessionID: dap.SessionID("rs-m1-launch-fail"), Root: root, Spec: spec}); err != nil {
 		return // l'errore può arrivare già dalla Start: è comunque un fallimento spiegato
 	}
-	deadline := time.Now().Add(30 * time.Second)
-	for info.Error == "" && time.Now().Before(deadline) {
-		time.Sleep(100 * time.Millisecond)
-		for _, active := range manager.Active(dap.SessionID("rs-m1-launch-fail")) {
-			info = active
+	select {
+	case failure := <-failures:
+		if !strings.Contains(failure, "CodeLLDB could not launch the program") {
+			t.Fatalf("launch error = %q", failure)
 		}
-	}
-	if !strings.Contains(info.Error, "CodeLLDB could not launch the program") {
-		t.Fatalf("launch error = %q", info.Error)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the failed launch was never reported")
 	}
 }
 
@@ -73,7 +81,7 @@ func TestRealCodeLLDBConnectionFailureIsReported(t *testing.T) {
 	requireRealCargo(t)
 	adapterPath, _, _ := LocateCodeLLDB(os.Getenv("ADOMNIA_TEST_TOOLS"))
 	if adapterPath == "" {
-		t.Skip("CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
+		skipMissingTool(t, "CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")

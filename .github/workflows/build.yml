@@ -199,6 +199,64 @@ jobs:
           use_oidc: true
           fail_ci_if_error: false
 
+  # The Real* tests of the Rust adapter need Cargo, rust-analyzer, cargo-llvm-cov and CodeLLDB: they
+  # skip in Checks. Here every tool is installed and a skip is a failure. Not in the needs of
+  # bundle: it is skipped when no relevant file changed.
+  rust-tools:
+    name: Rust real tools
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Pinned Rust and cargo-llvm-cov: bump them here. CodeLLDB is pinned by the app (codelldb.go).
+      RUST_VERSION: '1.97.0'
+      CARGO_LLVM_COV_VERSION: '0.9.4'
+      CARGO_LLVM_COV_SHA256: d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          # No cache: this workflow publishes releases (zizmor cache-poisoning), and the job compiles little.
+          cache: false
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal \
+            --component clippy,rustfmt,rust-analyzer,rust-src,llvm-tools
+          rustup default "$RUST_VERSION"
+
+      - name: Install cargo-llvm-cov
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/cargo-llvm-cov.tar.gz"
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors --output "$archive" \
+            "https://github.com/taiki-e/cargo-llvm-cov/releases/download/v${CARGO_LLVM_COV_VERSION}/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${CARGO_LLVM_COV_SHA256}  ${archive}" | sha256sum --check -
+          tar -xzf "$archive" -C "$HOME/.cargo/bin" cargo-llvm-cov
+
+      # The app's own install plan: version, URL and SHA-256 come from codelldb.go.
+      - name: Install CodeLLDB
+        env:
+          ADOMNIA_TEST_INSTALL_CODELLDB: '1'
+          ADOMNIA_TEST_TOOLS: ${{ runner.temp }}/adomnia-tools
+        run: go test -count=1 -timeout=10m -v -run '^TestCIInstallPinnedCodeLLDB$' ./internal/languages/rust
+
+      # The attach test debugs a sibling process, which Yama (ptrace_scope=1) refuses.
+      - name: Allow attaching the debugger
+        run: sudo sysctl -w kernel.yama.ptrace_scope=0
+
+      - name: Real-tool tests
+        env:
+          ADOMNIA_TEST_CARGO: '1'
+          ADOMNIA_TEST_REQUIRE_TOOLS: '1'
+          ADOMNIA_TEST_TOOLS: ${{ runner.temp }}/adomnia-tools
+        run: go test -count=1 -timeout=15m -v -run Real ./internal/languages/rust
+
   windows:
     name: Windows exe
     needs: changes
