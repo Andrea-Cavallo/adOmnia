@@ -99,7 +99,7 @@ export async function prepareDocument(model: Monaco.editor.ITextModel): Promise<
 }
 
 /** Lega una CancellablePromise al token Monaco e scarta risposte fallite o annullate. */
-async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
+export async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
   const subscription = token.onCancellationRequested(() => request.cancel())
   try {
     const result = await request

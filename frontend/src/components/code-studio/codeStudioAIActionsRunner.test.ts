@@ -127,7 +127,7 @@ describe('runCodeStudioAIAction on a given function', () => {
     expect(prompt).toContain('```python\ndef place_order():\n    return 2\n```')
     expect(prompt).not.toContain('SELECTED')
     expect(words).toEqual([{ lineNumber: 4, column: 5 }])
-    expect(mocks.locations).toHaveBeenCalledWith('s1', 'd1', 'references', 4, 5)
+    expect(mocks.locations).toHaveBeenCalledWith('s1', 'd1', 'plainReferences', 4, 5)
     expect(setSelection).not.toHaveBeenCalled()
   })
 })

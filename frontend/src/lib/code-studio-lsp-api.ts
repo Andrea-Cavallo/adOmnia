@@ -89,7 +89,8 @@ export interface GoIDELanguageServerProgress {
   percentage?: number
 }
 
-export type GoIDELocationKind = 'definition' | 'typeDefinition' | 'implementation' | 'references'
+/** `plainReferences` leaves `usage` empty: for who counts or lists references, because finding the usage costs requests. */
+export type GoIDELocationKind = 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'plainReferences'
 
 // Gestione del language server: promise normali.
 export async function detectGopls(sessionId: string): Promise<GoplsInfo> {

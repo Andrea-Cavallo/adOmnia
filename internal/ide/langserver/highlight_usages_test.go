@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,8 +69,13 @@ func highlightedURI(params jsonv1.RawMessage) (string, lsp.Position, error) {
 
 func usagesOf(t *testing.T, ctx context.Context, h *serverHarness) map[string]string {
 	t.Helper()
+	return usagesOfKind(t, ctx, h, "references")
+}
+
+func usagesOfKind(t *testing.T, ctx context.Context, h *serverHarness, kind string) map[string]string {
+	t.Helper()
 	id, _ := h.open(t, "open.go", "field\n")
-	locations, err := h.manager.Locations(ctx, h.session.ID, id, "references", 1, 1)
+	locations, err := h.manager.Locations(ctx, h.session.ID, id, kind, 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +156,49 @@ func TestUsagesByHighlightGuessNoDeclarationWhenTheServerDoesNotSay(t *testing.T
 	})
 	h.server.answer(highlightMethod, []any{highlightOn(1, 0), highlightOn(2, 2)})
 	requireUsages(t, usagesOf(t, t.Context(), h), map[string]string{"a.rs:1": "", "a.rs:2": language.UsageRead})
+}
+
+// Code Vision counts usages and the AI actions list them: neither shows the kind, so neither pays for it.
+func TestPlainReferencesSendNoHighlight(t *testing.T) {
+	first, second := fileURI(t, "a.rs"), fileURI(t, "b.rs")
+	h := usagesServer(t, lsp.Location{URI: first, Range: onLine(1)}, lsp.Location{URI: second, Range: onLine(2)})
+	h.server.handle(highlightMethod, func(jsonv1.RawMessage) (any, error) {
+		t.Error("no highlight request expected")
+		return nil, nil
+	})
+	requireUsages(t, usagesOfKind(t, t.Context(), h, "plainReferences"), map[string]string{"a.rs:1": "", "b.rs:2": ""})
+}
+
+// referencesThen answers the first references request with two results and the second one with again.
+func referencesThen(h *serverHarness, uri string, again func(*serverHarness) any) {
+	var requests atomic.Int32
+	h.server.handle(referencesMethod, func(jsonv1.RawMessage) (any, error) {
+		if requests.Add(1) > 1 {
+			return again(h), nil
+		}
+		return []lsp.Location{{URI: uri, Range: onLine(1)}, {URI: uri, Range: onLine(2)}}, nil
+	})
+	h.server.answer(highlightMethod, []any{highlightOn(1, 0), highlightOn(2, 2)})
+}
+
+func TestUsagesByHighlightGuessNoDeclarationFromANullAnswerOrAfterAnEdit(t *testing.T) {
+	uri := fileURI(t, "a.rs")
+	cases := map[string]func(*serverHarness) any{
+		"null answer": func(*serverHarness) any { return nil },
+		"edited meanwhile": func(h *serverHarness) any {
+			if err := h.manager.UpdateDocument(h.session.ID, "doc-open.go", 2, "\nfield\n"); err != nil {
+				t.Error(err)
+			}
+			return []lsp.Location{{URI: uri, Range: onLine(3)}}
+		},
+	}
+	for name, again := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newServerHarness(t, lsp.ServerSpec{ClassifyUsagesByHighlight: true})
+			referencesThen(h, uri, again)
+			requireUsages(t, usagesOf(t, t.Context(), h), map[string]string{"a.rs:1": "", "a.rs:2": language.UsageRead})
+		})
+	}
 }
 
 func TestUsagesByHighlightAskAtMostFiftyFilesFourAtATime(t *testing.T) {

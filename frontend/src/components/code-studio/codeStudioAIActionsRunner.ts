@@ -67,7 +67,7 @@ async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
   if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
   try {
-    const locations = await requestLocations(sessionId, documentId, 'references', position.lineNumber, position.column)
+    const locations = await requestLocations(sessionId, documentId, 'plainReferences', position.lineNumber, position.column)
     const internal = locations.filter((location) => !location.external && location.relativePath).slice(0, MAX_REFERENCES)
     const references = internal.map((location) => `${location.relativePath}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
     return { symbol, references, paths: internal.map((location) => location.relativePath!) }

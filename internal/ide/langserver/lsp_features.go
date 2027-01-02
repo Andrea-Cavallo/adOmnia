@@ -28,7 +28,11 @@ var locationMethods = map[string]string{
 	"typeDefinition": "textDocument/typeDefinition",
 	"implementation": "textDocument/implementation",
 	"references":     "textDocument/references",
+	plainReferences:  "textDocument/references",
 }
+
+// plainReferences are references without their usage, for who only counts or lists them: classifying costs requests.
+const plainReferences = "plainReferences"
 
 func withRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, defaultRequestTimeout)
@@ -154,7 +158,7 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
 	params := map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}, "position": lspPosition(line, column)}
-	if kind == "references" {
+	if kind == "references" || kind == plainReferences {
 		params["context"] = map[string]bool{"includeDeclaration": true}
 	}
 	var raw jsonv1.RawMessage
@@ -173,7 +177,8 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	if kind == "references" {
 		classifyUsages(m.languages, result, func(location EditorLocation) string { return m.documentText(state, location.URI, location.Path) })
 		if state.options.ClassifyUsagesByHighlight {
-			classifyUsagesByHighlight(ctx, process.conn, params, result)
+			edited := func() bool { return state.documentVersion(documentID) != document.version }
+			classifyUsagesByHighlight(ctx, referencesRequest{process.conn, params, edited}, result)
 		}
 	}
 	return result, nil

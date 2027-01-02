@@ -28,10 +28,19 @@ type usagePlace struct {
 	at  EditorRange
 }
 
+// referencesRequest is the request that found the references, to be asked again in another form.
+type referencesRequest struct {
+	conn   *lsp.Conn
+	params map[string]any
+	// edited reports whether the document changed after the request.
+	edited func() bool
+}
+
 // classifyUsagesByHighlight fills the usage of the references with what the server itself says: the kind of its
 // highlights, asked once per file, and the declaration, which is the reference that goes away when the request
-// leaves it out. A request that fails or runs out of time leaves the usages it would have filled unknown.
-func classifyUsagesByHighlight(ctx context.Context, conn *lsp.Conn, referenceParams map[string]any, references []EditorLocation) {
+// leaves it out. A request that fails or runs out of time leaves the usages it would have filled unknown, and an
+// edit made meanwhile the declaration: the second answer would speak of another text.
+func classifyUsagesByHighlight(ctx context.Context, request referencesRequest, references []EditorLocation) {
 	files := map[string][]int{}
 	var order []string
 	for index, reference := range references {
@@ -44,18 +53,18 @@ func classifyUsagesByHighlight(ctx context.Context, conn *lsp.Conn, referencePar
 	requests.SetLimit(maxHighlightRequests)
 	var uses map[usagePlace]bool
 	requests.Go(func() error {
-		uses = usesWithoutDeclaration(ctx, conn, referenceParams)
+		uses = usesWithoutDeclaration(ctx, request.conn, request.params)
 		return nil
 	})
 	for _, uri := range order[:min(len(order), maxHighlightFiles)] {
 		requests.Go(func() error {
 			// Each file writes only its own references.
-			classifyFileByHighlight(ctx, conn, references, files[uri])
+			classifyFileByHighlight(ctx, request.conn, references, files[uri])
 			return nil
 		})
 	}
 	_ = requests.Wait() // the functions above never fail: what they miss stays unknown
-	if uses == nil {
+	if uses == nil || request.edited() {
 		return
 	}
 	// Last, because a declaration with a value can also be highlighted as a write.
@@ -94,12 +103,12 @@ func classifyFileByHighlight(ctx context.Context, conn *lsp.Conn, references []E
 	}
 }
 
-// usesWithoutDeclaration repeats the references request without the declaration; nil when the server did not answer.
+// usesWithoutDeclaration repeats the references request without the declaration; nil when the server gave no list.
 func usesWithoutDeclaration(ctx context.Context, conn *lsp.Conn, referenceParams map[string]any) map[usagePlace]bool {
 	params := maps.Clone(referenceParams)
 	params["context"] = map[string]bool{"includeDeclaration": false}
 	var locations []lsp.Location
-	if err := conn.Call(ctx, locationMethods["references"], params, &locations); err != nil {
+	if err := conn.Call(ctx, locationMethods["references"], params, &locations); err != nil || locations == nil {
 		return nil
 	}
 	uses := make(map[usagePlace]bool, len(locations))
@@ -107,4 +116,15 @@ func usesWithoutDeclaration(ctx context.Context, conn *lsp.Conn, referenceParams
 		uses[usagePlace{location.URI, editorRange(location.Range)}] = true
 	}
 	return uses
+}
+
+// documentVersion is the version of a synchronized document, -1 when it was closed.
+func (s *lspSession) documentVersion(id DocumentID) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	document, ok := s.documents[id]
+	if !ok {
+		return -1
+	}
+	return document.version
 }
