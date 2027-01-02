@@ -1235,12 +1235,48 @@ A card appears beside the function at the caret, in every language whose languag
 - **Explain** asks the AI provider configured in *Settings → AI* what the function does and why it exists. The reason comes only from comments, callers and commits; without them the card says that it is unknown. **Regenerate** asks again. If the language server is still starting, Explain waits for it up to 10 seconds; an answer given without knowing the callers is shown but not kept. Without a working AI provider the buttons are hidden and the rest of the card still works.
 - **History** opens the Git history of the function: the commits that changed its lines. The lines are looked up in the last commit (HEAD), so it works with unsaved edits too. *No commits for this function yet* means that HEAD does not contain its declaration as written now: the function is new, or its declaration line was edited. If Git cannot read the file, a notification says why. The comparison opens at the function. The button is hidden without a Git repository, in untrusted projects and for library files.
 - **Ask** prepares the *AI: Explain Code* prompt about this function in the chat, even when something else is selected. Nothing is sent until you press Enter. If no assistant is ready, the chat that opens shows how to set one up.
+- **Fake Run** opens the [Fake Run](#fake-run) tool window on this function.
 
 In a folder opened with Remote SSH, Explain, Regenerate and Ask are not available, and the AI actions of the editor are refused: none of them sends the code of a server to an AI provider.
 
 **What leaves the machine.** Nothing when the caret moves. Only **Explain** and **Regenerate** send a request, with the body of the function, its name and file path, the comment above it, the names and paths of up to 10 callers and the messages of up to 5 commits that changed it. Secrets are redacted first. `.adomnia/aiignore` and the project AI policy apply: an excluded file is not sent, and an excluded caller is left out. A local provider such as Ollama keeps everything on the machine.
 
 **What is stored.** Explanations stay on this machine, in plain text, in localStorage under `adomnia.codestudio.explanations`: at most 200, the oldest are dropped first. An explanation is shown again only while the body of the function is the same.
+
+## Fake Run
+
+Fake Run shows what a function would do with your inputs, without running it, and lets you check the answer against a real run. Open it with **Fake Run** on the [explanation card](#explanation-card), with *Code → Fake Run: Simulate Function* (also in the command palette) for the function at the caret, or from its icon among the bottom tool windows. It needs an AI provider configured in *Settings → AI*.
+
+1. **Inputs.** Describe the call in words ("Ada orders 5 cans, she is a member") and press **Prepare**: the AI proposes a value for the receiver and each parameter. Correct them, or skip the words and type the values yourself. An empty value means unknown. Prepare and Run are separate requests, so you can fix the values before the second one.
+2. **Run** simulates the function. The result is always labelled **Simulated, not executed**.
+3. **Steps.** Move with the arrows (buttons or arrow keys) or **Restart**. Each step shows the call stack, the variables, the return value and **Assumed**, and its line is highlighted in the editor. Assumed lists what the AI had to guess and what it did not receive; when there is nothing it says *No assumptions reported*. If you edit the code afterwards, the result stays with *Code changed since this run*.
+
+**Edit input** goes back to the values. **Ask why** prepares a question about the current step in the AI chat; nothing is sent until you press Enter. **Save case** keeps the inputs under a name, for that function; **Saved cases** loads or deletes them.
+
+A function that serves a known route can also be simulated as an HTTP request (**Simulate as**): the inputs become method, path, headers and body, and the result is a status and a body. With more than one route you choose which one.
+
+### Verify for real
+
+It compares the simulation with what really happens and says **Matches**, **Different** or **Cannot compare**, with the two values side by side. It asks for confirmation every time, and needs **Permit tools** for the project.
+
+- **Go functions.** adOmnia generates a test with the values shown, lets you read it, and runs it after you confirm. **This runs your code**: it can touch databases, files and the network, and it also runs the package `init` functions and `TestMain`. The test uses the unsaved text of the editor and lives in a temporary folder: adOmnia writes nothing in your project. The run is limited to 30 seconds (building the test has its own limit of 5 minutes) and **Stop** ends it.
+- **HTTP handlers** (also outside Go, where the route is recognised). After the confirmation adOmnia starts the service under the debugger, or reuses the one running, and sends **a real request** that can change data. The request opens in a new tab, so saved requests do not change. Save your files first: the service runs the saved code. Status and JSON body are compared field by field; headers are not compared. At a breakpoint, the comparison continues when the response arrives.
+
+### What leaves the machine
+
+Nothing until you press **Prepare** or **Run**. They send to the configured AI provider the code of the function and of the functions it calls, their names and file paths, the names of the called functions that were not read, your description (Prepare) or the values (Run) and, for a handler, the route. The panel says where it goes, next to the buttons. `.adomnia/aiignore` and the project AI policy apply: an excluded file is not sent. A local provider such as Ollama keeps everything on the machine.
+
+Secrets are redacted before sending, but **redaction is best effort**. A secret that has not been seen before can be missed, for example inside a list, in a command line flag, in XML or in a plain sentence. Do not type real secrets in the description or in the inputs: use made-up values.
+
+### Limits
+
+- Called functions are read whole only for Go, and only up to 120 lines. In other languages they are listed under Assumed.
+- At most 2 levels of calls, 12 functions (the simulated one included), 24,000 characters of code and 60 steps. A function longer than 24,000 characters is not sent.
+- A real run of a function is available only for Go. The values must be simple ones: literals, structs, slices, maps, pointers to literals, `nil` and a few constructors such as `errors.New`, `context.Background` and `time.Date`. Channels, functions, generic functions and cgo files cannot be verified.
+- Not available in folders opened with Remote SSH.
+- Processes that the function starts and leaves running after a normal return are not stopped.
+- Editing a Go file removes the verdict, but changes in `go.mod`, embedded files or dependencies do not.
+- Saved cases stay on this machine, **in plain text**, in localStorage under `adomnia.codestudio.fakeRunCases`: at most 200, the oldest are dropped first.
 
 ## Function Explorer and Symbol Origin Lens
 

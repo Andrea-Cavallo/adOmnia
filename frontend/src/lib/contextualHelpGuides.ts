@@ -132,6 +132,10 @@ const GUIDES_EN: Record<HelpSectionId, SectionHelpGuide> = {
         detail: 'Start services from the Run/Debug toolbar to inspect live logs, breakpoints, and discovered HTTP routes.',
       },
       {
+        title: 'Try a function with Fake Run',
+        detail: 'Press Fake Run on the explanation card, give inputs in words or by hand, then Prepare and Run: nothing is executed. Verify for real runs your code, after you confirm, and compares.',
+      },
+      {
         title: 'Use Split View with API or Diagram Studio',
         detail: 'Open API Workspace or Diagram Studio beside your editor to send requests and step through code side by side.',
       },
@@ -442,6 +446,10 @@ const GUIDES_IT: Record<HelpSectionId, SectionHelpGuide> = {
       {
         title: 'Avvia Run, Debug o Test in locale',
         detail: 'Lancia i servizi dalla toolbar per vedere log colorati, breakpoint e route HTTP scoperte in tempo reale.',
+      },
+      {
+        title: 'Prova una funzione con Fake Run',
+        detail: 'Premi Fake Run nella scheda di spiegazione, descrivi o scrivi gli input, poi Prepare e Run: nulla viene eseguito. Verify for real esegue davvero il tuo codice, dopo la tua conferma, e confronta.',
       },
       {
         title: 'Affianca API Workspace o Diagram Studio',
