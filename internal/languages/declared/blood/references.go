@@ -81,21 +81,34 @@ func (r *bloodReferences) find(ctx context.Context, request lsp.ReferencesReques
 	if err != nil {
 		return nil, err
 	}
-	return r.index.usages(root, target, report), nil
+	return r.index.usages(ctx, root, target, report)
 }
 
 // callers runs `blood show --callers` on the definition.
 func (r *bloodReferences) callers(ctx context.Context, root string, target usageTarget) (callersReport, error) {
 	query := process.Query{Binary: r.binary, Directory: r.unit, Timeout: cmp.Or(r.limit, referencesTimeout)}
-	output, stderr, err := query.Output(ctx, "--json", "show", "--callers", "--kind", "all", target.selector(root))
+	output, stderr, err := query.Output(ctx, "--json", "show", "--callers", "--kind", "all", "--", target.selector(root))
 	if ctx.Err() != nil {
 		return callersReport{}, ctx.Err()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return callersReport{}, fmt.Errorf("the Blood compiler did not answer in %s", query.Timeout)
 	}
-	return parseCallers(output, stderr, err)
+	report, err := parseCallers(output, stderr, err)
+	if err != nil {
+		return callersReport{}, err
+	}
+	// The compiler also answers for the only public name that ends like this one: k2_show_pick in
+	// compiler/drive/read/show.blood.
+	if withoutEscapes(report.Target) != withoutEscapes(target.name) {
+		return callersReport{}, fmt.Errorf("Blood has no definition named `%s`: the closest is `%s`", target.name, report.Target)
+	}
+	return report, nil
 }
+
+// withoutEscapes removes the mark of the escaped parts of a name, as normalize_raw_ident_path does in
+// compiler/drive/text.blood: shop.r#test is shop.test.
+func withoutEscapes(name string) string { return strings.ReplaceAll("."+name, ".r#", ".")[1:] }
 
 // parseCallers returns the report of one name, or what the compiler says. Anything else is an error, never an
 // empty list: "no usages" must be true.
@@ -128,32 +141,30 @@ func (a callersAnswer) problem() string {
 	return cmp.Or(a.Message, strings.Join(a.Diagnostics, "\n"))
 }
 
-// usages turns the definitions of the report into the places where they use the target.
-func (x *index) usages(root string, target usageTarget, report callersReport) []lsp.Location {
+// usages turns the definitions of the report into the places where they use the target. The declaration is there
+// also when it is outside the project, where the editor opens it as an external file.
+func (x *index) usages(ctx context.Context, root string, target usageTarget, report callersReport) ([]lsp.Location, error) {
 	files := savedFiles{}
 	found := []lsp.Location{}
 	if target.file != "" {
-		if file := files.read(target.file); file != nil {
-			if at := slices.IndexFunc(file.definitions, func(item definition) bool { return item.Name == target.name }); at >= 0 {
-				item := file.definitions[at]
-				declaration := file.source.nameSpan(item)
-				// The compiler does not report a definition that uses itself.
-				spans := append(file.source.usesIn(item, target.name), declaration)
-				found = append(found, locationsAt(target.file, file.source.text, spans)...)
-			}
+		if file := x.savedFile(ctx, files, target.file); file != nil {
+			found = append(found, locationsAt(target.file, file.names.here.text, file.declaration(target.name))...)
 		}
 	}
 	project := realPath(x.projectRoot)
 	for _, hit := range report.Callers {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		path := x.hitFile(root, project, hit.File)
 		if path == "" {
 			continue // std, a downloaded package or another folder: not in this project
 		}
-		if file := files.read(path); file != nil {
-			found = append(found, locationsAt(path, file.source.text, file.uses(hit, report.Target))...)
+		if file := x.savedFile(ctx, files, path); file != nil {
+			found = append(found, locationsAt(path, file.names.here.text, file.uses(hit, target.name))...)
 		}
 	}
-	return found
+	return found, ctx.Err()
 }
 
 // hitFile is the path in the project of a file named by the compiler, "" when it is not there. Paths are those of
@@ -186,25 +197,35 @@ func realPath(path string) string {
 	return path
 }
 
-// savedFile is a file as the compiler read it.
+// savedFile is a file as the compiler read it, with the names seen from it.
 type savedFile struct {
-	source      source
+	names       *lookup
 	definitions []definition
 }
 
-// savedFiles reads each file of an answer once; nil for one that cannot be read.
+// savedFiles keeps the files of an answer, each read once; nil for one that cannot be read.
 type savedFiles map[string]*savedFile
 
-func (f savedFiles) read(path string) *savedFile {
-	file, ok := f[path]
+func (x *index) savedFile(ctx context.Context, files savedFiles, path string) *savedFile {
+	file, ok := files[path]
 	if !ok {
 		if text, _, _, err := workspace.ReadTextFile(path); err == nil {
-			file = &savedFile{source: readSource(text)}
-			file.definitions = file.source.definitions()
+			names := x.lookupAt(ctx, readSource(text), 0, lsp.CompletionRequest{Path: path, Text: text})
+			file = &savedFile{names: names, definitions: names.files[0].definitions}
 		}
-		f[path] = file
+		files[path] = file
 	}
 	return file
+}
+
+// declaration is where the file declares name, with the uses in the definition itself: the compiler does not
+// report those.
+func (f *savedFile) declaration(name string) []span {
+	at := slices.IndexFunc(f.definitions, func(item definition) bool { return item.Name == name })
+	if at < 0 {
+		return nil
+	}
+	return append(f.names.usesIn(f.definitions[at], name), f.names.here.nameSpan(f.definitions[at]))
 }
 
 // uses are the places where the definition of the hit uses target, or its name when the text does not show any.
@@ -216,12 +237,30 @@ func (f *savedFile) uses(hit callerHit, target string) []span {
 		return item.Name == hit.Name
 	})
 	if at < 0 {
-		return []span{{}}
+		return []span{f.names.here.lineSpan(hit.Line)}
 	}
-	if found := f.source.usesIn(f.definitions[at], target); len(found) > 0 {
+	if found := f.names.usesIn(f.definitions[at], target); len(found) > 0 {
 		return found
 	}
-	return []span{f.source.nameSpan(f.definitions[at])}
+	return []span{f.names.here.nameSpan(f.definitions[at])}
+}
+
+// lineSpan is the text of a one-based line, the nearest one when the file does not have it.
+func (s source) lineSpan(line int) span {
+	start := 0
+	for range line - 1 {
+		next := strings.IndexByte(s.text[start:], '\n')
+		if next < 0 {
+			break
+		}
+		start += next + 1
+	}
+	text, _, _ := strings.Cut(s.text[start:], "\n")
+	if line < 1 {
+		return span{}
+	}
+	start += len(text) - len(strings.TrimLeft(text, " \t"))
+	return span{start, start + len(strings.TrimSpace(text))}
 }
 
 // locationsAt converts the spans of a file, in the order of the text and without repetitions.

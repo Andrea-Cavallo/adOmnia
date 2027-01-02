@@ -31,7 +31,7 @@ var namingWords = wordSet("fn struct enum trait type const service layer bundle 
 // complete answers completion for `blood lsp`, which offers none. It reads files and never starts a process.
 // What is not certain is left out: a value whose type is not written has no members.
 func (x *index) complete(ctx context.Context, request lsp.CompletionRequest) []lsp.CompletionItem {
-	if !isBloodSource(request.Path) {
+	if !isBloodSource(request.Path) || len(request.Text) > maxSourceBytes || ctx.Err() != nil {
 		return nil
 	}
 	offset, err := lsp.OffsetForPosition(request.Text, request.Position)
@@ -122,6 +122,7 @@ type lookup struct {
 	bindings  []binding
 	here      source
 	files     []indexedFile // the current file first
+	byName    map[string]*definition
 	list      suggestions
 }
 
@@ -351,6 +352,9 @@ func (l *lookup) valueMembers(value typeRef) {
 		return
 	}
 	base := baseType(value.text)
+	if (base == "str" || !bloodScalars[base]) && l.cloneable(value, map[string]bool{}) {
+		l.list.add(rankStd, lsp.CompletionItem{Label: "clone", Kind: kindMethod, Detail: "built in: a copy of the value", Documentation: documentation("Copies the value and everything it owns.")})
+	}
 	if owners := builtinOwners(base); owners != nil {
 		l.companions(owners, func(parameter string) bool {
 			return parameter == base || base[0] == '[' && parameter[0] == '[' && len(parameter) == len("[T]")
@@ -478,14 +482,15 @@ func (l *lookup) exists(name string) bool {
 	return found
 }
 
+// definition is the one with a full name, the nearest to the cursor when there are more; nil when there is none.
 func (l *lookup) definition(name string) *definition {
-	var found *definition
-	if name != "" {
+	if l.byName == nil {
+		l.byName = map[string]*definition{}
 		l.each(func(item *definition, _ origin) {
-			if found == nil && item.Name == name {
-				found = item
+			if l.byName[item.Name] == nil {
+				l.byName[item.Name] = item
 			}
 		})
 	}
-	return found
+	return l.byName[name]
 }

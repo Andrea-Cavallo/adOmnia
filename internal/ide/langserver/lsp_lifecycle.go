@@ -252,6 +252,8 @@ func (m *LSPManager) stopState(state *lspSession, closeSession bool) {
 	defer state.lifecycle.Unlock()
 	state.mu.Lock()
 	state.closed = state.closed || closeSession
+	state.stopping = true
+	state.stopSearches()
 	state.suspended = false
 	state.userInitiated = false
 	m.activity.Forget(lspActivityID(state))

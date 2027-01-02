@@ -156,7 +156,7 @@ func (s source) declaresPart(item definition, word span) bool {
 
 // isLabel reports whether the word is written before a colon: `qty: 1`.
 func (s source) isLabel(word span) bool {
-	c := &cursor{code: s.code, at: word.end, end: len(s.code)}
+	c := s.cursor(word.end, len(s.code))
 	c.inlineSpace()
 	return c.peek() == ':'
 }
@@ -228,7 +228,10 @@ func (l *lookup) valueOf(name string) (typed typeRef, ok bool) {
 func (l *lookup) localAt(item definition, word span, offset int) (target usageTarget, found bool, err error) {
 	name := l.here.text[word.start:word.end]
 	body := l.here.functionAround(item, offset)
-	declared := l.here.declarationsOf(name, body.start, body.end)
+	declared, known := l.here.declarationsOf(name, body.start, body.end)
+	if !known {
+		return usageTarget{}, false, cannotTell(name)
+	}
 	if declared == 0 || l.here.isLabel(word) && !l.here.declaresLocal(body, word) {
 		return usageTarget{}, false, nil
 	}
@@ -261,7 +264,7 @@ var (
 // mayRedeclare recognises the declarations that bindingWalk does not read.
 func (s source) mayRedeclare(word span) bool {
 	before := s.code[bytes.LastIndexByte(s.code[:word.start], '\n')+1 : word.start]
-	c := &cursor{code: s.code, at: word.end, end: len(s.code)}
+	c := s.cursor(word.end, len(s.code))
 	c.inlineSpace()
 	next := c.peek()
 	return variantFields.Match(before) || (next == '|' && !bytes.HasPrefix(s.code[c.at:], []byte("||")) || next == ',' || next == ':') && pipeParameters.Match(before)
@@ -277,7 +280,7 @@ func (s source) functionAround(item definition, offset int) span {
 			break
 		}
 	}
-	for c := (&cursor{code: s.code, at: item.start, end: end}); c.at < end; {
+	for c := s.cursor(item.start, end); c.at < end; {
 		start := c.at
 		if c.word() != "fn" {
 			if c.at == start {
@@ -361,27 +364,77 @@ func (s source) words(name string, in span) []span {
 	return found
 }
 
-// usesIn lists where a definition uses target. A name with another owner is left out when the text says so.
-func (s source) usesIn(item definition, target string) []span {
+// usesIn lists where a definition of the file uses target. A name that belongs to something else is left out when
+// the text says so.
+func (l *lookup) usesIn(item definition, target string) []span {
 	name := lastPart(target)
 	owner := strings.TrimSuffix(strings.TrimSuffix(target, name), ".")
-	last := lastPart(owner)
-	companion := last != "" && last[0] >= 'A' && last[0] <= 'Z'
-	body := span{item.start, item.start + len(s.itemText(item))}
-	return slices.DeleteFunc(s.words(name, body), func(use span) bool {
-		if s.codeBefore(use.start, 1) == '.' && s.codeBefore(use.start, 2) != '.' {
-			receiver := receiverBefore(s.code, use.start-1)
-			if receiver == owner || receiver != "" && strings.HasSuffix(owner, "."+receiver) {
-				return false
-			}
-			first := lastPart(receiver)
-			return !companion || first != "" && first != "Self" && first[0] >= 'A' && first[0] <= 'Z' // Cart.total is not Line.total
+	l.namespace = item.Namespace
+	body := span{item.start, item.start + len(l.here.itemText(item))}
+	return slices.DeleteFunc(l.here.words(name, body), func(use span) bool {
+		l.bindings = l.here.bindingsAt(item, use.start)
+		if l.here.codeBefore(use.start, 1) == '.' && l.here.codeBefore(use.start, 2) != '.' {
+			return !l.memberOf(owner, use)
 		}
-		if companion || owner != item.Namespace && bloodPrelude[name] != target || s.isLabel(use) {
+		if isTypeName(owner) || owner != item.Namespace && bloodPrelude[name] != target || l.here.isLabel(use) {
 			return true
 		}
-		return slices.ContainsFunc(s.bindingsAt(item, use.start), func(local binding) bool { return local.name == name })
+		return slices.ContainsFunc(l.bindings, func(local binding) bool { return local.name == name })
 	})
+}
+
+// isTypeName reports whether the last part of a name is that of a type, not of a namespace.
+func isTypeName(name string) bool {
+	last := lastPart(name)
+	return last != "" && last[0] >= 'A' && last[0] <= 'Z'
+}
+
+// memberOf reports whether the name written after a dot can be the one of owner. Without a known type it can, when
+// owner has methods: a type, or a namespace of std for the types of the language.
+func (l *lookup) memberOf(owner string, use span) bool {
+	hasMethods := isTypeName(owner) || strings.HasPrefix(owner, "std.")
+	receiver := receiverBefore(l.here.code, use.start-1)
+	if receiver == "" {
+		return hasMethods // a call or an index
+	}
+	first, rest, _ := strings.Cut(receiver, ".")
+	if value, ok := l.valueOf(first); ok {
+		return hasMethods && l.methodOf(l.field(value, rest), owner, use)
+	}
+	if full := l.resolve(receiver, l.scope()); full != "" {
+		return full == owner || l.isOpen(full) && hasMethods
+	}
+	if receiver == owner || strings.HasSuffix(owner, "."+receiver) {
+		return true
+	}
+	last := lastPart(receiver)
+	return hasMethods && (last == "Self" || !isTypeName(last)) // Cart.total is not Line.total
+}
+
+// methodOf reports whether value.name can be the method of owner: the type of value may be owner, and name is not
+// one of its fields that is only read.
+func (l *lookup) methodOf(value typeRef, owner string, use span) bool {
+	base := baseType(value.text)
+	types := builtinOwners(base)
+	if types == nil {
+		types = []string{l.resolve(base, value.scope)}
+	}
+	if !slices.Contains(types, owner) {
+		return types[0] == "" || l.isOpen(types[0]) || l.isOpen(owner)
+	}
+	item := l.definition(owner)
+	if item == nil || item.Kind != "struct" {
+		return true
+	}
+	isCall := use.end < len(l.here.code) && strings.IndexByte("(<", l.here.code[use.end]) >= 0
+	name := l.here.text[use.start:use.end]
+	return isCall || !slices.ContainsFunc(item.Members, func(part member) bool { return part.Name == name })
+}
+
+// isOpen reports whether values of another type can have this one: it is an alias or a trait.
+func (l *lookup) isOpen(name string) bool {
+	item := l.definition(name)
+	return item != nil && (item.Kind == "type" || item.Kind == "trait")
 }
 
 // itemText is the text of a definition, attributes included.

@@ -3,6 +3,7 @@ import { codeVisionEditorLanguages } from '@/components/ide/languages'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { requestDocumentSymbols, requestLocations, requestPrepareHierarchy, type GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { findLocations } from './codeStudioLocationSearch'
 import { prepareDocument } from './codeStudioLanguageFeatures'
 import { heavyFeatureEnabled } from './codeStudioResourceMode'
 
@@ -93,7 +94,8 @@ async function resolveVisionLens(model: Monaco.editor.ITextModel, lens: VisionLe
 
 async function showUsages(sessionId: string, documentId: string, line: number, column: number, name: string): Promise<void> {
   try {
-    const locations = await requestLocations(sessionId, documentId, 'references', line, column)
+    const locations = await findLocations({ sessionId, documentId, kind: 'references', line, column })
+    if (!locations) return
     if (locations.length <= 1) return report(`No usages of ${name} found.`)
     useCodeStudioLspStore.getState().showReferences(sessionId, { title: `Usages of ${name}`, locations })
   } catch (error) {

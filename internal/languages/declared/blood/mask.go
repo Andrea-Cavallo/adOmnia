@@ -15,6 +15,7 @@ type source struct {
 	// breaks are those of text, so a name found in code is at the same place in text.
 	code     []byte
 	literals []literal
+	pairs    []int32 // see bracketPairs
 }
 
 // literal is a string (or the part of one between two ${…} holes), a character or a comment.
@@ -40,7 +41,8 @@ var bloodDeclarationLine = regexp.MustCompile(`(?m)^(?:(?:(?:pub|priv|linear|sha
 func readSource(text string) source {
 	m := masker{text: text}
 	m.scan(0, len(text), 0)
-	return source{text: text, code: m.code(), literals: m.literals}
+	code := m.code()
+	return source{text: text, code: code, literals: m.literals, pairs: bracketPairs(code)}
 }
 
 // inLiteral reports whether a cursor at offset is inside a string or a comment. The expression of a ${…} is code.
@@ -67,6 +69,8 @@ func (s source) plain(start, end int) string {
 type masker struct {
 	text     string
 	literals []literal
+	// lineFrom and lineTo cache the last line end: a long line can hold thousands of strings.
+	lineFrom, lineTo int
 	// declaration caches the next declaration line found from declarationFrom.
 	declarationFrom, declaration int
 	// unclosedUntil: no string that starts before it closes past its own line.
@@ -289,10 +293,13 @@ func (m *masker) lineEnd(at int) int {
 	if at >= len(m.text) {
 		return len(m.text)
 	}
-	if length := strings.IndexByte(m.text[at:], '\n'); length >= 0 {
-		return at + length
+	if at < m.lineFrom || at > m.lineTo || m.lineTo == 0 {
+		m.lineFrom, m.lineTo = at, len(m.text)
+		if length := strings.IndexByte(m.text[at:], '\n'); length >= 0 {
+			m.lineTo = at + length
+		}
 	}
-	return len(m.text)
+	return m.lineTo
 }
 
 func (m *masker) nextDeclaration(at int) int {

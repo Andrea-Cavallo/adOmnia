@@ -190,7 +190,7 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	state, _ := m.forDocument(sessionID, documentID)
 	var locations []lsp.Location
 	if fallback := state.referencesFallback(process); kind == "references" && fallback != nil {
-		locations, err = fallback(ctx, m.referencesRequest(state, document, lspPosition(line, column)))
+		locations, err = state.fallbackReferences(ctx, m.referencesRequest(state, document, lspPosition(line, column)), fallback)
 	} else {
 		locations, err = process.locations(ctx, method, document, lspPosition(line, column))
 	}

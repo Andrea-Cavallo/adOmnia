@@ -15,7 +15,18 @@ type binding struct {
 }
 
 // scope holds the names of a pair of braces. arm is where those of the current match arm start.
-type scope struct{ start, arm int }
+type scope struct {
+	start, arm int
+	match      bool // the block of a match
+	guarded    bool // the names of the current arm are already there, for its guard
+	// guard is the offset of that `if`, and guardNames the names before it.
+	guard      int
+	guardNames []binding
+}
+
+// maxWalkSteps bounds the work of a bindingWalk for each byte: a name declared inside the declaration of another
+// is read again from every level. Real code stays far below.
+const maxWalkSteps = 8
 
 // bindingWalk reads the code from the start of an item to the cursor and keeps the names still in scope.
 type bindingWalk struct {
@@ -28,21 +39,27 @@ type bindingWalk struct {
 	// watched is a name whose declarations are counted, also those out of scope at the end of the walk.
 	watched  string
 	declared int
+	// inMatch: the next block is the one of a match.
+	inMatch bool
+	// steps counts the bytes read more than once.
+	steps int
 }
 
 // bindingsAt lists the parameters and the variables visible at offset in item, innermost last. A name whose
 // type is not known is listed too, because it hides an outer one.
 func (s source) bindingsAt(item definition, offset int) []binding {
 	w := &bindingWalk{source: s, limit: offset}
-	w.run(item.start)
+	if !w.run(item.start) {
+		return nil // not real code: nothing is known about its names
+	}
 	return append(w.names, w.pending...)
 }
 
-// declarationsOf counts how many times name is declared between two offsets.
-func (s source) declarationsOf(name string, start, end int) int {
+// declarationsOf counts how many times name is declared between two offsets; false when that is not known.
+func (s source) declarationsOf(name string, start, end int) (int, bool) {
 	w := &bindingWalk{source: s, limit: end, watched: name}
-	w.run(start)
-	return w.declared
+	complete := w.run(start)
+	return w.declared, complete
 }
 
 // declare counts the watched name; a pattern that repeats it (`.A(x) | .B(x)`) declares it once.
@@ -53,27 +70,45 @@ func (w *bindingWalk) declare(found []binding) []binding {
 	return found
 }
 
-func (w *bindingWalk) run(start int) {
-	c := &cursor{code: w.source.code, at: start, end: len(w.source.code)}
+// run reads the code up to the limit; false when that takes too many steps.
+func (w *bindingWalk) run(start int) bool {
+	c := w.source.cursor(start, len(w.source.code))
 	for c.at < w.limit {
+		if w.steps > maxWalkSteps*len(w.source.code) {
+			return false
+		}
 		if isWord(c.peek()) {
 			w.word(c)
 			continue
 		}
 		switch c.peek() {
 		case '{':
-			w.scopes = append(w.scopes, scope{start: len(w.names), arm: -1})
-			w.names, w.pending = append(w.names, w.pending...), nil
+			w.scopes = append(w.scopes, scope{start: len(w.names), arm: -1, match: w.inMatch})
+			w.names, w.pending, w.inMatch = append(w.names, w.pending...), nil, false
 		case '}':
 			w.close()
 		case '\n':
-			w.pending = nil
+			if len(w.pending) > 0 {
+				w.lineBreak(c)
+				continue
+			}
 		case '=':
 			if c.at+1 < w.limit && c.code[c.at+1] == '>' {
 				w.arm(c.at)
 			}
 		}
 		c.at++
+	}
+	return true
+}
+
+// lineBreak forgets the names that belong to the next block, unless the header goes on: a line that ends or
+// starts with an operator, or the brace on its own line.
+func (w *bindingWalk) lineBreak(c *cursor) {
+	before := bytes.TrimRight(c.code[:c.at], " \t\r")
+	c.space()
+	if strings.IndexByte("&|(,=!.", before[len(before)-1]) < 0 && (c.at >= w.limit || strings.IndexByte("&|).{", c.peek()) < 0) {
+		w.pending = nil
 	}
 }
 
@@ -101,17 +136,23 @@ func (w *bindingWalk) word(c *cursor) {
 		w.forLoop(c)
 	case "loop":
 		if c.space(); c.peek() == '(' {
-			open := c.at
-			c.group()
-			w.pending = w.declare(w.source.typedNames(open+1, c.at-1))
+			if open := c.at; c.group() {
+				w.pending = w.declare(w.source.typedNames(open+1, c.at-1))
+			} else {
+				c.at = open + 1
+			}
 		}
+	case "match":
+		w.inMatch = true
+	case "if":
+		w.guard(start)
 	case "is":
 		ahead := *c
 		ahead.space()
 		ahead.take('.')
 		ahead.word()
-		if open := ahead.at; ahead.peek() == '(' {
-			ahead.group()
+		if open := ahead.at; ahead.peek() == '(' && ahead.group() {
+			w.steps += ahead.at - open
 			w.pending = append(w.pending, w.declare(w.source.patternNames(open, ahead.at))...)
 		}
 	}
@@ -124,6 +165,14 @@ func (w *bindingWalk) function(c *cursor) {
 	}
 	c.space()
 	c.word()
+	ahead := *c
+	if ahead.space(); ahead.peek() == '<' {
+		ahead.group()
+		ahead.space()
+	}
+	if ahead.peek() == '(' && !ahead.group() {
+		return // the header is still being typed
+	}
 	var item definition
 	w.source.function(&item, c)
 	if c.at > w.limit {
@@ -158,7 +207,9 @@ func (w *bindingWalk) let(c *cursor) {
 		statement.inlineSpace()
 		found[0].initialiser = statement.at
 	}
-	if statement.until("\n;}") < w.limit {
+	visible := statement.until("\n;}") < w.limit
+	w.steps += statement.at - c.at
+	if visible {
 		w.names = append(w.names, found...) // a name is not visible in its own initialiser
 	}
 }
@@ -185,6 +236,70 @@ func (w *bindingWalk) forLoop(c *cursor) {
 // arm binds the names of a match arm or the parameters of a closure: what is between the => at offset and the
 // start of the arm. Their types are not written, except in `{ (a: Row) => … }`, which is left unknown.
 func (w *bindingWalk) arm(offset int) {
+	names := []binding{}
+	if last := len(w.scopes) - 1; last >= 0 && w.scopes[last].guarded && w.source.sameHeader(w.scopes[last].guard, offset) {
+		names = w.scopes[last].guardNames // one declaration, read at the guard and here
+	}
+	w.declare(append(names, w.bindArm(offset)...))
+}
+
+// sameHeader reports whether the `if` at guard belongs to the arm whose => is at offset: nothing open before the
+// `if` is closed in between, as in `[x for x in rows if x > 0]`.
+func (s source) sameHeader(guard, offset int) bool {
+	depth := 0
+	for _, c := range s.code[guard:offset] {
+		switch c {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth < 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// bindArm puts in scope the names of the pattern that ends at offset, instead of those of the arm before.
+func (w *bindingWalk) bindArm(offset int) []binding {
+	start := w.armStart(offset)
+	if len(w.scopes) > 0 {
+		current := &w.scopes[len(w.scopes)-1]
+		if !current.guarded {
+			if current.arm >= 0 {
+				w.names = w.names[:min(current.arm, len(w.names))]
+			}
+			current.arm = len(w.names)
+		}
+		current.guarded = false
+	}
+	names := w.source.patternNames(start, offset)
+	w.names = append(w.names, names...)
+	return names
+}
+
+// guard binds the names of an arm already at its `if`: they are visible in the guard.
+func (w *bindingWalk) guard(offset int) {
+	before := bytes.TrimRight(w.source.code[:offset], " \t\r\n")
+	if len(before) == 0 || len(w.scopes) == 0 {
+		return
+	}
+	current := &w.scopes[len(w.scopes)-1]
+	word := len(before)
+	for word > 0 && isWord(before[word-1]) {
+		word--
+	}
+	sameLine := bytes.IndexByte(w.source.code[len(before):offset], '\n') < 0
+	patternEnds := word < len(before) || strings.IndexByte(`)]}"`, before[len(before)-1]) >= 0
+	if !sameLine && !current.match || !patternEnds || bloodKeywords[string(before[word:])] {
+		return // an ordinary if: a statement, or a value after = or =>
+	}
+	current.guardNames = w.bindArm(len(before))
+	current.guarded, current.guard = true, offset
+}
+
+// armStart is where the arm whose pattern ends at offset begins: after a brace, a line break or the => before.
+func (w *bindingWalk) armStart(offset int) int {
 	start := offset
 	for depth := 0; start > 0; start-- {
 		switch c := w.source.code[start-1]; {
@@ -200,14 +315,8 @@ func (w *bindingWalk) arm(offset int) {
 			break
 		}
 	}
-	if len(w.scopes) > 0 {
-		current := &w.scopes[len(w.scopes)-1]
-		if current.arm >= 0 {
-			w.names = w.names[:min(current.arm, len(w.names))]
-		}
-		current.arm = len(w.names)
-	}
-	w.names = append(w.names, w.declare(w.source.patternNames(w.source.afterPreviousArm(start, offset), offset))...)
+	w.steps += offset - start
+	return w.source.afterPreviousArm(start, offset)
 }
 
 // afterPreviousArm skips the body of the arm before, when both are on one line: `.Some(v) => v, .None =>`.
@@ -215,7 +324,7 @@ func (s source) afterPreviousArm(start, end int) int {
 	if start == 0 || s.code[start-1] != '>' {
 		return start
 	}
-	c := &cursor{code: s.code, at: start, end: end}
+	c := s.cursor(start, end)
 	if c.space(); c.peek() == '{' {
 		c.group()
 		c.take(',')
@@ -231,7 +340,7 @@ func (s source) afterPreviousArm(start, end int) int {
 // listed too, which at worst hides an outer variable.
 func (s source) patternNames(start, end int) []binding {
 	found := []binding{}
-	for c := (&cursor{code: s.code, at: start, end: end}); c.at < c.end; {
+	for c := s.cursor(start, end); c.at < c.end; {
 		qualified := c.at > 0 && c.code[c.at-1] == '.'
 		name := c.word()
 		if name == "" {
@@ -260,7 +369,7 @@ func (s source) typedNames(start, end int) []binding {
 // initialType is the type an initialiser builds: `T { … }` or `T.make(…)`, alone in its statement. call is the
 // companion function used, whose signature must confirm the type.
 func (s source) initialType(start int) (typed, call string) {
-	c := &cursor{code: s.code, at: start, end: len(s.code)}
+	c := s.cursor(start, len(s.code))
 	path := c.word()
 	if path == "" {
 		return "", ""

@@ -221,39 +221,51 @@ func TestMembersOfAValueWhoseTypeIsWritten(t *testing.T) {
 	p := shopProject(t)
 	p.installStd()
 	for expression, expected := range map[string][]string{
-		"let l: Line = make()\n    l.|":                   {"price", "raw", "sku", "secret", "total"},
-		"let l: view Line = make()\n    l.|":              {"price", "raw", "sku", "secret", "total"},
-		"let l = Line { sku: \"a\", raw: 1 }\n    l.|":    {"price", "raw", "sku", "secret", "total"},
-		"let l = Line.new(\"a\")\n    l.|":                {"price", "raw", "sku", "secret", "total"},
-		"let l = shop.cart.Line.new(\"a\")\n    l.|":      {"price", "raw", "sku", "secret", "total"},
-		"let l = Line {\n        raw: 1\n    }\n    l.p|": {"price"},
-		"let l: Line = make()\n    l.price.|":             {"cents", "show"},
-		"let l: Line = make()\n    l.price.cents.|":       {"to_u8"},
-		"let v: Vec<u64> = []\n    v.|":                   {"len", "push", "sort_by"},
-		"let v = Vec.new<u64>()\n    v.|":                 {"len", "push", "sort_by"},
-		"let s: str = \"\"\n    s.|":                      {"byte", "len", "push", "trim"},
-		"let b: [u8; 4] = b\"abcd\"\n    b.|":             {"find_byte", "len"},
-		"let o: Option<str> = .None\n    o.|":             {"is_some", "unwrap_or"},
-		"let e: std.sys.IoError = make()\n    e.|":        {"kind", "path", "message"},
+		"let l: Line = make()\n    l.|":                                              {"price", "raw", "sku", "secret", "total", "clone"},
+		"let l: view Line = make()\n    l.|":                                         {"price", "raw", "sku", "secret", "total", "clone"},
+		"let l = Line { sku: \"a\", raw: 1 }\n    l.|":                               {"price", "raw", "sku", "secret", "total", "clone"},
+		"let l = Line.new(\"a\")\n    l.|":                                           {"price", "raw", "sku", "secret", "total", "clone"},
+		"let l = shop.cart.Line.new(\"a\")\n    l.|":                                 {"price", "raw", "sku", "secret", "total", "clone"},
+		"let l = Line {\n        raw: 1\n    }\n    l.p|":                            {"price"},
+		"let l: Line = make()\n    l.price.|":                                        {"cents", "show", "clone"},
+		"let l: Line = make()\n    l.price.cents.|":                                  {"to_u8"},
+		"let v: Vec<u64> = []\n    v.|":                                              {"clone", "len", "push", "sort_by"},
+		"let v = Vec.new<u64>()\n    v.|":                                            {"len", "push", "sort_by"},
+		"let s: str = \"\"\n    s.|":                                                 {"byte", "clone", "len", "push", "trim"},
+		"let b: [u8; 4] = b\"abcd\"\n    b.|":                                        {"clone", "find_byte", "len"},
+		"let o: Option<str> = .None\n    o.|":                                        {"clone", "is_some", "unwrap_or"},
+		"let e: std.sys.IoError = make()\n    e.|":                                   {"kind", "path", "message"},
+		"let l: Line = make()\n    assert x is .Some(l)\n    l.to|":                  {"total"},
+		"let l: Line = make()\n    match x {\n .A(l) if l.ok() => 1\n .B => l.to| }": {"total"},
+		"let l: Line = make()\n    let n = if ok { 1 } else if l.to|":                {"total"},
 		"EMPTY.s|": {"sku", "secret"},
 		"for l: Line in lines() {\n        l.to|\n    }":  {"total"},
 		"loop (l: Line = make()) {\n        l.to|\n    }": {"total"},
 		"let n: u64 = 1; let l: Line = make(); l.to|":     {"total"},
 		// The type is not written, or the name is another one by now.
-		"let l = make()\n    l.|":                                      {},
-		"let n = Line.count()\n    n.|":                                {},
-		"let l = Line.new(\"a\").total()\n    l.|":                     {},
-		"let l = Line.new(\"a\")\n        .total()\n    l.|":           {},
-		"let l: Line = make()\n    xs.each { l => l.| }":               {},
-		"let l: Line = make()\n    for l in xs { l.| }":                {},
-		"let l: Line = make()\n    if x is .Some(l) { l.| }":           {},
-		"let l: Line = make()\n    match x { .Some(l) => l.| }":        {},
-		"let l: Line = make()\n    let (l, m) = pair()\n    l.|":       {},
-		"let l: Line = make()\n    let .Some(l) = x else { }\n    l.|": {},
-		"{ let l: Line = make() }\n    l.|":                            {},
-		"let l: (Line, Line) = make()\n    l.|":                        {},
-		"let l: Line -> u64 = make()\n    l.|":                         {},
-		"let l: Missing = make()\n    l.|":                             {},
+		"let l: Line = make()\n    if x is .Some(l) &&\n ok { l.| }":           {},
+		"let l: Line = make()\n    if x is .Some(l)\n && ok { l.| }":           {},
+		"let l: Line = make()\n    if x is .Some(l)\n {\n l.| }":               {},
+		"let l: Line = make()\n    while ok && x is .Some(l) && l.| { }":       {},
+		"let l: Line = make()\n    match x { .A(l) if l.| }":                   {},
+		"let l: Line = make()\n    match x {\n .B => 1\n .A(l) if ok && l.| }": {},
+		"let l: Line = make()\n    match x {\n .A(l)\n if ok && l.| }":         {},
+		"let l: Line = make()\n    match x {\n .A(l)\n if l.ok() => l.| }":     {},
+		"let l: Line = make()\n    match x {\n .A(l) if l.ok() =>\n l.| }":     {},
+		"let l = make()\n    l.|":                                              {},
+		"let n = Line.count()\n    n.|":                                        {},
+		"let l = Line.new(\"a\").total()\n    l.|":                             {},
+		"let l = Line.new(\"a\")\n        .total()\n    l.|":                   {},
+		"let l: Line = make()\n    xs.each { l => l.| }":                       {},
+		"let l: Line = make()\n    for l in xs { l.| }":                        {},
+		"let l: Line = make()\n    if x is .Some(l) { l.| }":                   {},
+		"let l: Line = make()\n    match x { .Some(l) => l.| }":                {},
+		"let l: Line = make()\n    let (l, m) = pair()\n    l.|":               {},
+		"let l: Line = make()\n    let .Some(l) = x else { }\n    l.|":         {},
+		"{ let l: Line = make() }\n    l.|":                                    {},
+		"let l: (Line, Line) = make()\n    l.|":                                {},
+		"let l: Line -> u64 = make()\n    l.|":                                 {},
+		"let l: Missing = make()\n    l.|":                                     {},
 	} {
 		items := p.at("src/cart.blood", cartSource+"fn work() {\n    "+expression+"\n}\n", nil)
 		if got := labels(items); !slices.Equal(got, expected) {
@@ -437,7 +449,7 @@ func TestCompletionOverThousandsOfFiles(t *testing.T) {
 	started := time.Now()
 	want(t, p.at("src/main.blood", "namespace big\nfn f() { big.n3999.| }\n", nil), "S3999")
 	first := time.Since(started)
-	if p.index.parsed == nil || len(p.index.files) != maxIndexedFiles {
+	if len(p.index.files) != maxIndexedFiles {
 		t.Errorf("files read = %d", len(p.index.files))
 	}
 	p.index.rescan = time.Hour

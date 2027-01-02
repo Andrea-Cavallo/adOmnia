@@ -1,6 +1,7 @@
 package langserver
 
 import (
+	"context"
 	"crypto/sha256"
 	"io"
 	"os/exec"
@@ -116,6 +117,9 @@ type lspSession struct {
 	progress map[string]progressTrace
 	// repairs counts the DiagnosticsRepair commands run per key and process (lsp_repair.go).
 	repairs map[repairKey]int
+	// searches are the running references fallbacks, by number (references_fallback.go).
+	searches map[int]context.CancelCauseFunc
+	searchID int
 }
 
 // lspKey identifica un language server: uno per linguaggio in ogni sessione, e uno per unità
