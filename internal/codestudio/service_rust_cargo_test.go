@@ -54,7 +54,13 @@ locate-project)
 	while ! grep -qs '\[workspace\]' "$here/Cargo.toml"; do here=$(dirname "$here"); done
 	echo "$here/Cargo.toml"; exit ;;
 metadata)
-	if grep -q unclosed Cargo.toml; then echo 'error: unclosed array' >&2; exit 101; fi
+	if [ -n "$CARGO_CALLS" ]; then echo "$here" >>"$CARGO_CALLS"; fi
+	root=$here
+	case "$here" in */tools) ;; *) while ! grep -qs '\[workspace\]' "$root/Cargo.toml"; do root=$(dirname "$root"); done ;; esac
+	# One malformed member makes Cargo refuse the whole workspace; an excluded crate is on its own.
+	for manifest in "$root/Cargo.toml" "$root"/app/Cargo.toml "$root"/crates/*/Cargo.toml; do
+		if grep -qs unclosed "$manifest"; then echo 'error: unclosed array' >&2; exit 101; fi
+	done
 	package=
 	if grep -q '\[package\]' Cargo.toml; then package="{\"name\":\"$(basename "$here")\",\"manifest_path\":\"$here/Cargo.toml\",\"dependencies\":[]}"; fi
 	echo "{\"packages\":[$package]}"; exit ;;
@@ -282,19 +288,50 @@ type brokenStore struct{}
 func (brokenStore) Load() ([]byte, error) { return nil, nil }
 func (brokenStore) Save([]byte) error     { return os.ErrPermission }
 
-func TestRustDependenciesExplainsAMalformedCrate(t *testing.T) {
+func TestRustDependenciesExplainsAMalformedWorkspace(t *testing.T) {
 	fakeCargoOnPath(t, "")
-	service, session := openCargoWorkspace(t, true)
-	writeFixtureFile(t, session.Project.RealPath, "app/Cargo.toml", cargoTestApp+"unclosed = [\n")
-	got, err := service.RustDependencies(t.Context(), string(session.ID))
-	if err != nil || len(got) != 3 {
-		t.Fatalf("crates = %+v, %v", got, err)
+	calls := filepath.Join(t.TempDir(), "calls")
+	t.Setenv("CARGO_CALLS", calls)
+	checkMalformedWorkspace(t)
+	asked, err := os.ReadFile(calls)
+	if err != nil || strings.Count(string(asked), "\n") != 2 {
+		t.Errorf("cargo metadata ran in %q, %v, want once for the workspace and once for the excluded crate", asked, err)
 	}
-	if got[0].Module != "" || got[0].Package != "" || got[0].Problem != "" || got[2].Module != "crates/lib" || got[2].Package != "lib" {
-		t.Errorf("crates = %+v", got)
+}
+
+func TestRealCargoExplainsAMalformedWorkspace(t *testing.T) {
+	requireRealCargo(t)
+	checkMalformedWorkspace(t)
+}
+
+// checkMalformedWorkspace: Cargo refuses every crate of a workspace with one malformed manifest, not the others.
+func checkMalformedWorkspace(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	writeFixtureFiles(t, root, map[string]string{
+		"Cargo.toml":     "[workspace]\nmembers = [\"app\", \"crates/lib\"]\nexclude = [\"tools\"]\nresolver = \"2\"\n",
+		"app/Cargo.toml": cargoTestApp + "unclosed = [\n", "app/src/main.rs": "fn main() {}\n",
+		"crates/lib/Cargo.toml": cargoTestLib, "crates/lib/src/lib.rs": "",
+		"tools/Cargo.toml": strings.ReplaceAll(cargoTestLib, "lib", "tools"), "tools/src/lib.rs": "",
+	})
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	session := openRustProject(t, service, root)
+	if _, err := service.SetToolAuthorization(string(session.ID), true); err != nil {
+		t.Fatal(err)
 	}
-	if got[1].Module != "app" || got[1].Problem != "error: unclosed array" {
-		t.Errorf("malformed crate = %+v", got[1])
+	crates, err := service.RustDependencies(t.Context(), string(session.ID))
+	if err != nil || len(crates) != 4 {
+		t.Fatalf("crates = %+v, %v", crates, err)
+	}
+	for _, crate := range crates {
+		if crate.Module == "tools" {
+			if crate.Package != "tools" || crate.Problem != "" {
+				t.Errorf("excluded crate = %+v", crate)
+			}
+		} else if crate.Package != "" || !strings.Contains(crate.Problem, "unclosed array") {
+			t.Errorf("crate of the malformed workspace = %+v", crate)
+		}
 	}
 }
 

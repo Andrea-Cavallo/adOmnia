@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
 
 func TestAddDependencyArguments(t *testing.T) {
@@ -84,6 +86,7 @@ const updatePreviewOutput = `    Updating git repository ` + "`https://github.co
     Removing cfg-if v1.0.5
     Updating gitdep v0.1.0 (https://github.com/acme/gitdep#9fc566e5) -> #4e45f881
     Updating local v0.1.0 (file:///work/a (copy) b/local#9fc566e5) -> #1e45f881
+    Updating foobar v1.0.0 (registry ` + "`corp`" + `) -> v1.1.0 (available: v2.0.0)
     Updating hashbrown v0.14.5 -> v0.17.2
  Downgrading itoa v1.0.19 -> v1.0.2 (available: v1.0.19)
       Adding syn v3.0.15
@@ -98,6 +101,7 @@ func TestParseUpdatePreview(t *testing.T) {
 		{Crate: "cfg-if", From: "1.0.5", Action: LockRemove},
 		{Crate: "gitdep", From: "0.1.0", To: "#4e45f881", Action: LockUpdate},
 		{Crate: "local", From: "0.1.0", To: "#1e45f881", Action: LockUpdate},
+		{Crate: "foobar", From: "1.0.0", To: "1.1.0", Action: LockUpdate},
 		{Crate: "hashbrown", From: "0.14.5", To: "0.17.2", Action: LockUpdate},
 		{Crate: "itoa", From: "1.0.19", To: "1.0.2", Action: LockDowngrade},
 		{Crate: "syn", To: "3.0.15", Action: LockAdd},
@@ -204,6 +208,35 @@ func TestCargoPlansRunInTheMemberWithTheProjectToolchain(t *testing.T) {
 	}
 	if _, err := project.RemovePlan(DependencyChange{Package: "other", Crate: "log"}); err == nil || !strings.Contains(err.Error(), "other") {
 		t.Errorf("another package = %v", err)
+	}
+}
+
+func TestConfirmationSaysWhichFilesStayAsCargoLeavesThem(t *testing.T) {
+	project := fakeCargoProject(t)
+	change := DependencyChange{Package: "app", Crate: "log"}
+	const left = "outside the opened folder"
+	if plan, err := project.AddPlan(change); err != nil || strings.Contains(plan.Note, left) {
+		t.Errorf("workspace in the folder = %q, %v", plan.Note, err)
+	}
+	project.boundary = project.Root // only the member is open
+	for name, planOf := range map[string]func(DependencyChange) (lsp.InstallPlan, error){"add": project.AddPlan, "remove": project.RemovePlan} {
+		if plan, err := planOf(change); err != nil || !strings.Contains(plan.Note, left) || !strings.Contains(plan.Note, filepath.Dir(project.Workspace)) || strings.Contains(plan.Note, "the files go back") {
+			t.Errorf("%s = %q, %v", name, plan.Note, err)
+		}
+	}
+}
+
+func TestWorkspaceRootFollowsTheManifests(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"app\"]\nexclude = [\"tools\"]\nbroken = [\n")
+	writeFile(t, root, "nested/Cargo.toml", "[workspace]\n")
+	for unit, want := range map[string]string{".": ".", "app": ".", "tools/gen": "tools/gen", "toolset": ".", "nested/one": "nested"} {
+		if got := WorkspaceRoot(root, filepath.Join(root, unit)); got != filepath.Join(root, want) {
+			t.Errorf("%s = %q, want %s", unit, got, want)
+		}
+	}
+	if got := WorkspaceRoot(filepath.Join(root, "app"), filepath.Join(root, "app")); got != filepath.Join(root, "app") {
+		t.Errorf("above the opened folder = %q", got)
 	}
 }
 

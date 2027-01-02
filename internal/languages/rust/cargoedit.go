@@ -17,6 +17,7 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/fileio"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
 )
 
@@ -178,7 +179,7 @@ var (
 	// cargoStatus is a status line of cargo: a verb aligned to the right in 12 columns.
 	cargoStatus = regexp.MustCompile(`^ *([A-Z][a-z]+) (.+)$`)
 	// lockedVersion is `name v1.2.3`, with the source of a crate that is not in the registry, and the new version.
-	lockedVersion = regexp.MustCompile(`^(\S+) v(\S+)(?: \(.*\))?(?: -> v?(\S+)(?: \(.*\))?)?$`)
+	lockedVersion = regexp.MustCompile(`^(\S+) v(\S+)(?: \(.*?\))?(?: -> v?(\S+)(?: \(.*\))?)?$`)
 	lockingCount  = regexp.MustCompile(`^(\d+) packages? to `)
 	// updatedSource is `Updating` for an index or a git repository: it is not a change of the lockfile.
 	updatedSource = regexp.MustCompile("^(?:.+ index|git repository `.*`|git submodule `.*`)$")
@@ -257,6 +258,24 @@ func (p CargoProject) Packages(ctx context.Context) ([]Package, error) {
 		return nil, err
 	}
 	return parsePackages(output)
+}
+
+// WorkspaceRoot finds, without running cargo, the folder of the workspace that holds the crate in unitRoot: the
+// nearest [workspace] that does not exclude it, up to projectRoot, or the crate itself.
+func WorkspaceRoot(projectRoot, unitRoot string) string {
+	for folder := unitRoot; project.EnsureWithin(projectRoot, folder) == nil; folder = filepath.Dir(folder) {
+		manifest := readManifest(folder)
+		if !manifest.HasWorkspace {
+			continue
+		}
+		excluded := slices.ContainsFunc(manifest.Exclude, func(path string) bool {
+			return project.EnsureWithin(filepath.Join(folder, filepath.FromSlash(path)), unitRoot) == nil
+		})
+		if !excluded {
+			return folder
+		}
+	}
+	return unitRoot
 }
 
 // PackageAt finds the package in a folder.
@@ -384,8 +403,18 @@ func (p CargoProject) editPlan(change DependencyChange, arguments []string) (lsp
 	}
 	plan := p.plan(arguments)
 	plan.Timeout = cargoEditTimeout
-	plan.Note = "This edits " + filepath.Join(p.Root, "Cargo.toml") + " and Cargo.lock. Cargo uses the network to read the crates. If it fails, the files go back to what they were, and Local File History keeps what they contained."
+	plan.Note = "This edits " + filepath.Join(p.Root, "Cargo.toml") + " and Cargo.lock. Cargo uses the network to read the crates. If it fails, " + p.restoreNote()
 	return plan, nil
+}
+
+// restoreNote says what happens to the files of a command that fails: those outside the opened folder have no Local
+// History, so they are not restored.
+func (p CargoProject) restoreNote() string {
+	workspace := filepath.Dir(p.Workspace)
+	if project.EnsureWithin(p.boundary, workspace) != nil {
+		return "the Cargo.toml of the package goes back to what it was, and Local File History keeps what it contained. The files in " + workspace + " stay as Cargo leaves them: they are outside the opened folder."
+	}
+	return "the files go back to what they were, and Local File History keeps what they contained."
 }
 
 // UpdatePlan updates the versions in Cargo.lock.

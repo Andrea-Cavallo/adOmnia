@@ -31,31 +31,34 @@ type RustUpdatePreview struct {
 }
 
 // RustDependencies asks Cargo for the crates of the workspace and what they declare. It uses no network and runs no
-// code of the project. A crate that Cargo cannot read has its Problem, and does not hide the others.
+// code of the project. The crates of a workspace that
+// Cargo cannot read have its error as Problem, and do not hide the other workspaces.
 func (s *Service) RustDependencies(ctx context.Context, sessionID string) ([]RustCrate, error) {
 	session, err := s.trustedSession(sessionID, "reading its dependencies")
 	if err != nil {
 		return nil, err
 	}
 	var known []rust.Package
+	problems := map[string]string{} // by workspace: Cargo refuses all its crates for one malformed manifest
 	crates := []RustCrate{}
 	for _, unit := range languageUnits(session.Project, rust.ID) {
-		crate := RustCrate{Module: projectRelativePath(session.Project, unit.Root), Dependencies: []rust.PackageDependency{}}
-		item, found := rust.PackageAt(known, unit.Root)
-		if !found {
+		workspace := rust.WorkspaceRoot(session.Project.RealPath, unit.Root)
+		if _, found := rust.PackageAt(known, unit.Root); !found && problems[workspace] == "" {
 			// One answer covers the whole workspace; only a crate outside it asks again.
 			packages, err := s.cargoPackages(ctx, session, unit.Root)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			if err != nil {
-				crate.Problem = err.Error()
+				problems[workspace] = err.Error()
 			}
 			known = append(known, packages...)
-			item, found = rust.PackageAt(known, unit.Root)
 		}
-		if found {
+		crate := RustCrate{Module: projectRelativePath(session.Project, unit.Root), Dependencies: []rust.PackageDependency{}}
+		if item, found := rust.PackageAt(known, unit.Root); found {
 			crate.Package, crate.Dependencies = item.Name, item.Dependencies
+		} else {
+			crate.Problem = problems[workspace]
 		}
 		crates = append(crates, crate)
 	}
