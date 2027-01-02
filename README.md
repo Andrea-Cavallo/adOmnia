@@ -17,6 +17,7 @@
   <a href="https://repocult.com/r/Andrea-Cavallo/adOmnia?via=readme"><img alt="Repocult" src="https://repocult.com/r/Andrea-Cavallo/adOmnia/badge.svg" height="20"></a>
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Andrea-Cavallo/adOmnia"></a>
   <a href="https://pkg.go.dev/github.com/Andrea-Cavallo/adOmnia"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/Andrea-Cavallo/adOmnia.svg"></a>
+  <a href="https://www.bestpractices.dev/projects/19140"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/19140/baseline"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
   <img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white">
   <img alt="Platforms: Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey">
