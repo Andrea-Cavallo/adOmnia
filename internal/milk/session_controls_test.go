@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	jsonv1 "encoding/json"
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -194,7 +195,184 @@ func TestAgentControlsRespectProjectPolicyBeforeOpeningSession(t *testing.T) {
 	}
 }
 
-func TestNewSessionRequestsFreshMilkContextAndKeepsLegacyModelList(t *testing.T) {
+// captureSessionNew fa da agente finto: risponde a `rounds` session/new con
+// sessionId progressivi (s1, s2, …) e ne cattura i params. La slice replays ha
+// una voce per round: una voce non nil viene scritta come session/update prima
+// della risposta, come fa milk quando adotta una conversazione precedente.
+func captureSessionNew(t *testing.T, m *Manager, replays [][]map[string]any) <-chan map[string]any {
+	t.Helper()
+	pair := newConnPair(t, &handler{manager: m})
+	m.current = &process{conn: pair.conn}
+	m.status.State = StateReady
+	requests := make(chan map[string]any, len(replays))
+	go func() {
+		for round, replay := range replays {
+			wire := pair.readClientLine(t)
+			var params map[string]any
+			_ = json.Unmarshal(wire["params"], &params)
+			requests <- params
+			for _, update := range replay {
+				writeLine(t, pair.agentToClient, map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": update})
+			}
+			writeLine(t, pair.agentToClient, map[string]any{"jsonrpc": "2.0", "id": jsonv1.RawMessage(wire["id"]), "result": map[string]any{"sessionId": fmt.Sprintf("s%d", round+1)}})
+		}
+	}()
+	return requests
+}
+
+// freshFlag legge _meta.milk.fresh dai params di session/new: presente e vero
+// sono due cose diverse, una sessione senza il flag riprende la precedente.
+func freshFlag(params map[string]any) (value bool, present bool) {
+	meta, _ := params["_meta"].(map[string]any)
+	agent, _ := meta["milk"].(map[string]any)
+	value, present = agent["fresh"].(bool)
+	return value, present
+}
+
+func TestChatResumesByDefaultAndStaysFreshOnNewChat(t *testing.T) {
+	m := NewManager(NewSettingsStore(t.TempDir()))
+	requests := captureSessionNew(t, m, [][]map[string]any{nil, nil, nil})
+
+	// Aprire la chat riprende la conversazione precedente: senza il flag fresh
+	// milk adotta l'ultima sessione della cartella e ne fa il replay.
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	if value, present := freshFlag(<-requests); present && value {
+		t.Fatal("plain chat must let milk adopt the previous conversation")
+	}
+
+	// "New chat" è l'azione esplicita: la prossima sessione parte pulita…
+	m.ResetSession("/project")
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	if value, present := freshFlag(<-requests); !present || !value {
+		t.Fatal("New chat must request a fresh conversation")
+	}
+
+	// …una sola volta: consumata la richiesta, riprendere torna il default.
+	m.forgetChatSession("/project")
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	if value, present := freshFlag(<-requests); present && value {
+		t.Fatal("the fresh request must be consumed by a single session")
+	}
+}
+
+func TestPrimaryAgentChangeOpensAFreshChat(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	path := filepath.Join(home, ".milk", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"agent":"old","agents":[{"name":"old","provider":"local"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(NewSettingsStore(t.TempDir()))
+	requests := captureSessionNew(t, m, [][]map[string]any{nil})
+	m.mu.Lock()
+	m.sessions["/project"] = "s0"
+	m.rootBySession["s0"] = "/project"
+	m.scopeBySession["s0"] = ""
+	m.controls["/project"] = []SessionControl{{
+		ID: "_milk_agent", Name: "Primary agent · new chat", Type: "select", CurrentValue: "old",
+		Options: []ControlValue{{Value: "old", Name: "Old"}},
+	}}
+	m.mu.Unlock()
+
+	if _, err := m.SetSessionControl(context.Background(), "/project", "_milk_agent", "old"); err != nil {
+		t.Fatal(err)
+	}
+	// "Primary agent · new chat": la sessione che nasce dal cambio è fresh,
+	// non deve adottare (e far riprendere) la conversazione precedente.
+	params := <-requests
+	if value, present := freshFlag(params); !present || !value {
+		t.Fatalf("session/new params = %+v, want a fresh conversation", params)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.sessions["/project"] == "s0" {
+		t.Fatal("the previous chat session must be unlinked when the primary agent changes")
+	}
+}
+
+func TestTaskAttemptsAreAlwaysFresh(t *testing.T) {
+	m := NewManager(NewSettingsStore(t.TempDir()))
+	requests := captureSessionNew(t, m, [][]map[string]any{nil, nil, nil})
+
+	if _, err := m.sessionFor("/project", "task-1"); err != nil {
+		t.Fatal(err)
+	}
+	if value, present := freshFlag(<-requests); !present || !value {
+		t.Fatal("task attempts must always start fresh")
+	}
+
+	// Un tentativo non consuma la richiesta di chat nuova: nasce solo dal
+	// "New chat" dell'utente, mai dall'ordine delle chiamate.
+	m.ResetSession("/project")
+	if _, err := m.sessionFor("/project", "task-2"); err != nil {
+		t.Fatal(err)
+	}
+	<-requests
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	if value, present := freshFlag(<-requests); !present || !value {
+		t.Fatal("task scope must not consume the chat's fresh request")
+	}
+}
+
+func TestSessionNewReplayPublishesHistory(t *testing.T) {
+	m := NewManager(NewSettingsStore(t.TempDir()))
+	events := &recorder{}
+	m.SetEmitter(events.emit)
+	replay := []map[string]any{
+		{"sessionId": "s1", "update": map[string]any{"sessionUpdate": "user_message", "messageId": "hist-u0", "content": []map[string]any{{"type": "text", "text": "find the bug"}}}},
+		{"sessionId": "s1", "update": map[string]any{"sessionUpdate": "agent_message", "messageId": "hist-a0", "content": []map[string]any{{"type": "text", "text": "it is in parser.go"}}}},
+		{"sessionId": "other", "update": map[string]any{"sessionUpdate": "agent_message", "messageId": "hist-x9", "content": []map[string]any{{"type": "text", "text": "not this session"}}}},
+	}
+	requests := captureSessionNew(t, m, [][]map[string]any{replay, nil})
+
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	<-requests
+	payload, ok := events.find(m.agent.Event + ".history")
+	if !ok {
+		t.Fatal("adoption replay must be published as history: the user has to see what the agent remembers")
+	}
+	history := payload.(HistoryEvent)
+	if history.Root != "/project" || history.SessionID != "s1" {
+		t.Fatalf("history event = %+v", history)
+	}
+	if len(history.Messages) != 2 || history.Messages[0].Content != "find the bug" || history.Messages[1].Content != "it is in parser.go" {
+		t.Fatalf("replayed messages = %+v", history.Messages)
+	}
+
+	// Una sessione fresh non adotta: niente replay, niente evento storico.
+	m.ResetSession("/project")
+	if _, err := m.SessionControls("/project"); err != nil {
+		t.Fatal(err)
+	}
+	<-requests
+	events.mu.Lock()
+	defer events.mu.Unlock()
+	count := 0
+	for _, event := range events.events {
+		if event.name == m.agent.Event+".history" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("published %d history events, want 1", count)
+	}
+}
+
+func TestSessionControlsKeepLegacyModelList(t *testing.T) {
 	m := NewManager(NewSettingsStore(t.TempDir()))
 	pair := newConnPair(t, &handler{manager: m})
 	m.current = &process{conn: pair.conn}
@@ -211,14 +389,13 @@ func TestNewSessionRequestsFreshMilkContextAndKeepsLegacyModelList(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	params := <-request
-	meta, _ := params["_meta"].(map[string]any)
-	milkMeta, _ := meta["milk"].(map[string]any)
-	if milkMeta["fresh"] != true {
-		t.Fatal("new UI chat could silently resume a previous milk conversation")
-	}
+	<-request
 	if len(result.Controls) != 2 || result.Controls[0].ID != "think" || result.Controls[1].ID != "_legacy_model" {
 		t.Fatalf("capabilities lost: %+v", result)
+	}
+	model := result.Controls[1]
+	if model.CurrentValue != "sonnet" || len(model.Options) != 2 {
+		t.Fatalf("legacy model control = %+v", model)
 	}
 }
 

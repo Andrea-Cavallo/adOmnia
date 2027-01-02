@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Bot, Download, Loader2, RefreshCw } from 'lucide-react'
 import { confirm } from '@/lib/confirmDialog'
+import { permissionChoices } from '@/lib/permissionChoices'
 import { ContextReceipt, Draft, Intent, type AgentTask } from '@/lib/agent-task-api'
 import {
   auditSkillInfo, auditSkillInstall, auditSkillInstallPlan, auditSkillPrepare, auditSkillReport, auditSkillRuns,
@@ -128,6 +129,7 @@ export function SecurityAuditSkillPanel({ initialProject }: { initialProject?: s
 
   const stop = () => { if (task) void useAgentTaskStore.getState().stop(task.id).catch((cause) => setError(message(cause))) }
   const respond = (requestId: string, allow: boolean) => { if (option.agent) void AGENT_STORES[option.agent].getState().respondPermission(requestId, allow) }
+  const respondChoice = (requestId: string, optionId: string) => { if (option.agent) void AGENT_STORES[option.agent].getState().respondPermissionChoice(requestId, optionId) }
 
   const confirmed = report?.findings.filter((finding) => finding.verdict === 'confirmed') ?? []
   const counts = confirmed.reduce<Record<string, number>>((all, finding) => ({ ...all, [finding.severity ?? 'informational']: (all[finding.severity ?? 'informational'] ?? 0) + 1 }), {})
@@ -212,8 +214,9 @@ export function SecurityAuditSkillPanel({ initialProject }: { initialProject?: s
             {permissions.map((permission) => (
               <div key={permission.requestId} className="sec-note" role="alertdialog" aria-label="Agent tool permission">
                 <span><b>{permission.title || 'The agent requests tool access'}</b>{permission.description ? ` · ${permission.description}` : ''}</span>
-                <button type="button" className="sec-btn" onClick={() => respond(permission.requestId, true)}>Allow</button>
-                <button type="button" className="sec-btn" onClick={() => respond(permission.requestId, false)}>Deny</button>
+                {permissionChoices(permission.options).map((choice) => (choice.optionId
+                  ? <button key={choice.optionId} type="button" className="sec-btn" onClick={() => respondChoice(permission.requestId, choice.optionId!)}>{choice.label}</button>
+                  : <button key={choice.label} type="button" className="sec-btn" onClick={() => respond(permission.requestId, choice.allow)}>{choice.label}</button>))}
               </div>
             ))}
             <div className="mt-2 font-mono text-[11px] leading-relaxed text-text-3">

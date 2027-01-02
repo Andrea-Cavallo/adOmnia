@@ -185,6 +185,10 @@ async function runOwnerAction(message: Request, state: NonNullable<Snapshot>): P
       case 'stopChat': return agent.stopChat(root)
       case 'newChat': return agent.newChat(root)
       case 'respondPermission': return agent.respondPermission(String(args[0]), args[1] === true)
+      case 'respondPermissionChoice': return agent.respondPermissionChoice(String(args[0]), String(args[1]))
+      case 'listHistory': return agent.listHistory(root)
+      case 'resumeHistory': return agent.resumeHistory(root, String(args[0]))
+      case 'deleteHistory': return agent.deleteHistory(String(args[0]))
       case 'setDialogOpen': await focusProject(session); return agent.setDialogOpen(args[0] === true)
     }
   }
@@ -269,7 +273,7 @@ export function startStudioToolClient(onReady: () => void) {
     openLocation: forward('openLocation') as ReturnType<typeof useCodeStudioStore.getState>['openLocation'],
     openExternalLocation: forward('openExternalLocation') as ReturnType<typeof useCodeStudioStore.getState>['openExternalLocation'],
   })
-  agentStore(context.tool)?.setState(Object.fromEntries(['ensure', 'setWorkspace', 'sendChat', 'stopChat', 'newChat', 'respondPermission', 'setDialogOpen'].map((action) => [action, forward(action)])))
+  agentStore(context.tool)?.setState(Object.fromEntries(['ensure', 'setWorkspace', 'sendChat', 'stopChat', 'newChat', 'respondPermission', 'respondPermissionChoice', 'listHistory', 'resumeHistory', 'deleteHistory', 'setDialogOpen'].map((action) => [action, forward(action)])))
   useCopilotStore.setState(Object.fromEntries(['loadChatModels', 'sendChat', 'stopChat', 'newChat', 'selectChatModel', 'setDialogOpen'].map((action) => [action, forward(action)])))
   useCodeStudioLspStore.setState({ showToolWindow: (view) => { void forward('showToolWindow')(view) } })
   useCodeStudioTestsStore.setState({ start: forward('startTests') as ReturnType<typeof useCodeStudioTestsStore.getState>['start'] })

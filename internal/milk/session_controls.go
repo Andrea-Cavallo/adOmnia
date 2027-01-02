@@ -110,6 +110,10 @@ func (m *Manager) SetSessionControl(ctx context.Context, root, configID string, 
 				return SessionControls{}, err
 			}
 		}
+		// "Primary agent · new chat": cambiare agente primario apre una chat
+		// nuova — la prossima sessione non deve adottare (e far riprendere) la
+		// conversazione precedente.
+		m.ResetSession(root)
 		return m.SessionControls(root)
 	}
 	conn, err := m.connection()

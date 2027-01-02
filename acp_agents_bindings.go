@@ -146,3 +146,13 @@ func (a *ACPAgents) RespondPermission(id, permission string, allow bool) error {
 	manager.RespondPermission(permission, allow)
 	return nil
 }
+
+// RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+func (a *ACPAgents) RespondPermissionChoice(id, permission, optionID string) error {
+	manager, err := a.manager(id)
+	if err != nil {
+		return err
+	}
+	manager.RespondPermissionChoice(permission, optionID)
+	return nil
+}

@@ -1,5 +1,5 @@
 import type { AcpAgentId } from '@/lib/acpAgentCatalog'
-import { ChatConnectionDetails, ChatContext, ChatSessionOptions, useCodeStudioChatHeader } from './CodeStudioChatChrome'
+import { ChatConnectionDetails, ChatContext, ChatHistory, ChatSessionOptions, useCodeStudioChatHeader } from './CodeStudioChatChrome'
 import { MODEL_COMMAND, isModelCommand, localModelControl, modelChoices, modelFilter, type ModelChoice } from './chatModelCommand'
 import { ProjectRulesToggle } from './ProjectRulesToggle'
 import { CodeStudioAgentReviewBar } from './CodeStudioAgentReviewBar'
@@ -15,7 +15,8 @@ import type { GoIDESession } from '@/lib/code-studio-api'
 import { renderMarkdown } from '@/lib/markdownDoc'
 import { useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
 import type { AgentChatMessage, AgentChatStore, AgentToolActivity } from '@/stores/agentChat'
-import type { AgentSessionControls, MilkCommand, MilkRouteInfo, MilkStatus } from '@/lib/milk-api'
+import type { AgentSessionControls, MilkCommand, MilkRouteInfo, MilkSessionSummary, MilkStatus } from '@/lib/milk-api'
+import { permissionChoices } from '@/lib/permissionChoices'
 import { readAgentAttachments, type AgentAttachment } from '@/lib/code-studio/agentAttachments'
 import { useToolView } from './studioToolState'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
@@ -164,6 +165,8 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
   const thread = store((state) => state.chatThreads[root])
   const permissions = store((state) => state.permissions).filter((permission) => !permission.sessionKey)
   const advertisedCommands = store((state) => state.commandsByRoot[root])
+  const historyEnabled = store((state) => state.historyEnabled)
+  const [historySessions, setHistorySessions] = useState<MilkSessionSummary[] | null>(null)
   const [draft, setDraft] = useToolView(session.id, tool, 'draft', '')
   const [includeFile, setIncludeFile] = useToolView(session.id, tool, 'includeFile', true)
   const [includeWorkspace, setIncludeWorkspace] = useToolView(session.id, tool, 'includeWorkspace', true)
@@ -238,6 +241,21 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
     agent.sessionControls(root).then(result => { if (live) { setControls(result); setControlsError('') } }, error => { if (live) setControlsError(error instanceof Error ? error.message : String(error)) }).finally(() => { if (live) setControlsBusy(false) })
     return () => { live = false }
   }, [agent, root, ready, busy, controlsRetry])
+
+  // The history picker lists the agent's saved conversations of this project:
+  // picking one replaces the thread, deleting one forgets it for good.
+  const loadHistory = () => { void store.getState().listHistory(root).then(setHistorySessions) }
+  useEffect(() => {
+    if (historyEnabled) loadHistory()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historyEnabled, root])
+  const resumeFromHistory = (event: MouseEvent<HTMLButtonElement>, sessionId: string) => {
+    ;(event.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open')
+    void store.getState().resumeHistory(root, sessionId)
+  }
+  const deleteFromHistory = (sessionId: string) => {
+    void store.getState().deleteHistory(sessionId).then(loadHistory)
+  }
 
   const changeControl = async (id: string, value: unknown) => {
     if (!agent.setSessionControl || busy || controlsBusy) return
@@ -315,6 +333,24 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
         {chrome ?? <><Logo size={16} /><span className="milk-bar-title">{name}</span><span className="flex-1" /></>}
         {!!currentControls?.controls.length && <ChatSessionOptions label={String(currentControls.controls.find(control => control.category === 'model')?.currentValue ?? status?.model ?? 'Model')}><CodeStudioAgentSessionOptions controls={currentControls} disabled={busy || controlsBusy} onChange={changeControl} /></ChatSessionOptions>}
         <ChatConnectionDetails><strong>{name}</strong>{status?.version && <span>Version {status.version}</span>}{status?.backend && <span>{status.backend}</span>}{status?.model && <span>{status.model}</span>}<span>{status?.message || 'Provider configuration and model controls are managed in settings.'}</span></ChatConnectionDetails>
+        {historyEnabled && <ChatHistory onToggle={loadHistory}>
+          <div className="gs-list" role="listbox" aria-label="Chat history">
+            {historySessions === null && <p className="gs-list-empty">Loading…</p>}
+            {historySessions?.length === 0 && <p className="gs-list-empty">No saved conversations yet.</p>}
+            {historySessions?.map((entry) => {
+              const title = entry.title?.trim() || entry.sessionId.slice(0, 8)
+              return (
+                <div key={entry.sessionId} className="gs-list-row">
+                  <button type="button" disabled={busy} title={entry.title?.trim() || entry.sessionId} onClick={(event) => resumeFromHistory(event, entry.sessionId)}>{title}</button>
+                  {entry.updatedAt && <span className="gs-badge">{new Date(entry.updatedAt).toLocaleDateString()}</span>}
+                  <div className="gs-row-actions">
+                    <button type="button" disabled={busy} aria-label={`Delete ${title}`} onClick={() => deleteFromHistory(entry.sessionId)} className="gs-btn gs-btn-ghost gs-btn-sm"><X size={12} /></button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </ChatHistory>}
         <button type="button" onClick={openSettings} className="code-studio-icon-button h-7 w-7" title={`${name} settings`} aria-label={`${name} settings`}><Settings2 size={14} /></button>
         <button type="button" disabled={busy || controlsBusy} onClick={() => { void store.getState().newChat(root).then(() => { setControls(null); setControlsRetry(value => value + 1) }) }} className="code-studio-icon-button h-7 w-7" title="New chat" aria-label="New chat"><Plus size={15} /></button>
       </header>
@@ -352,8 +388,9 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
             <p className="milk-permission-title">{permissionCategoryLabel(permission.category) && <span className="mr-1.5 text-[10px] uppercase tracking-wide text-text-3">{permissionCategoryLabel(permission.category)}</span>}{permission.title || `${name} wants to run a tool`}</p>
             {permission.description && <p className="milk-permission-detail">{permission.description}</p>}
             <div className="milk-permission-actions">
-              <button type="button" onClick={() => void store.getState().respondPermission(permission.requestId, true)} className="gs-btn gs-btn-primary gs-btn-sm">Allow</button>
-              <button type="button" onClick={() => void store.getState().respondPermission(permission.requestId, false)} className="gs-btn gs-btn-secondary gs-btn-sm">Deny</button>
+              {permissionChoices(permission.options).map((choice) => (choice.optionId
+                ? <button key={choice.optionId} type="button" onClick={() => void store.getState().respondPermissionChoice(permission.requestId, choice.optionId!)} className={`gs-btn gs-btn-sm ${choice.always ? 'gs-btn-secondary' : choice.allow ? 'gs-btn-primary' : 'gs-btn-secondary'}`}>{choice.label}</button>
+                : <button key={choice.label} type="button" onClick={() => void store.getState().respondPermission(permission.requestId, choice.allow)} className={`gs-btn gs-btn-sm ${choice.allow ? 'gs-btn-primary' : 'gs-btn-secondary'}`}>{choice.label}</button>))}
             </div>
           </div>
         ))}

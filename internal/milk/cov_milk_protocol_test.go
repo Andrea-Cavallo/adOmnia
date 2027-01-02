@@ -192,6 +192,99 @@ type covMilkBlockingHandler struct {
 	started chan struct{}
 }
 
+func TestCovMilkPermissionChoiceReturnsTheExactOption(t *testing.T) {
+	manager := NewManager(NewSettingsStore(t.TempDir()))
+	events := &recorder{}
+	manager.SetEmitter(events.emit)
+	handler := &handler{manager: manager}
+	type handleResult struct {
+		value any
+		err   error
+	}
+	done := make(chan handleResult, 1)
+	go func() {
+		value, err := handler.HandleRequest(context.Background(), "session/request_permission", jsonv1.RawMessage(`{
+			"sessionId":"session",
+			"toolCall":{"toolCallId":"tool-1","title":"Run command","kind":"execute"},
+			"options":[
+				{"optionId":"a1","kind":"allow_once"},
+				{"optionId":"a2","kind":"allow_always"},
+				{"optionId":"d1","kind":"reject_once"},
+				{"optionId":"d2","kind":"reject_always"}
+			]
+		}`))
+		done <- handleResult{value: value, err: err}
+	}()
+
+	waitUntil(t, "permission request", func() bool {
+		_, ok := events.find(manager.agent.Event + ".permission")
+		return ok
+	})
+	payload, _ := events.find(manager.agent.Event + ".permission")
+	requestID := payload.(PermissionEvent).RequestID
+	if options := payload.(PermissionEvent).Options; len(options) != 4 {
+		t.Fatalf("advertised options = %+v, want the agent's four", options)
+	}
+	manager.RespondPermissionChoice(requestID, "a2")
+	select {
+	case result := <-done:
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		outcome := result.value.(map[string]any)["outcome"].(map[string]any)
+		if outcome["outcome"] != "selected" || outcome["optionId"] != "a2" {
+			t.Fatalf("choice response = %+v", outcome)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("chosen permission request did not return")
+	}
+	resolved, ok := events.find(manager.agent.Event + ".permissionResolved")
+	if !ok || resolved.(map[string]string)["outcome"] != "allowed" {
+		t.Fatalf("permission resolution = %+v, %v", resolved, ok)
+	}
+}
+
+func TestCovMilkPermissionChoiceRejectsUnknownOption(t *testing.T) {
+	manager := NewManager(NewSettingsStore(t.TempDir()))
+	events := &recorder{}
+	manager.SetEmitter(events.emit)
+	handler := &handler{manager: manager}
+	type handleResult struct {
+		value any
+		err   error
+	}
+	done := make(chan handleResult, 1)
+	go func() {
+		value, err := handler.HandleRequest(context.Background(), "session/request_permission", jsonv1.RawMessage(`{
+			"sessionId":"session",
+			"options":[
+				{"optionId":"a1","kind":"allow_once"},
+				{"optionId":"d1","kind":"reject_once"}
+			]
+		}`))
+		done <- handleResult{value: value, err: err}
+	}()
+
+	waitUntil(t, "permission request", func() bool {
+		_, ok := events.find(manager.agent.Event + ".permission")
+		return ok
+	})
+	payload, _ := events.find(manager.agent.Event + ".permission")
+	manager.RespondPermissionChoice(payload.(PermissionEvent).RequestID, "not-an-option")
+	select {
+	case result := <-done:
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		outcome := result.value.(map[string]any)["outcome"].(map[string]any)
+		if outcome["outcome"] != "cancelled" {
+			t.Fatalf("unknown-option response = %+v, want cancelled", outcome)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("unknown-option permission request did not return")
+	}
+}
+
 func (h *covMilkBlockingHandler) HandleNotification(string, jsonv1.RawMessage) {}
 
 func (h *covMilkBlockingHandler) HandleRequest(ctx context.Context, _ string, _ jsonv1.RawMessage) (any, error) {
@@ -221,5 +314,32 @@ func TestCovMilkConnDoneCancelsAgentRequest(t *testing.T) {
 	}
 	if rpcErr.Code != -32603 || !strings.Contains(rpcErr.Message, context.Canceled.Error()) {
 		t.Fatalf("cancelled request error = %+v", rpcErr)
+	}
+}
+
+func TestCovMilkNotificationToastIsPublished(t *testing.T) {
+	manager := NewManager(NewSettingsStore(t.TempDir()))
+	events := &recorder{}
+	manager.SetEmitter(events.emit)
+	handler := &handler{manager: manager}
+
+	handler.HandleNotification("_milk/notification", jsonv1.RawMessage(`{"id":"n1","severity":"warning","command_hint":"/notifications","body":"quota low"}`))
+	handler.HandleNotification("_milk/notification", jsonv1.RawMessage(`{bad`))
+	handler.HandleNotification("_milk/notification", jsonv1.RawMessage(`{"body":""}`))
+
+	payload, ok := events.find(manager.agent.Event + ".notification")
+	if !ok {
+		t.Fatal("notification toast was not published")
+	}
+	toast := payload.(NotificationToast)
+	if toast.Body != "quota low" || toast.Severity != "warning" || toast.CommandHint != "/notifications" {
+		t.Fatalf("toast = %+v", toast)
+	}
+	// Malformed and empty-body payloads publish nothing else.
+	events.mu.Lock()
+	count := len(events.events)
+	events.mu.Unlock()
+	if count != 1 {
+		t.Fatalf("published %d events, want 1", count)
 	}
 }

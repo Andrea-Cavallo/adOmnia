@@ -144,6 +144,14 @@ type RouteInfo struct {
 	Reason string `json:"reason"`
 }
 
+// NotificationToast è un toast ADR-0048 (_milk/notification) dell'agente:
+// un avviso non legato a un turno, con un eventuale suggerimento di comando.
+type NotificationToast struct {
+	Severity    string `json:"severity,omitempty"`
+	CommandHint string `json:"commandHint,omitempty"`
+	Body        string `json:"body"`
+}
+
 // ChatEvent è un delta streaming già normalizzato per il renderer.
 type ChatEvent struct {
 	Token      string      `json:"token"`

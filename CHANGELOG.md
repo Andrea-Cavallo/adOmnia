@@ -6,6 +6,10 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 
 ## [Unreleased]
 
+- **The agent chat keeps your place.** Opening the chat of a project resumes the conversation where it stopped — the thread shows what the agent remembers, across app restarts. **New chat** starts clean, and the History dropdown picks any saved conversation, resumes it or deletes it. Task runs stay clean: they never inherit a chat.
+- **Permission prompts speak the agent's language.** Tool authorization prompts now offer the agent's own options — Allow once, Always allow, Deny, Always deny — and answer with the exact option, so an "always" choice is really remembered. Agents that offer no options still get the plain Allow/Deny pair.
+- **Toasts from the agent itself.** A turn-unrelated notification from milk (ADR-0048) surfaces as a studio toast with its suggested command, instead of being dropped on the floor.
+
 - **Your agent writes the code. adOmnia proves it works.** The new slogan leads the first Hub, the README and the website.
 - **From the first launch to a breakpoint in under two minutes.** Until you open something, the Hub offers one action, **Open a folder**, plus **Try the demo project** (a small Go orders API created in `~/adOmnia-demo`). The project opens in Code Studio with its route map on screen.
 - **Routes tool window in Code Studio.** Every HTTP route of the project, in one list. Click a Go route and adOmnia puts a breakpoint on the handler, starts the service under Delve, sends the request and stops there. Send and Go to handler work for every detected framework. Open it from the tool stripe or **View → Routes**.
