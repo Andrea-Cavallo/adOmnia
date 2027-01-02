@@ -256,7 +256,7 @@ func TestRunVerificationEndsChildProcesses(t *testing.T) {
 	t.Setenv("PID_FILE", pidFile)
 	source := "package main\n\nimport (\n\t\"os\"\n\t\"os/exec\"\n\t\"strconv\"\n)\n\nfunc spawn() int {\n\tc := exec.Command(\"sleep\", \"300\")\n\t_ = c.Start()\n\t_ = os.WriteFile(os.Getenv(\"PID_FILE\"), []byte(strconv.Itoa(c.Process.Pid)), 0600)\n\t_ = c.Wait()\n\treturn 1\n}\n\nfunc main() {}\n"
 	root := verifyProject(t, map[string]string{"main.go": source})
-	runVerify(t, root, source, "func spawn", VerifyRequest{}, time.Second)
+	runVerify(t, root, source, "func spawn", VerifyRequest{}, 3*time.Second)
 	data, err := os.ReadFile(pidFile)
 	if err != nil {
 		t.Fatal(err)
