@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), stop: vi.fn(), authorize: vi.fn(), openLocation: vi.fn(), keepFocus: vi.fn() }))
 vi.mock('@/lib/code-studio-debug-api', () => ({ previewGoIDEVerification: mocks.preview, runGoIDEVerification: mocks.run, stopGoIDEVerification: mocks.stop }))
-vi.mock('./codeStudioAuthorize', () => ({ authorizeProjectTools: mocks.authorize }))
+vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn() }))
+vi.mock('./codeStudioAuthorize', () => ({ requestProjectTools: mocks.authorize }))
 vi.mock('./fakeRunAsk', () => ({ askWhy: vi.fn() }))
 vi.mock('./fakeRunEngine', () => ({ prepareFakeRun: vi.fn(), simulateFakeRun: vi.fn() }))
 vi.mock('@/stores/codeStudio', async () => {
@@ -26,7 +27,7 @@ const document = { document: { id: 'd', sessionId: 's', relativePath: 'pricing.g
 
 function Shown() {
   const run = useFakeRunStore((state) => state.runs.s)
-  return run?.phase === 'done' ? <FakeRunResult run={run} keepFocus={mocks.keepFocus} onEdit={() => {}} /> : null
+  return run?.phase === 'done' ? <FakeRunResult run={run} keepFocus={mocks.keepFocus} say={() => {}} onEdit={() => {}} /> : null
 }
 
 describe('Verify for real', () => {
@@ -61,6 +62,7 @@ describe('Verify for real', () => {
     act(() => root.unmount())
     host.remove()
     useFakeRunVerifyStore.setState({ verifications: {} })
+    useFakeRunStore.setState({ runs: {} })
     vi.unstubAllGlobals()
     vi.resetAllMocks()
   })
@@ -82,9 +84,26 @@ describe('Verify for real', () => {
     await click('Verify for real')
     expect(mocks.preview).not.toHaveBeenCalled()
     await click('Permit tools')
-    expect(mocks.authorize).toHaveBeenCalledWith(true)
+    expect(mocks.authorize).toHaveBeenCalledWith('s')
     await act(async () => authorize('tooling-permitted'))
     expect(button('Permit tools')).toBeUndefined()
+  })
+
+  it('is off for a function outside the project, without asking the backend', async () => {
+    authorize('restricted')
+    await render({ relativePath: 'C:/go/src/strings/strings.go' })
+    expect(host.textContent).toContain('This function is outside the project: only project code can be verified.')
+    expect(button('Permit tools')).toBeUndefined()
+    await click('Verify for real')
+    expect(mocks.preview).not.toHaveBeenCalled()
+  })
+
+  it('a dialog left behind does not open again with the panel', async () => {
+    await render()
+    await click('Verify for real')
+    await act(async () => root.render(null))
+    await render()
+    expect(dialog()).toBeNull()
   })
 
   it('shows the whole test with the warnings, every time; Escape runs nothing', async () => {

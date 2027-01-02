@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), stop: vi.fn() }))
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), stop: vi.fn(), events: new Set<(event: object) => void>() }))
 vi.mock('@/lib/code-studio-debug-api', () => ({ previewGoIDEVerification: mocks.preview, runGoIDEVerification: mocks.run, stopGoIDEVerification: mocks.stop }))
+vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: (listener: (event: object) => void) => { mocks.events.add(listener) } }))
 vi.mock('./fakeRunEngine', () => ({ prepareFakeRun: vi.fn(), simulateFakeRun: vi.fn() }))
 vi.mock('@/stores/codeStudio', async () => {
   const { create } = await import('zustand')
@@ -14,7 +15,7 @@ import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { openFakeRun, setInputs, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
-import { confirmVerification, declineVerification, goCodeChanged, previewVerification, stopVerification, useFakeRunVerifyStore, verdictOf, verifyRequest } from './fakeRunVerify'
+import { confirmVerification, declineVerification, goCodeChanged, previewVerification, stopVerification, useFakeRunVerifyStore, verifyRequest } from './fakeRunVerify'
 
 const BODY = 'func (c *Cart) Add(receiver string, n int) (int, error) {\n\treturn n, nil\n}'
 const target: ScopedExplainTarget = { name: 'Add', scope: 'Add#0', kind: 'method', line: 3, column: 16, startLine: 3, endLine: 5, body: BODY }
@@ -37,16 +38,17 @@ const showDone = (changes: object = {}) => useFakeRunStore.setState(({ runs }) =
 /** Fino al processo in corso; restituisce come farlo finire. */
 async function running() {
   let resolve!: (value: GoIDEVerifyResult) => void
-  mocks.run.mockReturnValue(new Promise<GoIDEVerifyResult>((yes) => { resolve = yes }))
+  let reject!: (error: Error) => void
+  mocks.run.mockReturnValue(new Promise<GoIDEVerifyResult>((yes, no) => { resolve = yes; reject = no }))
   await previewVerification('s')
   const finished = confirmVerification('s')
-  return async (value: GoIDEVerifyResult) => { resolve(value); await finished }
+  return async (value: GoIDEVerifyResult | Error) => { if (value instanceof Error) reject(value); else resolve(value); await finished }
 }
 
 beforeEach(() => {
   mocks.preview.mockResolvedValue(PREVIEW)
   mocks.stop.mockResolvedValue(undefined)
-  useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], documents: [cart()] } as never)
+  useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], documents: [cart()], error: null } as never)
   openFakeRun('s', 'cart.go', 'cart.go', 'go', target)
   showDone()
 })
@@ -179,6 +181,67 @@ describe('verification', () => {
     expect(state()).toBeUndefined()
   })
 
+  const NOT_REMOVED = new Error('could not remove the temporary folder /tmp/adomnia-1: busy')
+  it('after Stop says that the temporary folder is still there', async () => {
+    const finish = await running()
+    await stopVerification('s')
+    await finish(NOT_REMOVED)
+    expect(state()).toMatchObject({ phase: 'refused', reason: NOT_REMOVED.message })
+    expect(useCodeStudioStore.getState().error).toBeNull()
+  })
+
+  it.each([
+    ['the inputs change', () => setInputs('s', [])],
+    ['the project closes', () => useCodeStudioStore.setState({ sessions: [] })],
+  ])('what is left behind is told also when %s', async (_name, change) => {
+    for (const [answer, told] of [[NOT_REMOVED, NOT_REMOVED.message], [result({ error: 'stopped before the function returned; some of its processes may still be running: 42' }), 'may still be running: 42']] as const) {
+      useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], error: null } as never)
+      openFakeRun('s', 'cart.go', 'cart.go', 'go', target)
+      showDone()
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one run after the other
+      const finish = await running()
+      change()
+      // oxlint-disable-next-line eslint/no-await-in-loop -- one run after the other
+      await finish(answer)
+      expect(state()).toBeUndefined()
+      expect(useCodeStudioStore.getState().error).toContain(told)
+    }
+  })
+
+  it('does not look at a file outside the project', async () => {
+    showDone({ relativePath: '/go/src/strings/strings.go' })
+    await previewVerification('s')
+    expect(mocks.preview).not.toHaveBeenCalled()
+  })
+
+  it('a test that is ready after the panel was hidden is not shown', async () => {
+    useCodeStudioStore.setState({ layout: { bottomOpen: true } } as never)
+    let resolve!: (value: typeof PREVIEW) => void
+    mocks.preview.mockReturnValueOnce(new Promise((yes) => { resolve = yes }))
+    const asked = previewVerification('s')
+    useCodeStudioStore.setState({ layout: { bottomOpen: false } } as never)
+    resolve(PREVIEW)
+    await asked
+    expect(state()).toBeUndefined()
+  })
+
+  it.each([
+    ['a closed Go file', { changes: [{ relativePath: 'tax.go' }], overflow: false }, false],
+    ['a folder', { changes: [{ relativePath: 'tax', kind: 3 }], overflow: false }, false],
+    ['too many files', { changes: [], overflow: true }, false],
+    ['an open file, which the editor reloads', { changes: [{ relativePath: 'cart.go' }], overflow: false }, true],
+    ['another kind of file', { changes: [{ relativePath: 'notes.md' }], overflow: false }, true],
+  ])('a change on disk of %s', async (_name, payload, kept) => {
+    mocks.run.mockResolvedValue(result())
+    await previewVerification('s')
+    await confirmVerification('s')
+    const emit = (sessionId: string) => mocks.events.forEach((listener) => listener({ type: 'files.changed', sessionId, payload }))
+    emit('other')
+    expect(state()?.phase).toBe('done')
+    emit('s')
+    expect(state()?.phase).toBe(kept ? 'done' : undefined)
+  })
+
   it('code changed while it prepares or asks: the shown test is no longer valid', async () => {
     let resolve!: (value: typeof PREVIEW) => void
     mocks.preview.mockReturnValueOnce(new Promise((yes) => { resolve = yes }))
@@ -218,44 +281,4 @@ it('goCodeChanged: saving, opening and closing keep the code, editing and discar
   expect(goCodeChanged('s', [], [doc('notes.md', { buffer: 'new', savedContent: 'old' })])).toBe(false)
   expect(goCodeChanged('s', [clean], [unsavedTax()])).toBe(true)
   expect(goCodeChanged('s', [unsavedTax()], [])).toBe(true)
-})
-
-describe('verdictOf', () => {
-  const value = (changes = {}) => ({ type: 'int', text: '2', expected: '2', matches: true, rounded: false, ...changes })
-
-  it('puts the two values side by side', () => {
-    expect(verdictOf(result({ outcome: 'different', values: [value({ text: '3', matches: false }), value({ type: 'error', text: '<nil>', expected: '', matches: null })] }), trace)).toMatchObject({
-      outcome: 'different', note: null, rows: [
-        { label: 'Return 1', type: 'int', simulated: '2', real: '3', matches: false },
-        { label: 'Return 2', type: 'error', simulated: 'Unknown', real: '<nil>', matches: null },
-      ],
-    })
-    expect(verdictOf(result({ values: [value({ rounded: true })] }), trace).rows[0]).toMatchObject({ label: 'Return', rounded: true })
-  })
-
-  it('never turns an unknown outcome into a match', () => {
-    expect(verdictOf(result({ outcome: '', values: [value()] }), trace).outcome).toBe('not-comparable')
-    expect(verdictOf(result({ outcome: 'not-comparable', values: [value({ matches: null })] }), trace)).toMatchObject({ note: expect.stringContaining('could not be compared'), rows: [{ real: '2' }] })
-  })
-
-  it('compares a panic by its presence, not by its message', () => {
-    const panics = { ...trace, returns: [], panic: 'nil map' }
-    expect(verdictOf(result({ panic: 'assignment to entry in nil map' }), panics)).toMatchObject({ outcome: 'matches', note: expect.stringContaining('not compared'), rows: [{ simulated: 'panic: nil map', real: 'panic: assignment to entry in nil map', matches: null }] })
-    expect(verdictOf(result({ panic: '' }), panics).rows[0].real).toBe('panic: ')
-    expect(verdictOf(result({ outcome: 'different', values: [value()] }), panics).rows).toEqual([{ label: 'Result', simulated: 'panic: nil map', real: '2', matches: false }])
-    expect(verdictOf(result({ outcome: 'different', panic: 'boom' }), trace).rows).toEqual([{ label: 'Result', simulated: '2, nil', real: 'panic: boom', matches: false }])
-    expect(verdictOf(result({ outcome: 'different' }), trace).rows[0]).toMatchObject({ simulated: '2, nil', real: 'panic: ' })
-  })
-
-  it.each([
-    ['stopped after 30s: the function did not return', 'Stopped after 30 s: the function did not return'],
-    ['stopped after 5m0s: building the test took too long', 'Stopped after 5 min: building the test took too long'],
-    ['quote redeclared in this block', 'quote redeclared in this block'],
-  ])('explains "%s"', (error, note) => {
-    expect(verdictOf(result({ outcome: 'not-comparable', error }), { ...trace, panic: 'x' })).toMatchObject({ note, rows: [], location: null })
-  })
-
-  it('points to the line of a compiler error', () => {
-    expect(verdictOf(result({ outcome: 'not-comparable', error: 'undefined: x', errorPath: 'tax.go', errorLine: 0 }), trace).location).toEqual({ path: 'tax.go', line: 1 })
-  })
 })

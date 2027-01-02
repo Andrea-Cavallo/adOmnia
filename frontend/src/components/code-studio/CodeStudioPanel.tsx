@@ -12,7 +12,7 @@ import { devServerPreviewRequest, hasWebAppToPreview } from '@/lib/code-studio/r
 import { requestRemoteDisconnect } from './requestRemoteDisconnect'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { useLivePreviewStore } from '@/stores/livePreview'
-import { authorizeProjectTools } from './codeStudioAuthorize'
+import { authorizeProjectTools, trustFolderQuestion } from './codeStudioAuthorize'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { CodeStudioEmptyState } from './CodeStudioEmptyState'
 import { CreateProjectDialog, UnsavedChangesDialog } from './CodeStudioDialogs'
@@ -762,14 +762,7 @@ export function CodeStudioPanel() {
       message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run, test and debug the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
-    } : {
-      title: 'Trust this folder?',
-      message: `${activeSession.project.rootPath}
-
-Trusting lets Code Studio run language servers, build tools, tests, debuggers and terminals for this project. Only trust code you know. You can still browse and edit files without trusting it.`,
-      confirmLabel: 'Trust Folder',
-      cancelLabel: 'Browse Only',
-    }).then((approved) => { if (approved) void authorizeProjectTools(true) })
+    } : trustFolderQuestion(activeSession.project.rootPath)).then((approved) => { if (approved) void authorizeProjectTools(true) })
   }, [activeSession?.id, activeSessionTrusted])
 
   const tidy = async () => {

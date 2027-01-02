@@ -1,10 +1,10 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
-import { authorizeProjectTools } from './codeStudioAuthorize'
+import { requestProjectTools } from './codeStudioAuthorize'
 import type { DoneFakeRun } from './FakeRunResult'
 import { FakeRunVerifyDialog } from './FakeRunVerifyDialog'
-import { confirmVerification, declineVerification, previewVerification, stopVerification, type FakeRunVerification } from './fakeRunVerify'
+import { confirmVerification, declineVerification, isOutsideProject, previewVerification, stopVerification, type FakeRunVerification } from './fakeRunVerify'
 import './fakeRunVerify.css'
 
 // Riguardano la funzione o il risultato simulato: cambiare gli input non basta.
@@ -19,6 +19,7 @@ function blockedText(reason: string): string {
 
 /** Perché il pulsante non si può premere, e che cosa fare. */
 function obstacle(run: DoneFakeRun, authorized: boolean, verification: FakeRunVerification | undefined): string | null {
+  if (isOutsideProject(run)) return 'This function is outside the project: only project code can be verified.'
   if (!authorized) return 'Permit tools for this project first'
   if (run.stale) return 'The code changed since this run. Simulate it again before you verify it.'
   return verification?.phase === 'blocked' ? blockedText(verification.reason) : null
@@ -30,10 +31,11 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
   const reasonId = useId()
   const authorized = useCodeStudioStore((state) => state.sessions.some(({ id, project }) => id === sessionId && project.authorization === 'tooling-permitted'))
   const [permitting, setPermitting] = useState(false)
+  // Un altro strumento al posto del pannello: la conferma non deve ricomparire da sola.
+  useEffect(() => () => declineVerification(sessionId), [sessionId])
   const permit = async () => {
     setPermitting(true)
-    keepFocus()
-    await authorizeProjectTools(true).finally(() => setPermitting(false))
+    await requestProjectTools(sessionId).finally(() => setPermitting(false))
   }
   const working = verification && WORKING[verification.phase]
   const blocked = obstacle(run, authorized, verification)
@@ -44,7 +46,7 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
 
   return <div className="fake-run-verify">
     {reason && <span id={reasonId} role="status" className="fake-run-warning">{reason}</span>}
-    {!authorized && !working && <button type="button" className="cs-card-action" disabled={permitting} title="Lets Code Studio run the build tools, tests and language servers of this project. Permit only code you know." onClick={() => void permit()}>Permit tools</button>}
+    {!authorized && !working && !isOutsideProject(run) && <button type="button" className="cs-card-action" disabled={permitting} onClick={() => void permit()}>Permit tools</button>}
     {working && <span role="status" className="fake-run-busy"><Loader2 size={13} className="animate-spin" aria-hidden="true" />{working}</span>}
     {canStop && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); void stopVerification(sessionId) }}>Stop</button>}
     {/* aria-disabled: chiusa la conferma il focus torna qui, e si può leggere perché è spento. */}

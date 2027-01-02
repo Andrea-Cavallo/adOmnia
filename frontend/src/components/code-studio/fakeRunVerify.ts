@@ -1,11 +1,14 @@
 /** "Verify for real": esegue la funzione Go con i valori della simulazione e confronta i risultati. */
 import { create } from 'zustand'
-import { previewGoIDEVerification, runGoIDEVerification, stopGoIDEVerification, type GoIDEVerifyPreview, type GoIDEVerifyRequest, type GoIDEVerifyResult } from '@/lib/code-studio-debug-api'
+import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
+import { previewGoIDEVerification, runGoIDEVerification, stopGoIDEVerification, type GoIDEVerifyPreview, type GoIDEVerifyRequest } from '@/lib/code-studio-debug-api'
 import { flushBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
+import type { GoIDEFilesChanged } from '@/lib/code-studio/codeStudioDiskChanges'
 import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { fakeRunTargetLocation, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
 import type { Verdict } from './FakeRunVerdict'
+import { readable, verdictOf } from './fakeRunVerifyOutcome'
 
 type DoneRun = Extract<FakeRunState, { phase: 'done' }>
 
@@ -29,6 +32,9 @@ export const useFakeRunVerifyStore = create<{ verifications: Readonly<Record<str
 const CODE_CHANGED = 'The code changed meanwhile. Verify again.'
 const STOPPED = 'Stopped. Nothing was compared.'
 
+/** Ciò che il backend non è riuscito a togliere: si dice sempre, anche se il risultato non serve più. */
+const LEFT_BEHIND = /could not remove the temporary folder|may still be running/
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const current = (sessionId: string) => useFakeRunVerifyStore.getState().verifications[sessionId]
 const set = (sessionId: string, next: FakeRunVerification | undefined): void =>
@@ -41,6 +47,9 @@ const goDocuments = (documents: GoIDEEditorDocument[], sessionId: string) => doc
 function flushTyping(sessionId: string): void {
   for (const { document } of goDocuments(useCodeStudioStore.getState().documents, sessionId)) flushBufferSync(document.id)
 }
+
+/** Una funzione di libreria: il suo percorso è assoluto e il backend verifica solo il progetto. */
+export const isOutsideProject = ({ relativePath }: FakeRunState): boolean => /^(?:\/|[A-Za-z]:)/.test(relativePath)
 
 /** La richiesta per il backend, con il testo dell'editor; null se la funzione non si ritrova. */
 export function verifyRequest(run: DoneRun, documents: GoIDEEditorDocument[]): GoIDEVerifyRequest | null {
@@ -60,50 +69,13 @@ export function verifyRequest(run: DoneRun, documents: GoIDEEditorDocument[]): G
   }
 }
 
-const panicText = (message: string) => `panic: ${message}`
-
-function verdictRows({ outcome, values, panic: realPanic }: GoIDEVerifyResult, { returns, panic }: FakeRunTrace): Verdict['rows'] {
-  // Due panic: conta l'esito, non il messaggio, che può essere vuoto e non si confronta.
-  if (realPanic || (panic === null ? outcome === 'different' && values.length === 0 : outcome === 'matches')) {
-    return [{ label: 'Result', simulated: panic === null ? returns.join(', ') || 'Returns normally' : panicText(panic), real: panicText(realPanic), matches: panic === null ? false : null }]
-  }
-  if (panic !== null && outcome === 'different') {
-    return [{ label: 'Result', simulated: panicText(panic), real: values.map(({ text }) => text).join(', ') || 'Returned normally', matches: false }]
-  }
-  return values.map(({ type, text, expected, matches, rounded }, index) => ({
-    label: values.length > 1 ? `Return ${index + 1}` : 'Return', type, simulated: expected || 'Unknown', real: text, matches, rounded,
-  }))
-}
-
-/** I testi del backend cominciano in minuscolo e scrivono "30s", "5m0s". */
-const readable = (text: string): string => text
-  .replace(/^stopped after (\d+)(?:s|m0s)\b/, (match, amount: string) => `stopped after ${amount} ${match.endsWith('m0s') ? 'min' : 's'}`)
-  .replace(/^(?:stopped|returned|the)\b/, (word) => word[0].toUpperCase() + word.slice(1))
-
-function verdictNote(result: GoIDEVerifyResult, { panic }: FakeRunTrace): string | null {
-  if (result.error) return readable(result.error)
-  if (panic !== null && result.outcome === 'matches') return 'Both end in a panic. The two messages are not compared.'
-  if (result.outcome === 'not-comparable') return 'At least one value could not be compared.'
-  return null
-}
-
-export function verdictOf(result: GoIDEVerifyResult, trace: FakeRunTrace): Verdict {
-  return {
-    // Un esito che non si conosce non è un confronto riuscito.
-    outcome: result.outcome === 'matches' || result.outcome === 'different' ? result.outcome : 'not-comparable',
-    rows: verdictRows(result, trace),
-    note: verdictNote(result, trace),
-    location: result.errorPath ? { path: result.errorPath, line: Math.max(1, result.errorLine) } : null,
-    output: result.output,
-  }
-}
-
 /** Mostra il test che partirebbe. Solo da un click; non esegue nulla. */
 export async function previewVerification(sessionId: string): Promise<void> {
   flushTyping(sessionId)
   const run = useFakeRunStore.getState().runs[sessionId]
   const before = current(sessionId)
-  if (run?.phase !== 'done' || run.stale || (before && before.phase !== 'done' && before.phase !== 'refused')) return
+  if (run?.phase !== 'done' || run.stale || isOutsideProject(run) || (before && before.phase !== 'done' && before.phase !== 'refused')) return
+  watchDisk()
   const attempt = Symbol('verification')
   const owner = { trace: run.trace, inputs: run.inputs, attempt }
   const finish = (next: Phase) => { if (current(sessionId)?.attempt === attempt) set(sessionId, { ...owner, ...next }) }
@@ -120,8 +92,21 @@ export async function previewVerification(sessionId: string): Promise<void> {
   }
 }
 
+/** Chiude la conferma, o lascia perdere il test che si stava preparando. */
 export function declineVerification(sessionId: string): void {
-  if (current(sessionId)?.phase === 'confirm') set(sessionId, undefined)
+  const phase = current(sessionId)?.phase
+  if (phase === 'confirm' || phase === 'previewing') set(sessionId, undefined)
+}
+
+/** La risposta di un'esecuzione fermata non si usa; detail è ciò che il backend dice della sua fine, se conta. */
+function settleStopped(sessionId: string, attempt: symbol, detail: string | null): void {
+  const now = current(sessionId)
+  if (now?.attempt === attempt && now.phase === 'stopping' && belongs(sessionId, now)) {
+    return set(sessionId, { trace: now.trace, inputs: now.inputs, attempt, phase: 'refused', reason: detail ?? now.reason })
+  }
+  if (now?.attempt === attempt) set(sessionId, undefined)
+  // Il pannello mostra altro, o il progetto è chiuso: resta l'avviso di Code Studio.
+  if (detail && LEFT_BEHIND.test(detail)) useCodeStudioStore.setState({ error: `Verify for real: ${detail}` })
 }
 
 /** Esegue il test appena confermato. */
@@ -131,19 +116,18 @@ export async function confirmVerification(sessionId: string): Promise<void> {
   if (confirmed?.phase !== 'confirm') return
   const { request, preview, trace, inputs, attempt } = confirmed
   set(sessionId, { trace, inputs, attempt, phase: 'running' })
-  const finish = (next: Phase, stopped = STOPPED) => {
+  const finish = (next: Phase, detail: string | null) => {
     const now = current(sessionId)
-    if (now?.attempt !== attempt) return
-    if (now.phase !== 'stopping') return set(sessionId, { trace, inputs, attempt, ...next })
-    // Fermata: la risposta non si usa, ma un processo rimasto in vita si dice.
-    set(sessionId, belongs(sessionId, now) ? { trace, inputs, attempt, phase: 'refused', reason: stopped === STOPPED ? now.reason : stopped } : undefined)
+    if (now?.attempt === attempt && now.phase === 'running') set(sessionId, { trace, inputs, attempt, ...next })
+    else settleStopped(sessionId, attempt, detail)
   }
   try {
     const result = await runGoIDEVerification(sessionId, request, preview.source)
     flushTyping(sessionId)
-    finish({ phase: 'done', verdict: verdictOf(result, trace) }, result.error.includes('may still be running') ? readable(result.error) : STOPPED)
+    finish({ phase: 'done', verdict: verdictOf(result, trace) }, LEFT_BEHIND.test(result.error) ? readable(result.error) : null)
   } catch (error) {
-    finish({ phase: 'refused', reason: messageOf(error) })
+    const reason = messageOf(error)
+    finish({ phase: 'refused', reason }, reason)
   }
 }
 
@@ -190,6 +174,22 @@ export function goCodeChanged(sessionId: string, before: GoIDEEditorDocument[], 
   })
 }
 
+/** Un file Go chiuso, o una cartella eliminata: di un file aperto conta il testo dell'editor, che si aggiorna da solo. */
+function diskChangeCounts(sessionId: string, { changes, overflow }: GoIDEFilesChanged): boolean {
+  const open = new Set(goDocuments(useCodeStudioStore.getState().documents, sessionId).map(({ document }) => document.relativePath))
+  return overflow || changes.some(({ relativePath, kind }) => (relativePath.endsWith('.go') && !open.has(relativePath)) || (kind === 3 && !/\.[^/]*$/.test(relativePath)))
+}
+
+let stopWatching: (() => void) | undefined
+/** Dalla prima verifica: prima non c'è nulla da togliere. */
+function watchDisk(): void {
+  stopWatching ??= subscribeGoIDEEvents(({ type, sessionId, payload }) => {
+    if (type !== 'files.changed' || !sessionId) return
+    const state = current(sessionId)
+    if (state && diskChangeCounts(sessionId, payload as GoIDEFilesChanged)) invalidate(sessionId, state)
+  })
+}
+
 const active = () => Object.entries(useFakeRunVerifyStore.getState().verifications).filter((entry): entry is [string, FakeRunVerification] => entry[1] !== undefined)
 
 useFakeRunStore.subscribe(() => {
@@ -200,6 +200,8 @@ useCodeStudioStore.subscribe((now, previous) => {
     // Il backend ferma da solo ciò che girava in un progetto chiuso.
     for (const [sessionId] of active()) if (!now.sessions.some(({ id }) => id === sessionId)) set(sessionId, undefined)
   }
+  // Pannello nascosto: una conferma non deve comparire da sola quando si riapre.
+  if (now.layout !== previous.layout && !now.layout.bottomOpen) for (const [sessionId] of active()) declineVerification(sessionId)
   if (now.documents === previous.documents) return
   for (const [sessionId, state] of active()) if (goCodeChanged(sessionId, previous.documents, now.documents)) invalidate(sessionId, state)
 })
