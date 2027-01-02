@@ -242,7 +242,7 @@ func TestBloodDeriveReference(t *testing.T) {
 		guide := fakeBloodToolchain(t, map[string]string{
 			"references/language.md": "Traits\n\n`@derive(Eq, Show)` lists what derives.\n",
 		})
-		got := bloodDeriveReference()
+		got := bloodDeriveReference(t.TempDir())
 		if len(got) != 1 {
 			t.Fatalf("locations = %+v", got)
 		}
@@ -258,26 +258,26 @@ func TestBloodDeriveReference(t *testing.T) {
 	})
 	t.Run("no reference without the marker", func(t *testing.T) {
 		fakeBloodToolchain(t, map[string]string{"references/language.md": "Traits\n\nNothing here.\n"})
-		if got := bloodDeriveReference(); got != nil {
+		if got := bloodDeriveReference(t.TempDir()); got != nil {
 			t.Errorf("locations = %+v", got)
 		}
 	})
 	t.Run("no reference when the file is missing", func(t *testing.T) {
 		fakeBloodToolchain(t, map[string]string{"SKILL.md": "guide\n"})
-		if got := bloodDeriveReference(); got != nil {
+		if got := bloodDeriveReference(t.TempDir()); got != nil {
 			t.Errorf("locations = %+v", got)
 		}
 	})
 	t.Run("no reference without a toolchain", func(t *testing.T) {
 		requireNoBloodToolchain(t)
-		if got := bloodDeriveReference(); got != nil {
+		if got := bloodDeriveReference(t.TempDir()); got != nil {
 			t.Errorf("locations = %+v", got)
 		}
 	})
 }
 
 func TestNewBloodDefinitionsFolder(t *testing.T) {
-	d := newBloodDefinitions("blood")
+	d := newBloodDefinitions("blood", "")
 	// The same base newBloodDefinitions computes, so the assertion holds on every machine.
 	base, err := os.UserCacheDir()
 	if err != nil {
@@ -291,7 +291,7 @@ func TestNewBloodDefinitionsFolder(t *testing.T) {
 	t.Setenv("LocalAppData", "")
 	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("HOME", "")
-	if d := newBloodDefinitions("blood"); d.folder != filepath.Join(os.TempDir(), "adomnia", "virtual", "blood") {
+	if d := newBloodDefinitions("blood", ""); d.folder != filepath.Join(os.TempDir(), "adomnia", "virtual", "blood") {
 		t.Errorf("folder = %q", d.folder)
 	}
 }

@@ -66,7 +66,7 @@ func Packages(root string) []Package {
 	for name := range declared {
 		packages = append(packages, Package{Name: name, Direct: true, Note: "not in package.lock: run `blood pkg lock`"})
 	}
-	if directory := bloodGuideDirectory(); directory != "" {
+	if directory := guideForProject(root); directory != "" {
 		version, _ := os.ReadFile(filepath.Join(directory, ".version")) // informative only
 		packages = append(packages, Package{Name: "std", Version: strings.TrimSpace(string(version)), Toolchain: true, Directory: directory})
 	}
@@ -76,6 +76,11 @@ func Packages(root string) []Package {
 func isDirectory(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // bloodPackageCache is $BLOOD_PKG_CACHE or the default of `blood guide packages`.
@@ -107,8 +112,8 @@ func bloodGuideDirectory() string {
 // (tools/install/install.sh), share/blood/skill in those for Windows (tools/install/install.ps1).
 func guideIn(folder string) string {
 	for _, guide := range []string{filepath.Join(folder, "share", "skill"), filepath.Join(folder, "share", "blood", "skill")} {
-		if isDirectory(guide) {
-			return guide
+		if isFile(filepath.Join(guide, "std.sig")) || isFile(filepath.Join(guide, "SKILL.md")) {
+			return guide // /usr/share/skill can belong to another program
 		}
 	}
 	return ""
@@ -147,20 +152,21 @@ func toolchainRoot() string {
 // bloodDefinitions answers what `blood lsp` leaves empty: the standard library, which is compiled into the
 // toolchain (`blood show` prints its source), and @derive, which is part of the language.
 type bloodDefinitions struct {
-	binary, folder string
-	mu             sync.Mutex
-	known          map[string]string // symbol → file, "" when the toolchain has no such definition
+	// project is the folder whose manifest chooses the version of the guide.
+	binary, project, folder string
+	mu                      sync.Mutex
+	known                   map[string]string // symbol → file, "" when the toolchain has no such definition
 }
 
 const bloodShowTimeout = 10 * time.Second
 
-func newBloodDefinitions(binary string) *bloodDefinitions {
+func newBloodDefinitions(binary, project string) *bloodDefinitions {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		base = os.TempDir()
 	}
 	// Under the virtual documents folder, which the editor already opens read-only.
-	return &bloodDefinitions{binary: binary, folder: filepath.Join(base, "adomnia", "virtual", "blood"), known: map[string]string{}}
+	return &bloodDefinitions{binary: binary, project: project, folder: filepath.Join(base, "adomnia", "virtual", "blood"), known: map[string]string{}}
 }
 
 var bloodStdRoots = regexp.MustCompile(`^(std|cli|bind|ws)\.`)
@@ -171,7 +177,7 @@ func (d *bloodDefinitions) find(ctx context.Context, text string, position lsp.P
 		return nil
 	}
 	if attribute && symbol == "derive" {
-		return bloodDeriveReference()
+		return bloodDeriveReference(d.project)
 	}
 	candidates := []string{}
 	if bloodStdRoots.MatchString(symbol) {
@@ -277,8 +283,8 @@ func bloodLineRange(content []byte, start, end int) lsp.Range {
 }
 
 // bloodDeriveReference is the paragraph of the language reference that lists what @derive accepts.
-func bloodDeriveReference() []lsp.Location {
-	file := filepath.Join(bloodGuideDirectory(), "references", "language.md")
+func bloodDeriveReference(project string) []lsp.Location {
+	file := filepath.Join(guideForProject(project), "references", "language.md")
 	content, err := os.ReadFile(file)
 	if err != nil {
 		return nil

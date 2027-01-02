@@ -42,7 +42,7 @@ func (a adapter) UnitServerSpec(projectRoot, root, toolsRoot string) (lsp.Server
 	if err != nil {
 		return lsp.ServerSpec{}, err
 	}
-	spec.DefinitionFallback = newBloodDefinitions(spec.Binary).find
+	spec.DefinitionFallback = newBloodDefinitions(spec.Binary, root).find
 	spec.CompletionFallback = newIndex(projectRoot).complete
 	return spec, nil
 }

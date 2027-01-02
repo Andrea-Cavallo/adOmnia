@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 )
 
 // canon resolves the symlinks of a path, so path comparisons hold on macOS, where the temp folder
@@ -42,6 +44,9 @@ func fakeBloodToolchain(t *testing.T, skillFiles map[string]string) string {
 	}
 	t.Setenv("PATH", filepath.Dir(binary))
 	guide := filepath.Join(root, "share", "blood", "skill")
+	if skillFiles != nil {
+		writeProjectFile(t, guide, "SKILL.md", "# Blood\n")
+	}
 	for name, content := range skillFiles {
 		writeProjectFile(t, guide, name, content)
 	}
@@ -97,6 +102,8 @@ func TestBloodGuideDirectoryOfTheOfficialInstall(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeProjectFile(t, folder, "share/skill/std.sig", "fn std.in_"+strings.ReplaceAll(version, ".", "_")+"()\n")
+		writeProjectFile(t, folder, "share/skill/.version", version+"\n")
+		writeProjectFile(t, folder, "share/skill/references/language.md", "\n`@derive(Eq)`\n")
 	}
 	link(t, filepath.Join("toolchains", "v0.0.25"), filepath.Join(home, ".blood", "default"))
 	link(t, filepath.Join("..", "default", "blood"), filepath.Join(home, ".blood", "bin", "blood"))
@@ -117,6 +124,28 @@ func TestBloodGuideDirectoryOfTheOfficialInstall(t *testing.T) {
 		}
 		if items := newIndex(root).namesFor(t.Context(), filepath.Join(root, "main.blood"), nil); len(items) != 1 || items[0].path != filepath.Join(toolchain(version), "std.sig") {
 			t.Errorf("pin %s: files = %+v", pin, items)
+		}
+		if items := Packages(root); len(items) != 1 || items[0].Directory != toolchain(version) || items[0].Version != version {
+			t.Errorf("pin %s: libraries = %+v", pin, items)
+		}
+		found := newBloodDefinitions("blood", root).find(t.Context(), "@derive(Eq)\n", lsp.Position{Character: 3})
+		if len(found) != 1 || found[0].URI != lsp.FileURI(filepath.Join(toolchain(version), "references", "language.md")) {
+			t.Errorf("pin %s: derive = %+v", pin, found)
+		}
+	}
+}
+
+// A package in /usr/bin has /usr/share/skill next to it, which can belong to anything.
+func TestGuideIsRecognisedByItsFiles(t *testing.T) {
+	for _, file := range []string{"std.sig", "SKILL.md"} {
+		folder := t.TempDir()
+		writeProjectFile(t, folder, "share/skill/readme.txt", "another program\n")
+		if got := guideIn(folder); got != "" {
+			t.Errorf("an unrelated folder is a guide: %q", got)
+		}
+		writeProjectFile(t, folder, "share/blood/skill/"+file, "")
+		if got := guideIn(folder); got != filepath.Join(folder, "share", "blood", "skill") {
+			t.Errorf("%s: guide = %q", file, got)
 		}
 	}
 }
