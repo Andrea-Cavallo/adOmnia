@@ -10,6 +10,7 @@ import { usePluginsStore } from '@/stores/plugins'
 import { getActiveThemeId, setActiveThemeId } from '@/lib/themes-api'
 import { getAppIconForTheme } from '@/lib/brandAssets'
 import { inferThemeMode, loadAvailableThemes } from '@/lib/themeCatalog'
+import { startAppearanceSync } from '@/lib/appearanceSync'
 import { syncNativeIcon } from '@/lib/native-icon-api'
 
 interface ThemeContextValue {
@@ -217,15 +218,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, [setThemes, setStoreActiveId, settingsLoaded, settingsThemeId, updateAppearance])
 
   // A look chosen in one window reaches the others through the settings store.
-  useEffect(() => {
-    let cancelled = false
-    let stop: (() => void) | undefined
-    // Loaded after the first paint, to stay out of the startup bundle.
-    void import('@/lib/appearanceSync')
-      .then((module) => { if (!cancelled) stop = module.startAppearanceSync() })
-      .catch((error) => console.error('[appearance-sync] looks will not follow between windows', error))
-    return () => { cancelled = true; stop?.() }
-  }, [])
+  useEffect(() => startAppearanceSync(), [])
 
   // Plugin skins join and leave the catalog when plugins are enabled, disabled
   // or reinstalled (the plugins store is refreshed by the Plugin Manager).

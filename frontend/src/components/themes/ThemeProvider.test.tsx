@@ -217,16 +217,9 @@ describe('ThemeProvider look changes', () => {
     const stop = vi.fn()
     mocks.startAppearanceSync.mockReturnValue(stop)
     await renderProvider()
-    await vi.waitFor(() => expect(mocks.startAppearanceSync).toHaveBeenCalledTimes(1))
+    expect(mocks.startAppearanceSync).toHaveBeenCalledTimes(1)
     act(() => root.unmount())
     expect(stop).toHaveBeenCalledTimes(1)
-  })
-
-  it('never starts the sync when unmounted before it has loaded', async () => {
-    act(() => root.render(<ThemeProvider>{null}</ThemeProvider>))
-    act(() => root.unmount())
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-    expect(mocks.startAppearanceSync).not.toHaveBeenCalled()
   })
 })
 
