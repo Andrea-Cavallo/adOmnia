@@ -121,7 +121,7 @@ Residual limits (by design, stated in the product):
 
 ### Blood and Rust tools - implemented, manual checks open (2027-01-02)
 
-Blood install and version choice, completion, Find Usages, lint with previewed fixes and the effect switch; Cargo dependencies and documentation, Expand Macro, usages by kind and *View → Theme*. Details: [CODE-STUDIO.md](CODE-STUDIO.md#editor-only-languages). Automated tests cover them, with a fake command in place of `blood`. Nothing was run against a real Blood compiler, and the new screens were not tried in the desktop app.
+Blood install and version choice, completion, Find Usages, lint with previewed fixes and the effect switch; Cargo dependencies and documentation, Clippy fixes with a preview, Expand Macro, usages by kind and *View → Theme*. Details: [CODE-STUDIO.md](CODE-STUDIO.md#editor-only-languages). Automated tests cover them, with a fake command in place of `blood`. Nothing was run against a real Blood compiler, and the new screens were not tried in the desktop app.
 
 - [ ] **P1 - Blood on a real PC.** In a trusted project:
   - Install: remove Blood, open a `.blood` file, use *Install…*, check that the server starts by itself.
@@ -134,6 +134,7 @@ Blood install and version choice, completion, Find Usages, lint with previewed f
 - [ ] **P1 - Rust in the desktop app.**
   - Add, remove and update a dependency; make one fail and check that `Cargo.toml` comes back.
   - *Build Documentation…* and *Open in Browser*.
+  - *Fix Clippy Problems…* on a workspace and on one of its members: check the command, the preview and its notes, apply, and check Problems and Local History.
   - *Expand Macro* on a declarative and a procedural macro, also in Low-Resource Mode.
   - Find Usages on a field: declaration, reads and writes.
   - Low-Resource Mode on and off: rust-analyzer restarts, and saving runs no `build.rs`.

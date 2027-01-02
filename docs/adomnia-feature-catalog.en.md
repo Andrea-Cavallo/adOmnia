@@ -1104,6 +1104,7 @@ A Code Studio inside adOmnia. Projects open without running anything; local tool
 | J5.4 | **Extra Go Tools** | Detects, installs with confirmation and runs govulncheck, goimports, mockgen, stringer and user-defined tools with structured arguments, the project SDK and Run-console output. |
 | J5.6 | **Blood install and versions** | Confirmed install through the official installer, pinned by commit and SHA-256; *Blood → Select Blood Version…* lists versions, adds one and sets the one a project uses. |
 | J5.7 | **Cargo dependencies and documentation** | *Rust → Add / Remove / Update Dependencies…* and *Build Documentation…*, confirmed before they run; a failed or stopped add or remove restores `Cargo.toml` and `Cargo.lock` (not if adOmnia is killed meanwhile). |
+| J5.8 | **Clippy fixes with a preview** | *Rust → Fix Clippy Problems…* shows the command, runs Clippy after you confirm, previews its safe fixes and writes them only when you accept. The preview says which fixes are left out and why. |
 
 ### J6. Git & adOmnia Integration
 

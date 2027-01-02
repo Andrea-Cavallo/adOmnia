@@ -12,6 +12,7 @@ This project follows a pragmatic release log format inspired by Keep a Changelog
 - **Lint Blood projects.** *Blood → Lint Project* lists the findings of `blood lint` in Problems. *Fix Lint Problems…* shows every change first and writes only when you confirm.
 - **Turn the blood effect on or off.** *Blood → Blood Effect While Running*, also during a run. The choice is remembered.
 - **Manage Cargo dependencies from the Rust menu.** Add, remove and update dependencies, and build and open the documentation. Each change shows its command first, and a failed or stopped add or remove puts your files back. Known limit: if adOmnia is killed while `cargo add` or `cargo remove` runs, `Cargo.toml` can keep a partial edit.
+- **Fix Clippy problems with a preview.** *Rust → Fix Clippy Problems…* shows the command, runs Clippy and lists its safe fixes. Your source files change only when you confirm, and the lint runs again after.
 - **Expand Macro for Rust.** Right-click a macro to read what it expands to, in a read-only tab.
 - **Rust usages by kind.** Find Usages marks the declaration, reads and writes, where rust-analyzer tells them apart.
 - **Change the look from Code Studio.** *View → Theme* switches between Dark, Anthracite and White, in every adOmnia window. The terminal now follows the app unless you chose a terminal theme.
