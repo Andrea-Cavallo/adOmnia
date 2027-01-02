@@ -26,7 +26,7 @@ export type CodeStudioCommandId =
   | 'file.localHistory' | 'view.todo'
   | 'view.splitRight' | 'view.splitDown' | 'view.unsplit' | 'view.terminal'
   | 'view.zoomIn' | 'view.zoomOut' | 'view.zoomReset' | 'view.zenMode' | 'view.stickyScroll' | 'view.explainCard' | 'view.fontLigatures' | 'view.previewTab' | 'view.multilineTabs' | 'view.lowResourceMode' | 'view.lowResourceOnBattery' | 'view.vimMode' | 'view.emacsMode'
-  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.routes' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact'
+  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.routes' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact' | 'code.fakeRun'
   | 'nav.declaration' | 'nav.typeDeclaration' | 'nav.implementation' | 'nav.usages' | 'nav.fileStructure' | 'nav.symbol' | 'nav.findInFiles'
   | 'nav.recentLocations' | 'nav.lastEdit' | 'nav.gotoTest' | 'code.generate' | 'nav.callHierarchy' | 'nav.typeHierarchy' | 'nav.nextProblem' | 'nav.previousProblem'
   | 'nav.superMethod' | 'nav.back' | 'nav.forward' | 'nav.toggleBookmark' | 'nav.bookmarks'
@@ -212,6 +212,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'code.extractConstant', menu: 'code', label: 'Extract Constant', group: 'Refactor', binding: { key: 'c', mod: true, alt: true }, editorOwned: true },
   { id: 'code.extractFunction', menu: 'code', label: 'Extract Function/Method', group: 'Refactor', binding: { key: 'm', mod: true, alt: true }, editorOwned: true },
   { id: 'code.changeImpact', menu: 'code', label: 'Analyze Change Impact', group: 'Analysis', separatorBefore: true },
+  { id: 'code.fakeRun', menu: 'code', label: 'Fake Run: Simulate Function', group: 'Analysis' },
   { id: 'code.inline', menu: 'code', label: 'Inline', group: 'Refactor', binding: { key: 'n', mod: true, alt: true }, editorOwned: true },
   { id: 'code.moveToNewFile', menu: 'code', label: 'Move to New File', group: 'Refactor', binding: { key: 'F6' }, editorOwned: true },
   { id: 'code.moveSymbol', menu: 'code', label: 'Move Symbol to Package…', group: 'Refactor', editorOwned: true },
@@ -500,6 +501,8 @@ export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions: this wo
 export const REMOTE_NO_DEBUGGER = 'The debugger of this language does not run on a Remote SSH server'
 /** Live Preview serves the files and opens the ports of this computer. */
 export const REMOTE_NO_PREVIEW = 'Not available in Remote SSH sessions: Live Preview serves files of this computer. Run the dev server and forward its port from the Ports panel'
+/** Fake Run sends the code to an AI provider, like the other AI features. */
+export const REMOTE_NO_AI = 'Not available in Remote SSH sessions: the code of the server is not sent to an AI'
 /** Privacy (P5.4): the versions of a file would be a copy of the server's source on this computer. */
 const REMOTE_NO_LOCAL_COPY = 'Not available in Remote SSH sessions: adOmnia keeps no copy of the files of a server on this computer'
 
@@ -507,6 +510,7 @@ function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, aut
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
   if (id === 'file.localHistory') return REMOTE_NO_LOCAL_COPY
+  if (id === 'code.fakeRun') return REMOTE_NO_AI
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
   if (id.startsWith('preview.')) return REMOTE_NO_PREVIEW
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'

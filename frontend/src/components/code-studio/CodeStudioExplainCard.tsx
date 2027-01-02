@@ -1,18 +1,19 @@
 import { Suspense, lazy, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type WheelEvent } from 'react'
 import { Lightbulb, RefreshCw, X } from 'lucide-react'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
-import { isLocalAIProvider } from '@/lib/code-studio-api'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import type { monaco } from '@/lib/monacoSetup'
 import type { Explanation } from '@/lib/code-studio/explainPrompt'
 import type { ExplainTarget } from '@/lib/code-studio/explainTarget'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useSettingsStore } from '@/stores/settings'
+import { aiDestination } from './aiPolicyGate'
 import { EXPLAIN_CODE_ACTION } from './codeStudioAIActions'
 import { runCodeStudioAIAction } from './codeStudioAIActionsRunner'
 import { openFunctionExplorer } from './codeStudioCodeVision'
 import { activeCodeStudioEditor, subscribeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { useCodeStudioSymbolServer } from './codeStudioSymbols'
+import { showFakeRun } from './fakeRunEditor'
 import { countLabel, useCallCounts, type CallCounts } from './useCallCounts'
 import { EXPLAIN_CARD_WIDTH, useExplainPlacement } from './useExplainPlacement'
 import { useExplainTarget } from './useExplainTarget'
@@ -41,11 +42,13 @@ export interface ExplainCardViewProps {
   onCalls: () => void
   /** Senza handler il pulsante non c'è. */
   onAsk?: () => void
+  /** Senza handler il pulsante non c'è. */
+  onFakeRun?: () => void
   onClose: () => void
 }
 
 export function ExplainCardView(props: ExplainCardViewProps) {
-  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, historyBusy = false, onExplain, onRegenerate, onHistory, onCalls, onAsk, onClose } = props
+  const { target, counts, explanation, status, error, canExplain, explainTitle, historyDisabledReason, historyBusy = false, onExplain, onRegenerate, onHistory, onCalls, onAsk, onFakeRun, onClose } = props
   const loading = status === 'loading'
   const explainLabel = { idle: 'Explain', loading: 'Explaining…', error: 'Try again' }[status]
   return <>
@@ -68,10 +71,11 @@ export function ExplainCardView(props: ExplainCardViewProps) {
       </>}
       {status === 'error' && error && <p role="alert" className="cs-card-error">{error}</p>}
     </div>}
-    {((canExplain && !explanation) || onHistory || onAsk) && <footer className="cs-card-row">
+    {((canExplain && !explanation) || onHistory || onAsk || onFakeRun) && <footer className="cs-card-row">
       {canExplain && !explanation && <button type="button" className="cs-card-primary" disabled={loading} title={explainTitle} onClick={onExplain}>{explainLabel}</button>}
       {onHistory && <button type="button" className="cs-card-action" disabled={historyBusy || historyDisabledReason !== null} aria-busy={historyBusy} title={historyDisabledReason ?? undefined} onClick={onHistory}>{historyBusy ? 'Opening…' : 'History'}</button>}
       {onAsk && <button type="button" className="cs-card-action" title="Prepares the question in the AI chat. Nothing is sent until you press Enter." onClick={onAsk}>Ask</button>}
+      {onFakeRun && <button type="button" className="cs-card-action" title="Simulates this function with your inputs, without running it. Nothing is sent until you press Prepare or Run." onClick={onFakeRun}>Fake Run</button>}
     </footer>}
   </>
 }
@@ -127,6 +131,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
     focusWhenShown.current = false
   }, [mode, editor])
   if (!shown || !scope) return null
+  const canExplain = explain !== null && isAICompanionAvailable(ai)
 
   const close = () => { setChoice({ scope, open: false }); editor.focus() }
   const expand = (event: MouseEvent) => {
@@ -189,8 +194,8 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
         explanation={explanation}
         status={status}
         error={error}
-        canExplain={explain !== null && isAICompanionAvailable(ai)}
-        explainTitle={isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends this function to ${ai.provider}`}
+        canExplain={canExplain}
+        explainTitle={aiDestination(ai, 'this function')}
         historyDisabledReason={historyDisabledReason}
         historyBusy={historyBusy}
         onExplain={startExplain}
@@ -198,6 +203,7 @@ function ActiveExplainCard({ editor, document, onShowHistory }: ActiveExplainCar
         onHistory={findHistory ? () => void showHistory(findHistory) : undefined}
         onCalls={() => void openFunctionExplorer(sessionId, id, shown.line, shown.column)}
         onAsk={isRemoteSessionId(sessionId) ? undefined : () => void runCodeStudioAIAction(editor, EXPLAIN_CODE_ACTION, shown)}
+        onFakeRun={canExplain ? () => showFakeRun(document, shown) : undefined}
         onClose={close}
       />
     </div>

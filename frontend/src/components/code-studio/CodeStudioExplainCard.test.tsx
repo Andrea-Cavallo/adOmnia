@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
 const openFunctionExplorer = vi.hoisted(() => vi.fn())
 const ai = vi.hoisted(() => ({ complete: vi.fn(), excluded: vi.fn(), lineHistory: vi.fn(), headFile: vi.fn() }))
 const runAIAction = vi.hoisted(() => vi.fn())
+const showFakeRun = vi.hoisted(() => vi.fn())
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
 vi.mock('@/lib/code-studio-lsp-api', () => api)
@@ -24,6 +25,7 @@ vi.mock('@monaco-editor/react', () => ({ DiffEditor: () => null }))
 vi.mock('./CodeStudioCodeEditor', () => ({ beforeCodeStudioMount: () => undefined, useCodeStudioEditorTheme: () => 'dark' }))
 vi.mock('@/lib/aiEngine', () => ({ ensureAIConfigured: async () => undefined }))
 vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine', () => ({ Complete: ai.complete }))
+vi.mock('./fakeRunEditor', () => ({ showFakeRun }))
 vi.mock('./codeStudioCodeVision', () => ({ openFunctionExplorer }))
 
 import type { monaco } from '@/lib/monacoSetup'
@@ -495,6 +497,24 @@ describe('CodeStudioExplainCard', () => {
     expect(ai.complete).not.toHaveBeenCalled()
     await act(async () => roots([{ token: 'root' }]))
     expect(ai.complete.mock.calls[0][1]).toContain('api/pay.go: checkout')
+  })
+
+  it('opens Fake Run on this function, only with a working AI and not over SSH', async () => {
+    await show()
+    await wait(1000)
+    await click(button('Fake Run'))
+    expect(showFakeRun).toHaveBeenCalledWith(expect.objectContaining({ document: expect.objectContaining({ id: 'd' }) }), expect.objectContaining({ name: 'PlaceOrder', line: 3 }))
+    expect(ai.complete).not.toHaveBeenCalled()
+    await act(async () => setAI({ enabled: false }))
+    expect(button('Fake Run')).toBeUndefined()
+    await act(async () => setAI({ enabled: true }))
+    fake.view.sessionId = 'ssh~host~1'
+    useCodeStudioStore.setState({ sessions: [session('ssh~host~1', project)] } as never)
+    useCodeStudioLspStore.setState({ status: { 'ssh~host~1': { state: 'ready' } } } as never)
+    await show(buffer, 'ssh~host~1')
+    await wait(1000)
+    expect(card()?.textContent).toContain('PlaceOrder')
+    expect(button('Fake Run')).toBeUndefined()
   })
 
   it('says when the model is local', async () => {

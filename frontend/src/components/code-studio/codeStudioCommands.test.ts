@@ -93,6 +93,8 @@ describe('Code Studio command availability', () => {
     for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
     expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/language server/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
+    expect(commandAvailability('code.fakeRun', remote)).toMatch(/not sent to an AI/)
+    expect(commandAvailability('code.fakeRun', ready)).toBe(true)
     expect(commandAvailability('go.trust', { ...remote, authorized: false })).toBe(true)
     for (const id of ['java.debugMain', 'java.runTest', 'java.mvnTest', 'java.selectJdk', 'python.selectInterpreter', 'python.installDebugpy', 'rust.installDebugger', 'rust.selectToolchain', 'web.installTools', 'web.installDebugger'] as const) {
       expect(commandAvailability(id, remote), id).toBe(true)

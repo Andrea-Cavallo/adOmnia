@@ -33,7 +33,7 @@ function notify(message: string | null): void {
 }
 
 /** La chat già aperta vince; altrimenti quella pronta: milk, Claude Code, Copilot. */
-function targetAssistant(): CodeStudioChatPane {
+export function targetAssistant(): CodeStudioChatPane {
   const pane = useCodeStudioAssistantStore.getState().pane
   if (isChatPane(pane)) return pane
   if (usePiAgentStore.getState().status?.state === 'ready' && useCodeStudioAssistantStore.getState().lastProvider === 'pi') return 'pi'

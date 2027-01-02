@@ -11,6 +11,7 @@ import type { CodeStudioCommandId } from './codeStudioCommands'
 import { activeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { runtimeLensEnabled, setRuntimeLensEnabled } from './codeStudioRuntimeLens'
 import { requestImpactAtCursor } from './CodeStudioImpactPanel'
+import { openFakeRunAtCaret } from './fakeRunEditor'
 import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 
 /** Testo selezionato nell'editor attivo, usato per precompilare Find in Files. */
@@ -130,6 +131,7 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
       return true
     case 'go.installGolangci': void confirmInstall(sessionId, 'golangci-lint'); return true
     case 'go.installStaticcheck': void confirmInstall(sessionId, 'staticcheck'); return true
+    case 'code.fakeRun': void openFakeRunAtCaret(sessionId); return true
     case 'code.lint': lsp.showToolWindow('problems'); void lsp.runLint(sessionId); return true
     case 'code.lintChanged': lsp.showToolWindow('problems'); void lsp.runLint(sessionId, true); return true
     case 'code.lintConfig': void openLinterConfig(sessionId); return true

@@ -1,4 +1,4 @@
-import { getGoIDEAIPolicy, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
+import { getGoIDEAIPolicy, isLocalAIProvider, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 
 /** null se il file può essere inviato all'AI; altrimenti il motivo del rifiuto (.adomnia/aiignore, policy). */
@@ -15,4 +15,9 @@ export async function blockedByPolicy(sessionId: string, relativePath: string, l
 /** Il percorso di un file come può uscire: quello di una libreria è assoluto, con il nome dell'utente, e ne esce solo il nome. */
 export function pathForAI(relativePath: string): string {
   return /^(?:\/|[A-Za-z]:\/)/.test(relativePath) ? relativePath.slice(relativePath.lastIndexOf('/') + 1) : relativePath
+}
+
+/** Dove va il codice con il provider configurato, da mostrare accanto al pulsante che lo invia. */
+export function aiDestination(ai: Parameters<typeof isLocalAIProvider>[0], what: string): string {
+  return isLocalAIProvider(ai) ? 'Runs on your local model' : `Sends ${what} to ${ai.provider}`
 }

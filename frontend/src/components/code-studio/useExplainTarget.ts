@@ -15,7 +15,8 @@ function symbolScope(symbols: GoIDESymbolNode[], chain: GoIDESymbolNode[], targe
   return chain.slice(0, end + 1).map((node, index) => scopeSegment(index === 0 ? symbols : chain[index - 1].children ?? [], node)).join('/')
 }
 
-function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string, language: string): ScopedExplainTarget | null {
+/** La funzione attorno a una posizione; null fuori da ogni funzione. */
+export function scopedTargetAt(symbols: GoIDESymbolNode[], line: number, column: number, buffer: string, language: string): ScopedExplainTarget | null {
   const lines = buffer.split(/\r?\n/)
   const at = (position: number) => {
     const chain = symbolPathAt(symbols, line, position)

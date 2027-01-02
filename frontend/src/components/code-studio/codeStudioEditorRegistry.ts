@@ -85,6 +85,11 @@ export function activeCodeStudioEditor(): monaco.editor.IStandaloneCodeEditor | 
   return activeEditor
 }
 
+/** Tutti gli editor aperti, anche quelli affiancati non attivi. */
+export function mountedCodeStudioEditors(): readonly monaco.editor.IStandaloneCodeEditor[] {
+  return [...mountedEditors]
+}
+
 export function hasCodeStudioEditor(): boolean {
   return activeEditor !== null
 }

@@ -172,6 +172,13 @@ export function showModule(rail: RailItem, action: ModuleAction | null = null, o
   routeToModule(rail, action, { onTimeout, placement })
 }
 
+/** Opens Settings on one section: the request survives the lazy mount of the Settings panel. */
+export function openSettingsSection(section: string): void {
+  try { sessionStorage.setItem('adomnia.settings.requested-section', section) } catch { /* navigation only */ }
+  showModule('settings')
+  window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('adomnia:open-settings-section', { detail: section })))
+}
+
 let listening = false
 
 /** Every window listens once and runs only the actions addressed to it. */
