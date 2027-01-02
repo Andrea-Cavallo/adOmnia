@@ -3,7 +3,7 @@ import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import { getGoIDEFileAtRevision } from '@/lib/code-studio-vcs-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { useCopilotStore } from '@/stores/copilot'
-import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioTestsStore } from '@/stores/codeStudioTests'
 import { isChatPane, type CodeStudioChatPane, useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
@@ -11,7 +11,7 @@ import { usePiAgentStore } from '@/stores/piAgent'
 import { useMilkStore } from '@/stores/milk'
 import { useClaudeCodeStore } from '@/stores/claudeCode'
 import { blockedByPolicy, pathForAI } from './aiPolicyGate'
-import { documentForModel } from './codeStudioLanguageFeatures'
+import { documentForModel, documentServerReady } from './codeStudioLanguageFeatures'
 import { openInlineAssistant } from './codeStudioInlineAssistantSession'
 import { findLocations } from './codeStudioLocationSearch'
 import type { GoIDEArchitecture } from '@/lib/code-studio-api'
@@ -61,12 +61,13 @@ function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextMo
   return { startLine: 1, endLine: lines.length, code: model.getValue(), kind: 'file' }
 }
 
-async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string, target?: CodeStudioAIActionTarget): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
+async function referencesAt(editor: Monaco.editor.ICodeEditor, document: GoIDEEditorDocument, target?: CodeStudioAIActionTarget): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
   const model = editor.getModel()
   const position = target ? { lineNumber: target.line, column: target.column } : editor.getPosition()
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
-  if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
+  if (!symbol || !position || !await documentServerReady(document)) return { references: [], paths: [] }
   try {
+    const { sessionId, id: documentId } = document.document
     const locations = await findLocations({ sessionId, documentId, kind: 'plainReferences', line: position.lineNumber, column: position.column }) ?? []
     const internal = locations.filter((location) => !location.external && location.relativePath).slice(0, MAX_REFERENCES)
     const references = internal.map((location) => `${location.relativePath}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
@@ -144,7 +145,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
   const model = editor.getModel()
   const document = model ? documentForModel(model) : null
   if (!model || !document) return
-  const { sessionId, relativePath, language, id: documentId } = document.document
+  const { sessionId, relativePath, language } = document.document
   // Subito: durante le attese le righe possono spostarsi.
   const focus = focusOf(editor, model, target)
   const problems = monaco.editor.getModelMarkers({ resource: model.uri })
@@ -168,7 +169,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
     const buffer = model.getValue()
     const projectRoot = useCodeStudioStore.getState().sessions.find((session) => session.id === sessionId)?.project.realPath ?? ''
     const [references, diff, project] = await Promise.all([
-      referencesAt(editor, sessionId, documentId, target),
+      referencesAt(editor, document, target),
       diffAgainstHead(sessionId, relativePath, buffer),
       action.brief ? briefFor(sessionId, action.brief) : Promise.resolve<ProjectBrief>({}),
     ])

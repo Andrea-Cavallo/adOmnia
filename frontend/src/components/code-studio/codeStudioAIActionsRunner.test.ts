@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   excluded: vi.fn(),
   locations: vi.fn(),
+  serverReady: vi.fn(async () => true),
   openWithDraft: vi.fn(),
   notify: vi.fn(),
   relativePath: 'main.go',
@@ -41,6 +42,7 @@ vi.mock('@/stores/codeStudioLsp', () => ({
 }))
 vi.mock('@/stores/codeStudioTests', () => ({ useCodeStudioTestsStore: { getState: () => ({ runs: {} }) } }))
 vi.mock('./codeStudioLanguageFeatures', () => ({
+  documentServerReady: mocks.serverReady,
   documentForModel: () => ({ document: { sessionId: mocks.sessionId, relativePath: mocks.relativePath, id: 'd1', language: 'python' } }),
 }))
 vi.mock('./codeStudioInlineAssistantSession', () => ({ openInlineAssistant: vi.fn() }))
@@ -81,6 +83,16 @@ describe('runCodeStudioAIAction AI exclusions', () => {
     expect(mocks.openWithDraft).not.toHaveBeenCalled()
     expect(mocks.locations).not.toHaveBeenCalled()
     expect(mocks.notify).toHaveBeenLastCalledWith({ message: expect.stringContaining('opened over SSH') })
+  })
+
+  it('asks for the references only when the server of the file is ready', async () => {
+    mocks.excluded.mockResolvedValue([])
+    mocks.serverReady.mockResolvedValueOnce(false)
+    await runCodeStudioAIAction(editor, CODE_STUDIO_AI_ACTIONS[0])
+    expect(mocks.locations).not.toHaveBeenCalled()
+    await runCodeStudioAIAction(editor, CODE_STUDIO_AI_ACTIONS[0])
+    expect(mocks.serverReady).toHaveBeenLastCalledWith(expect.objectContaining({ document: expect.objectContaining({ language: 'python' }) }))
+    expect(mocks.locations).toHaveBeenCalledTimes(1)
   })
 
   it('does not open a draft containing a cross-file reference excluded by aiignore', async () => {
