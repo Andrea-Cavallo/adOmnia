@@ -35,7 +35,7 @@ func TestRealCodeLLDBAttachesToRunningProcess(t *testing.T) {
 	requireRealCargo(t)
 	adapterPath, _, _ := LocateCodeLLDB(os.Getenv("ADOMNIA_TEST_TOOLS"))
 	if adapterPath == "" {
-		t.Skip("CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
+		skipMissingTool(t, "CodeLLDB is not installed: install it (Install CodeLLDB…) or set ADOMNIA_TEST_TOOLS to run this check")
 	}
 	root := t.TempDir()
 	writeLoopCrate(t, root)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Decides whether a CI run must build and test the code or only touches documentation.
-# Writes code=true|false to $GITHUB_OUTPUT (stdout when run by hand).
+# Writes code=true|false to $GITHUB_OUTPUT (stdout when run by hand), and rust=true|false:
+# whether the change can affect the real-tool Rust tests (job rust-tools of build.yml).
 #
 # Fail-safe: whatever cannot be proved to be documentation-only runs the full pipeline
 # (tags, manual and scheduled runs, new branches, API errors, very large diffs).
@@ -15,11 +16,18 @@ readonly DOC_PATH_PATTERN='(\.md$|^docs/|^assets/images/)'
 # The compare API lists at most 300 files: a diff that reaches the cap is treated as code.
 readonly COMPARE_FILE_LIMIT=300
 readonly ZERO_SHA='0000000000000000000000000000000000000000'
+# What the real-tool Rust tests exercise (their internal packages and modules), plus the CI files
+# that define their job.
+readonly RUST_PATH_PATTERN='^(internal/(languages/rust|ide|codestudio|jsonutil|procutil|netpolicy)/|go\.(mod|sum)$|\.github/workflows/(build|changes)\.yml$|scripts/ci-code-changed\.sh$)'
 
+# rust defaults to code: a run that cannot compare the diff runs the Rust tests too.
 emit() {
-  local code="$1" reason="$2"
-  echo "code=${code}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
-  echo "code=${code}: ${reason}"
+  local code="$1" reason="$2" rust="${3:-$1}"
+  {
+    echo "code=${code}"
+    echo "rust=${rust}"
+  } >> "${GITHUB_OUTPUT:-/dev/stdout}"
+  echo "code=${code} rust=${rust}: ${reason}"
 }
 
 if [[ "${REF_TYPE:-}" == "tag" ]]; then
@@ -52,7 +60,11 @@ fi
 
 code_files="$(grep -Ev "${DOC_PATH_PATTERN}" <<< "${files}" || true)"
 if [[ -n "${code_files}" ]]; then
-  emit true "$(grep -c . <<< "${code_files}") code files, first: $(head -n 1 <<< "${code_files}")"
+  rust=false
+  if grep -Eq "${RUST_PATH_PATTERN}" <<< "${code_files}"; then
+    rust=true
+  fi
+  emit true "$(grep -c . <<< "${code_files}") code files, first: $(head -n 1 <<< "${code_files}")" "${rust}"
   exit 0
 fi
 emit false "${count} documentation files only"

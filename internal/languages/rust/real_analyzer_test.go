@@ -104,7 +104,7 @@ func eventually(t *testing.T, what string, limit time.Duration, check func() (bo
 func TestRealRustAnalyzerAnalysesWorkspace(t *testing.T) {
 	requireRealCargo(t)
 	if !New().LocateServer("", "").Available {
-		t.Skip("rust-analyzer is not installed (rustup component add rust-analyzer)")
+		skipMissingTool(t, "rust-analyzer is not installed (rustup component add rust-analyzer)")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"app\", \"util\"]\nresolver = \"2\"\n")
