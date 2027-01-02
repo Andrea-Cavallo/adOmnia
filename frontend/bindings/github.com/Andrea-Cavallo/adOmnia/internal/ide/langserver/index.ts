@@ -24,6 +24,7 @@ export {
     LanguageServerFeatures,
     LanguageServerState,
     LanguageServerStatus,
+    MacroExpansion,
     QuickDefinitionResult,
     RecursiveCall,
     RecursiveCallsResult,

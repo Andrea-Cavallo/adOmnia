@@ -104,10 +104,18 @@ func (l *Language) UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.
 	targetDir := rustAnalyzerTargetDir(projectRoot)
 	return lsp.ServerSpec{
 		Language: ID, Name: info.Name, Binary: info.Binary,
-		// Rivalutata a ogni richiesta: l'opzione "Low resources" cambia senza riavviare il server.
+		// Rivalutata a ogni richiesta: segue l'opzione "Low resources" anche a server avviato.
 		Configuration:    func() any { return rustAnalyzerSettings(targetDir, ProjectLowResources(projectRoot)) },
 		WatchesFile:      watchesRustFile,
 		TraceEnvironment: []string{"RUSTUP_HOME", "CARGO_HOME", "RUSTUP_TOOLCHAIN"},
+
+		// rust-analyzer reads workspace/configuration only after a change, and decides on procedural macros and
+		// build scripts while it starts: without these options it would start with its own defaults.
+		InitializationOptionsAtLaunch: func() any { return rustAnalyzerOptions(targetDir, ProjectLowResources(projectRoot)) },
+
+		MacroExpansionMethod: macroExpansionMethod, MacroExpansionRefusal: macroExpansionRefusal(projectRoot),
+
+		ClassifyUsagesByHighlight: l.ClassifiesUsagesByHighlight(),
 	}, nil
 }
 
@@ -117,6 +125,11 @@ func (l *Language) UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.
 // proc-macro e build script restano spenti (RS-9.5): sono la parte più pesante di rust-analyzer
 // (build.rs e proc-macro eseguono codice del progetto) e spegnerli non tocca l'editor né la Run.
 func rustAnalyzerSettings(targetDir string, lowResources bool) any {
+	return map[string]any{"rust-analyzer": rustAnalyzerOptions(targetDir, lowResources)}
+}
+
+// rustAnalyzerOptions are the settings without their section name, the form initialize wants them in.
+func rustAnalyzerOptions(targetDir string, lowResources bool) map[string]any {
 	cargo := map[string]any{
 		"buildScripts": map[string]any{"enable": !lowResources},
 	}
@@ -124,14 +137,14 @@ func rustAnalyzerSettings(targetDir string, lowResources bool) any {
 		cargo["targetDir"] = targetDir
 	}
 	return map[string]any{
-		"rust-analyzer": map[string]any{
-			"cargo": cargo,
-			"check": map[string]any{
-				"command": "check",
-			},
-			"procMacro": map[string]any{
-				"enable": !lowResources,
-			},
+		"cargo": cargo,
+		// The check on save runs Cargo, and Cargo runs the build scripts and the macros that the option turns off.
+		"checkOnSave": !lowResources,
+		"check": map[string]any{
+			"command": "check",
+		},
+		"procMacro": map[string]any{
+			"enable": !lowResources,
 		},
 	}
 }
@@ -170,3 +183,7 @@ func (*Language) InstallPlan(toolsRoot string) (lsp.InstallPlan, error) {
 	}
 	return rustAnalyzerStandaloneInstallPlan(toolsRoot)
 }
+
+// ClassifiesUsagesByHighlight implements language.HighlightUsages: rust-analyzer marks the reads and the writes of
+// fields and variables in its highlights, for any file of the project. Uses of functions and types have no kind.
+func (l *Language) ClassifiesUsagesByHighlight() bool { return true }

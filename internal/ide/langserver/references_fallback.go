@@ -84,14 +84,17 @@ func (m *LSPManager) hasUnsavedFiles(state *lspSession) bool {
 
 func sameLineEndings(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
 
-// locations asks the server itself for a definition, an implementation or the references at a position.
-func (p *serverProcess) locations(ctx context.Context, method string, document trackedDocument, position lsp.Position) ([]lsp.Location, error) {
-	ctx, cancel := withRequestTimeout(ctx)
-	defer cancel()
+// locationParams asks for the declaration among the references.
+func locationParams(kind string, document trackedDocument, position lsp.Position) map[string]any {
 	params := map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}, "position": position}
-	if method == locationMethods["references"] {
+	if kind == "references" || kind == plainReferences {
 		params["context"] = map[string]bool{"includeDeclaration": true}
 	}
+	return params
+}
+
+// locations asks the server itself for a definition, an implementation or the references at a position.
+func (p *serverProcess) locations(ctx context.Context, method string, params map[string]any) ([]lsp.Location, error) {
 	var raw jsonv1.RawMessage
 	if err := p.conn.Call(ctx, method, params, &raw); err != nil {
 		return nil, err

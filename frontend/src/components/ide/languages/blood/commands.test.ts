@@ -24,12 +24,13 @@ describe('Blood language commands', () => {
     expect(knownCommands(['blood.selectToolchain'], [{ id: 'blood', name: 'Blood' }], 1)).toHaveLength(1)
   })
 
-  it('needs a trusted project, because every command runs blood', () => {
+  it('needs a trusted project for every command that runs blood', () => {
     const context = { hasSession: true, authorized: false, hasGo: false } as CodeStudioCommandContext
-    for (const command of BLOOD_LANGUAGE_COMMANDS) {
+    for (const command of BLOOD_LANGUAGE_COMMANDS.filter((item) => item.id !== 'blood.effect')) {
       expect(commandAvailability(command.id, context), command.id).toMatch(/Trust this project/)
       expect(commandAvailability(command.id, { ...context, authorized: true }), command.id).toBe(true)
     }
+    expect(commandAvailability('blood.effect', context)).toBe(true)
   })
 
   it('lints the project and fixes what it can', () => {

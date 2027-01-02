@@ -1,6 +1,5 @@
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
-import { requestLocations } from '@/lib/code-studio-lsp-api'
 import { getGoIDEFileAtRevision } from '@/lib/code-studio-vcs-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { useCopilotStore } from '@/stores/copilot'
@@ -14,6 +13,7 @@ import { useClaudeCodeStore } from '@/stores/claudeCode'
 import { blockedByPolicy, pathForAI } from './aiPolicyGate'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { openInlineAssistant } from './codeStudioInlineAssistantSession'
+import { findLocations } from './codeStudioLocationSearch'
 import type { GoIDEArchitecture } from '@/lib/code-studio-api'
 import { architectureFor, cachedArchitecture } from '@/lib/code-studio/architectureCache'
 import { mergedReports } from '@/stores/codeStudioLsp'
@@ -67,7 +67,7 @@ async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
   if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
   try {
-    const locations = await requestLocations(sessionId, documentId, 'references', position.lineNumber, position.column)
+    const locations = await findLocations({ sessionId, documentId, kind: 'plainReferences', line: position.lineNumber, column: position.column }) ?? []
     const internal = locations.filter((location) => !location.external && location.relativePath).slice(0, MAX_REFERENCES)
     const references = internal.map((location) => `${location.relativePath}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
     return { symbol, references, paths: internal.map((location) => location.relativePath!) }

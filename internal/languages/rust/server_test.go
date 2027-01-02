@@ -104,6 +104,25 @@ func TestRustAnalyzerSettingsLowResourcesDisablesHeavyAnalysis(t *testing.T) {
 	}
 }
 
+// rust-analyzer's check on save runs Cargo, which builds and runs the project's build scripts and macros.
+func TestRustAnalyzerChecksOnSaveOnlyWithNormalResources(t *testing.T) {
+	for _, lowResources := range []bool{false, true} {
+		if got := rustAnalyzerOptions("", lowResources)["checkOnSave"]; got != !lowResources {
+			t.Fatalf("low resources %v: checkOnSave = %#v", lowResources, got)
+		}
+	}
+}
+
+func TestSetProjectLowResourcesReportsRealChanges(t *testing.T) {
+	root := t.TempDir()
+	for _, step := range []struct{ enabled, changed bool }{{false, false}, {true, true}, {true, false}, {false, true}, {false, false}} {
+		changed, err := SetProjectLowResources(root, step.enabled)
+		if err != nil || changed != step.changed {
+			t.Fatalf("set %v: changed = %v, %v", step.enabled, changed, err)
+		}
+	}
+}
+
 func TestRustAnalyzerSettingsWithoutTargetDir(t *testing.T) {
 	settings := rustAnalyzerSettings("", false)
 	ra, _ := settings.(map[string]any)["rust-analyzer"].(map[string]any)
@@ -122,7 +141,7 @@ func TestProjectLowResourcesPersistsAlongsideTheToolchain(t *testing.T) {
 		// Il cargo deve essere un eseguibile reale: usiamo la persistenza della sola opzione.
 		t.Log(err)
 	}
-	if err := SetProjectLowResources(root, true); err != nil {
+	if _, err := SetProjectLowResources(root, true); err != nil {
 		t.Fatal(err)
 	}
 	if !ProjectLowResources(root) {
@@ -135,7 +154,7 @@ func TestProjectLowResourcesPersistsAlongsideTheToolchain(t *testing.T) {
 	if !ProjectLowResources(root) {
 		t.Fatal("the low resources option must survive a toolchain reset")
 	}
-	if err := SetProjectLowResources(root, false); err != nil {
+	if _, err := SetProjectLowResources(root, false); err != nil {
 		t.Fatal(err)
 	}
 	if ProjectLowResources(root) {

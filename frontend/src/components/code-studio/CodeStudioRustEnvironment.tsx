@@ -95,7 +95,7 @@ export function CodeStudioRustEnvironment() {
               </div>
               {report.analyzerTargetDir && <p className="mt-1 break-all font-mono text-[10.5px] text-text-4">{report.analyzerTargetDir}</p>}
               <p className="mt-1 text-[10.5px] text-text-4">
-                Low resources: {report.lowResources ? 'on (proc-macro and build scripts off)' : 'off'}. {report.analyzerCacheManaged ? 'Only this folder is deleted; your target/ and cargo registry are never touched.' : 'adOmnia cleans only its own cache folder, never a folder you chose.'}
+                Low resources: {report.lowResources ? 'on (procedural macros, build scripts and Cargo diagnostics on save are paused; Check and Clippy still run on demand)' : 'off'}. {report.analyzerCacheManaged ? 'Only this folder is deleted; your target/ and cargo registry are never touched.' : 'adOmnia cleans only its own cache folder, never a folder you chose.'}
               </p>
             </div>
           </>

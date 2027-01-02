@@ -100,17 +100,17 @@ func TestRustCovExtraToolchain(t *testing.T) {
 	if err := SetProjectToolchain(root, "", cargo); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
 		t.Fatalf("corrupt settings err = %v", err)
 	}
-	if err := SetProjectLowResources(root, true); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
+	if _, err := SetProjectLowResources(root, true); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
 		t.Fatalf("corrupt low resources err = %v", err)
 	}
 	_ = os.Remove(filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile)))
-	if err := SetProjectLowResources(root, true); err != nil {
+	if _, err := SetProjectLowResources(root, true); err != nil {
 		t.Fatal(err)
 	}
 	if !ProjectLowResources(root) {
 		t.Fatal("low resources not enabled")
 	}
-	if err := SetProjectLowResources(root, false); err != nil {
+	if _, err := SetProjectLowResources(root, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile))); !os.IsNotExist(err) {

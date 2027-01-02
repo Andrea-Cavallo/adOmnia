@@ -42,6 +42,7 @@ import { coverageForDocument, coverageLineStates } from './codeStudioCoverage'
 import { useCodeStudioProfileHeatDecorations } from './codeStudioProfileHeat'
 import { startCodeStudioLspSync } from './codeStudioLspSync'
 import { flushBufferSync, queueBufferSync } from '@/lib/code-studio/codeStudioBufferSync'
+import { installRustExpandMacro } from '@/components/ide/languages/rust/expandMacro'
 import { useWebMonaco } from '@/components/ide/languages/web/useWebMonaco'
 import { useJavaMainsStore } from '@/stores/codeStudioJavaMains'
 import { findRunTargets, runCommandFor, type CodeStudioRunTarget, type CodeStudioRunTargetHandler } from './codeStudioRunTargets'
@@ -218,6 +219,7 @@ function MountedCodeStudioCodeEditor({ document, handlesReveal, onCursor, onRunT
     })
     installCodeStudioEditorActions(editor)
     installSymbolOriginCopy(editor)
+    installRustExpandMacro(editor)
     installIDEExtensionActions(editor)
     installCodeStudioAIActions(editor)
     installRecursiveCallMarkers(editor)

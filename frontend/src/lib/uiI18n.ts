@@ -141,7 +141,7 @@ export const ITALIAN_UI_MESSAGES = {
   'AI assistants': 'Assistenti AI',
   'Copilot, milk, Claude Code': 'Copilot, milk, Claude Code',
   'Optional analyses': 'Analisi opzionali',
-  'staticcheck and vulnerability diagnostics': 'staticcheck e diagnostica vulnerabilità',
+  'staticcheck and vulnerability diagnostics; for Rust, procedural macros and Cargo diagnostics on save (Check and Clippy still run on demand)': 'staticcheck e diagnostica vulnerabilità; per Rust, macro procedurali e diagnostica Cargo al salvataggio (Check e Clippy restano avviabili a richiesta)',
   'Completion': 'Completamento',
   'Suggestions and parameter hints': 'Suggerimenti e parametri',
   'Navigation': 'Navigazione',

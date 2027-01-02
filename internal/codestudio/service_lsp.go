@@ -258,6 +258,11 @@ func (s *Service) QuickDefinition(ctx context.Context, sessionID, documentID str
 	return s.lsp.QuickDefinition(ctx, SessionID(sessionID), DocumentID(documentID), line, column)
 }
 
+// ExpandMacro returns what the macro call at the position expands to; the error says why when nothing does.
+func (s *Service) ExpandMacro(ctx context.Context, sessionID, documentID string, line, column int) (MacroExpansion, error) {
+	return s.lsp.ExpandMacro(ctx, SessionID(sessionID), DocumentID(documentID), line, column)
+}
+
 // UsedDefinitions resolves the symbols at the given positions of a project file, open or not. Source comes back
 // only for declarations inside the project: of the others only the location is known.
 func (s *Service) UsedDefinitions(ctx context.Context, sessionID, relativePath string, positions []EditorRange) ([]QuickDefinitionResult, error) {

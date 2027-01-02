@@ -25,8 +25,9 @@ Capabilities:
 - **Declarations** — the adapter implements `DeclarationExtractor`: it can show the
   declaration source at a position in Peek/Symbol Origin Lens without asking the
   server.
-- **Usages** — the adapter implements `UsageClassifier`: it labels each reference as
-  declaration/write/read in the Usages view.
+- **Usages** — the Usages view labels each reference as declaration/write/read: the
+  adapter implements `UsageClassifier`, or `HighlightUsages` when its language server
+  tells them apart.
 
 Capabilities are derived from the interfaces an adapter implements
 (`language.CapabilitiesOf`), never declared by hand. A language with documents and a
@@ -73,7 +74,7 @@ uses and for the reasons a language has no Debug row.
 | Python | `python` | yes | yes | yes | yes | yes | yes | — | — |
 | R | `r` | yes | yes | yes | yes | — | — | — | — |
 | Ruby | `ruby` | yes | yes | yes | yes | yes | — | — | — |
-| Rust | `rust` | yes | yes | yes | yes | yes | yes | — | — |
+| Rust | `rust` | yes | yes | yes | yes | yes | yes | — | yes |
 | SQL | `sql` | — | yes | yes | — | — | — | — | — |
 | Scala | `scala` | yes | yes | yes | — | yes | — | — | — |
 | Shell Script | `shellscript` | — | yes | yes | — | — | — | — | — |

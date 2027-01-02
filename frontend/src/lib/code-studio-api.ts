@@ -941,8 +941,8 @@ export async function setRustToolchain(sessionId: string, path: string): Promise
   return GoIDEBindings.SetRustToolchain(sessionId, path)
 }
 
-/** Opzione "Low resources" per rust-analyzer (RS-9.5): spenge proc-macro e build script senza riavviare il server. */
-export async function setRustLowResources(sessionId: string, enabled: boolean): Promise<void> {
+/** Stores the "Low resources" option of rust-analyzer (RS-9.5); true when it changed, and a running server must restart. */
+export async function setRustLowResources(sessionId: string, enabled: boolean): Promise<boolean> {
   return GoIDEBindings.SetRustLowResources(sessionId, enabled)
 }
 
