@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp, Download, File as FileIcon, Folder, FolderPlus, Home, RefreshCw, RotateCw, Square, Upload, X } from 'lucide-react'
+import { ArrowUp, Download, File as FileIcon, Folder, FolderPlus, FolderSync, Home, RefreshCw, RotateCw, Square, Upload, X } from 'lucide-react'
 import type { File, Listing, TextFile } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/sshstudio/models'
 import { Button } from '@/components/ui/button'
 import { Prompt } from '@/components/ui/prompt'
@@ -13,7 +13,9 @@ import { FIELD } from './HostForm'
 const Editor = lazy(() => import('./SshEditor'))
 type Ask = { title: string; value: string; done: (value: string) => Promise<unknown> }
 
-export function SshFiles({ host, online }: { host: string; online: boolean }) {
+const FOLLOW = 'adomnia.ssh.follow-terminal'
+
+export function SshFiles({ host, online, terminal }: { host: string; online: boolean; terminal?: string }) {
   const tr = useUiTranslation()
   const [listing, setListing] = useState<Listing | null>(null)
   const [path, setPath] = useState('')
@@ -22,6 +24,7 @@ export function SshFiles({ host, online }: { host: string; online: boolean }) {
   const [error, setError] = useState('')
   const [ask, setAsk] = useState<Ask | null>(null)
   const [editing, setEditing] = useState<TextFile | null>(null)
+  const [follow, setFollow] = useState(() => localStorage.getItem(FOLLOW) === '1')
   const latest = useRef(0) // a slow answer to an older folder is dropped
   const transfers = useSshStudio((state) => state.transfers).filter((transfer) => transfer.connectionId === host)
   const finished = transfers.filter((transfer) => transfer.state === 'done' && transfer.upload).length
@@ -40,14 +43,19 @@ export function SshFiles({ host, online }: { host: string; online: boolean }) {
     finally { if (request === latest.current) setBusy(false) }
   }, [host])
 
-  // Opens the home folder at the first connection; reads the folder again after a reconnection or an upload.
+  const openTerminalFolder = useCallback(async () => {
+    if (!terminal) return open('')
+    try { await open(await SSH.TerminalFolder(host, terminal)) } catch (reason) { await open(''); setError(errorText(reason)) }
+  }, [host, terminal, open])
+
+  // Opens the folder of the terminal, or the home folder, at the first connection; reads the folder again after a reconnection or an upload.
   const current = useRef('')
   useEffect(() => { current.current = listing?.path ?? '' }, [listing])
   useEffect(() => {
     if (!online) return
-    const timer = setTimeout(() => void open(current.current), 0)
+    const timer = setTimeout(() => void (follow && !current.current ? openTerminalFolder() : open(current.current)), 0)
     return () => clearTimeout(timer)
-  }, [online, finished, open])
+  }, [online, finished, open, openTerminalFolder, follow])
 
   const files = listing?.files ?? []
   const change = async (work: () => Promise<unknown>) => {
@@ -83,6 +91,8 @@ export function SshFiles({ host, online }: { host: string; online: boolean }) {
       <form className="flex flex-wrap items-center gap-1 border-b border-border-1 p-2" onSubmit={(event) => { event.preventDefault(); void open(path) }}>
         <Button type="button" size="icon" variant="ghost" disabled={!online} title={tr('Home folder')} aria-label={tr('Home folder')} onClick={() => void open('')}><Home size={13} /></Button>
         <Button type="button" size="icon" variant="ghost" disabled={!online || !listing} title={tr('Parent folder')} aria-label={tr('Parent folder')} onClick={() => void open(parentFolder(listing?.path ?? '/'))}><ArrowUp size={13} /></Button>
+        <Button type="button" size="icon" variant="ghost" disabled={!online || !terminal} aria-pressed={follow} className={cn(follow && 'text-accent')} title={tr('Open the folder of the terminal every time')} aria-label={tr('Open the folder of the terminal every time')}
+          onClick={() => { localStorage.setItem(FOLLOW, follow ? '0' : '1'); if (!follow) { current.current = ''; setListing(null) } setFollow(!follow) }}><FolderSync size={13} /></Button>
         <Button type="button" size="icon" variant="ghost" disabled={!online} title={tr('Refresh')} aria-label={tr('Refresh')} onClick={() => void open(current.current)}><RefreshCw size={13} className={busy ? 'animate-spin' : ''} /></Button>
         <input value={path} onChange={(event) => setPath(event.target.value)} aria-label={tr('Folder on the server')} spellCheck={false} className={cn(FIELD, 'min-w-40 flex-1 font-mono')} />
         <Button type="button" size="sm" variant="ghost" disabled={!online || !listing} onClick={() => void change(async () => upload((await SSH.SelectUploads()) ?? []))}><Upload size={13} className="mr-1" />{tr('Upload files')}</Button>

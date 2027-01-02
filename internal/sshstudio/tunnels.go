@@ -9,7 +9,6 @@ import (
 	"net"
 	"slices"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/sshcore"
@@ -34,18 +33,26 @@ type Tunnel struct {
 
 	Active      bool   `json:"active"`
 	Connections int64  `json:"connections"`
-	Error       string `json:"error,omitempty"`
+	Sent        int64  `json:"sent"` // bytes to the server since the start
+	Received    int64  `json:"received"`
+	Error       string `json:"error,omitempty"` // why it did not start, or why the last connection failed
 }
 
 type tunnel struct {
 	Tunnel
 	listener net.Listener
-	count    atomic.Int64
+	traffic  *sshcore.Traffic
 }
 
 func (t *tunnel) view() Tunnel {
 	view := t.Tunnel
-	view.Active, view.Connections = t.listener != nil, t.count.Load()
+	view.Active = t.listener != nil
+	if t.traffic != nil {
+		view.Connections, view.Sent, view.Received = t.traffic.Active.Load(), t.traffic.In.Load(), t.traffic.Out.Load()
+		if t.Kind == KindRemote { // accepted by the server
+			view.Sent, view.Received = view.Received, view.Sent
+		}
+	}
 	return view
 }
 
@@ -129,7 +136,7 @@ func (m *Manager) StartTunnel(id string) error {
 	if running {
 		return nil
 	}
-	l, err := m.link(rule.ProfileID)
+	l, err := m.full(rule.ProfileID)
 	if err != nil {
 		return err
 	}
@@ -142,6 +149,7 @@ func (m *Manager) StartTunnel(id string) error {
 		dial = func(in net.Conn) (net.Conn, error) { return socksDial(in, l.client) }
 	}
 	listener, err := listen("tcp", rule.Listen)
+	traffic := &sshcore.Traffic{}
 	m.mu.Lock()
 	t.Error = ""
 	switch {
@@ -155,7 +163,7 @@ func (m *Manager) StartTunnel(id string) error {
 		_ = listener.Close()
 		listener = nil
 	default:
-		t.listener = listener
+		t.listener, t.traffic = listener, traffic
 	}
 	m.mu.Unlock()
 	m.changed()
@@ -163,7 +171,18 @@ func (m *Manager) StartTunnel(id string) error {
 		return err
 	}
 	go func() {
-		sshcore.Forward(listener, dial, &t.count)
+		sshcore.Forward(listener, func(in net.Conn) (net.Conn, error) {
+			out, err := dial(in)
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if t.listener == listener {
+				t.Error = ""
+				if err != nil {
+					t.Error = "The last connection failed: " + err.Error()
+				}
+			}
+			return out, err
+		}, traffic)
 		m.mu.Lock()
 		if t.listener == listener {
 			t.listener = nil

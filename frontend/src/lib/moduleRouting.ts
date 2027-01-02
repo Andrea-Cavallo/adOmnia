@@ -34,6 +34,7 @@ export type ModuleAction =
   /** A source location in Code Studio. */
   | { kind: 'open-location'; file: string; line: number; sessionId?: string }
   /** API → Code Studio: show the handler of a request in the shared split. */
+  | { kind: 'ssh-project'; profileId: string }
   | { kind: 'api-code-request'; requestTabId: string; method: string; url: string; vars?: Record<string, string> }
   /** Code Studio → API: show the endpoint of a handler in the shared split. */
   | { kind: 'api-code-handler'; sessionId: string; file: string; line: number; routeId?: string; fallback?: { method: string; path: string; label?: string } }
@@ -143,6 +144,7 @@ function runLocally(rail: RailItem, action: ModuleAction | null, show: boolean, 
       }
       await useCodeStudioStore.getState().openLocation(action.file, action.line, 1)
     }); break
+    case 'ssh-project': void import('@/stores/codeStudioRemoteSSH').then((module) => module.openSavedHost(action.profileId)); break
     // The API ↔ code link is lazy too: the workspace shell never pays for it.
     case 'api-code-request': void import('@/lib/api-code-link/actions').then((module) => module.openRequestInCodeStudio(action)); break
     case 'api-code-handler': void import('@/lib/api-code-link/actions').then((module) => module.openHandlerInApiWorkspace(action)); break

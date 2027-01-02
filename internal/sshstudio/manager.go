@@ -39,6 +39,8 @@ type Connection struct {
 	Label string `json:"label"`
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
+	// TerminalOnly is for bastions and appliances that refuse everything else: nothing else is ever asked of them.
+	TerminalOnly bool `json:"terminalOnly,omitempty"`
 }
 
 // State is everything the panel shows.
@@ -53,8 +55,10 @@ type link struct {
 	client *sshcore.Client
 	cancel context.CancelFunc
 	files  *sftp.Client
-	filesM sync.Mutex // one SFTP channel, opened when the first file is asked for
-	queue  sync.Mutex // one transfer at a time
+	filesM sync.Mutex     // one SFTP channel, opened when the first file is asked for
+	queue  sync.Mutex     // one transfer at a time
+	shells []*remoteShell // running, in the order they started
+	shellM sync.Mutex
 }
 
 // Manager owns the connections.
@@ -62,6 +66,7 @@ type Manager struct {
 	Ask    sshcore.Ask
 	Emit   func(name string, payload any)
 	Attach func(owner, name string, remote terminal.Remote) (terminal.TerminalSession, error)
+	dir    string
 	file   string // saved tunnels
 
 	emitM     sync.Mutex
@@ -73,7 +78,7 @@ type Manager struct {
 
 // NewManager keeps the saved tunnels in dir.
 func NewManager(dir string) (*Manager, error) {
-	m := &Manager{file: filepath.Join(dir, "tunnels.json"), links: map[string]*link{}, Emit: func(string, any) {}}
+	m := &Manager{dir: dir, file: filepath.Join(dir, "tunnels.json"), links: map[string]*link{}, Emit: func(string, any) {}}
 	data, err := os.ReadFile(m.file)
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
@@ -118,10 +123,10 @@ func (m *Manager) changed() {
 }
 
 // Connect signs in to the server of a profile. A connection already open is kept.
-func (m *Manager) Connect(id, label string, target sshcore.Target) error {
+func (m *Manager) Connect(id, label string, target sshcore.Target, terminalOnly bool) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	current := &link{ID: id, Label: label, State: Connecting, cancel: cancel}
+	current := &link{ID: id, Label: label, State: Connecting, TerminalOnly: terminalOnly, cancel: cancel}
 	m.mu.Lock()
 	if old := m.links[id]; old != nil && old.State != Closed {
 		m.mu.Unlock()
@@ -195,21 +200,61 @@ func (m *Manager) link(id string) (*link, error) {
 	return l, nil
 }
 
+// full is a link that may be used for more than terminals.
+func (m *Manager) full(id string) (*link, error) {
+	l, err := m.link(id)
+	if err == nil && l.TerminalOnly {
+		return nil, errors.New("this host is set to terminal only")
+	}
+	return l, err
+}
+
 // OpenTerminal starts a shell on the shared connection.
 func (m *Manager) OpenTerminal(id, name string) (terminal.TerminalSession, error) {
 	l, err := m.link(id)
 	if err != nil {
 		return terminal.TerminalSession{}, err
 	}
-	shell, err := startShell(l.client)
+	shell, err := l.startShell()
 	if err != nil {
 		return terminal.TerminalSession{}, err
 	}
-	return m.Attach(OwnerPrefix+id, name, shell)
+	session, err := m.Attach(OwnerPrefix+id, name, shell)
+	l.shellM.Lock()
+	defer l.shellM.Unlock()
+	if err != nil {
+		l.forget(shell)
+		return session, err
+	}
+	shell.id = session.ID
+	return session, nil
+}
+
+// startShell keeps the order in which the server started the shells.
+func (l *link) startShell() (*remoteShell, error) {
+	l.shellM.Lock()
+	defer l.shellM.Unlock()
+	shell, err := startShell(l.client)
+	if err != nil {
+		return nil, err
+	}
+	shell.ended = func() {
+		l.shellM.Lock()
+		defer l.shellM.Unlock()
+		l.forget(shell)
+	}
+	l.shells = append(l.shells, shell)
+	return shell, nil
+}
+
+func (l *link) forget(shell *remoteShell) {
+	l.shells = slices.DeleteFunc(l.shells, func(s *remoteShell) bool { return s == shell })
 }
 
 // remoteShell adapts an SSH session to the terminals of the app.
 type remoteShell struct {
+	id      terminal.TerminalID
+	ended   func()
 	session *ssh.Session
 	in      interface{ Write([]byte) (int, error) }
 	out     interface{ Read([]byte) (int, error) }
@@ -247,6 +292,7 @@ func (s *remoteShell) Resize(columns, rows int) error { return s.session.WindowC
 
 func (s *remoteShell) Wait() (int, error) {
 	err := s.session.Wait()
+	s.ended()
 	if exit, ok := errors.AsType[*ssh.ExitError](err); ok {
 		return exit.ExitStatus(), nil
 	}

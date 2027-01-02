@@ -11,7 +11,7 @@ import (
 // RouteRequests makes API requests, load tests, brokers and network tools start from a server, and returns the
 // name of the route. It outlives a lost connection: requests then fail instead of leaving from this computer.
 func (m *Manager) RouteRequests(id string) (string, error) {
-	if _, err := m.link(id); err != nil {
+	if _, err := m.full(id); err != nil {
 		return "", err
 	}
 	route := OwnerPrefix + id
@@ -19,7 +19,7 @@ func (m *Manager) RouteRequests(id string) (string, error) {
 		if network != "tcp" && network != "tcp4" && network != "tcp6" {
 			return nil, errors.New("only TCP connections go through the SSH connection")
 		}
-		l, err := m.link(id)
+		l, err := m.full(id)
 		if err != nil {
 			return nil, netroute.ErrUnavailable
 		}

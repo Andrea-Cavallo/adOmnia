@@ -8,12 +8,14 @@ import { CATEGORIES as TOOL_CATEGORIES } from '@/components/utils/toolRegistry'
 import {
   ITALIAN_NAVIGATION_MESSAGES,
   ITALIAN_UI_MESSAGES,
+  registerItalianMessages,
   NAVIGATION_MESSAGES_BY_LANGUAGE,
   UI_MESSAGES_BY_LANGUAGE,
   translateNavigation,
   translateUi,
   type UiMessage,
 } from '@/lib/uiI18n'
+import { ITALIAN_SSH_MESSAGES } from './translations/ui.it.ssh'
 
 const TRANSLATED_LANGUAGES = ['it', 'zh', 'ja', 'ru'] as const
 
@@ -90,6 +92,8 @@ function normalized(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
 
+registerItalianMessages(ITALIAN_SSH_MESSAGES)
+
 describe('stable UI localization', () => {
   it('renders deterministic English and Italian messages with interpolation and fallback', () => {
     expect(translateUi('Send', 'en')).toBe('Send')
@@ -113,7 +117,7 @@ describe('stable UI localization', () => {
   })
 
   it('keeps every translated UI catalog complete, non-empty, and placeholder-safe', () => {
-    const keys = Object.keys(ITALIAN_UI_MESSAGES) as UiMessage[]
+    const keys = Object.keys({ ...ITALIAN_UI_MESSAGES, ...ITALIAN_SSH_MESSAGES }) as UiMessage[]
     for (const language of TRANSLATED_LANGUAGES) {
       const catalog: Record<string, string> = UI_MESSAGES_BY_LANGUAGE[language] ?? {}
       expect(Object.keys(catalog).length, language).toBe(keys.length)
@@ -127,7 +131,7 @@ describe('stable UI localization', () => {
 
   it('keeps every registered Italian UI message non-empty', () => {
     expect(Object.keys(ITALIAN_UI_MESSAGES).length).toBeGreaterThan(250)
-    for (const [source, translated] of Object.entries(ITALIAN_UI_MESSAGES)) {
+    for (const [source, translated] of Object.entries({ ...ITALIAN_UI_MESSAGES, ...ITALIAN_SSH_MESSAGES })) {
       expect(source.trim(), source).not.toBe('')
       expect(translated.trim(), source).not.toBe('')
     }

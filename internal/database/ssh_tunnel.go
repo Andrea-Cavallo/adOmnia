@@ -94,7 +94,7 @@ func openTunnel(ctx context.Context, c dbConnectionRequest) (dbConnectionRequest
 }
 
 func (t *sshTunnel) serve(target string) {
-	sshcore.Forward(t.ln, func(net.Conn) (net.Conn, error) { return t.client.Dial("tcp", target) }, nil)
+	sshcore.Forward(t.ln, func(net.Conn) (net.Conn, error) { return t.client.Dial("tcp", target) }, &sshcore.Traffic{})
 }
 
 // hostPort splits "host:port" in the host field and falls back to the default port.

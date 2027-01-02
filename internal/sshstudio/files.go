@@ -45,7 +45,7 @@ type TextFile struct {
 }
 
 func (m *Manager) sftp(id string) (*sftp.Client, *link, error) {
-	l, err := m.link(id)
+	l, err := m.full(id)
 	if err != nil {
 		return nil, nil, err
 	}

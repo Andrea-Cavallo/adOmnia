@@ -44,16 +44,79 @@ func (s *SSHStudio) State() sshstudio.State { return s.manager.State() }
 
 // Connect signs in to a saved host; questions arrive as "remote-ssh:prompt".
 func (s *SSHStudio) Connect(profileID string) error {
-	profiles, err := s.remote.manager.Store.Profiles()
+	p, err := s.profile(profileID)
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(profiles, func(p client.Profile) bool { return p.ID == profileID })
-	if i < 0 {
-		return errors.New("this saved host no longer exists")
+	password, err := s.remote.manager.Store.Password(p)
+	if err != nil {
+		slog.Warn("saved SSH password not available, it will be asked", "error", err)
 	}
-	p := profiles[i]
-	return s.manager.Connect(p.ID, p.Name, sshcore.Target{Host: p.Destination(), Port: p.Port, User: p.User, IdentityFile: p.IdentityFile})
+	return s.manager.Connect(p.ID, p.Name, sshcore.Target{
+		Host: p.Destination(), Port: p.Port, User: p.User, IdentityFile: p.IdentityFile, Password: password,
+	}, p.TerminalOnly)
+}
+
+func (s *SSHStudio) profile(id string) (client.Profile, error) {
+	profiles, err := s.remote.manager.Store.Profiles()
+	if err != nil {
+		return client.Profile{}, err
+	}
+	i := slices.IndexFunc(profiles, func(p client.Profile) bool { return p.ID == id })
+	if i < 0 {
+		return client.Profile{}, errors.New("this saved host no longer exists")
+	}
+	return profiles[i], nil
+}
+
+// SetPassword keeps the password of a saved host encrypted on this computer; "" forgets it.
+func (s *SSHStudio) SetPassword(profileID, password string) error {
+	p, err := s.profile(profileID)
+	if err != nil {
+		return err
+	}
+	return s.remote.manager.Store.SetPassword(p, password)
+}
+
+// HasPassword reports whether a password is saved for the current address and user. The password itself never
+// goes back to the window.
+func (s *SSHStudio) HasPassword(profileID string) (bool, error) {
+	p, err := s.profile(profileID)
+	if err != nil {
+		return false, err
+	}
+	return s.remote.manager.Store.HasPassword(p)
+}
+
+// FindImports lists the SSH sessions of PuTTY and MobaXterm on this computer, or of an exported file.
+func (s *SSHStudio) FindImports(file string) ([]client.Profile, error) {
+	return s.remote.manager.Store.FindImports(file)
+}
+
+// Import saves the chosen ones.
+func (s *SSHStudio) Import(profiles []client.Profile) error {
+	for _, p := range profiles {
+		if _, err := s.remote.manager.Store.SaveProfile(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *SSHStudio) Commands() ([]sshstudio.Command, error) { return s.manager.Commands() }
+
+// SaveCommand adds a command, or replaces the one with the same id, and returns them all.
+func (s *SSHStudio) SaveCommand(command sshstudio.Command) ([]sshstudio.Command, error) {
+	return s.manager.SaveCommand(command)
+}
+
+func (s *SSHStudio) DeleteCommand(id string) ([]sshstudio.Command, error) {
+	return s.manager.DeleteCommand(id)
+}
+
+// TerminalFolder is the folder where the shell of a terminal is now (Linux servers).
+func (s *SSHStudio) TerminalFolder(id, terminalID string) (string, error) {
+	return s.manager.TerminalFolder(id, terminalID)
 }
 
 func (s *SSHStudio) Disconnect(id string) { s.manager.Disconnect(id) }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Columns2, Pencil, Plug, Plus, Send, Server, Square, SquareTerminal, Trash2, Unplug, X } from 'lucide-react'
+import { Cable, Columns2, FolderCode, Import, ListPlus, Pencil, Plug, Plus, Send, Server, Square, SquareTerminal, Trash2, Unplug, X } from 'lucide-react'
 import { Profile } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/remotessh/client/models'
 import { Button } from '@/components/ui/button'
 import { CodeStudioTerminalView, closeTerminal } from '@/components/code-studio/CodeStudioTerminalView'
@@ -7,14 +7,21 @@ import { startCodeStudioTerminalBus } from '@/components/code-studio/codeStudioT
 import { confirm } from '@/lib/confirmDialog'
 import { MAX_PANES, SSH, errorText, groupHosts, routeOf, showPane, startSshStudio, useSshStudio } from '@/lib/ssh-studio-api'
 import { subscribeRemoteSSHEvents, useRemoteSSHStore } from '@/stores/codeStudioRemoteSSH'
-import { useUiTranslation } from '@/lib/uiI18n'
+import { useRemotePortsStore } from '@/stores/codeStudioRemotePorts'
+import { registerItalianMessages, useUiTranslation } from '@/lib/uiI18n'
+import { ITALIAN_SSH_MESSAGES } from '@/lib/translations/ui.it.ssh'
+import { showModule } from '@/lib/moduleRouting'
 import { cn } from '@/lib/utils'
+import { ImportHosts } from './ImportHosts'
+import { SshCommands } from './SshCommands'
 import { SshFiles } from './SshFiles'
 import { SshMonitor } from './SshMonitor'
+import { SshPorts } from './SshPorts'
 import { SshTunnels } from './SshTunnels'
 import { HostForm } from './HostForm'
 
 startCodeStudioTerminalBus()
+registerItalianMessages(ITALIAN_SSH_MESSAGES)
 
 interface TerminalTab { id: string; host: string; name: string; ended: boolean }
 const VIEWS = { terminal: 'Terminal', files: 'Files', tunnels: 'Tunnels', monitor: 'Monitor' } as const
@@ -25,14 +32,17 @@ const ignore = () => undefined
 /** Daily SSH client: terminals, files, tunnels and load of a server on one shared connection. */
 export function SshStudioPanel() {
   const tr = useUiTranslation()
-  const { profiles, aliases, connections, load, save, remove } = useSshStudio()
+  const { profiles, aliases, connections, tunnels, load, save, remove } = useSshStudio()
   const [selected, setSelected] = useState('')
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<Profile | null>(null)
-  const [view, setView] = useState<View>('terminal')
+  const [importing, setImporting] = useState(false)
+  const [commands, setCommands] = useState(false)
+  const [chosenView, setView] = useState<View>('terminal')
   const [tabs, setTabs] = useState<TerminalTab[]>([])
   const [panes, setPanes] = useState<Record<string, string[]>>({}) // terminals side by side, by host
   const [focused, setFocused] = useState<Record<string, string>>({})
+  const projectPorts = useRemotePortsStore((state) => state.tunnels)
   const route = useRemoteSSHStore((state) => state.route)
   const [error, setError] = useState('')
 
@@ -43,6 +53,8 @@ export function SshStudioPanel() {
   }, [load])
 
   const host = profiles.find((profile) => profile.id === selected)
+  const limited = !!host?.terminalOnly
+  const view = limited ? 'terminal' : chosenView
   const connection = connections.find((item) => item.id === selected)
   const online = connection?.state === 'connected'
   const hostTabs = tabs.filter((tab) => tab.host === selected)
@@ -91,6 +103,7 @@ export function SshStudioPanel() {
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr('Search hosts')} aria-label={tr('Search hosts')}
             className="h-7 min-w-0 flex-1 rounded border border-border-2 bg-surface-0 px-2 text-xs outline-none focus:border-accent" />
           <Button size="icon" variant="ghost" title={tr('New host')} aria-label={tr('New host')} onClick={() => setEditing(new Profile())}><Plus size={14} /></Button>
+          <Button size="icon" variant="ghost" title={tr('Import hosts from PuTTY or MobaXterm')} aria-label={tr('Import hosts from PuTTY or MobaXterm')} onClick={() => setImporting(true)}><Import size={14} /></Button>
         </div>
         <nav aria-label={tr('SSH hosts')} className="min-h-0 flex-1 overflow-auto px-1 pb-2">
           {groupHosts(profiles, query).map(([group, items]) => (
@@ -117,6 +130,8 @@ export function SshStudioPanel() {
               className="block w-full truncate rounded px-2 py-1.5 text-left font-mono text-xs text-text-2 hover:bg-surface-2">{alias}</button>
           ))}
         </nav>
+        <button type="button" aria-pressed={!host} onClick={() => setSelected('')} className={cn('flex items-center gap-2 border-t border-border-1 px-3 py-2 text-left text-xs', host ? 'text-text-2 hover:bg-surface-2' : 'bg-surface-3')}>
+          <Cable size={13} />{tr('Ports of all the servers')}<span className="ml-auto text-text-3">{tunnels.filter((tunnel) => tunnel.active).length + Object.values(projectPorts).flat().length || ''}</span></button>
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
@@ -126,7 +141,7 @@ export function SshStudioPanel() {
             <span className="truncate text-sm font-semibold">{host.name}</span>
             {host.tags?.map((tag) => <button key={tag} type="button" title={tr('Show the hosts with this tag')} onClick={() => setQuery(tag)} className="shrink-0 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-text-2 hover:bg-surface-3">{tag}</button>)}
             <div role="tablist" className="ml-3 flex gap-1">
-              {(Object.keys(VIEWS) as View[]).map((id) => (
+              {(Object.keys(VIEWS) as View[]).filter((id) => !limited || id === 'terminal').map((id) => (
                 <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}
                   className={cn('rounded px-2 py-1 text-xs', view === id ? 'bg-surface-3 text-text-1' : 'text-text-3 hover:text-text-1')}>
                   {tr(VIEWS[id])}
@@ -134,7 +149,8 @@ export function SshStudioPanel() {
               ))}
             </div>
             <span className="flex-1" />
-            {(online || routed) && <Button size="sm" variant="ghost" aria-pressed={routed} className={cn(routed && (online ? 'text-accent' : 'text-error'))}
+            {!limited && <Button size="sm" variant="ghost" title={tr('Open a folder of this server in Code Studio, with debugger and Git. It signs in again with the system OpenSSH.')} onClick={() => showModule('codestudio', { kind: 'ssh-project', profileId: host.id })}><FolderCode size={13} className="mr-1" />{tr('Open as project')}</Button>}
+            {((online && !limited) || routed) && <Button size="sm" variant="ghost" aria-pressed={routed} className={cn(routed && (online ? 'text-accent' : 'text-error'))}
               title={tr('API requests, load tests, brokers and network tools start from here. On a server, localhost is the server.')}
               onClick={() => void attempt(() => routed ? useRemoteSSHStore.getState().routeRequests('') : SSH.RouteRequests(host.id))}>
               <Send size={13} className="mr-1" />{tr(routed ? 'API requests start here' : 'Send API requests from here')}</Button>}
@@ -143,12 +159,13 @@ export function SshStudioPanel() {
                 : <Button size="sm" onClick={() => void connect(host.id)}><Plug size={13} className="mr-1" />{tr(connection ? 'Reconnect' : 'Connect')}</Button>}
           </header>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <div className="flex shrink-0 flex-col items-center gap-3 border-b border-border-1 p-8 text-center">
             <Server size={24} className="text-text-3" />
             <p className="max-w-sm text-sm text-text-2">{tr('Choose a host, or add one. Terminals, files and tunnels share one connection: you sign in once.')}</p>
             <Button size="sm" onClick={() => setEditing(new Profile())}><Plus size={13} className="mr-1" />{tr('New host')}</Button>
           </div>
         )}
+        {!host && <SshPorts />}
         {(error || connection?.error) && <p role="alert" className="flex items-start gap-2 whitespace-pre-wrap border-b border-error/30 bg-error/10 px-3 py-2 text-xs text-error"><span className="flex-1 break-words">{error || connection?.error}</span>
           {error && <button type="button" aria-label={tr('Close')} onClick={() => setError('')}><X size={12} /></button>}</p>}
 
@@ -163,10 +180,13 @@ export function SshStudioPanel() {
             <Button size="icon" variant="ghost" disabled={!online} title={tr('New terminal')} aria-label={tr('New terminal')} onClick={() => void attempt(() => openTerminal(host.id))}><Plus size={13} /></Button>
             <Button size="icon" variant="ghost" disabled={!online || visible.length === 0 || visible.length >= MAX_PANES} title={tr('New terminal beside')} aria-label={tr('New terminal beside')} onClick={() => void attempt(() => openTerminal(host.id, true))}><Columns2 size={13} /></Button>
             {visible.length > 1 && active && <Button size="icon" variant="ghost" title={tr('Show only this terminal')} aria-label={tr('Show only this terminal')} onClick={() => setPanes((current) => ({ ...current, [selected]: [active] }))}><Square size={12} /></Button>}
+            <span className="flex-1" />
+            <Button size="sm" variant="ghost" aria-pressed={commands} className={cn(commands && 'text-accent')} onClick={() => setCommands(!commands)}><ListPlus size={13} className="mr-1" />{tr('Commands')}</Button>
           </div>
         )}
         {/* Every terminal stays mounted: its text survives a change of host, tab or view, and a lost connection. */}
-        <div className={cn('flex min-h-0 flex-1 gap-px bg-border-1', (!host || view !== 'terminal') && 'hidden')}>
+        <div className={cn('flex min-h-0 flex-1', (!host || view !== 'terminal') && 'hidden')}>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 gap-px bg-border-1', (!host || view !== 'terminal') && 'hidden')}>
           {tabs.map((tab) => (
             <div key={tab.id} style={{ order: visible.indexOf(tab.id) }} className={cn('h-full min-w-0 flex-1 overflow-hidden border-t-2 bg-surface-0 p-1', tab.id === active && visible.length > 1 ? 'border-accent' : 'border-transparent', !visible.includes(tab.id) && 'hidden')}>
               <CodeStudioTerminalView terminalId={tab.id} active={tab.id === active && view === 'terminal'} onOpenLink={ignore} onCommand={ignore} onFind={ignore} onFocus={(id) => setFocused((current) => ({ ...current, [tab.host]: id }))}
@@ -174,12 +194,15 @@ export function SshStudioPanel() {
             </div>
           ))}
         </div>
-        {host && view === 'files' && <SshFiles key={host.id} host={host.id} online={online} />}
+        {commands && host && <SshCommands active={active} visible={visible} />}
+        </div>
+        {host && view === 'files' && <SshFiles key={host.id} host={host.id} online={online} terminal={hostTabs.find((tab) => tab.id === active && !tab.ended)?.id} />}
         {host && view === 'monitor' && <SshMonitor key={host.id} host={host.id} online={online} />}
         {host && view === 'tunnels' && <SshTunnels key={host.id} host={host.id} online={online} />}
       </section>
       {editing && <HostForm profile={editing} groups={[...new Set(profiles.map((profile) => profile.group ?? '').filter(Boolean))]} onClose={() => setEditing(null)}
-        onSave={async (profile) => { const saved = await save(profile); setSelected(saved.id); setEditing(null) }} />}
+        onSave={async (profile, password) => { const saved = await save(profile); if (password) await SSH.SetPassword(saved.id, password); setSelected(saved.id); setEditing(null) }} />}
+      {importing && <ImportHosts onClose={() => setImporting(false)} onDone={async () => { await load(); setImporting(false) }} />}
     </div>
   )
 }

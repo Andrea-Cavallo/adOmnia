@@ -14,7 +14,7 @@ import (
 // does not answer would block it.
 const statsCommand = `sh -c 'export LC_ALL=C; cat /proc/uptime /proc/loadavg; echo @@; cat /proc/stat; echo @@; cat /proc/meminfo; echo @@; cat /proc/net/dev; echo @@; df -Pkl 2>/dev/null || df -Pk /; exit 0'`
 
-const statsTimeout = 10 * time.Second
+const runTimeout = 10 * time.Second
 
 // Disk is a mounted local disk, in bytes.
 type Disk struct {
@@ -42,33 +42,39 @@ type Stats struct {
 
 // Stats reads /proc once over the shared connection.
 func (m *Manager) Stats(id string) (Stats, error) {
-	l, err := m.link(id)
+	text, err := m.output(id, statsCommand)
 	if err != nil {
 		return Stats{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), statsTimeout)
+	return parseStats(text)
+}
+
+// output runs a short command that only reads.
+func (m *Manager) output(id, command string) (string, error) {
+	l, err := m.full(id)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), runTimeout)
 	defer cancel()
 	session, err := l.client.NewSession()
 	if err != nil {
-		return Stats{}, err
+		return "", err
 	}
 	defer func() { _ = session.Close() }() // already over after a complete reading
 	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
 	out, err := session.StdoutPipe()
 	if err != nil {
-		return Stats{}, err
+		return "", err
 	}
-	if err := session.Start(statsCommand); err != nil {
-		return Stats{}, errors.New("this server does not allow running commands")
+	if err := session.Start(command); err != nil {
+		return "", errors.New("this server does not allow running commands")
 	}
 	text, err := io.ReadAll(io.LimitReader(out, 1<<20))
 	if ctx.Err() != nil {
-		return Stats{}, errors.New("the server did not answer in time")
+		return "", errors.New("the server did not answer in time")
 	}
-	if err != nil {
-		return Stats{}, err
-	}
-	return parseStats(string(text))
+	return string(text), err
 }
 
 func parseStats(text string) (Stats, error) {

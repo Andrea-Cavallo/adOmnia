@@ -44,6 +44,17 @@
   <a href="https://github.com/Andrea-Cavallo/adOmnia/releases/latest"><strong>Download for Linux (.tar.gz)</strong></a>
 </p>
 
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
+<p>
+  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/build.yml"><img alt="Build and tests" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/build.yml?branch=main&label=build%20%26%20tests"></a>
+  <a href="https://codecov.io/gh/Andrea-Cavallo/adOmnia"><img alt="Go coverage" src="https://codecov.io/gh/Andrea-Cavallo/adOmnia/graph/badge.svg?flag=go"></a>
+  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/quality.yml"><img alt="Lint and security scans" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/quality.yml?branch=main&label=lint%20%26%20security"></a>
+  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/codeql.yml?branch=main&label=CodeQL"></a>
+  <a href="https://securityscorecards.dev/viewer/?uri=github.com/Andrea-Cavallo/adOmnia"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/Andrea-Cavallo/adOmnia/badge"></a>
+  <a href=".github/dependabot.yml"><img alt="Dependabot enabled" src="https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot&logoColor=white"></a>
+</p>
+
 ```bash
 winget install AndreaCavallo.adOmnia                  # Windows
 brew install --cask andrea-cavallo/tap/adomnia        # macOS
@@ -80,10 +91,6 @@ In the era of AI-generated code, writing code is no longer the bottleneck — **
 Every time you want to check a change, you end up juggling six slow, disconnected tools: a heavy IDE, an API client, a database GUI, a Kafka viewer, Docker tabs, and a terminal debugger. None of them share context, each has its own UI and setup, and you waste minutes just piecing together what one request actually did.
 
 **adOmnia exists to put the entire verification loop in one fast, coherent, uniform Multi-IDE.** From APIs and load testing to Kafka, databases, diagrams, Live Preview, containers, mocks, and breakpoints, everything a developer needs to test, inspect, and understand a real system lives side by side in one native app — sharing the same project context, the same shortcuts, and the same speed. Open a repository and adOmnia automatically maps your services, routes, datasources, and contracts, so you can fire a request, hit a breakpoint, inspect SQL queries, read Kafka events, and understand the full architecture without ever leaving the window.
-
-<p align="center">
-  <img src="assets/images/loop.svg" alt="Code Studio starts the service under Delve, API Workspace sends the request, and Debug Request stops at the handler breakpoint, with variables, logs, SQL and messages captured for the same request." width="100%">
-</p>
 
 ## Benchmark: adOmnia vs IntelliJ IDEA
 
@@ -248,15 +255,7 @@ Everything else is on the website: **[www.adomnia-dev.com/docs](https://www.adom
 
 The detailed guides stay in [docs/](docs/README.md), and the changes of each version are in the [release notes](https://github.com/Andrea-Cavallo/adOmnia/releases).
 
-<p>
-  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/build.yml"><img alt="Build and tests" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/build.yml?branch=main&label=build%20%26%20tests"></a>
-  <a href="https://codecov.io/gh/Andrea-Cavallo/adOmnia"><img alt="Go coverage" src="https://codecov.io/gh/Andrea-Cavallo/adOmnia/graph/badge.svg?flag=go"></a>
-  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/quality.yml"><img alt="Lint and security scans" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/quality.yml?branch=main&label=lint%20%26%20security"></a>
-  <a href="https://github.com/Andrea-Cavallo/adOmnia/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://img.shields.io/github/actions/workflow/status/Andrea-Cavallo/adOmnia/codeql.yml?branch=main&label=CodeQL"></a>
-  <a href="https://securityscorecards.dev/viewer/?uri=github.com/Andrea-Cavallo/adOmnia"><img alt="OpenSSF Scorecard" src="https://api.securityscorecards.dev/projects/github.com/Andrea-Cavallo/adOmnia/badge"></a>
-  <a href=".github/dependabot.yml"><img alt="Dependabot enabled" src="https://img.shields.io/badge/dependabot-enabled-025e8c?logo=dependabot&logoColor=white"></a>
-  <a href="https://myslop.shop/a/adomnia"><img alt="Featured on My Slop" src="https://myslop.shop/badge/adomnia.svg"></a>
-</p>
+
 
 ## Feedback and contributions
 
@@ -266,4 +265,3 @@ If adOmnia helps your workflow, consider starring the repository or choosing **W
 
 [MIT license](LICENSE) · Copyright © 2026 Andrea Cavallo · [Third-party notices](NOTICE.md)
 
-[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)

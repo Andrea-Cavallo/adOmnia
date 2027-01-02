@@ -49,6 +49,11 @@ export function startSshStudio(): void {
   SSH.State().then((state) => useSshStudio.setState(fromState(state))).catch(() => undefined) // the next event brings it
 }
 
+/** Traffic changes without an event: the views that show it ask. */
+export async function refreshSshStudio(): Promise<void> {
+  useSshStudio.setState(fromState(await SSH.State()))
+}
+
 /** Name of the request route that starts from a connected host (OwnerPrefix in internal/sshstudio). */
 const ROUTE = 'ssh-studio:'
 export const routeOf = (host: string): string => ROUTE + host

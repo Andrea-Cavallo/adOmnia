@@ -6,6 +6,38 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * Command is a saved text for the terminals. It is kept as plain text.
+ */
+export class Command {
+    "id": string;
+    "name": string;
+    "text": string;
+
+    /** Creates a new Command instance. */
+    constructor($$source: Partial<Command> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Command instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Command {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Command($$parsedSource as Partial<Command>);
+    }
+}
+
+/**
  * Connection is the link to the server of a saved profile; they share the id.
  */
 export class Connection {
@@ -13,6 +45,11 @@ export class Connection {
     "label": string;
     "state": string;
     "error"?: string;
+
+    /**
+     * TerminalOnly is for bastions and appliances that refuse everything else: nothing else is ever asked of them.
+     */
+    "terminalOnly"?: boolean;
 
     /** Creates a new Connection instance. */
     constructor($$source: Partial<Connection> = {}) {
@@ -396,6 +433,16 @@ export class Tunnel {
     "public"?: boolean;
     "active": boolean;
     "connections": number;
+
+    /**
+     * bytes to the server since the start
+     */
+    "sent": number;
+    "received": number;
+
+    /**
+     * why it did not start, or why the last connection failed
+     */
     "error"?: string;
 
     /** Creates a new Tunnel instance. */
@@ -417,6 +464,12 @@ export class Tunnel {
         }
         if (!("connections" in $$source)) {
             this["connections"] = 0;
+        }
+        if (!("sent" in $$source)) {
+            this["sent"] = 0;
+        }
+        if (!("received" in $$source)) {
+            this["received"] = 0;
         }
 
         Object.assign(this, $$source);

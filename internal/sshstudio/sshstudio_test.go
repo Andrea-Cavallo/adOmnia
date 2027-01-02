@@ -38,7 +38,7 @@ func connected(t *testing.T) (*Manager, *sshtest.Server) {
 		t.Fatal(err)
 	}
 	m.Ask = func(context.Context, sshcore.Question) (string, bool) { return "", false }
-	if err := m.Connect(profile, "test", target(server)); err != nil {
+	if err := m.Connect(profile, "test", target(server), false); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { m.Disconnect(profile) })
@@ -163,7 +163,7 @@ func TestTransfersResumeAfterALostConnection(t *testing.T) {
 			}
 			server.DropAll()
 			eventually(t, "closed", func() bool { return m.State().Connections[0].State == Closed })
-			if err := m.Connect(profile, "test", target(server)); err != nil {
+			if err := m.Connect(profile, "test", target(server), false); err != nil {
 				t.Fatal(err)
 			}
 			var err error

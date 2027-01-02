@@ -199,6 +199,11 @@ export class Profile {
     "tags"?: string[];
     "color"?: string;
 
+    /**
+     * TerminalOnly makes SSH Studio ask the server for nothing but terminals.
+     */
+    "terminalOnly"?: boolean;
+
     /** Creates a new Profile instance. */
     constructor($$source: Partial<Profile> = {}) {
         if (!("id" in $$source)) {

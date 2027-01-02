@@ -19,13 +19,28 @@ import * as codestudio$0 from "./internal/codestudio/models.js";
 import * as terminal$0 from "./internal/ide/terminal/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as client$0 from "./internal/remotessh/client/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as sshstudio$0 from "./internal/sshstudio/models.js";
+
+export function Commands(): $CancellablePromise<sshstudio$0.Command[]> {
+    return $Call.ByID(3763393054).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
 
 /**
  * Connect signs in to a saved host; questions arrive as "remote-ssh:prompt".
  */
 export function Connect(profileID: string): $CancellablePromise<void> {
     return $Call.ByID(4152037958, profileID);
+}
+
+export function DeleteCommand(id: string): $CancellablePromise<sshstudio$0.Command[]> {
+    return $Call.ByID(713607880, id).then(($result: any) => {
+        return $$createType1($result);
+    });
 }
 
 export function DeleteTunnel(id: string): $CancellablePromise<void> {
@@ -44,9 +59,33 @@ export function Download(id: string, remotes: string[], folder: string): $Cancel
     return $Call.ByID(2690041888, id, remotes, folder);
 }
 
+/**
+ * FindImports lists the SSH sessions of PuTTY and MobaXterm on this computer, or of an exported file.
+ */
+export function FindImports(file: string): $CancellablePromise<client$0.Profile[]> {
+    return $Call.ByID(3986835027, file).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
+ * HasPassword reports whether a password is saved for the current address and user. The password itself never
+ * goes back to the window.
+ */
+export function HasPassword(profileID: string): $CancellablePromise<boolean> {
+    return $Call.ByID(1999158753, profileID);
+}
+
+/**
+ * Import saves the chosen ones.
+ */
+export function Import(profiles: client$0.Profile[]): $CancellablePromise<void> {
+    return $Call.ByID(2627209645, profiles);
+}
+
 export function ListFiles(id: string, folder: string): $CancellablePromise<sshstudio$0.Listing> {
     return $Call.ByID(1000007655, id, folder).then(($result: any) => {
-        return $$createType0($result);
+        return $$createType4($result);
     });
 }
 
@@ -59,13 +98,13 @@ export function MakeFolder(id: string, folder: string): $CancellablePromise<void
  */
 export function OpenTerminal(id: string, name: string): $CancellablePromise<codestudio$0.TerminalSession> {
     return $Call.ByID(901440160, id, name).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType5($result);
     });
 }
 
 export function ReadText(id: string, path: string): $CancellablePromise<sshstudio$0.TextFile> {
     return $Call.ByID(2901487987, id, path).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType6($result);
     });
 }
 
@@ -89,6 +128,15 @@ export function RouteRequests(id: string): $CancellablePromise<void> {
     return $Call.ByID(909072075, id);
 }
 
+/**
+ * SaveCommand adds a command, or replaces the one with the same id, and returns them all.
+ */
+export function SaveCommand(command: sshstudio$0.Command): $CancellablePromise<sshstudio$0.Command[]> {
+    return $Call.ByID(3453097002, command).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
 export function SaveTunnel(tunnel: sshstudio$0.Tunnel): $CancellablePromise<void> {
     return $Call.ByID(2152660559, tunnel);
 }
@@ -98,12 +146,19 @@ export function SaveTunnel(tunnel: sshstudio$0.Tunnel): $CancellablePromise<void
  */
 export function SelectUploads(): $CancellablePromise<string[]> {
     return $Call.ByID(22359534).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType7($result);
     });
 }
 
 export function SetMode(id: string, path: string, mode: number): $CancellablePromise<void> {
     return $Call.ByID(1173329811, id, path, mode);
+}
+
+/**
+ * SetPassword keeps the password of a saved host encrypted on this computer; "" forgets it.
+ */
+export function SetPassword(profileID: string, password: string): $CancellablePromise<void> {
+    return $Call.ByID(2043995305, profileID, password);
 }
 
 export function StartTunnel(id: string): $CancellablePromise<void> {
@@ -112,7 +167,7 @@ export function StartTunnel(id: string): $CancellablePromise<void> {
 
 export function State(): $CancellablePromise<sshstudio$0.State> {
     return $Call.ByID(2054224645).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType8($result);
     });
 }
 
@@ -121,7 +176,7 @@ export function State(): $CancellablePromise<sshstudio$0.State> {
  */
 export function Stats(id: string): $CancellablePromise<sshstudio$0.Stats> {
     return $Call.ByID(2222000835, id).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType9($result);
     });
 }
 
@@ -133,20 +188,31 @@ export function StopTunnel(id: string): $CancellablePromise<void> {
     return $Call.ByID(528779122, id);
 }
 
+/**
+ * TerminalFolder is the folder where the shell of a terminal is now (Linux servers).
+ */
+export function TerminalFolder(id: string, terminalID: string): $CancellablePromise<string> {
+    return $Call.ByID(3300613276, id, terminalID);
+}
+
 export function Upload(id: string, locals: string[], folder: string): $CancellablePromise<void> {
     return $Call.ByID(3492611329, id, locals, folder);
 }
 
 export function WriteText(id: string, file: sshstudio$0.TextFile, force: boolean): $CancellablePromise<sshstudio$0.TextFile> {
     return $Call.ByID(2596069928, id, file, force).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType6($result);
     });
 }
 
 // Private type creation functions
-const $$createType0 = sshstudio$0.Listing.createFrom;
-const $$createType1 = terminal$0.TerminalSession.createFrom;
-const $$createType2 = sshstudio$0.TextFile.createFrom;
-const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = sshstudio$0.State.createFrom;
-const $$createType5 = sshstudio$0.Stats.createFrom;
+const $$createType0 = sshstudio$0.Command.createFrom;
+const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = client$0.Profile.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = sshstudio$0.Listing.createFrom;
+const $$createType5 = terminal$0.TerminalSession.createFrom;
+const $$createType6 = sshstudio$0.TextFile.createFrom;
+const $$createType7 = $Create.Array($Create.Any);
+const $$createType8 = sshstudio$0.State.createFrom;
+const $$createType9 = sshstudio$0.Stats.createFrom;

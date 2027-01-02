@@ -8,9 +8,23 @@ import (
 	"sync/atomic"
 )
 
+// Traffic counts what goes through Forward: open connections, and bytes from and to the ones that were accepted.
+type Traffic struct{ Active, In, Out atomic.Int64 }
+
+type counted struct {
+	io.Writer
+	bytes *atomic.Int64
+}
+
+func (c counted) Write(p []byte) (int, error) {
+	n, err := c.Writer.Write(p)
+	c.bytes.Add(int64(n))
+	return n, err
+}
+
 // Forward joins every connection accepted by listener to the one dial opens for it. It returns when the
-// listener closes, after closing the connections still open. active, if not nil, counts them.
-func Forward(listener net.Listener, dial func(net.Conn) (net.Conn, error), active *atomic.Int64) {
+// listener closes, after closing the connections still open.
+func Forward(listener net.Listener, dial func(net.Conn) (net.Conn, error), traffic *Traffic) {
 	var mu sync.Mutex
 	open := map[net.Conn]bool{}
 	var wg sync.WaitGroup
@@ -23,10 +37,8 @@ func Forward(listener net.Listener, dial func(net.Conn) (net.Conn, error), activ
 		open[in] = true
 		mu.Unlock()
 		wg.Go(func() {
-			if active != nil {
-				active.Add(1)
-				defer active.Add(-1)
-			}
+			traffic.Active.Add(1)
+			defer traffic.Active.Add(-1)
 			defer func() {
 				_ = in.Close()
 				mu.Lock()
@@ -38,7 +50,7 @@ func Forward(listener net.Listener, dial func(net.Conn) (net.Conn, error), activ
 				return
 			}
 			defer func() { _ = out.Close() }()
-			join(in, out)
+			join(in, out, traffic)
 		})
 	}
 	mu.Lock()
@@ -50,10 +62,10 @@ func Forward(listener net.Listener, dial func(net.Conn) (net.Conn, error), activ
 }
 
 // join copies both ways. The end of one direction is passed on, so the other can still finish its answer.
-func join(a, b net.Conn) {
+func join(in, out net.Conn, traffic *Traffic) {
 	done := make(chan struct{})
-	pass := func(to, from net.Conn) {
-		_, err := io.Copy(to, from)
+	pass := func(to, from net.Conn, bytes *atomic.Int64) {
+		_, err := io.Copy(counted{to, bytes}, from)
 		if half, ok := to.(interface{ CloseWrite() error }); ok && err == nil {
 			_ = half.CloseWrite()
 			return
@@ -61,8 +73,8 @@ func join(a, b net.Conn) {
 		_ = to.Close()
 		_ = from.Close()
 	}
-	go func() { defer close(done); pass(a, b) }()
-	pass(b, a)
+	go func() { defer close(done); pass(in, out, &traffic.Out) }()
+	pass(out, in, &traffic.In)
 	<-done
 }
 

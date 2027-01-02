@@ -1,6 +1,7 @@
 import { languageCatalog, useTranslationLanguage } from './lazyTranslations'
 import { useCallback } from 'react'
 import type { Lang } from '@/lib/i18n'
+import type { ITALIAN_SSH_MESSAGES } from './translations/ui.it.ssh'
 
 /**
  * Source-language UI messages for the stable application shell and API workflow.
@@ -10,81 +11,6 @@ import type { Lang } from '@/lib/i18n'
  */
 export const ITALIAN_UI_MESSAGES = {
   "SSH Studio": "SSH Studio",
-  "Edit host": "Modifica host",
-  "New host": "Nuovo host",
-  "User": "Utente",
-  "Port": "Porta",
-  "Group": "Gruppo",
-  "Private key (optional)": "Chiave privata (facoltativa)",
-  "Browse…": "Sfoglia…",
-  "Passwords, passphrases and codes are asked when needed and never saved.": "Password, passphrase e codici vengono chiesti quando servono e mai salvati.",
-  "The file changed on the server": "Il file è cambiato sul server",
-  "Someone changed it after you opened it. Saving replaces their version with yours.": "Qualcuno l’ha modificato dopo che l’hai aperto. Salvando sostituisci quella versione con la tua.",
-  "Replace": "Sostituisci",
-  "Discard the changes?": "Scartare le modifiche?",
-  "Replace the files on the server?": "Sostituire i file sul server?",
-  "Download to": "Scarica in",
-  "Download to this folder?": "Scaricare in questa cartella?",
-  "Files with the same name are replaced.": "I file con lo stesso nome vengono sostituiti.",
-  "Download": "Scarica",
-  "Delete from the server?": "Eliminare dal server?",
-  "Folders are deleted with everything inside. This cannot be undone.": "Le cartelle vengono eliminate con tutto il contenuto. L’operazione è irreversibile.",
-  "Connect to see the files of the server.": "Connettiti per vedere i file del server.",
-  "Home folder": "Cartella home",
-  "Parent folder": "Cartella superiore",
-  "Refresh": "Aggiorna",
-  "Folder on the server": "Cartella sul server",
-  "Upload files": "Carica file",
-  "Upload folder": "Carica cartella",
-  "Permissions (octal, like 644)": "Permessi (ottale, come 644)",
-  "Enter three octal digits, like 644.": "Inserisci tre cifre ottali, come 644.",
-  "Permissions": "Permessi",
-  "Modified": "Modificato",
-  "This folder is empty.": "Questa cartella è vuota.",
-  "Transfers": "Trasferimenti",
-  "links or special files not copied": "link o file speciali non copiati",
-  "Queued": "In coda",
-  "Copying": "In copia",
-  "Completed": "Completato",
-  "Stopped": "Fermato",
-  "Start": "Avvia",
-  "Resume": "Riprendi",
-  "Remove this saved host?": "Rimuovere questo host salvato?",
-  "Search hosts": "Cerca host",
-  "SSH hosts": "Host SSH",
-  "Terminal": "Terminale",
-  "Files": "File",
-  "Tunnels": "Tunnel",
-  "Cancel connection": "Annulla connessione",
-  "Reconnect": "Riconnetti",
-  "Choose a host, or add one. Terminals, files and tunnels share one connection: you sign in once.": "Scegli un host o aggiungine uno. Terminali, file e tunnel condividono una sola connessione: accedi una volta.",
-  "New terminal": "Nuovo terminale",
-  "Local: a port here reaches the server": "Locale: una porta qui raggiunge il server",
-  "Remote: a port of the server reaches here": "Remoto: una porta del server arriva qui",
-  "SOCKS5 proxy from the server": "Proxy SOCKS5 dal server",
-  "Listens on": "Ascolta su",
-  "Reaches": "Raggiunge",
-  "Allow other computers": "Consenti altri computer",
-  "Add tunnel": "Aggiungi tunnel",
-  "No tunnels saved for this host. A tunnel never starts by itself.": "Nessun tunnel salvato per questo host. Un tunnel non parte mai da solo.",
-  "active connections": "connessioni attive",
-  "Tags (separated by commas)": "Tag (separati da virgole)",
-  "Color": "Colore",
-  "No color": "Nessun colore",
-  "Show the hosts with this tag": "Mostra gli host con questo tag",
-  "Monitor": "Monitor",
-  "API requests start here": "Le richieste API partono da qui",
-  "Send API requests from here": "Invia le richieste API da qui",
-  "New terminal beside": "Nuovo terminale affiancato",
-  "Show only this terminal": "Mostra solo questo terminale",
-  "Connect to see the load of the server.": "Connettiti per vedere il carico del server.",
-  "Reading the server…": "Lettura del server…",
-  "Retry": "Riprova",
-  "Load average": "Carico medio",
-  "Uptime": "Attivo da",
-  "cores": "core",
-  "Local disks": "Dischi locali",
-  "Nothing is installed on the server. It is read every 3 seconds, only while this view is visible.": "Sul server non viene installato nulla. La lettura avviene ogni 3 secondi, solo mentre questa vista è visibile.",
   'Copy a Markdown verification report (status, time, checks) to paste into a pull request': 'Copia un report di verifica in Markdown (stato, tempo, controlli) da incollare in una pull request',
   'Copy for PR': 'Copia per la PR',
   "Good morning.": "Buongiorno.",
@@ -1240,7 +1166,7 @@ export const ITALIAN_UI_MESSAGES = {
   'Ctrl+Enter to send': 'Ctrl+Invio per inviare',
 } as const
 
-export type UiMessage = keyof typeof ITALIAN_UI_MESSAGES
+export type UiMessage = keyof typeof ITALIAN_UI_MESSAGES | keyof typeof ITALIAN_SSH_MESSAGES
 export type UiValues = Record<string, string | number>
 
 export const ITALIAN_NAVIGATION_MESSAGES: Record<string, string> = {
@@ -1336,6 +1262,11 @@ export const UI_MESSAGES_BY_LANGUAGE: Partial<Record<Lang, MessageDictionary>> =
   get zh() { return languageCatalog('zh')?.ui },
   get ja() { return languageCatalog('ja')?.ui },
   get ru() { return languageCatalog('ru')?.ui },
+}
+
+/** Italian messages of a panel that loads on demand: they stay out of the startup bundle. */
+export function registerItalianMessages(messages: Partial<Record<UiMessage, string>>): void {
+  UI_MESSAGES_BY_LANGUAGE.it = { ...UI_MESSAGES_BY_LANGUAGE.it, ...messages } as MessageDictionary
 }
 
 export const NAVIGATION_MESSAGES_BY_LANGUAGE: Partial<Record<Lang, MessageDictionary>> = {
