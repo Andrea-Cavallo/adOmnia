@@ -134,6 +134,8 @@ describe('main menu search', () => {
     ['spring endpoints', 'java.springEndpoints'],
     ['python interpreter', 'python.selectInterpreter'],
     ['rust cargo', 'rust.dependencyTree'],
+    ['rust add dependency', 'rust.addDependency'],
+    ['rust build documentation', 'rust.doc'],
     ['blood version', 'blood.selectToolchain'],
     ['ctrl shift f', 'nav.findInFiles'],
   ])('finds %s', (query, expected) => {

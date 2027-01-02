@@ -1,8 +1,6 @@
 package blood
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +12,6 @@ import (
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
-	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
 )
 
 // Toolchain is a version of Blood installed on this machine.
@@ -31,7 +28,6 @@ type Toolchain struct {
 const (
 	toolchainReadTimeout = 15 * time.Second
 	toolchainUseTimeout  = time.Minute
-	toolchainWaitDelay   = time.Second
 	toolchainErrorLimit  = 400
 	noToolchains         = "no toolchains installed"
 )
@@ -42,7 +38,7 @@ var toolchainLine = regexp.MustCompile(`^([* ]) (\d+\.\d+\.\d+)( \(default\))?$`
 // Toolchains lists the installed versions with `blood toolchain list`, which never downloads and never
 // switches version. root is the folder of the Blood project. The caller has checked project trust.
 func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
-	output, err := toolchainQuery{binary: binary, directory: root}.run(ctx, "toolchain", "list")
+	output, err := query(ctx, process.Query{Binary: binary, Directory: root}, "toolchain", "list")
 	if err != nil {
 		return nil, fmt.Errorf("could not list the Blood versions: %w", err)
 	}
@@ -62,11 +58,11 @@ func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
 // it reads any manifest, and a version request never downloads (toolchain_maybe_dispatch in
 // compiler/drive_core/toolchain/dispatch.blood). These are the settings of the check in tools/install/install.sh.
 func RunningVersion(ctx context.Context, binary string) (string, error) {
-	query := toolchainQuery{
-		binary: binary, directory: os.TempDir(),
-		environment: append(os.Environ(), "BLOOD_TOOLCHAIN=local", "BLOOD_TOOLCHAIN_AUTO=0", "BLOOD_CALLS=off"),
+	command := process.Query{
+		Binary: binary, Directory: os.TempDir(),
+		Environment: append(os.Environ(), "BLOOD_TOOLCHAIN=local", "BLOOD_TOOLCHAIN_AUTO=0", "BLOOD_CALLS=off"),
 	}
-	output, err := query.run(ctx, "--version")
+	output, err := query(ctx, command, "--version")
 	if err != nil {
 		return "", fmt.Errorf("could not read the version of Blood: %w", err)
 	}
@@ -92,39 +88,14 @@ func WithRunning(toolchains []Toolchain, running, pin string) []Toolchain {
 	return append([]Toolchain{{Version: running, Active: true, Pinned: running == pin}}, toolchains...)
 }
 
-// toolchainQuery is how to start a blood command that only reads. A nil environment is the one of adOmnia,
-// and no limit is toolchainReadTimeout.
-type toolchainQuery struct {
-	binary, directory string
-	environment       []string
-	limit             time.Duration
-}
-
-// run returns the output of the command, or Blood's own error.
-func (q toolchainQuery) run(ctx context.Context, arguments ...string) (string, error) {
-	output, stderr, err := q.output(ctx, arguments...)
-	if err == nil {
-		return string(output), nil
+// query runs a blood command that only reads, and returns its output or Blood's own error.
+func query(ctx context.Context, command process.Query, arguments ...string) (string, error) {
+	command.Timeout = toolchainReadTimeout
+	output, problems, err := command.Output(ctx, arguments...)
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+		return string(output), err
 	}
-	return "", commandError(err, append(output, stderr...))
-}
-
-// output returns what the command printed, also when it failed. At the limit, or when ctx is cancelled, the
-// command and the processes it started are killed.
-func (q toolchainQuery) output(ctx context.Context, arguments ...string) (output, stderr []byte, err error) {
-	ctx, cancel := context.WithTimeout(ctx, cmp.Or(q.limit, toolchainReadTimeout))
-	defer cancel()
-	command := procutil.CommandContext(ctx, q.binary, arguments...)
-	command.Dir, command.Env, command.WaitDelay = q.directory, q.environment, toolchainWaitDelay
-	process.Configure(command, false)
-	command.Cancel = func() error { return process.TerminateTree(command) }
-	var problems bytes.Buffer
-	command.Stderr = &problems
-	output, err = command.Output()
-	if ctx.Err() != nil {
-		return nil, nil, fmt.Errorf("the command did not finish: %w", ctx.Err())
-	}
-	return output, problems.Bytes(), err
+	return "", commandError(err, append(output, problems...))
 }
 
 // commandError is what Blood printed when it failed with err, or err itself when it printed nothing.

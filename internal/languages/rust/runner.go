@@ -148,23 +148,26 @@ func (*Language) CommandSpec(request run.Request) (run.CommandSpec, error) {
 		// sottocomando che potrebbe non accettarli (build, check). Meglio dirlo che indovinare.
 		return run.CommandSpec{}, fmt.Errorf("a cargo alias runs without program arguments: use the bin, example or build kind to pass them")
 	}
-	environment := append([]string(nil), request.Environment...)
-	// RUSTUP_TOOLCHAIN fissa il canale dichiarato dal progetto anche se cargo è un proxy rustup
-	// lanciato fuori dalla cartella (RS-0.2); mai se l'ambiente della run lo imposta già.
-	if toolchain.Channel != "" && !hasEnvironment(environment, "RUSTUP_TOOLCHAIN") {
-		environment = append(environment, "RUSTUP_TOOLCHAIN="+toolchain.Channel)
-	}
-	// RS-2.1: la Run non fa scaricare a rustup una toolchain mancante, la segnala prima.
-	environment = rustupEnvironment(environment)
 	return run.CommandSpec{
 		Executable: toolchain.Cargo, Arguments: args,
 		WorkingDirectory: request.WorkingDirectory,
-		Environment:      environment,
+		Environment:      cargoEnvironment(request.Environment, toolchain.Channel),
 		// I diagnostici di build (RS-3.3): il core li raccoglie dall'output JSON e li pubblica
 		// sul pannello Problems come per Go e Java.
 		Diagnostics: cargoDiagnosticFromLine,
 		ConsoleLine: runConsole(workspacePaths{directory: request.WorkingDirectory, root: request.Root}),
 	}, nil
+}
+
+// cargoEnvironment è l'ambiente di ogni comando cargo del progetto. RUSTUP_TOOLCHAIN fissa il canale
+// dichiarato anche se cargo è un proxy rustup lanciato fuori dalla cartella (RS-0.2), mai se environment
+// lo imposta già. RS-2.1: nessun comando fa scaricare a rustup una toolchain mancante.
+func cargoEnvironment(environment []string, channel string) []string {
+	environment = append([]string(nil), environment...)
+	if channel != "" && !hasEnvironment(environment, "RUSTUP_TOOLCHAIN") {
+		environment = append(environment, "RUSTUP_TOOLCHAIN="+channel)
+	}
+	return rustupEnvironment(environment)
 }
 
 // cargoArguments costruisce gli argomenti cargo per il kind, senza gli argomenti del programma.

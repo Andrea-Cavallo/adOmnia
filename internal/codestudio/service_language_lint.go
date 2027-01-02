@@ -100,7 +100,7 @@ func (s *Service) writeLintFix(session Session, fix lint.Fix) (LanguageLintFixed
 	for _, file := range fix.Files {
 		relative := relativeWithin(session.Project.RealPath, file.Path)
 		fixed.Files = append(fixed.Files, relative)
-		if !keepsHistoryOf(relative, file.Original) || s.history.Record(session.ID, relative, file.Original, "Before lint fixes") != nil {
+		if !keepsInHistory(relative, file.Original) || s.history.Record(session.ID, relative, file.Original, "Before lint fixes") != nil {
 			fixed.WithoutHistory = append(fixed.WithoutHistory, relative)
 		}
 	}

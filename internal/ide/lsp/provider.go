@@ -36,7 +36,7 @@ type InstallPlan struct {
 	Prepare   func() error `json:"-"`
 	// Environment adds variables to the command.
 	Environment map[string]string `json:"-"`
-	// Folder is the tool folder the install writes: two installs never share it. Empty means no check.
+	// Folder is what the command writes: two commands never share it. Empty means no check.
 	Folder string `json:"-"`
 	// Timeout stops a command that hangs; zero means no limit beyond the user's Stop.
 	Timeout time.Duration `json:"-"`

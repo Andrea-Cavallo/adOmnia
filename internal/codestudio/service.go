@@ -2,9 +2,7 @@
 package codestudio
 
 import (
-	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,8 +23,10 @@ type Service struct {
 	serviceTaps sync.Map
 	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).
 	unitRedetect sync.Map
-	// installing holds the tool folders an install is writing (InstallPlan.Folder → struct{}).
+	// installing holds the folders a command is writing (InstallPlan.Folder → struct{}).
 	installing sync.Map
+	// rustDocs is the page of the last `cargo doc` of every crate (rustDocKey → string).
+	rustDocs sync.Map
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.
 	agentWorktrees atomic.Value
@@ -270,14 +270,4 @@ func (s *Service) emit(eventType string, sessionID SessionID, resourceID string,
 	})
 }
 
-func displayCommand(executable string, arguments []string) string {
-	parts := []string{executable}
-	for _, argument := range arguments {
-		if strings.ContainsAny(argument, " \t\"") {
-			parts = append(parts, fmt.Sprintf("%q", argument))
-		} else {
-			parts = append(parts, argument)
-		}
-	}
-	return strings.Join(parts, " ")
-}
+var displayCommand = run.DisplayCommand

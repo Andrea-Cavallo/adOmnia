@@ -186,8 +186,17 @@ func (s *Service) InstallProvidedLanguageServer(sessionID, languageID string, co
 // installRunKind è il tipo delle esecuzioni che installano un tool.
 const installRunKind = "install"
 
+// runExited è lo stato di un'esecuzione riuscita.
+const runExited = "exited"
+
 // runInstallPlan esegue un'installazione già confermata, nella console Run e senza shell dell'utente.
 func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Execution, error) {
+	return s.runPlan(session, plan, CommandSpec{Environment: environmentWith(plan.Environment)})
+}
+
+// runPlan runs a confirmed plan in the Run console. spec gives the environment, and what follows the output and
+// the end of the command; its OnExit runs before another command can use the folder of the plan.
+func (s *Service) runPlan(session Session, plan ServerInstallPreview, spec CommandSpec) (Execution, error) {
 	release, err := s.reserveToolFolder(plan.Folder)
 	if err != nil {
 		return Execution{}, err
@@ -195,15 +204,20 @@ func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Ex
 	if plan.Prepare != nil {
 		if err := plan.Prepare(); err != nil {
 			release()
-			return Execution{}, fmt.Errorf("could not prepare the tools folder: %w", err)
+			return Execution{}, fmt.Errorf("could not prepare the command: %w", err)
 		}
 	}
-	exited := make(chan struct{})
-	execution, err := s.processes.Start(CommandSpec{
-		SessionID: session.ID, Kind: installRunKind, Executable: plan.Executable, Arguments: plan.Arguments,
-		WorkingDirectory: plan.Directory, Environment: environmentWith(plan.Environment), DisplayCommand: plan.Command,
-		OnExit: func(Execution) { release(); close(exited) },
-	})
+	exited, follow := make(chan struct{}), spec.OnExit
+	spec.SessionID, spec.Kind, spec.DisplayCommand = session.ID, installRunKind, plan.Command
+	spec.Executable, spec.Arguments, spec.WorkingDirectory = plan.Executable, plan.Arguments, plan.Directory
+	spec.OnExit = func(finished Execution) {
+		if follow != nil {
+			follow(finished)
+		}
+		release()
+		close(exited)
+	}
+	execution, err := s.processes.Start(spec)
 	if err != nil {
 		release()
 		return Execution{}, err
@@ -214,13 +228,13 @@ func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Ex
 	return execution, nil
 }
 
-// reserveToolFolder refuses a second install into a folder until release is called.
+// reserveToolFolder refuses a second command that writes a folder until release is called.
 func (s *Service) reserveToolFolder(folder string) (release func(), err error) {
 	if folder == "" {
 		return func() {}, nil
 	}
 	if _, busy := s.installing.LoadOrStore(folder, struct{}{}); busy {
-		return nil, fmt.Errorf("another install of this tool is running: wait until it ends")
+		return nil, fmt.Errorf("another install or change of these files is running: wait until it ends")
 	}
 	return func() { s.installing.Delete(folder) }, nil
 }

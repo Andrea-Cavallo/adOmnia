@@ -124,14 +124,14 @@ func (h *LocalHistory) latestLocked(sessionID SessionID, relativePath string) *h
 	return nil
 }
 
-// keepsHistoryOf is false for the files that Record never stores.
-func keepsHistoryOf(relativePath, content string) bool {
+// keepsInHistory says whether the history can hold this version of a file.
+func keepsInHistory(relativePath, content string) bool {
 	return relativePath != "" && !isSensitiveForHistory(relativePath) && len(content) <= maxHistoryRevisionBytes
 }
 
 // Record aggiunge una versione se diversa dall'ultima; i file sensibili o troppo grandi non vengono mai conservati.
 func (h *LocalHistory) Record(sessionID SessionID, relativePath, content, label string) error {
-	if !keepsHistoryOf(relativePath, content) {
+	if !keepsInHistory(relativePath, content) {
 		return nil
 	}
 	h.mu.Lock()

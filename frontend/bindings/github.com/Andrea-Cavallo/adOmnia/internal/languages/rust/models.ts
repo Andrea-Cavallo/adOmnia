@@ -44,6 +44,146 @@ export class CargoTreeNode {
 }
 
 /**
+ * DependencyChange is a dependency to add to, or to remove from, a package.
+ */
+export class DependencyChange {
+    /**
+     * Package is the package to edit: in a workspace it names the member.
+     */
+    "package": string;
+    "crate": string;
+
+    /**
+     * Version is a version requirement; empty means the latest one.
+     */
+    "version": string;
+    "features": string[];
+    "kind": DependencyKind;
+    "optional": boolean;
+
+    /** Creates a new DependencyChange instance. */
+    constructor($$source: Partial<DependencyChange> = {}) {
+        if (!("package" in $$source)) {
+            this["package"] = "";
+        }
+        if (!("crate" in $$source)) {
+            this["crate"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("features" in $$source)) {
+            this["features"] = [];
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = DependencyKind.$zero;
+        }
+        if (!("optional" in $$source)) {
+            this["optional"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DependencyChange instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DependencyChange {
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("features" in $$parsedSource) {
+            $$parsedSource["features"] = $$createField3_0($$parsedSource["features"]);
+        }
+        return new DependencyChange($$parsedSource as Partial<DependencyChange>);
+    }
+}
+
+/**
+ * DependencyKind is the table of Cargo.toml that holds a dependency.
+ */
+export enum DependencyKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * The tables of a dependency. An empty kind is DependencyNormal.
+     */
+    DependencyNormal = "normal",
+    DependencyDev = "dev",
+    DependencyBuild = "build",
+};
+
+/**
+ * LockChange is a change that `cargo update` would write in Cargo.lock.
+ */
+export class LockChange {
+    "crate": string;
+    "from"?: string;
+    "to"?: string;
+    "action": string;
+
+    /** Creates a new LockChange instance. */
+    constructor($$source: Partial<LockChange> = {}) {
+        if (!("crate" in $$source)) {
+            this["crate"] = "";
+        }
+        if (!("action" in $$source)) {
+            this["action"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LockChange instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LockChange {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LockChange($$parsedSource as Partial<LockChange>);
+    }
+}
+
+/**
+ * PackageDependency is a dependency declared in the Cargo.toml of a package.
+ */
+export class PackageDependency {
+    /**
+     * Crate is the name in Cargo.toml: a renamed dependency has the new name.
+     */
+    "crate": string;
+    "version"?: string;
+
+    /**
+     * Source is "path" or "git" for a dependency without a version.
+     */
+    "source"?: string;
+    "kind": DependencyKind;
+    "optional"?: boolean;
+
+    /** Creates a new PackageDependency instance. */
+    constructor($$source: Partial<PackageDependency> = {}) {
+        if (!("crate" in $$source)) {
+            this["crate"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = DependencyKind.$zero;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PackageDependency instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PackageDependency {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PackageDependency($$parsedSource as Partial<PackageDependency>);
+    }
+}
+
+/**
  * RustEnvironment è la configurazione d'ambiente di un progetto Rust letta solo dal filesystem
  * (RS-2.5): le variabili d'ambiente e il `.cargo/config.toml` del progetto. Non esegue mai
  * cargo/rustc; `[alias]`, `[env]`, `[build].target-dir` e `[target.*]` sono letti staticamente.
@@ -92,9 +232,9 @@ export class RustEnvironment {
      * Creates a new RustEnvironment instance from a string or object.
      */
     static createFrom($$source: any = {}): RustEnvironment {
-        const $$createField4_0 = $$createType0;
-        const $$createField5_0 = $$createType0;
-        const $$createField6_0 = $$createType2;
+        const $$createField4_0 = $$createType1;
+        const $$createField5_0 = $$createType1;
+        const $$createField6_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("aliases" in $$parsedSource) {
             $$parsedSource["aliases"] = $$createField4_0($$parsedSource["aliases"]);
@@ -191,6 +331,7 @@ export class Toolchain {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Map($Create.Any, $Create.Any);
-const $$createType1 = TargetConfig.createFrom;
-const $$createType2 = $Create.Map($Create.Any, $$createType1);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = $Create.Map($Create.Any, $Create.Any);
+const $$createType2 = TargetConfig.createFrom;
+const $$createType3 = $Create.Map($Create.Any, $$createType2);

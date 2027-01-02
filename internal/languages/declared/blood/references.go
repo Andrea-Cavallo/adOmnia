@@ -86,13 +86,13 @@ func (r *bloodReferences) find(ctx context.Context, request lsp.ReferencesReques
 
 // callers runs `blood show --callers` on the definition.
 func (r *bloodReferences) callers(ctx context.Context, root string, target usageTarget) (callersReport, error) {
-	query := toolchainQuery{binary: r.binary, directory: r.unit, limit: cmp.Or(r.limit, referencesTimeout)}
-	output, stderr, err := query.output(ctx, "--json", "show", "--callers", "--kind", "all", target.selector(root))
+	query := process.Query{Binary: r.binary, Directory: r.unit, Timeout: cmp.Or(r.limit, referencesTimeout)}
+	output, stderr, err := query.Output(ctx, "--json", "show", "--callers", "--kind", "all", target.selector(root))
 	if ctx.Err() != nil {
 		return callersReport{}, ctx.Err()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return callersReport{}, fmt.Errorf("the Blood compiler did not answer in %s", query.limit)
+		return callersReport{}, fmt.Errorf("the Blood compiler did not answer in %s", query.Timeout)
 	}
 	return parseCallers(output, stderr, err)
 }

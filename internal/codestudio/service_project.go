@@ -247,6 +247,7 @@ func (s *Service) CloseSession(id string) error {
 	s.analysis.forget(id)
 	s.invalidateOsgiExplorer(sessionID)
 	s.invalidateFlow(sessionID)
+	s.forgetRustDocs(sessionID)
 	s.vcsRoots.forget(sessionID)
 	graphs := s.graphs()
 	graphs.mu.Lock()

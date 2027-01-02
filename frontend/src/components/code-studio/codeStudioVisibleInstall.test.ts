@@ -45,4 +45,16 @@ describe('runVisibleInstall', () => {
     expect(mocks.begin).not.toHaveBeenCalled()
     expect(mocks.toast).toHaveBeenCalledWith('another install is running', 'info')
   })
+
+  it('hands a refusal and a failed run to a dialog that shows them itself', async () => {
+    const onRefused = vi.fn()
+    const onFailed = vi.fn()
+    const target = { preview: async () => plan, confirmLabel: 'Install', done: 'Ready', onRefused, onFailed }
+    await runVisibleInstall('s1', { ...target, install: () => Promise.reject(new Error('not valid')) })
+    expect(onRefused).toHaveBeenCalledWith('not valid')
+    expect(mocks.toast).not.toHaveBeenCalled()
+    await runVisibleInstall('s1', { ...target, install: async () => ({ id: 'r1' }) })
+    finished('r1', 101)
+    expect(onFailed).toHaveBeenCalledWith('r1')
+  })
 })

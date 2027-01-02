@@ -5366,6 +5366,54 @@ export class RustCacheCleanReport {
 }
 
 /**
+ * RustCrate is a Cargo.toml of the workspace with the dependencies it declares.
+ */
+export class RustCrate {
+    /**
+     * Module is the folder of the crate, relative to the workspace ("" for its root).
+     */
+    "module": string;
+
+    /**
+     * Package is empty for the root of a Cargo workspace without a package.
+     */
+    "package": string;
+
+    /**
+     * Problem is Cargo's own error when it cannot read the crate.
+     */
+    "problem"?: string;
+    "dependencies": rust$0.PackageDependency[];
+
+    /** Creates a new RustCrate instance. */
+    constructor($$source: Partial<RustCrate> = {}) {
+        if (!("module" in $$source)) {
+            this["module"] = "";
+        }
+        if (!("package" in $$source)) {
+            this["package"] = "";
+        }
+        if (!("dependencies" in $$source)) {
+            this["dependencies"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RustCrate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RustCrate {
+        const $$createField3_0 = $$createType120;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("dependencies" in $$parsedSource) {
+            $$parsedSource["dependencies"] = $$createField3_0($$parsedSource["dependencies"]);
+        }
+        return new RustCrate($$parsedSource as Partial<RustCrate>);
+    }
+}
+
+/**
  * RustDebugRequest chiede il debug di un bin o di un example Cargo, con gli stessi target e opzioni
  * di build della Run. CodeLLDB deve essere installato (azione esplicita, mai in automatico).
  */
@@ -5470,7 +5518,7 @@ export class RustEnvironmentReport {
      * Creates a new RustEnvironmentReport instance from a string or object.
      */
     static createFrom($$source: any = {}): RustEnvironmentReport {
-        const $$createField0_0 = $$createType119;
+        const $$createField0_0 = $$createType121;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("environment" in $$parsedSource) {
             $$parsedSource["environment"] = $$createField0_0($$parsedSource["environment"]);
@@ -5520,12 +5568,52 @@ export class RustToolchainReport {
      * Creates a new RustToolchainReport instance from a string or object.
      */
     static createFrom($$source: any = {}): RustToolchainReport {
-        const $$createField0_0 = $$createType121;
+        const $$createField0_0 = $$createType123;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("installed" in $$parsedSource) {
             $$parsedSource["installed"] = $$createField0_0($$parsedSource["installed"]);
         }
         return new RustToolchainReport($$parsedSource as Partial<RustToolchainReport>);
+    }
+}
+
+/**
+ * RustUpdatePreview is what the user confirms before Cargo.lock changes.
+ */
+export class RustUpdatePreview {
+    "plan": ServerInstallPreview;
+
+    /**
+     * Changes is empty when every dependency is up to date.
+     */
+    "changes": rust$0.LockChange[];
+
+    /** Creates a new RustUpdatePreview instance. */
+    constructor($$source: Partial<RustUpdatePreview> = {}) {
+        if (!("plan" in $$source)) {
+            this["plan"] = (new ServerInstallPreview());
+        }
+        if (!("changes" in $$source)) {
+            this["changes"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RustUpdatePreview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RustUpdatePreview {
+        const $$createField0_0 = $$createType14;
+        const $$createField1_0 = $$createType125;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("plan" in $$parsedSource) {
+            $$parsedSource["plan"] = $$createField0_0($$parsedSource["plan"]);
+        }
+        if ("changes" in $$parsedSource) {
+            $$parsedSource["changes"] = $$createField1_0($$parsedSource["changes"]);
+        }
+        return new RustUpdatePreview($$parsedSource as Partial<RustUpdatePreview>);
     }
 }
 
@@ -5643,7 +5731,7 @@ export class SearchResult {
      * Creates a new SearchResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SearchResult {
-        const $$createField0_0 = $$createType123;
+        const $$createField0_0 = $$createType127;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("matches" in $$parsedSource) {
             $$parsedSource["matches"] = $$createField0_0($$parsedSource["matches"]);
@@ -5710,8 +5798,8 @@ export class SecurityExposure {
      * Creates a new SecurityExposure instance from a string or object.
      */
     static createFrom($$source: any = {}): SecurityExposure {
-        const $$createField2_0 = $$createType125;
-        const $$createField3_0 = $$createType125;
+        const $$createField2_0 = $$createType129;
+        const $$createField3_0 = $$createType129;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("public" in $$parsedSource) {
             $$parsedSource["public"] = $$createField2_0($$parsedSource["public"]);
@@ -5846,13 +5934,13 @@ export class SessionView {
      */
     static createFrom($$source: any = {}): SessionView {
         const $$createField0_0 = $$createType4;
-        const $$createField10_0 = $$createType127;
-        const $$createField11_0 = $$createType129;
-        const $$createField13_0 = $$createType132;
-        const $$createField14_0 = $$createType134;
+        const $$createField10_0 = $$createType131;
+        const $$createField11_0 = $$createType133;
+        const $$createField13_0 = $$createType136;
+        const $$createField14_0 = $$createType138;
         const $$createField16_0 = $$createType4;
-        const $$createField17_0 = $$createType136;
-        const $$createField18_0 = $$createType138;
+        const $$createField17_0 = $$createType140;
+        const $$createField18_0 = $$createType142;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("openPaths" in $$parsedSource) {
             $$parsedSource["openPaths"] = $$createField0_0($$parsedSource["openPaths"]);
@@ -5954,8 +6042,8 @@ export class ShutdownReport {
      * Creates a new ShutdownReport instance from a string or object.
      */
     static createFrom($$source: any = {}): ShutdownReport {
-        const $$createField3_0 = $$createType139;
-        const $$createField4_0 = $$createType141;
+        const $$createField3_0 = $$createType143;
+        const $$createField4_0 = $$createType145;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("shutdown" in $$parsedSource) {
             $$parsedSource["shutdown"] = $$createField3_0($$parsedSource["shutdown"]);
@@ -6099,7 +6187,7 @@ export class SonarScanResult {
      * Creates a new SonarScanResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SonarScanResult {
-        const $$createField2_0 = $$createType143;
+        const $$createField2_0 = $$createType147;
         const $$createField5_0 = $$createType80;
         const $$createField6_0 = $$createType80;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -6217,8 +6305,8 @@ export class StartupReport {
      * Creates a new StartupReport instance from a string or object.
      */
     static createFrom($$source: any = {}): StartupReport {
-        const $$createField4_0 = $$createType141;
-        const $$createField5_0 = $$createType145;
+        const $$createField4_0 = $$createType145;
+        const $$createField5_0 = $$createType149;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("events" in $$parsedSource) {
             $$parsedSource["events"] = $$createField4_0($$parsedSource["events"]);
@@ -6286,7 +6374,7 @@ export class StudioWorkspaces {
      * Creates a new StudioWorkspaces instance from a string or object.
      */
     static createFrom($$source: any = {}): StudioWorkspaces {
-        const $$createField0_0 = $$createType147;
+        const $$createField0_0 = $$createType151;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("workspaces" in $$parsedSource) {
             $$parsedSource["workspaces"] = $$createField0_0($$parsedSource["workspaces"]);
@@ -6398,10 +6486,10 @@ export class TestRunSnapshot {
      * Creates a new TestRunSnapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): TestRunSnapshot {
-        const $$createField2_0 = $$createType148;
-        const $$createField7_0 = $$createType149;
-        const $$createField8_0 = $$createType151;
-        const $$createField13_0 = $$createType153;
+        const $$createField2_0 = $$createType152;
+        const $$createField7_0 = $$createType153;
+        const $$createField8_0 = $$createType155;
+        const $$createField13_0 = $$createType157;
         const $$createField14_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("request" in $$parsedSource) {
@@ -6738,7 +6826,7 @@ export class VCSStatus {
     static createFrom($$source: any = {}): VCSStatus {
         const $$createField0_0 = $$createType4;
         const $$createField8_0 = $$createType4;
-        const $$createField9_0 = $$createType155;
+        const $$createField9_0 = $$createType159;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("repositories" in $$parsedSource) {
             $$parsedSource["repositories"] = $$createField0_0($$parsedSource["repositories"]);
@@ -6945,11 +7033,11 @@ export class WebProjectReport {
      * Creates a new WebProjectReport instance from a string or object.
      */
     static createFrom($$source: any = {}): WebProjectReport {
-        const $$createField0_0 = $$createType157;
-        const $$createField1_0 = $$createType158;
-        const $$createField2_0 = $$createType160;
-        const $$createField3_0 = $$createType162;
-        const $$createField4_0 = $$createType164;
+        const $$createField0_0 = $$createType161;
+        const $$createField1_0 = $$createType162;
+        const $$createField2_0 = $$createType164;
+        const $$createField3_0 = $$createType166;
+        const $$createField4_0 = $$createType168;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("targets" in $$parsedSource) {
             $$parsedSource["targets"] = $$createField0_0($$parsedSource["targets"]);
@@ -7171,49 +7259,53 @@ const $$createType115 = $Create.Array($$createType114);
 const $$createType116 = run$0.DockerOptions.createFrom;
 const $$createType117 = remote$0.Target.createFrom;
 const $$createType118 = $Create.Nullable($$createType117);
-const $$createType119 = rust$0.RustEnvironment.createFrom;
-const $$createType120 = rust$0.Toolchain.createFrom;
-const $$createType121 = $Create.Array($$createType120);
-const $$createType122 = SearchMatch.createFrom;
+const $$createType119 = rust$0.PackageDependency.createFrom;
+const $$createType120 = $Create.Array($$createType119);
+const $$createType121 = rust$0.RustEnvironment.createFrom;
+const $$createType122 = rust$0.Toolchain.createFrom;
 const $$createType123 = $Create.Array($$createType122);
-const $$createType124 = graph$0.Ref.createFrom;
+const $$createType124 = rust$0.LockChange.createFrom;
 const $$createType125 = $Create.Array($$createType124);
-const $$createType126 = Bookmark.createFrom;
+const $$createType126 = SearchMatch.createFrom;
 const $$createType127 = $Create.Array($$createType126);
-const $$createType128 = NavigationEntry.createFrom;
+const $$createType128 = graph$0.Ref.createFrom;
 const $$createType129 = $Create.Array($$createType128);
-const $$createType130 = dap$0.Breakpoint.createFrom;
+const $$createType130 = Bookmark.createFrom;
 const $$createType131 = $Create.Array($$createType130);
-const $$createType132 = $Create.Map($Create.Any, $$createType131);
-const $$createType133 = dap$0.FunctionBreakpoint.createFrom;
-const $$createType134 = $Create.Array($$createType133);
-const $$createType135 = CursorPosition.createFrom;
-const $$createType136 = $Create.Array($$createType135);
-const $$createType137 = SplitView.createFrom;
-const $$createType138 = $Create.Nullable($$createType137);
-const $$createType139 = startup$0.Shutdown.createFrom;
-const $$createType140 = startup$0.Event.createFrom;
-const $$createType141 = $Create.Array($$createType140);
-const $$createType142 = SonarIssue.createFrom;
-const $$createType143 = $Create.Array($$createType142);
-const $$createType144 = golang$0.InitStep.createFrom;
+const $$createType132 = NavigationEntry.createFrom;
+const $$createType133 = $Create.Array($$createType132);
+const $$createType134 = dap$0.Breakpoint.createFrom;
+const $$createType135 = $Create.Array($$createType134);
+const $$createType136 = $Create.Map($Create.Any, $$createType135);
+const $$createType137 = dap$0.FunctionBreakpoint.createFrom;
+const $$createType138 = $Create.Array($$createType137);
+const $$createType139 = CursorPosition.createFrom;
+const $$createType140 = $Create.Array($$createType139);
+const $$createType141 = SplitView.createFrom;
+const $$createType142 = $Create.Nullable($$createType141);
+const $$createType143 = startup$0.Shutdown.createFrom;
+const $$createType144 = startup$0.Event.createFrom;
 const $$createType145 = $Create.Array($$createType144);
-const $$createType146 = StudioWorkspace.createFrom;
+const $$createType146 = SonarIssue.createFrom;
 const $$createType147 = $Create.Array($$createType146);
-const $$createType148 = golang$0.TestOptions.createFrom;
-const $$createType149 = testing$0.TestSummary.createFrom;
-const $$createType150 = testing$0.TestResult.createFrom;
+const $$createType148 = golang$0.InitStep.createFrom;
+const $$createType149 = $Create.Array($$createType148);
+const $$createType150 = StudioWorkspace.createFrom;
 const $$createType151 = $Create.Array($$createType150);
-const $$createType152 = CoverageReport.createFrom;
-const $$createType153 = $Create.Nullable($$createType152);
-const $$createType154 = VCSFileChange.createFrom;
+const $$createType152 = golang$0.TestOptions.createFrom;
+const $$createType153 = testing$0.TestSummary.createFrom;
+const $$createType154 = testing$0.TestResult.createFrom;
 const $$createType155 = $Create.Array($$createType154);
-const $$createType156 = web$0.Info.createFrom;
-const $$createType157 = $Create.Array($$createType156);
-const $$createType158 = web$0.Runtime.createFrom;
-const $$createType159 = lsp$0.ServerInfo.createFrom;
-const $$createType160 = $Create.Array($$createType159);
-const $$createType161 = PreviewConfig.createFrom;
-const $$createType162 = $Create.Nullable($$createType161);
-const $$createType163 = preview$0.Preview.createFrom;
+const $$createType156 = CoverageReport.createFrom;
+const $$createType157 = $Create.Nullable($$createType156);
+const $$createType158 = VCSFileChange.createFrom;
+const $$createType159 = $Create.Array($$createType158);
+const $$createType160 = web$0.Info.createFrom;
+const $$createType161 = $Create.Array($$createType160);
+const $$createType162 = web$0.Runtime.createFrom;
+const $$createType163 = lsp$0.ServerInfo.createFrom;
 const $$createType164 = $Create.Array($$createType163);
+const $$createType165 = PreviewConfig.createFrom;
+const $$createType166 = $Create.Nullable($$createType165);
+const $$createType167 = preview$0.Preview.createFrom;
+const $$createType168 = $Create.Array($$createType167);
