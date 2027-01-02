@@ -3,8 +3,11 @@ package blood
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +28,7 @@ type Toolchain struct {
 }
 
 const (
-	toolchainListTimeout = 15 * time.Second
+	toolchainReadTimeout = 15 * time.Second
 	toolchainUseTimeout  = time.Minute
 	toolchainWaitDelay   = time.Second
 	toolchainErrorLimit  = 400
@@ -38,24 +41,11 @@ var toolchainLine = regexp.MustCompile(`^([* ]) (\d+\.\d+\.\d+)( \(default\))?$`
 // Toolchains lists the installed versions with `blood toolchain list`, which never downloads and never
 // switches version. root is the folder of the Blood project. The caller has checked project trust.
 func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
-	ctx, cancel := context.WithTimeout(ctx, toolchainListTimeout)
-	defer cancel()
-	command := procutil.CommandContext(ctx, binary, "toolchain", "list")
-	command.Dir, command.WaitDelay = root, toolchainWaitDelay
-	process.Configure(command, false)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
-	if ctx.Err() != nil {
-		return nil, fmt.Errorf("`blood toolchain list` did not finish: %w", ctx.Err())
-	}
+	output, err := toolchainQuery{binary: binary, directory: root}.run(ctx, "toolchain", "list")
 	if err != nil {
-		if message := process.CleanToolError(append(output, stderr.Bytes()...), toolchainErrorLimit); message != "" {
-			return nil, fmt.Errorf("could not list the Blood versions: %s", strings.TrimPrefix(message, "blood: "))
-		}
 		return nil, fmt.Errorf("could not list the Blood versions: %w", err)
 	}
-	toolchains, err := parseToolchains(string(output))
+	toolchains, err := parseToolchains(output)
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +54,69 @@ func Toolchains(ctx context.Context, binary, root string) ([]Toolchain, error) {
 		toolchains[i].Pinned = toolchains[i].Version == pin
 	}
 	return toolchains, nil
+}
+
+// RunningVersion is the version of the blood command itself, also when it is outside the toolchains folder
+// (the first install on Windows, a custom BLOOD_HOME). BLOOD_TOOLCHAIN=local makes Blood run in place before
+// it reads any manifest, and a version request never downloads (toolchain_maybe_dispatch in
+// compiler/drive_core/toolchain/dispatch.blood). These are the settings of the check in tools/install/install.sh.
+func RunningVersion(ctx context.Context, binary string) (string, error) {
+	query := toolchainQuery{
+		binary: binary, directory: os.TempDir(),
+		environment: append(os.Environ(), "BLOOD_TOOLCHAIN=local", "BLOOD_TOOLCHAIN_AUTO=0", "BLOOD_CALLS=off"),
+	}
+	output, err := query.run(ctx, "--version")
+	if err != nil {
+		return "", fmt.Errorf("could not read the version of Blood: %w", err)
+	}
+	return parseVersion(output)
+}
+
+// versionLine is the text of render_version in compiler/drive/cli.blood.
+var versionLine = regexp.MustCompile(`^blood (\d+\.\d+\.\d+)(?: \([^()\r\n]*\))?\r?\n?$`)
+
+func parseVersion(output string) (string, error) {
+	match := versionLine.FindStringSubmatch(output)
+	if match == nil {
+		return "", fmt.Errorf("unexpected output of `blood --version`: %q", process.CleanToolError([]byte(output), toolchainErrorLimit))
+	}
+	return match[1], nil
+}
+
+// WithRunning adds the running version in front of a list that lacks it. Empty means that it is unknown.
+func WithRunning(toolchains []Toolchain, running, pin string) []Toolchain {
+	if running == "" || slices.ContainsFunc(toolchains, func(item Toolchain) bool { return item.Version == running }) {
+		return toolchains
+	}
+	return append([]Toolchain{{Version: running, Active: true, Pinned: running == pin}}, toolchains...)
+}
+
+// toolchainQuery is how to start a blood command that only reads. A nil environment is the one of adOmnia.
+type toolchainQuery struct {
+	binary, directory string
+	environment       []string
+}
+
+// run returns the output of the command, or Blood's own error.
+func (q toolchainQuery) run(ctx context.Context, arguments ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, toolchainReadTimeout)
+	defer cancel()
+	command := procutil.CommandContext(ctx, q.binary, arguments...)
+	command.Dir, command.Env, command.WaitDelay = q.directory, q.environment, toolchainWaitDelay
+	process.Configure(command, false)
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	output, err := command.Output()
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("the command did not finish: %w", ctx.Err())
+	}
+	if err == nil {
+		return string(output), nil
+	}
+	if message := process.CleanToolError(append(output, stderr.Bytes()...), toolchainErrorLimit); message != "" {
+		return "", errors.New(strings.TrimPrefix(message, "blood: "))
+	}
+	return "", err
 }
 
 func parseToolchains(output string) ([]Toolchain, error) {
@@ -82,14 +135,19 @@ func parseToolchains(output string) ([]Toolchain, error) {
 	return toolchains, nil
 }
 
-// UsePlan writes version in the manifest ProjectPin names. It is an edit of the project: confirm it first.
-func UsePlan(binary, root, version string) (lsp.InstallPlan, error) {
+// UsePlan writes version in a manifest of the project, and returns that file: the user confirms it by name.
+func UsePlan(binary, root, version string) (plan lsp.InstallPlan, manifest string, err error) {
 	if err := checkVersion(version); err != nil {
-		return lsp.InstallPlan{}, err
+		return lsp.InstallPlan{}, "", err
+	}
+	manifest, _ = ProjectPin(root)
+	if manifest == "" {
+		return lsp.InstallPlan{}, "", fmt.Errorf("no %s or %s to write the version in", packageManifest, workspaceManifest)
 	}
 	return lsp.InstallPlan{
 		Task: useTask, Title: "Use Blood " + version + " in this project?", Label: "Choosing Blood " + version,
+		Note:    "This edits " + manifest + ". Everyone who builds this project then uses Blood " + version + ".",
 		Command: "blood toolchain use " + version, Executable: binary, Arguments: []string{"toolchain", "use", version},
 		Directory: root, Languages: []string{ID}, Timeout: toolchainUseTimeout,
-	}, nil
+	}, manifest, nil
 }

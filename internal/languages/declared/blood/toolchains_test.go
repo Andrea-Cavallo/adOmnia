@@ -73,11 +73,49 @@ func TestToolchainsCanBeCancelled(t *testing.T) {
 	}
 }
 
-func TestUsePlanRunsInTheUnit(t *testing.T) {
-	root := t.TempDir()
-	plan, err := UsePlan("/bin/blood", root, "0.0.30")
-	if err != nil || plan.Directory != root || plan.Executable != "/bin/blood" || plan.Command != "blood toolchain use 0.0.30" || strings.Join(plan.Arguments, " ") != "toolchain use 0.0.30" {
-		t.Fatalf("plan = %+v, %v", plan, err)
+func TestUsePlanNamesTheManifestItEdits(t *testing.T) {
+	root := canon(t, t.TempDir())
+	if _, _, err := UsePlan("/bin/blood", root, "0.0.30"); err == nil {
+		t.Fatal("without a manifest there is nothing to edit")
+	}
+	writeProjectFile(t, root, "package.blood", "Package { name: \"shop\" }")
+	want := filepath.Join(root, "package.blood")
+	plan, manifest, err := UsePlan("/bin/blood", root, "0.0.30")
+	if err != nil || manifest != want || !strings.Contains(plan.Note, want) {
+		t.Fatalf("plan = %+v, %q, %v", plan, manifest, err)
+	}
+	if plan.Directory != root || plan.Executable != "/bin/blood" || plan.Command != "blood toolchain use 0.0.30" || strings.Join(plan.Arguments, " ") != "toolchain use 0.0.30" {
+		t.Fatalf("plan = %+v", plan)
+	}
+}
+
+func TestRunningVersionIgnoresTheChoiceOfTheProject(t *testing.T) {
+	binary := scriptedBlood(t, `[ "$*" = "--version" ] && [ "$BLOOD_TOOLCHAIN" = local ] && [ "$BLOOD_TOOLCHAIN_AUTO" = 0 ] && echo 'blood 0.0.30 (#1234abcd, store vintage #00aa11bb)'`)
+	t.Setenv("BLOOD_TOOLCHAIN", "0.0.28")
+	t.Setenv("BLOOD_TOOLCHAIN_AUTO", "1")
+	if got, err := RunningVersion(t.Context(), binary); err != nil || got != "0.0.30" {
+		t.Fatalf("version = %q, %v", got, err)
+	}
+	for _, output := range []string{"", "blood", "0.0.30", "blood 0.0.30-dev", "blood v0.0.30 (x)", "blood 0.0.30 (x)\nblood 0.0.31 (x)"} {
+		if got, err := parseVersion(output); err == nil {
+			t.Errorf("%q = %q, want an error", output, got)
+		}
+	}
+	if got, err := parseVersion("blood 0.0.30 (store vintage #00aa11bb)\r\n"); err != nil || got != "0.0.30" {
+		t.Errorf("version = %q, %v", got, err)
+	}
+}
+
+func TestWithRunningAddsOnlyAVersionTheListLacks(t *testing.T) {
+	listed := []Toolchain{{Version: "0.0.30", Active: true, Default: true}}
+	if got := WithRunning(listed, "0.0.30", ""); !slices.Equal(got, listed) {
+		t.Errorf("a listed version twice: %+v", got)
+	}
+	if got := WithRunning(nil, "0.0.30", "0.0.30"); !slices.Equal(got, []Toolchain{{Version: "0.0.30", Active: true, Pinned: true}}) {
+		t.Errorf("empty list = %+v", got)
+	}
+	if got := WithRunning(listed, "", ""); !slices.Equal(got, listed) {
+		t.Errorf("unknown version = %+v", got)
 	}
 }
 

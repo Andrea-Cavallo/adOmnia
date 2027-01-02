@@ -26,6 +26,11 @@ func fakeBloodOnPath(t *testing.T, body string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+// fakeBloodVersions answers the two questions of the version dialog.
+func fakeBloodVersions(list, running string) string {
+	return "case \"$1\" in --version) echo 'blood " + running + " (store vintage #1)';; *) printf '" + list + "';; esac"
+}
+
 func openBloodProject(t *testing.T, trusted bool) (*Service, Session) {
 	t.Helper()
 	root := t.TempDir()
@@ -62,7 +67,10 @@ func TestBloodToolchainsNeedsTrustAndRunsNothingWithoutIt(t *testing.T) {
 	for name, run := range map[string]func() error{
 		"list":    func() error { _, err := service.BloodToolchains(t.Context(), id); return err },
 		"install": func() error { _, err := service.InstallBloodToolchain(id, "0.0.30", true); return err },
-		"use":     func() error { _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", true); return err },
+		"use": func() error {
+			_, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", "package.blood")
+			return err
+		},
 	} {
 		if err := run(); err == nil || !strings.Contains(err.Error(), "trust the project") {
 			t.Errorf("%s = %v", name, err)
@@ -81,13 +89,13 @@ func TestBloodToolchainChangesNeedConfirmation(t *testing.T) {
 	if _, err := service.InstallBloodToolchain(id, "0.0.30", false); err == nil || !strings.Contains(err.Error(), "confirmation") {
 		t.Errorf("install = %v", err)
 	}
-	if _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", false); err == nil || !strings.Contains(err.Error(), "confirmation") {
+	if _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", ""); err == nil || !strings.Contains(err.Error(), "confirmation") {
 		t.Errorf("use = %v", err)
 	}
-	if _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30; touch x", true); err == nil {
+	if _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30; touch x", "package.blood"); err == nil {
 		t.Error("an invalid version was accepted")
 	}
-	if _, err := service.UseBloodToolchain(id, "apps/other", "0.0.30", true); err == nil || !strings.Contains(err.Error(), "apps/other") {
+	if _, err := service.UseBloodToolchain(id, "apps/other", "0.0.30", "package.blood"); err == nil || !strings.Contains(err.Error(), "apps/other") {
 		t.Errorf("unknown module = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -96,13 +104,13 @@ func TestBloodToolchainChangesNeedConfirmation(t *testing.T) {
 }
 
 func TestBloodToolchainsReportsVersionsAndProjects(t *testing.T) {
-	fakeBloodOnPath(t, `printf '  0.0.29\n* 0.0.30 (default)\n'`)
+	fakeBloodOnPath(t, fakeBloodVersions("  0.0.29\\n* 0.0.30 (default)\\n", "0.0.30"))
 	service, session := openBloodProject(t, true)
 	report, err := service.BloodToolchains(t.Context(), string(session.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.Installed || len(report.Toolchains) != 2 || !report.Toolchains[0].Pinned || !report.Toolchains[1].Active {
+	if !report.Installed || report.Running != "0.0.30" || report.Error != "" || len(report.Toolchains) != 2 || !report.Toolchains[0].Pinned || !report.Toolchains[1].Active {
 		t.Fatalf("report = %+v", report)
 	}
 	want := BloodProjectToolchain{Module: "apps/shop", Manifest: filepath.Join(session.Project.RealPath, "apps", "shop", "package.blood"), Pinned: "0.0.29"}
@@ -114,7 +122,12 @@ func TestBloodToolchainsReportsVersionsAndProjects(t *testing.T) {
 func TestUseBloodToolchainRunsInTheChosenProject(t *testing.T) {
 	fakeBloodOnPath(t, `printf '%s' "$*" >used.txt`)
 	service, session := openBloodProject(t, true)
-	started, err := service.UseBloodToolchain(string(session.ID), "apps/shop", "0.0.30", true)
+	id := string(session.ID)
+	use, err := service.PreviewBloodToolchainUse(id, "apps/shop", "0.0.30")
+	if err != nil || use.Manifest != filepath.Join(session.Project.RealPath, "apps", "shop", "package.blood") {
+		t.Fatalf("preview = %+v, %v", use, err)
+	}
+	started, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", use.Manifest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,5 +187,89 @@ func TestMissingBloodIsInstallable(t *testing.T) {
 	preview, err := service.PreviewBloodToolchainInstall(id, "")
 	if err != nil || !strings.Contains(preview.Command, "install") {
 		t.Errorf("preview = %+v, %v", preview, err)
+	}
+}
+
+// Every first install on Windows is outside the folder `blood toolchain list` reads.
+func TestBloodOutsideTheToolchainsFolderIsListed(t *testing.T) {
+	fakeBloodOnPath(t, fakeBloodVersions("no toolchains installed\\n", "0.0.29"))
+	service, session := openBloodProject(t, true)
+	report, err := service.BloodToolchains(t.Context(), string(session.ID))
+	want := blood.Toolchain{Version: "0.0.29", Active: true, Pinned: true}
+	if err != nil || report.Running != "0.0.29" || len(report.Toolchains) != 1 || report.Toolchains[0] != want {
+		t.Fatalf("report = %+v, %v", report, err)
+	}
+}
+
+func TestBloodListErrorKeepsTheRestOfTheReport(t *testing.T) {
+	fakeBloodOnPath(t, `case "$1" in --version) echo 'blood 0.0.30 (x)';; *) echo 'blood: must be a directory'; exit 2;; esac`)
+	service, session := openBloodProject(t, true)
+	report, err := service.BloodToolchains(t.Context(), string(session.ID))
+	if err != nil || !report.Installed || !strings.Contains(report.Error, "must be a directory") || len(report.Toolchains) != 1 || len(report.Projects) != 1 {
+		t.Fatalf("report = %+v, %v", report, err)
+	}
+}
+
+func TestUseBloodToolchainRefusesAnotherManifestThanTheConfirmedOne(t *testing.T) {
+	fakeBloodOnPath(t, "touch ran.txt")
+	service, session := openBloodProject(t, true)
+	id, root := string(session.ID), session.Project.RealPath
+	use, err := service.PreviewBloodToolchainUse(id, "apps/shop", "0.0.30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFixtureFile(t, root, "workspace.blood", "Workspace { members: [\"apps/*\"] }\n")
+	if _, err := service.UseBloodToolchain(id, "apps/shop", "0.0.30", use.Manifest); err == nil || !strings.Contains(err.Error(), "workspace.blood") {
+		t.Fatalf("use = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "apps", "shop", "ran.txt")); err == nil {
+		t.Fatal("blood edited a file nobody confirmed")
+	}
+}
+
+func TestOneInstallAtATimePerToolFolder(t *testing.T) {
+	fakeBloodOnPath(t, "sleep 30")
+	service, session := openBloodProject(t, true)
+	folder := t.TempDir()
+	plan := ServerInstallPreview{Executable: "sleep", Arguments: []string{"30"}, Directory: folder, Folder: folder}
+	prepared := 0
+	plan.Prepare = func() error { prepared++; return nil }
+	first, err := service.runInstallPlan(session, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.runInstallPlan(session, plan); err == nil || !strings.Contains(err.Error(), "running") || prepared != 1 {
+		t.Fatalf("second install = %v, prepared %d times", err, prepared)
+	}
+	if err := service.processes.Stop(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitRun(t, service, first)
+	// A failed start must not keep the folder reserved.
+	broken := plan
+	broken.Executable = filepath.Join(folder, "missing")
+	if _, err := service.runInstallPlan(session, broken); err == nil {
+		t.Fatal("a missing program started")
+	}
+	again, err := service.runInstallPlan(session, plan)
+	if err != nil {
+		t.Fatalf("after the first ended: %v", err)
+	}
+	_ = service.processes.Stop(again.ID)
+}
+
+func TestInstallPlanEnvironmentWinsOverTheOneOfTheUser(t *testing.T) {
+	fakeBloodOnPath(t, `printf '%s' "$BLOOD_TOOLCHAIN_REPO" >repo.txt`)
+	t.Setenv("BLOOD_TOOLCHAIN_REPO", "someone/else")
+	t.Setenv("BLOOD_RELEASE_REPO", "someone/else")
+	service, session := openBloodProject(t, true)
+	service.toolsRoot = t.TempDir()
+	started, err := service.InstallBloodToolchain(string(session.ID), "0.0.29", true)
+	if err != nil {
+		t.Skip(err) // no Blood package for this host
+	}
+	waitRun(t, service, started)
+	if got, err := os.ReadFile(filepath.Join(service.toolsRoot, "repo.txt")); err != nil || string(got) != "anomalyco/blood" {
+		t.Fatalf("repository = %q, %v", got, err)
 	}
 }

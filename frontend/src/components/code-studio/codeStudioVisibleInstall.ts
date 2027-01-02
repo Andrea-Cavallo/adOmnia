@@ -23,19 +23,47 @@ export async function runVisibleInstall(sessionId: string, target: VisibleInstal
     const plan = await target.preview()
     const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}\n\n${plan.note}`, confirmLabel: target.confirmLabel })
     if (!approved) return
-    const execution = await target.install()
-    beginToolInstall(sessionId, plan.task, plan.label)
-    const stop = subscribeGoIDEEvents((event) => {
-      const finished = event.type === 'run.finished' ? (event.payload as { id?: string; exitCode?: number | null; status?: string }) : null
-      if (!finished || finished.id !== execution.id) return
-      stop()
-      const succeeded = finished.exitCode === 0 || finished.status === 'exited'
-      endToolInstall(sessionId, plan.task, succeeded)
-      if (!succeeded) return
-      studioToast(target.done, 'success')
-      target.onDone?.()
-    })
+    const ends = watchRunEnds()
+    try {
+      const execution = await target.install()
+      beginToolInstall(sessionId, plan.task, plan.label)
+      ends.when(execution.id, (succeeded) => {
+        endToolInstall(sessionId, plan.task, succeeded)
+        if (!succeeded) return
+        studioToast(target.done, 'success')
+        target.onDone?.()
+      })
+    } catch (reason) {
+      ends.stop()
+      throw reason
+    }
   } catch (reason) {
     studioToast(reason instanceof Error ? reason.message : String(reason), 'info')
+  }
+}
+
+/** Listens before the command starts: a quick one can end before its run id is known here. */
+function watchRunEnds() {
+  const ended = new Map<string, boolean>()
+  let wanted: { id: string; done: (succeeded: boolean) => void } | null = null
+  const settle = () => {
+    const succeeded = wanted ? ended.get(wanted.id) : undefined
+    if (!wanted || succeeded === undefined) return
+    stop()
+    wanted.done(succeeded)
+  }
+  const stop = subscribeGoIDEEvents((event) => {
+    if (event.type !== 'run.finished') return
+    const finished = event.payload as { id?: string; exitCode?: number | null; status?: string }
+    if (!finished.id) return
+    ended.set(finished.id, finished.exitCode === 0 || finished.status === 'exited')
+    settle()
+  })
+  return {
+    stop,
+    when: (id: string, done: (succeeded: boolean) => void) => {
+      wanted = { id, done }
+      settle()
+    },
   }
 }

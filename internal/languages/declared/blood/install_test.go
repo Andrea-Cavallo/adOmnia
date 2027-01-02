@@ -31,10 +31,10 @@ func TestInstallPlanPerHost(t *testing.T) {
 		executable    string
 		command, note []string
 	}{
-		{host{"linux", "amd64"}, "", "sh", append(posix, `sh "$d/extract/install.sh" '--version' 'latest'`), []string{"latest Blood", filepath.Join("/home/ada", ".blood")}},
-		{host{"linux", "arm64"}, "0.0.29", "sh", append(posix, `sh "$d/extract/install.sh" '--version' '0.0.29'`), []string{"Blood 0.0.29"}},
+		{host{"linux", "amd64"}, "", "sh", append(posix, `sh "$d/extract/install.sh" '--repo' 'anomalyco/blood' '--version' 'latest'`), []string{"latest Blood", filepath.Join("/home/ada", ".blood")}},
+		{host{"linux", "arm64"}, "0.0.29", "sh", append(posix, `sh "$d/extract/install.sh" '--repo' 'anomalyco/blood' '--version' '0.0.29'`), []string{"Blood 0.0.29"}},
 		{host{"darwin", "arm64"}, "", "sh", append(posix, "shasum -a 256"), []string{"network"}},
-		{host{"windows", "amd64"}, "0.0.30", "powershell.exe", append(windows, "-File $s '-Version' '0.0.30'"), []string{localAppData + `\Programs\Blood`, "user PATH"}},
+		{host{"windows", "amd64"}, "0.0.30", "powershell.exe", append(windows, "-File $s '-Repo' 'anomalyco/blood' '-Version' '0.0.30'"), []string{localAppData + `\Programs\Blood`, "user PATH"}},
 	} {
 		plan, err := test.host.installPlan(t.TempDir(), test.version)
 		if err != nil {
@@ -94,7 +94,7 @@ func TestVersionNeverReachesACommandLineUnchecked(t *testing.T) {
 				t.Errorf("%v toolchain install accepted %q", target, version)
 			}
 		}
-		if _, err := UsePlan("blood", t.TempDir(), version); err == nil {
+		if _, _, err := UsePlan("blood", t.TempDir(), version); err == nil {
 			t.Errorf("use accepted %q", version)
 		}
 	}
@@ -137,7 +137,7 @@ func TestInstallerRunsOnlyWhenItsChecksumMatches(t *testing.T) {
 func TestToolchainPlan(t *testing.T) {
 	t.Setenv("HOME", "/home/ada")
 	plan, err := host{"linux", "amd64"}.toolchainPlan("/opt/blood/bin/blood", t.TempDir(), "0.0.29")
-	if err != nil || plan.Executable != "/opt/blood/bin/blood" || plan.Command != "blood toolchain install 0.0.29" || strings.Join(plan.Arguments, " ") != "toolchain install 0.0.29" {
+	if err != nil || plan.Executable != "/opt/blood/bin/blood" || plan.Command != "BLOOD_TOOLCHAIN_REPO=anomalyco/blood blood toolchain install 0.0.29" || plan.Environment["BLOOD_TOOLCHAIN_REPO"] != "anomalyco/blood" || strings.Join(plan.Arguments, " ") != "toolchain install 0.0.29" {
 		t.Fatalf("plan = %+v, %v", plan, err)
 	}
 
@@ -181,5 +181,21 @@ func TestBloodServerIsInstallable(t *testing.T) {
 	}
 	if _, err := provider.InstallPlan(""); err == nil {
 		t.Fatal("without a tools folder there is nowhere to download")
+	}
+}
+
+// The downloaded installer and `blood toolchain install` share Blood's folders: one install at a time.
+func TestEveryInstallUsesTheSameFolder(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", localAppData)
+	tools := t.TempDir()
+	for _, target := range []host{{"linux", "amd64"}, {"windows", "amd64"}} {
+		first, err := target.installPlan(tools, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := target.toolchainPlan("blood", tools, "0.0.29")
+		if err != nil || first.Folder == "" || first.Folder != second.Folder {
+			t.Errorf("%v folders = %q, %q, %v", target, first.Folder, second.Folder, err)
+		}
 	}
 }

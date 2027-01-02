@@ -25,6 +25,8 @@ type Service struct {
 	serviceTaps sync.Map
 	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).
 	unitRedetect sync.Map
+	// installing holds the tool folders an install is writing (InstallPlan.Folder → struct{}).
+	installing sync.Map
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.
 	agentWorktrees atomic.Value

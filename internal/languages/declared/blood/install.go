@@ -24,11 +24,14 @@ const (
 )
 
 const (
-	installTask    = "install-blood"
-	toolchainTask  = "install-blood-toolchain"
-	useTask        = "use-blood-toolchain"
-	latestVersion  = "latest"
-	installTimeout = 30 * time.Minute
+	installTask   = "install-blood"
+	toolchainTask = "install-blood-toolchain"
+	useTask       = "use-blood-toolchain"
+	latestVersion = "latest"
+	// Passed to every install: BLOOD_TOOLCHAIN_REPO and BLOOD_RELEASE_REPO could name another repository.
+	releaseRepo         = "anomalyco/blood"
+	releaseRepoVariable = "BLOOD_TOOLCHAIN_REPO"
+	installTimeout      = 30 * time.Minute
 )
 
 var versionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
@@ -78,10 +81,10 @@ func (h host) installPlan(toolsRoot, version string) (lsp.InstallPlan, error) {
 	if err != nil {
 		return lsp.InstallPlan{}, err
 	}
-	arguments := []string{"--version", version}
+	arguments := []string{"--repo", releaseRepo, "--version", version}
 	note := fmt.Sprintf("Installs %s for your user in %s.", name, folder)
 	if h.os == "windows" {
-		arguments = []string{"-Version", version}
+		arguments = []string{"-Repo", releaseRepo, "-Version", version}
 		note += " The installer also adds Blood to your user PATH."
 	}
 	plan, err := h.scriptPlan(toolsRoot, arguments)
@@ -107,7 +110,10 @@ func (h host) toolchainPlan(binary, toolsRoot, version string) (lsp.InstallPlan,
 		return lsp.InstallPlan{}, err
 	}
 	plan := lsp.InstallPlan{
-		Command: "blood toolchain install " + version, Executable: binary, Arguments: []string{"toolchain", "install", version},
+		// It reads this variable before BLOOD_RELEASE_REPO (toolchain_release_repo in
+		// compiler/drive_core/toolchain/manage.blood) and has no option for the repository.
+		Command: releaseRepoVariable + "=" + releaseRepo + " blood toolchain install " + version, Environment: map[string]string{releaseRepoVariable: releaseRepo},
+		Folder: installerDirectory(toolsRoot), Executable: binary, Arguments: []string{"toolchain", "install", version},
 		Directory: toolsRoot, Prepare: func() error { return os.MkdirAll(toolsRoot, 0o755) },
 		Languages: []string{ID}, Timeout: installTimeout,
 		Note: "Blood downloads it from GitHub and checks it. Needs network access now. The output appears in the Run console.",
@@ -120,7 +126,7 @@ func (h host) toolchainPlan(binary, toolsRoot, version string) (lsp.InstallPlan,
 			return lsp.InstallPlan{}, err
 		}
 		slot := base + `\Blood\toolchains\v` + version
-		if plan, err = h.scriptPlan(toolsRoot, []string{"-Version", version, "-InstallRoot", slot, "-NoPathUpdate"}); err != nil {
+		if plan, err = h.scriptPlan(toolsRoot, []string{"-Repo", releaseRepo, "-Version", version, "-InstallRoot", slot, "-NoPathUpdate"}); err != nil {
 			return lsp.InstallPlan{}, err
 		}
 	}
@@ -135,14 +141,19 @@ func (h host) scriptPlan(toolsRoot string, arguments []string) (lsp.InstallPlan,
 	if toolsRoot == "" {
 		return lsp.InstallPlan{}, fmt.Errorf("adOmnia tools folder not configured")
 	}
-	directory := filepath.Join(toolsRoot, "blood-installer-"+installerRelease)
+	directory := installerDirectory(toolsRoot)
 	executable, commandArguments := h.installer(directory, arguments).CommandFor(h.os)
 	return lsp.InstallPlan{
 		Command: executable + " " + strings.Join(commandArguments, " "), Executable: executable, Arguments: commandArguments,
-		Directory: toolsRoot, Prepare: func() error { return os.MkdirAll(directory, 0o755) },
+		Directory: toolsRoot, Folder: directory, Prepare: func() error { return os.MkdirAll(directory, 0o755) },
 		Languages: []string{ID}, Timeout: installTimeout,
 		Note: "adOmnia downloads the official installer and checks its SHA-256 before running it; the installer downloads Blood from GitHub and checks it too. Needs network access now. The output appears in the Run console.",
 	}, nil
+}
+
+// installerDirectory holds the downloaded installer. It also stands for every folder an install of Blood writes.
+func installerDirectory(toolsRoot string) string {
+	return filepath.Join(toolsRoot, "blood-installer-"+installerRelease)
 }
 
 func (h host) installer(directory string, arguments []string) toolmanifest.Download {

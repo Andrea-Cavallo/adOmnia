@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/systemtool"
@@ -11,9 +12,14 @@ import (
 // BloodToolchainReport is what the user needs to choose a Blood version.
 type BloodToolchainReport struct {
 	// Installed is false when this machine has no blood command.
-	Installed  bool                    `json:"installed"`
+	Installed bool `json:"installed"`
+	// Running is the version of that command, "" when it could not be read.
+	Running string `json:"running"`
+	// Toolchains has the versions Blood lists and the running one, which can be outside Blood's folder.
 	Toolchains []blood.Toolchain       `json:"toolchains"`
 	Projects   []BloodProjectToolchain `json:"projects"`
+	// Error says why Toolchains or Running is incomplete; the rest of the report stays valid.
+	Error string `json:"error,omitempty"`
 }
 
 // BloodProjectToolchain is the version choice of one Blood project of the workspace.
@@ -46,9 +52,15 @@ func (s *Service) BloodToolchains(ctx context.Context, sessionID string) (BloodT
 	if len(units) > 0 {
 		root = units[0].Root
 	}
-	report.Installed = true
-	report.Toolchains, err = blood.Toolchains(ctx, binary, root)
-	return report, err
+	listed, listError := blood.Toolchains(ctx, binary, root)
+	running, versionError := blood.RunningVersion(ctx, binary)
+	_, pin := blood.ProjectPin(root)
+	report.Installed, report.Running = true, running
+	report.Toolchains = append(report.Toolchains, blood.WithRunning(listed, running, pin)...)
+	if err := errors.Join(listError, versionError); err != nil {
+		report.Error = err.Error()
+	}
+	return report, nil
 }
 
 // PreviewBloodToolchainInstall says what installing version would run, without running it. An empty version
@@ -76,31 +88,55 @@ func (s *Service) InstallBloodToolchain(sessionID, version string, confirmed boo
 	return s.runInstallPlan(session, plan)
 }
 
-// UseBloodToolchain writes version in the manifest of the Blood project in module, after an explicit
-// confirmation that names the file.
-func (s *Service) UseBloodToolchain(sessionID, module, version string, confirmed bool) (Execution, error) {
-	if !confirmed {
+// BloodToolchainUse is what the user confirms before a project changes its Blood version.
+type BloodToolchainUse struct {
+	Plan ServerInstallPreview `json:"plan"`
+	// Manifest is the file the command edits: UseBloodToolchain wants it back.
+	Manifest string `json:"manifest"`
+}
+
+// PreviewBloodToolchainUse says what choosing version for the project in module would run and edit.
+func (s *Service) PreviewBloodToolchainUse(sessionID, module, version string) (BloodToolchainUse, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return BloodToolchainUse{}, err
+	}
+	return bloodToolchainUse(session, module, version)
+}
+
+// UseBloodToolchain writes version in the manifest of the project in module. confirmedManifest is the file the
+// user confirmed; empty means no confirmation. It refuses when the command would now edit another file.
+func (s *Service) UseBloodToolchain(sessionID, module, version, confirmedManifest string) (Execution, error) {
+	if confirmedManifest == "" {
 		return Execution{}, fmt.Errorf("explicit confirmation required before editing the project")
 	}
 	session, err := s.trustedSession(sessionID, "choosing its Blood version")
 	if err != nil {
 		return Execution{}, err
 	}
+	use, err := bloodToolchainUse(session, module, version)
+	if err != nil {
+		return Execution{}, err
+	}
+	if use.Manifest != confirmedManifest {
+		return Execution{}, fmt.Errorf("the project changed: Blood would now edit %s, not the confirmed %s. Choose the version again", use.Manifest, confirmedManifest)
+	}
+	return s.runInstallPlan(session, use.Plan)
+}
+
+func bloodToolchainUse(session Session, module, version string) (BloodToolchainUse, error) {
 	for _, unit := range languageUnits(session.Project, blood.ID) {
 		if projectRelativePath(session.Project, unit.Root) != module {
 			continue
 		}
 		binary, err := systemtool.LookPath(blood.ID)
 		if err != nil {
-			return Execution{}, fmt.Errorf("blood is not on PATH: install it to choose a version")
+			return BloodToolchainUse{}, fmt.Errorf("blood is not on PATH: install it to choose a version")
 		}
-		plan, err := blood.UsePlan(binary, unit.Root, version)
-		if err != nil {
-			return Execution{}, err
-		}
-		return s.runInstallPlan(session, plan)
+		plan, manifest, err := blood.UsePlan(binary, unit.Root, version)
+		return BloodToolchainUse{Plan: plan, Manifest: manifest}, err
 	}
-	return Execution{}, fmt.Errorf("no Blood project in %q", module)
+	return BloodToolchainUse{}, fmt.Errorf("no Blood project in %q", module)
 }
 
 func (s *Service) trustedSession(sessionID, action string) (Session, error) {

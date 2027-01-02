@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Cog, Loader2 } from 'lucide-react'
 import { BLOOD_LANGUAGE_ID } from '@/components/ide/languages/blood'
-import { getBloodToolchains, installBloodToolchain, pinBloodToolchain, previewBloodToolchainInstall, type BloodToolchainReport } from '@/lib/code-studio-api'
+import { getBloodToolchains, installBloodToolchain, pinBloodToolchain, previewBloodToolchainInstall, previewBloodToolchainUse, type BloodToolchainReport } from '@/lib/code-studio-api'
+import { runningGoIDETasks, useCodeStudioTasksStore } from '@/stores/codeStudioTasks'
 import { serverEntry, useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 import { CodeStudioButton, CodeStudioModal } from './CodeStudioModal'
 import { runVisibleInstall, type VisibleInstall } from './codeStudioVisibleInstall'
 
 type BloodProject = BloodToolchainReport['projects'][number]
+
+/** Tasks of `internal/languages/declared/blood`: one of them runs at a time. */
+const BLOOD_TASKS: ReadonlySet<string> = new Set(['install-blood', 'install-blood-toolchain', 'use-blood-toolchain'])
 
 const VERSION = /^\d+\.\d+\.\d+$/
 
@@ -17,6 +21,12 @@ export function openBloodToolchainDialog(sessionId: string): void {
   openRequest?.(sessionId)
 }
 
+type TasksState = Parameters<typeof runningGoIDETasks>[0]
+
+function runningBloodTask(state: TasksState, sessionId: string | null) {
+  return sessionId ? runningGoIDETasks(state, sessionId).find((task) => BLOOD_TASKS.has(task.id)) : undefined
+}
+
 /** A running server keeps the version it started with. */
 function restartServer(sessionId: string): void {
   const store = useIdeLanguageServersStore.getState()
@@ -24,7 +34,8 @@ function restartServer(sessionId: string): void {
   if (state !== 'stopped' && state !== 'missing') void store.restart(sessionId, BLOOD_LANGUAGE_ID)
 }
 
-function installTarget(sessionId: string, version: string): VisibleInstall {
+/** `usedByProject`: a project of the session asks for this version, so its server must change to it. */
+function installTarget(sessionId: string, version: string, usedByProject: boolean): VisibleInstall {
   return {
     preview: () => previewBloodToolchainInstall(sessionId, version),
     install: () => installBloodToolchain(sessionId, version, true),
@@ -32,20 +43,21 @@ function installTarget(sessionId: string, version: string): VisibleInstall {
     done: version ? `Blood ${version} is installed.` : 'Blood is installed.',
     onDone: () => {
       // First the running server, then the missing one: toolInstalled starts it, and it must not start twice.
-      restartServer(sessionId)
+      if (usedByProject) restartServer(sessionId)
       useIdeLanguageServersStore.getState().toolInstalled(sessionId, [BLOOD_LANGUAGE_ID])
     },
   }
 }
 
 function pinTarget(sessionId: string, project: BloodProject, version: string): VisibleInstall {
+  let confirmedManifest = ''
   return {
-    preview: () => Promise.resolve({
-      title: `Use Blood ${version} in this project?`, command: `blood toolchain use ${version}`,
-      note: `This edits ${project.manifest}. Everyone who builds this project then uses Blood ${version}.`,
-      task: 'use-blood-toolchain', label: `Choosing Blood ${version}`,
-    }),
-    install: () => pinBloodToolchain(sessionId, project.module, version, true),
+    preview: async () => {
+      const { plan, manifest } = await previewBloodToolchainUse(sessionId, project.module, version)
+      confirmedManifest = manifest
+      return plan
+    },
+    install: () => pinBloodToolchain(sessionId, project.module, version, confirmedManifest),
     confirmLabel: 'Use this version',
     done: `This project now uses Blood ${version}.`,
     onDone: () => restartServer(sessionId),
@@ -63,7 +75,6 @@ export function CodeStudioBloodToolchain() {
 
   const load = useCallback(async (id: string) => {
     const current = ++request.current
-    setReport(null)
     setError('')
     try {
       const loaded = await getBloodToolchains(id)
@@ -76,6 +87,7 @@ export function CodeStudioBloodToolchain() {
   useEffect(() => {
     openRequest = (id) => {
       setSessionId(id)
+      setReport(null)
       setProjectIndex(0)
       setVersion('')
       void load(id)
@@ -83,26 +95,29 @@ export function CodeStudioBloodToolchain() {
     return () => { openRequest = null }
   }, [load])
 
+  // Also an install started from the editor notice or from a failed run.
+  const busy = useCodeStudioTasksStore((state) => runningBloodTask(state, sessionId))
+  useEffect(() => {
+    if (!sessionId) return
+    return useCodeStudioTasksStore.subscribe((state, previous) => {
+      if (runningBloodTask(previous, sessionId) && !runningBloodTask(state, sessionId)) void load(sessionId)
+    })
+  }, [sessionId, load])
+
   const close = () => {
     request.current++
     setSessionId(null)
   }
 
   const run = (target: VisibleInstall) => {
-    if (!sessionId) return
-    const opened = request.current
-    void runVisibleInstall(sessionId, {
-      ...target,
-      onDone: () => {
-        target.onDone?.()
-        if (opened === request.current) void load(sessionId)
-      },
-    })
+    if (sessionId) void runVisibleInstall(sessionId, target)
   }
+  const install = (id: string, wanted: string) => run(installTarget(id, wanted, !!report?.projects.some((item) => item.pinned !== '' && item.pinned === wanted)))
 
   const project: BloodProject | undefined = report?.projects[projectIndex]
   const pinned = project?.pinned ?? ''
-  const pinnedMissing = !!report?.installed && pinned !== '' && !report.toolchains.some((item) => item.version === pinned)
+  const pinnedMissing = !!report?.installed && !report.error && pinned !== '' && !report.toolchains.some((item) => item.version === pinned)
+  const problem = error || report?.error
   const requested = version.trim()
   const unpinned = project ? 'The project does not choose a version' : undefined
   const subtitle = pinned ? `The project uses Blood ${pinned}` : unpinned
@@ -127,22 +142,20 @@ export function CodeStudioBloodToolchain() {
           </select>
         </label>
       )}
+      {busy && <p role="status" className="flex items-center gap-2 border-b border-border-1 px-3 py-2 text-[11px] text-text-3"><Loader2 size={12} className="animate-spin" /> {busy.label}… The output is in the Run console.</p>}
       <div className="gs-list max-h-[60vh] overflow-auto">
         {!report && !error && <p className="flex items-center gap-2 px-3 py-3 text-[11px] text-text-3"><Loader2 size={12} className="animate-spin" /> Looking for Blood versions…</p>}
-        {error && sessionId && (
+        {problem && sessionId && (
           <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-danger">
-            <span className="flex-1">{error}</span>
+            <span className="flex-1">{problem}</span>
             <CodeStudioButton small onClick={() => void load(sessionId)}>Try again</CodeStudioButton>
           </div>
         )}
         {report && !report.installed && sessionId && (
           <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-text-3">
             <span className="flex-1">Blood is not installed on this machine.</span>
-            <CodeStudioButton small onClick={() => run(installTarget(sessionId, ''))}>Install Blood…</CodeStudioButton>
+            <CodeStudioButton small disabled={!!busy} onClick={() => install(sessionId, '')}>Install Blood…</CodeStudioButton>
           </div>
-        )}
-        {report?.installed && report.toolchains.length === 0 && (
-          <p className="px-3 py-3 text-[11px] text-text-3">No version installed side by side. Blood itself works: this list has only the versions in its toolchains folder.</p>
         )}
         {report?.toolchains.map((item) => (
           <div key={item.version} data-testid="blood-version" className="gs-list-row">
@@ -153,21 +166,21 @@ export function CodeStudioBloodToolchain() {
               {item.default && <span className="gs-badge">default</span>}
             </span>
             {sessionId && project?.manifest && item.version !== pinned && (
-              <CodeStudioButton small variant="ghost" aria-label={`Use Blood ${item.version} in this project`} onClick={() => run(pinTarget(sessionId, project, item.version))}>Use in this project…</CodeStudioButton>
+              <CodeStudioButton small variant="ghost" disabled={!!busy} aria-label={`Use Blood ${item.version} in this project`} onClick={() => run(pinTarget(sessionId, project, item.version))}>Use in this project…</CodeStudioButton>
             )}
           </div>
         ))}
         {pinnedMissing && sessionId && (
           <div className="flex items-center gap-2 px-3 py-3 text-[11px] text-warning">
             <span className="flex-1">The project asks for Blood {pinned}, which is not in the list.</span>
-            <CodeStudioButton small onClick={() => run(installTarget(sessionId, pinned))}>Install {pinned}…</CodeStudioButton>
+            <CodeStudioButton small disabled={!!busy} onClick={() => install(sessionId, pinned)}>Install {pinned}…</CodeStudioButton>
           </div>
         )}
       </div>
       {report?.installed && sessionId && (
         <div className="flex items-center gap-2 border-t border-border-1 px-3 py-2">
           <input aria-label="Blood version" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.0.30" className="gs-input w-28 font-mono text-[11px]" />
-          <CodeStudioButton small variant="ghost" disabled={!VERSION.test(requested)} onClick={() => run(installTarget(sessionId, requested))}>Install version…</CodeStudioButton>
+          <CodeStudioButton small variant="ghost" disabled={!!busy || !VERSION.test(requested)} onClick={() => install(sessionId, requested)}>Install version…</CodeStudioButton>
         </div>
       )}
       <p className="border-t border-border-1 px-3 py-2 text-[10.5px] text-text-4">

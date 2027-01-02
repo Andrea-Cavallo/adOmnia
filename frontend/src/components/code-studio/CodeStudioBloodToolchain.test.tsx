@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VisibleInstall } from './codeStudioVisibleInstall'
 
 const api = vi.hoisted(() => ({
-  getBloodToolchains: vi.fn(), previewBloodToolchainInstall: vi.fn(), installBloodToolchain: vi.fn(), pinBloodToolchain: vi.fn(),
+  getBloodToolchains: vi.fn(), previewBloodToolchainInstall: vi.fn(), installBloodToolchain: vi.fn(), pinBloodToolchain: vi.fn(), previewBloodToolchainUse: vi.fn(),
   runVisibleInstall: vi.fn(), restart: vi.fn(), toolInstalled: vi.fn(),
   servers: {} as Record<string, Record<string, { state: string }>>,
 }))
@@ -16,11 +16,12 @@ vi.mock('@/stores/ideLanguageServers', () => ({
   serverEntry: (state: { servers: typeof api.servers }, session: string, language: string) => state.servers[session]?.[language] ?? { state: 'stopped' },
 }))
 
+const { useCodeStudioTasksStore } = await import('@/stores/codeStudioTasks')
 const { CodeStudioBloodToolchain, openBloodToolchainDialog } = await import('./CodeStudioBloodToolchain')
 
 const shop = { module: 'apps/shop', manifest: '/work/apps/shop/package.blood', pinned: '0.0.29' }
 const report = {
-  installed: true,
+  installed: true, running: '0.0.30',
   toolchains: [
     { version: '0.0.29', active: false, default: false, pinned: true },
     { version: '0.0.30', active: true, default: true, pinned: false },
@@ -46,6 +47,7 @@ describe('CodeStudioBloodToolchain', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.clearAllMocks()
     api.servers = {}
+    useCodeStudioTasksStore.setState({ tasks: {} })
     api.getBloodToolchains.mockResolvedValue(report)
     root = createRoot(document.createElement('div'))
     act(() => root.render(<CodeStudioBloodToolchain />))
@@ -75,10 +77,51 @@ describe('CodeStudioBloodToolchain', () => {
     expect(text()).toContain('0.0.30')
   })
 
-  it('explains an empty list instead of hiding it', async () => {
-    api.getBloodToolchains.mockResolvedValue({ ...report, toolchains: [] })
+  it('accepts a project pin equal to the version on PATH that Blood does not list', async () => {
+    const only = { version: '0.0.30', active: true, default: false, pinned: true }
+    api.getBloodToolchains.mockResolvedValue({ ...report, toolchains: [only], projects: [{ ...shop, pinned: '0.0.30' }] })
     await open()
-    expect(text()).toContain('No version installed')
+    expect(document.querySelectorAll('[data-testid="blood-version"]')).toHaveLength(1)
+    expect(text()).toContain('on PATH')
+    expect(text()).not.toContain('not in the list')
+  })
+
+  it('keeps the versions, the project and the install field when Blood cannot list', async () => {
+    api.getBloodToolchains.mockResolvedValue({ ...report, toolchains: [report.toolchains[1]], error: 'must be a directory' })
+    await open()
+    expect(text()).toContain('must be a directory')
+    expect(text()).toContain('0.0.30')
+    expect(text()).toContain(shop.manifest)
+    expect(document.querySelector('input[aria-label="Blood version"]')).not.toBeNull()
+    // The list is incomplete: nobody knows whether the pinned version is there.
+    expect(text()).not.toContain('not in the list')
+  })
+
+  it('shows a running install, disables the actions and refreshes at the end', async () => {
+    await open()
+    await type('0.0.31')
+    act(() => useCodeStudioTasksStore.getState().begin('s1', { id: 'install-blood-toolchain', label: 'Installing Blood 0.0.31' }))
+    expect(text()).toContain('Installing Blood 0.0.31')
+    expect(button('Install version…')!.disabled).toBe(true)
+    expect(button('Use Blood 0.0.30 in this project')!.disabled).toBe(true)
+    expect(document.querySelectorAll('[data-testid="blood-version"]')).toHaveLength(2)
+    await act(async () => useCodeStudioTasksStore.getState().finish('s1', 'install-blood-toolchain', 'failed'))
+    expect(api.getBloodToolchains).toHaveBeenCalledTimes(2)
+    expect(button('Install version…')!.disabled).toBe(false)
+  })
+
+  it('restarts the server after an install only when the project uses that version', async () => {
+    api.servers = { s1: { blood: { state: 'ready' } } }
+    await open()
+    await type('0.0.31')
+    await click('Install version…')
+    await act(async () => lastInstall().onDone?.())
+    expect(api.restart).not.toHaveBeenCalled()
+    api.servers = { s1: { blood: { state: 'ready' } } }
+    await type('0.0.29')
+    await click('Install version…')
+    await act(async () => lastInstall().onDone?.())
+    expect(api.restart).toHaveBeenCalledWith('s1', 'blood')
   })
 
   it('names the version the project asks for when it is not in the list', async () => {
@@ -102,7 +145,6 @@ describe('CodeStudioBloodToolchain', () => {
     await act(async () => install.onDone?.())
     expect(api.toolInstalled).toHaveBeenCalledWith('s1', ['blood'])
     expect(api.restart).not.toHaveBeenCalled()
-    expect(api.getBloodToolchains).toHaveBeenCalledTimes(2)
   })
 
   it('installs only a complete version, after the visible confirmation', async () => {
@@ -119,14 +161,15 @@ describe('CodeStudioBloodToolchain', () => {
   it('confirms the choice with the file Blood edits, then restarts the running server', async () => {
     api.servers = { s1: { blood: { state: 'ready' } } }
     await open()
+    const plan = { title: 'Use it?', command: 'blood toolchain use 0.0.30', note: 'This edits it', task: 'use-blood-toolchain', label: 'Choosing' }
+    api.previewBloodToolchainUse.mockResolvedValue({ plan, manifest: '/work/workspace.blood' })
     await click('Use Blood 0.0.30 in this project')
     const use = lastInstall()
-    const plan = await use.preview()
-    expect(plan.command).toBe('blood toolchain use 0.0.30')
-    expect(plan.note).toContain(shop.manifest)
+    expect(await use.preview()).toBe(plan)
+    expect(api.previewBloodToolchainUse).toHaveBeenCalledWith('s1', 'apps/shop', '0.0.30')
     expect(api.pinBloodToolchain).not.toHaveBeenCalled()
     await use.install()
-    expect(api.pinBloodToolchain).toHaveBeenCalledWith('s1', 'apps/shop', '0.0.30', true)
+    expect(api.pinBloodToolchain).toHaveBeenCalledWith('s1', 'apps/shop', '0.0.30', '/work/workspace.blood')
     await act(async () => use.onDone?.())
     expect(api.restart).toHaveBeenCalledWith('s1', 'blood')
   })
@@ -139,8 +182,9 @@ describe('CodeStudioBloodToolchain', () => {
       select.value = '1'
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
+    api.previewBloodToolchainUse.mockResolvedValue({ plan: {}, manifest: '/work/workspace.blood' })
     await click('Use Blood 0.0.29 in this project')
-    await lastInstall().install()
-    expect(api.pinBloodToolchain).toHaveBeenCalledWith('s1', '', '0.0.29', true)
+    await lastInstall().preview()
+    expect(api.previewBloodToolchainUse).toHaveBeenCalledWith('s1', '', '0.0.29')
   })
 })

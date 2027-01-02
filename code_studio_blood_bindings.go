@@ -31,7 +31,12 @@ func (g *GoIDE) InstallBloodToolchain(sessionID, version string, confirmed bool)
 	return g.service.InstallBloodToolchain(sessionID, version, confirmed)
 }
 
-// UseBloodToolchain chooses the Blood version of a project after confirmation.
-func (g *GoIDE) UseBloodToolchain(sessionID, module, version string, confirmed bool) (codestudio.Execution, error) {
-	return g.service.UseBloodToolchain(sessionID, module, version, confirmed)
+// PreviewBloodToolchainUse shows the command that chooses the Blood version of a project, and the file it edits.
+func (g *GoIDE) PreviewBloodToolchainUse(sessionID, module, version string) (codestudio.BloodToolchainUse, error) {
+	return g.service.PreviewBloodToolchainUse(sessionID, module, version)
+}
+
+// UseBloodToolchain chooses the Blood version of a project, after the user confirmed the file it edits.
+func (g *GoIDE) UseBloodToolchain(sessionID, module, version, confirmedManifest string) (codestudio.Execution, error) {
+	return g.service.UseBloodToolchain(sessionID, module, version, confirmedManifest)
 }

@@ -1,4 +1,4 @@
-import type { BloodToolchainReport, JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import type { BloodToolchainReport, BloodToolchainUse, JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import type { Block as LargeFileBlock, Index as LargeFileIndex, Position as LargeFilePosition } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile/models'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { createTerminalOutbox } from '@/lib/code-studio/terminalOutbox'
@@ -1086,9 +1086,14 @@ export function installBloodToolchain(sessionId: string, version: string, confir
   return GoIDEBindings.InstallBloodToolchain(sessionId, version, confirmed)
 }
 
-/** Writes the Blood version in the manifest of the project in `module`. */
-export function pinBloodToolchain(sessionId: string, module: string, version: string, confirmed: boolean): CancellablePromise<GoIDEExecution> {
-  return GoIDEBindings.UseBloodToolchain(sessionId, module, version, confirmed)
+/** What choosing a Blood version would run, and the manifest it would edit. */
+export function previewBloodToolchainUse(sessionId: string, module: string, version: string): CancellablePromise<BloodToolchainUse> {
+  return GoIDEBindings.PreviewBloodToolchainUse(sessionId, module, version)
+}
+
+/** Writes the Blood version in `confirmedManifest`; refused when the command would now edit another file. */
+export function pinBloodToolchain(sessionId: string, module: string, version: string, confirmedManifest: string): CancellablePromise<GoIDEExecution> {
+  return GoIDEBindings.UseBloodToolchain(sessionId, module, version, confirmedManifest)
 }
 
 /** Bundle OSGi/PDE del progetto e come si risolvono sulla target platform attiva (legge solo i manifest). */

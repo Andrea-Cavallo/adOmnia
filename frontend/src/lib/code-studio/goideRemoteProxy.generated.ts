@@ -270,6 +270,7 @@ export const PomVersions: typeof Local.PomVersions = (...args) => routeGoIDE('Po
 export const PrepareHierarchy: typeof Local.PrepareHierarchy = (...args) => routeGoIDE('PrepareHierarchy', Local.PrepareHierarchy, args)
 export const PrepareRename: typeof Local.PrepareRename = (...args) => routeGoIDE('PrepareRename', Local.PrepareRename, args)
 export const PreviewBloodToolchainInstall: typeof Local.PreviewBloodToolchainInstall = (...args) => routeGoIDE('PreviewBloodToolchainInstall', Local.PreviewBloodToolchainInstall, args)
+export const PreviewBloodToolchainUse: typeof Local.PreviewBloodToolchainUse = (...args) => routeGoIDE('PreviewBloodToolchainUse', Local.PreviewBloodToolchainUse, args)
 export const PreviewCamelCatalogInstall: typeof Local.PreviewCamelCatalogInstall = (...args) => routeGoIDE('PreviewCamelCatalogInstall', Local.PreviewCamelCatalogInstall, args)
 export const PreviewCamelDebuggerInstall: typeof Local.PreviewCamelDebuggerInstall = (...args) => routeGoIDE('PreviewCamelDebuggerInstall', Local.PreviewCamelDebuggerInstall, args)
 export const PreviewDebuggerInstall: typeof Local.PreviewDebuggerInstall = (...args) => routeGoIDE('PreviewDebuggerInstall', Local.PreviewDebuggerInstall, args)

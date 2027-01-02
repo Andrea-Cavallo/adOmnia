@@ -188,21 +188,41 @@ const installRunKind = "install"
 
 // runInstallPlan esegue un'installazione già confermata, nella console Run e senza shell dell'utente.
 func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Execution, error) {
+	release, err := s.reserveToolFolder(plan.Folder)
+	if err != nil {
+		return Execution{}, err
+	}
 	if plan.Prepare != nil {
 		if err := plan.Prepare(); err != nil {
+			release()
 			return Execution{}, fmt.Errorf("could not prepare the tools folder: %w", err)
 		}
 	}
 	exited := make(chan struct{})
 	execution, err := s.processes.Start(CommandSpec{
 		SessionID: session.ID, Kind: installRunKind, Executable: plan.Executable, Arguments: plan.Arguments,
-		WorkingDirectory: plan.Directory, Environment: environmentWith(nil), DisplayCommand: plan.Command,
-		OnExit: func(Execution) { close(exited) },
+		WorkingDirectory: plan.Directory, Environment: environmentWith(plan.Environment), DisplayCommand: plan.Command,
+		OnExit: func(Execution) { release(); close(exited) },
 	})
-	if err == nil && plan.Timeout > 0 {
+	if err != nil {
+		release()
+		return Execution{}, err
+	}
+	if plan.Timeout > 0 {
 		go s.stopAfter(execution, plan.Timeout, exited)
 	}
-	return execution, err
+	return execution, nil
+}
+
+// reserveToolFolder refuses a second install into a folder until release is called.
+func (s *Service) reserveToolFolder(folder string) (release func(), err error) {
+	if folder == "" {
+		return func() {}, nil
+	}
+	if _, busy := s.installing.LoadOrStore(folder, struct{}{}); busy {
+		return nil, fmt.Errorf("another install of this tool is running: wait until it ends")
+	}
+	return func() { s.installing.Delete(folder) }, nil
 }
 
 // stopAfter stops a run that is still active after limit, and says so in its console.

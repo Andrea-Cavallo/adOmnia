@@ -11,6 +11,7 @@ export {
     BinarySizeChange,
     BloodProjectToolchain,
     BloodToolchainReport,
+    BloodToolchainUse,
     Bookmark,
     Breakpoint,
     BreakpointState,
