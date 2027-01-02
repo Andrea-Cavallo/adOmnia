@@ -5,7 +5,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  container-type: inline-size;
+  container-type: size;
   color: var(--color-text-2);
   font: 12px/1.55 var(--font-sans);
   overflow-wrap: anywhere;
@@ -38,7 +38,7 @@
 .fake-run-body:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
 .fake-run-body label.cs-section-label { display: block; }
 .fake-run-note { padding-top: var(--spacing-sm); color: var(--color-text-1); }
-.fake-run-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--spacing-xl); }
+.fake-run-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 0 var(--spacing-lg); }
 .fake-run-rows, .fake-run-assumed { margin: 0; padding: 0; list-style: none; }
 .fake-run-rows { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 2px var(--spacing-md); font-family: var(--font-mono); }
 .fake-run-rows > * { display: contents; }
@@ -66,10 +66,21 @@
 .fake-run-notice p { margin: 0; }
 
 @container (max-width: 640px) {
-  .fake-run-columns { grid-template-columns: minmax(0, 1fr); }
+  .fake-run-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fake-run-request { grid-template-columns: 110px minmax(0, 1fr); }
   .fake-run-request > :nth-child(2) { grid-column: auto; }
   .fake-run-request > :nth-child(n + 3) { grid-column: span 2; }
+}
+
+@container (max-width: 360px) {
+  .fake-run-columns { grid-template-columns: minmax(0, 1fr); }
+}
+/* Pannello basso: meno margini, perché ipotesi e verdetto restino in vista. */
+@container (max-height: 260px) {
+  .fake-run-header, .fake-run-actions, .fake-run-strip { padding-block: 1px; }
+  .fake-run-body { padding-bottom: var(--spacing-xs); line-height: 1.4; }
+  .fake-run-note { padding-top: 2px; }
+  .fake-run-columns .cs-section-label { margin: 2px 0 0; }
 }
 
 /* La riga del passo: un colore suo, per non confonderla con quella del debugger. */

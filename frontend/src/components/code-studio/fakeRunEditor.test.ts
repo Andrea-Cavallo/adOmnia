@@ -29,6 +29,7 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useFakeRunStore } from '@/stores/codeStudioFakeRun'
 import { registerCodeStudioEditor } from './codeStudioEditorRegistry'
 import { editorModelUri } from './codeStudioModelUri'
+import { NEEDS_TRUST } from './fakeRunTrust'
 import { NO_FUNCTION, clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, showFakeRun, useFakeRunLookup } from './fakeRunEditor'
 
 const ADD = 'func Add() {\n\treturn\n}'
@@ -57,7 +58,7 @@ function fakeEditor(path: string) {
 beforeEach(() => {
   vi.resetAllMocks()
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => { run(); return 1 })
-  useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], activeSessionId: 's', activeDocumentBySession: { s: 'add.go' }, previewDocumentBySession: {}, openDocument: mocks.openDocument } as never)
+  useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop', authorization: 'tooling-permitted' } }], activeSessionId: 's', activeDocumentBySession: { s: 'add.go' }, previewDocumentBySession: {}, openDocument: mocks.openDocument } as never)
   setFiles(document('add.go'), document('b.go'))
   useFakeRunLookup.setState({ lookups: {}, focus: null })
   setRun()
@@ -126,6 +127,14 @@ describe('openFakeRunStepFile', () => {
 })
 
 describe('openFakeRunAtCaret', () => {
+  it('in a project that is not trusted asks for that, and does not wait for a server that cannot start', async () => {
+    useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop', authorization: 'restricted' } }] } as never)
+    await openFakeRunAtCaret('s')
+    expect(useFakeRunLookup.getState().lookups.s).toEqual({ searching: false, problem: NEEDS_TRUST })
+    expect(mocks.toolWindow).toHaveBeenCalledWith('fakerun')
+    expect(mocks.symbols).not.toHaveBeenCalled()
+  })
+
   const range = { startLine: 1, startColumn: 1, endLine: 3, endColumn: 2 }
   const symbols = [{ name: 'Add', kind: 12, range, selectionRange: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 9 } }]
   const problem = () => useFakeRunLookup.getState().lookups.s

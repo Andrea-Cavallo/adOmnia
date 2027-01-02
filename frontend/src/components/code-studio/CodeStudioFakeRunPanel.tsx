@@ -7,12 +7,14 @@ import { openSettingsSection } from '@/lib/moduleRouting'
 import { goToStep, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
 import { useSettingsStore } from '@/stores/settings'
 import { aiDestination } from './aiPolicyGate'
+import { requestProjectTools } from './codeStudioAuthorize'
 import { REMOTE_NO_AI } from './codeStudioCommands'
 import { clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeRunStepFile, useFakeRunLookup } from './fakeRunEditor'
 import { forgetOtherCase } from './fakeRunLoadedCase'
 import { FakeRunInputs } from './FakeRunInputs'
 import { FakeRunResult, type DoneFakeRun } from './FakeRunResult'
 import { useHandlerRoutes } from './fakeRunRoutes'
+import { isTrusted, NEEDS_TRUST, useTrusted } from './fakeRunTrust'
 import './understanding.css'
 import './fakeRun.css'
 
@@ -36,6 +38,16 @@ function PickFunction({ sessionId, searching }: { sessionId: string; searching: 
   return <button type="button" className="cs-card-action" disabled={searching} onClick={() => void openFakeRunAtCaret(sessionId)}>
     {searching && <Loader2 size={12} className="animate-spin" aria-hidden="true" />}{searching ? 'Looking for the function…' : 'Use the function at the caret'}
   </button>
+}
+
+/** Il modo di sempre per fidarsi di un progetto: la stessa domanda, e poi parte il language server. */
+function TrustProject({ sessionId, keepFocus }: { sessionId: string; keepFocus: () => void }) {
+  const trust = async () => {
+    keepFocus()
+    await requestProjectTools(sessionId)
+    if (isTrusted(sessionId)) clearFakeRunLookup(sessionId)
+  }
+  return <button type="button" className="cs-card-action" onClick={() => void trust()}>Trust this project…</button>
 }
 
 interface FakeRunViewProps { run: FakeRunState; visible: boolean; searching: boolean; panel: () => HTMLElement | null; onSteps: (shown: boolean) => void }
@@ -92,6 +104,7 @@ export function CodeStudioFakeRunPanel({ sessionId, visible }: { sessionId: stri
   const [panel] = useState(() => () => root.current)
   const [stepping, setStepping] = useState(false)
   const searching = lookup?.searching ?? false
+  const trusted = useTrusted(sessionId)
   useEffect(() => {
     if (!wantsFocus) return
     useFakeRunLookup.setState({ focus: null })
@@ -109,18 +122,20 @@ export function CodeStudioFakeRunPanel({ sessionId, visible }: { sessionId: stri
   }
 
   if (isRemoteSessionId(sessionId)) return <Notice><p>{REMOTE_NO_AI}</p></Notice>
+  const keepFocus = () => root.current?.focus()
   const problem = lookup && !lookup.searching ? lookup.problem : null
   return <div ref={root} className="fake-run" role="group" aria-label="Fake Run" tabIndex={-1} onKeyDown={onKeyDown}>
     {problem && run && <div className="fake-run-strip fake-run-warning">
       <span role="alert">{problem}</span>
+      {!trusted && <TrustProject sessionId={sessionId} keepFocus={keepFocus} />}
       <button type="button" className="cs-card-icon-button" aria-label="Dismiss" title="Dismiss" onClick={() => { root.current?.focus(); clearFakeRunLookup(sessionId) }}><X size={13} /></button>
     </div>}
     {run
       ? <FakeRunView key={run.functionKey} run={run} visible={visible} searching={searching} panel={panel} onSteps={setStepping} />
       : <Notice>
         <p>{problem ?? 'Simulate a function with your inputs, without running it.'}</p>
-        {!problem && <p className="cs-card-line">Put the caret inside a function to start.</p>}
-        <PickFunction sessionId={sessionId} searching={searching} />
+        {!problem && <p className="cs-card-line">{trusted ? 'Put the caret inside a function to start.' : NEEDS_TRUST}</p>}
+        {trusted ? <PickFunction sessionId={sessionId} searching={searching} /> : <TrustProject sessionId={sessionId} keepFocus={keepFocus} />}
       </Notice>}
   </div>
 }

@@ -3,6 +3,7 @@ import { CodeStudioFindInFiles } from './CodeStudioFindInFiles'
 import { CodeStudioCommitDialog } from './CodeStudioCommitDialog'
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Minus } from 'lucide-react'
+import { bottomHeightFor } from '@/lib/codeStudioLayout'
 import { studioToolLayout } from './studioToolLayout'
 import { ResizeHandle, type ResizeHandleInteraction } from '@/components/ui/ResizeHandle'
 import { CodeStudioEditorEmpty } from './CodeStudioEditorEmpty'
@@ -78,7 +79,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
     { id: 'functions', key: 'functions', position: functionDock.side as ToolPlacement, open: !!callView && !zen, width: functionDock.width },
   ]
   const debugPanes = debugging ? panes.map(pane => ({ ...pane, open: false })) : panes
-  const { focused, left, centerColumns, gridStyle, styleFor } = studioToolLayout(debugPanes, zen || debugging ? null : maximized, bottomHeight)
+  const { focused, left, centerColumns, gridStyle, styleFor } = studioToolLayout(debugPanes, zen || debugging ? null : maximized, bottomHeightFor(view, bottomHeight))
   const functionExplorerVisible = styleFor('functions').display !== 'none'
   const reviewing = reviewSession === session.id && projectOpen && !zen && !debugging && !focused
   const editor = active

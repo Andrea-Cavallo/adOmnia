@@ -538,6 +538,8 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installer') return true
+  // Il pannello spiega che il progetto va reso fidato, e offre di farlo: il language server non partirebbe da solo.
+  if (id === 'code.fakeRun' && !context.authorized) return true
   if (id.startsWith('preview.') || id === 'web.installTools') {
     if (id !== 'preview.show' && !id.startsWith('preview.place') && !context.authorized) return NOT_TRUSTED
     return id === 'preview.openFile' && !context.hasEditor ? 'Open an HTML file first' : true

@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
-const mocks = vi.hoisted(() => ({ preview: vi.fn(), confirm: vi.fn() }))
+const mocks = vi.hoisted(() => ({ preview: vi.fn(), confirm: vi.fn(), debug: vi.fn() }))
 vi.mock('@/lib/code-studio-debug-api', () => ({}))
 vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn() }))
-vi.mock('./fakeRunHttpVerify', () => ({ previewHttpVerification: mocks.preview, confirmHttpVerification: mocks.confirm }))
+vi.mock('./fakeRunHttpVerify', () => ({ previewHttpVerification: mocks.preview, confirmHttpVerification: mocks.confirm, openDebugger: mocks.debug }))
 vi.mock('./codeStudioAuthorize', () => ({ requestProjectTools: vi.fn() }))
 vi.mock('./fakeRunEditor', async () => {
   const { create } = await import('zustand')
@@ -178,6 +178,8 @@ describe('Fake Run of an HTTP handler', () => {
       expect(host.textContent).toContain('Waiting for the response…')
       await act(async () => useDevSessionStore.setState({ runs: { r1: { state: 'paused' } } } as never))
       expect(host.textContent).toContain('Paused at a breakpoint. The comparison continues when the response arrives.')
+      await act(async () => button('Open the debugger')!.click())
+      expect(mocks.debug).toHaveBeenCalledExactlyOnceWith('s')
       await act(async () => button('Stop')!.click())
       expect(controller.signal.aborted).toBe(true)
       expect(host.textContent).toContain('Stopped. Nothing was compared. The request was already sent')

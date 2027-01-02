@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   prepare: vi.fn(), simulate: vi.fn(), policy: vi.fn(), openWithDraft: vi.fn(), settings: vi.fn(),
-  highlight: vi.fn(), unhighlight: vi.fn(), stepFile: vi.fn(), atCaret: vi.fn(), clearLookup: vi.fn(),
+  highlight: vi.fn(), unhighlight: vi.fn(), stepFile: vi.fn(), atCaret: vi.fn(), clearLookup: vi.fn(), trust: vi.fn(),
 }))
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
@@ -17,6 +17,7 @@ vi.mock('./fakeRunEditor', async () => {
 vi.mock('./aiPolicyGate', async (original) => ({ ...await original<typeof import('./aiPolicyGate')>(), blockedByPolicy: mocks.policy }))
 vi.mock('./codeStudioAIActionsRunner', () => ({ targetAssistant: () => 'claude' }))
 vi.mock('@/stores/codeStudioAssistant', () => ({ useCodeStudioAssistantStore: { getState: () => ({ openWithDraft: mocks.openWithDraft }) } }))
+vi.mock('./codeStudioAuthorize', () => ({ requestProjectTools: mocks.trust }))
 vi.mock('@/lib/moduleRouting', () => ({ openSettingsSection: mocks.settings }))
 vi.mock('./codeStudioCommands', () => ({ REMOTE_NO_AI: 'Not available in Remote SSH sessions' }))
 vi.mock('@/lib/code-studio-api', () => ({ isLocalAIProvider: ({ provider }: { provider: string }) => provider === 'ollama', listGoIDEAIExcludedPaths: vi.fn(), getGoIDEAIPolicy: vi.fn() }))
@@ -75,7 +76,7 @@ describe('CodeStudioFakeRunPanel', () => {
     mocks.highlight.mockReturnValue(mocks.unhighlight)
     mocks.policy.mockResolvedValue(null)
     setAI({ enabled: true, provider: 'openai', model: 'm', connectionVerifiedAt: 1, connectionProvider: 'openai', connectionModel: 'm' })
-    useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], activeSessionId: 's', documents: [] } as never)
+    useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop', authorization: 'tooling-permitted' } }], activeSessionId: 's', documents: [] } as never)
     useFakeRunLookup.setState({ lookups: {}, focus: null })
     useFakeRunStore.setState({ runs: {} })
     openFakeRun('s', 'd', 'pricing.go', 'go', target)
@@ -99,6 +100,22 @@ describe('CodeStudioFakeRunPanel', () => {
     expect(host.textContent).toContain('The language server is off.')
     await act(async () => useFakeRunLookup.setState({ lookups: { s: { searching: true } } }))
     expect(button('Looking for the function…')!.disabled).toBe(true)
+  })
+
+  it('in a project that is not trusted says so and offers to trust it', async () => {
+    const authorize = (authorization: string) => useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop', authorization } }] } as never)
+    useFakeRunStore.setState({ runs: {} })
+    authorize('restricted')
+    await render()
+    expect(host.textContent).toContain('starts only in a project you trust')
+    expect(button('Use the function at the caret')).toBeUndefined()
+    await click('Trust this project…')
+    expect(mocks.trust).toHaveBeenCalledExactlyOnceWith('s')
+    expect(mocks.clearLookup).not.toHaveBeenCalled()
+    mocks.trust.mockImplementation(async () => authorize('tooling-permitted'))
+    await click('Trust this project…')
+    expect(mocks.clearLookup).toHaveBeenCalledWith('s')
+    expect(button('Use the function at the caret')).toBeDefined()
   })
 
   it('keeps the function shown when another one is not found', async () => {

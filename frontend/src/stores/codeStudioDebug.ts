@@ -11,6 +11,7 @@ import {
 } from '@/lib/code-studio-debug-api'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { useCodeStudioStore } from './codeStudio'
+import { endDebuggerBehind } from './codeStudioDebugBehind'
 import { useCodeStudioLspStore } from './codeStudioLsp'
 import { studioToast } from './codeStudioToast'
 
@@ -246,6 +247,13 @@ export async function confirmDelveInstall(sessionId: string): Promise<boolean> {
   })
 }
 
+/** Mostra il debugger appena partito, tranne quando è partito per un pannello che deve restare in vista. */
+function revealDebugger(sessionId: string): void {
+  if (endDebuggerBehind(sessionId)) return
+  useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
+  useCodeStudioLspStore.getState().showToolWindow('debug')
+}
+
 export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
   const updateView = (debugId: string, update: (view: GoIDEDebugView) => Partial<GoIDEDebugView>) => set((state) => {
     const view = state.debuggers[debugId]
@@ -415,8 +423,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -434,8 +441,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), javaRequest: request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -451,8 +457,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), camelTarget: { sessionId, target } } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         throw error
@@ -469,8 +474,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), osgiSessionId: sessionId, osgiFile: file } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -488,8 +492,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), pythonRequest: request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -507,8 +510,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), rustRequest: request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -526,8 +528,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), nativeRequest: request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })
@@ -545,8 +546,7 @@ export const useCodeStudioDebugStore = create<GoIDEDebugState>((set, get) => {
           debuggers: { ...pruneFinished(state.debuggers, sessionId), [info.id]: { ...(state.debuggers[info.id] ?? emptyView(info)), webRequest: request } },
           activeBySession: { ...state.activeBySession, [sessionId]: info.id },
         }))
-        useCodeStudioStore.getState().updateLayout({ bottomOpen: true })
-        useCodeStudioLspStore.getState().showToolWindow('debug')
+        revealDebugger(sessionId)
       } catch (error) {
         set({ error: errorMessage(error) })
         useCodeStudioStore.setState({ error: errorMessage(error) })

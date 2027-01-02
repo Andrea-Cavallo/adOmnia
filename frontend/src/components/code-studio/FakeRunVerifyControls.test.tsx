@@ -102,6 +102,16 @@ describe('Verify for real', () => {
     expect(mocks.preview).not.toHaveBeenCalled()
   })
 
+  it.each([[180, false], [400, true]])('in a panel of %i px the verdict table is open: %s, and its first line always says what differs', async (height, open) => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height)
+    host.className = 'fake-run'
+    mocks.run.mockResolvedValue(result({ outcome: 'different', values: [{ type: 'int', text: '3', expected: '3', matches: true }, { type: 'error', text: 'nil', expected: 'ErrEmpty', matches: false }] }))
+    await render()
+    await verify()
+    expect(verdict()!.querySelector('details')!.open).toBe(open)
+    expect(verdict()!.querySelector('summary')!.textContent).toBe('DifferentReturn 2: simulated ErrEmpty, real nil (1 of 2 values)')
+  })
+
   it('a dialog left behind does not open again with the panel', async () => {
     await render()
     await click('Verify for real')

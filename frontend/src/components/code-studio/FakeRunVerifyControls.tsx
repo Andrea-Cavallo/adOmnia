@@ -1,13 +1,13 @@
 import { useEffect, useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { usePanelVisible } from '@/components/layout/PanelActivity'
-import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useDevSessionStore } from '@/stores/devSession'
 import { requestProjectTools } from './codeStudioAuthorize'
 import type { DoneFakeRun } from './FakeRunResult'
 import { FakeRunHttpDialog } from './FakeRunHttpDialog'
-import { confirmHttpVerification, previewHttpVerification } from './fakeRunHttpVerify'
+import { confirmHttpVerification, openDebugger, previewHttpVerification } from './fakeRunHttpVerify'
 import { FakeRunVerifyDialog } from './FakeRunVerifyDialog'
+import { useTrusted } from './fakeRunTrust'
 import { confirmVerification, declineVerification, isOutsideProject, previewVerification, stopVerification, type FakeRunVerification } from './fakeRunVerify'
 import './fakeRunVerify.css'
 
@@ -39,7 +39,7 @@ function usePaused(verification: FakeRunVerification | undefined): boolean {
 export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: DoneFakeRun; verification: FakeRunVerification | undefined; keepFocus: () => void }) {
   const { sessionId } = run
   const reasonId = useId()
-  const authorized = useCodeStudioStore((state) => state.sessions.some(({ id, project }) => id === sessionId && project.authorization === 'tooling-permitted'))
+  const authorized = useTrusted(sessionId)
   const [permitting, setPermitting] = useState(false)
   // Un altro strumento al posto del pannello: la conferma non deve ricomparire da sola.
   useEffect(() => () => declineVerification(sessionId), [sessionId])
@@ -71,6 +71,7 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
     {reason && <span id={reasonId} role="status" className="fake-run-warning">{reason}</span>}
     {!authorized && !working && !isOutsideProject(run) && <button type="button" className="cs-card-action" disabled={permitting} onClick={() => void permit()}>Permit tools</button>}
     {working && <span role="status" className="fake-run-busy"><Loader2 size={13} className="animate-spin" aria-hidden="true" />{working}</span>}
+    {paused && <button type="button" className="cs-card-action" onClick={() => openDebugger(sessionId)}>Open the debugger</button>}
     {canStop && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); void stopVerification(sessionId) }}>Stop</button>}
     {/* aria-disabled: chiusa la conferma il focus torna qui, e si può leggere perché è spento. */}
     <button type="button" className="cs-card-action" aria-disabled={disabled} aria-describedby={reason ? reasonId : undefined} title={run.http ? 'Shows the request to your service. It is sent only after you confirm.' : 'Shows a test that runs this function with these values. It runs only after you confirm.'} onClick={verify}>Verify for real</button>

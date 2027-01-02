@@ -175,7 +175,7 @@ import { CodeStudioToasts } from './CodeStudioToasts'
 import { CodeStudioSnapshots, useSnapshotsDrawer } from './CodeStudioSnapshots'
 import { CodeStudioStartupAnalyzer, useStartupDrawer } from './CodeStudioStartupAnalyzer'
 import { openWorkspaceApi, openWorkspaceLogs } from '@/lib/devsession/workspaceFlow'
-import { clampPaneSize, DEFAULT_PANE_SIZES, type GoIDEPaneSizeKey, type PaneBounds } from '@/lib/codeStudioLayout'
+import { bottomHeightFor, clampPaneSize, DEFAULT_PANE_SIZES, type GoIDEPaneSizeKey, type PaneBounds } from '@/lib/codeStudioLayout'
 import type { ResizeHandleInteraction } from '@/components/ui/ResizeHandle'
 import type { GoIDEDebugRequest, GoIDEJavaDebugRequest, GoIDEPythonDebugRequest, GoIDERustDebugRequest, GoIDEWebDebugRequest } from '@/lib/code-studio-debug-api'
 import { javaDebugTargetOf } from '@/lib/code-studio/javaDebug'
@@ -726,11 +726,13 @@ export function CodeStudioPanel() {
         otherWidth: key === 'structureWidth' && store.layout.projectOpen ? store.layout.projectWidth : key === 'projectWidth' && store.layout.structureOpen ? store.layout.structureWidth : 0,
       }
     }
+    // Si parte dall'altezza che si vede, che per Fake Run può non essere quella salvata.
+    const shownSize = () => key === 'bottomHeight' ? bottomHeightFor(useCodeStudioLspStore.getState().toolWindow, store.layout[key]) : store.layout[key]
     const onMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
       event.preventDefault()
       const horizontal = key === 'bottomHeight'
       const start = horizontal ? event.clientY : event.clientX
-      const initial = store.layout[key]
+      const initial = shownSize()
       const bounds = boundsOf(event.currentTarget)
       const onMove = (moveEvent: MouseEvent) => {
         const coordinate = horizontal ? moveEvent.clientY : moveEvent.clientX
@@ -741,7 +743,7 @@ export function CodeStudioPanel() {
       window.addEventListener('mouseup', onUp)
     }
     const onArrow = (delta: number, event: ReactKeyboardEvent<HTMLDivElement>) => {
-      store.updateLayout({ [key]: clampPaneSize(key, store.layout[key] + delta * direction, boundsOf(event.currentTarget)) })
+      store.updateLayout({ [key]: clampPaneSize(key, shownSize() + delta * direction, boundsOf(event.currentTarget)) })
     }
     const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
       store.updateLayout({ [key]: clampPaneSize(key, DEFAULT_PANE_SIZES[key], boundsOf(event.currentTarget)) })

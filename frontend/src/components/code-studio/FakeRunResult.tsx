@@ -57,18 +57,16 @@ export function FakeRunResult({ run, keepFocus, say, onEdit }: { run: DoneFakeRu
             ? <p className="cs-card-line">None at this step</p>
             : <dl className="fake-run-rows">{step.variables.map(({ name, value }, index) => <div key={index}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
         </section>
-        <div>
-          <section aria-label="Return">
-            <h4 className="cs-section-label">Return</h4>
-            <Outcome run={run} />
-          </section>
-          <section aria-label="Assumed">
-            <h4 className="cs-section-label">Assumed</h4>
-            {trace.assumptions.length === 0
-              ? <p className="cs-card-line">No assumptions reported</p>
-              : <ul className="fake-run-assumed">{trace.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>}
-          </section>
-        </div>
+        <section aria-label="Return">
+          <h4 className="cs-section-label">Return</h4>
+          <Outcome run={run} />
+        </section>
+        <section aria-label="Assumed">
+          <h4 className="cs-section-label">Assumed</h4>
+          {trace.assumptions.length === 0
+            ? <p className="cs-card-line">No assumptions reported</p>
+            : <ul className="fake-run-assumed">{trace.assumptions.map((text, index) => <li key={index}>{text}</li>)}</ul>}
+        </section>
       </div>
     </div>
     {problem && <p role="alert" className="fake-run-strip fake-run-error">{problem}</p>}

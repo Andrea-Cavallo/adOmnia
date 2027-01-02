@@ -9,6 +9,9 @@ import type { LiveSession } from '@/lib/devsession-api'
 import { executeRequest } from '@/lib/executeRequest'
 import type { ResponseData } from '@/lib/types'
 import { useFakeRunStore } from '@/stores/codeStudioFakeRun'
+import { useCodeStudioStore } from '@/stores/codeStudio'
+import { endDebuggerBehind, startDebuggerBehind } from '@/stores/codeStudioDebugBehind'
+import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useDevSessionStore } from '@/stores/devSession'
 import { baseUrlFor } from '@/stores/devSessionModel'
 import { useEnvironmentsStore } from '@/stores/environments'
@@ -18,7 +21,7 @@ import { asConfirmed, requestFor, resolvedRequest, sendProblem, urlOnService, ty
 import { checkCode, checkLocal, checkSaved, checkStarted, serviceOf } from './fakeRunHttpTarget'
 import { otherHandler } from './fakeRunPrograms'
 import { chosenRoute, currentRoutes, routeLabel, routeServing } from './fakeRunRoutes'
-import { currentVerification, flushTyping, isOutsideProject, messageOf, setVerification, stopVerification, watchDisk, type DoneRun, type FakeRunVerification } from './fakeRunVerify'
+import { currentVerification, flushTyping, isOutsideProject, messageOf, setVerification, stopVerification, useFakeRunVerifyStore, watchDisk, type DoneRun, type FakeRunVerification } from './fakeRunVerify'
 
 /** Ciò che si conferma: la richiesta che parte, con le variabili già risolte. */
 export interface HttpPlan extends ResolvedRequest {
@@ -160,6 +163,8 @@ export async function confirmHttpVerification(sessionId: string): Promise<void> 
     if (now) setVerification(sessionId, { ...now, ...changes })
   }
   let stopWatching = () => {}
+  // Il debugger parte dietro: avanzamento, Stop e verdetto restano in vista.
+  startDebuggerBehind(sessionId)
   try {
     const found = serviceOf(sessionId, plan.route).service
     if (found?.id !== plan.service?.id) throw new Error(LOOK_AGAIN)
@@ -187,5 +192,20 @@ export async function confirmHttpVerification(sessionId: string): Promise<void> 
     if (active()) setVerification(sessionId, { trace, inputs, attempt, phase: 'refused', reason: messageOf(error) })
   } finally {
     stopWatching()
+    endDebuggerBehind(sessionId)
   }
+}
+
+/** A un breakpoint: mostra il debugger, e torna a Fake Run quando c'è il verdetto, se intanto non si è scelto altro. */
+export function openDebugger(sessionId: string): void {
+  const attempt = currentVerification(sessionId)?.attempt
+  const { showToolWindow } = useCodeStudioLspStore.getState()
+  showToolWindow('debug')
+  const stopWatching = useFakeRunVerifyStore.subscribe(({ verifications }) => {
+    const now = verifications[sessionId]
+    if (now?.attempt === attempt && now?.phase === 'requesting') return
+    stopWatching()
+    const inView = useCodeStudioStore.getState().activeSessionId === sessionId && useCodeStudioLspStore.getState().toolWindow === 'debug'
+    if (now?.attempt === attempt && now?.phase === 'done' && inView) showToolWindow('fakerun')
+  })
 }

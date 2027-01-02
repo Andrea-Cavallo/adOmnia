@@ -27,7 +27,9 @@ import { useDevSessionStore } from '@/stores/devSession'
 import { useEnvironmentsStore } from '@/stores/environments'
 import { useHostsStore } from '@/stores/hosts'
 import { useTabsStore } from '@/stores/tabs'
-import { confirmHttpVerification, previewHttpVerification } from './fakeRunHttpVerify'
+import { endDebuggerBehind } from '@/stores/codeStudioDebugBehind'
+import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { confirmHttpVerification, openDebugger, previewHttpVerification } from './fakeRunHttpVerify'
 import { declineVerification, stopVerification, useFakeRunVerifyStore } from './fakeRunVerify'
 
 const BODY = 'func get(w http.ResponseWriter, r *http.Request) {\n}'
@@ -146,6 +148,41 @@ describe('verify an HTTP handler', () => {
     await confirmHttpVerification('s')
     expect(mocks.execute.mock.calls[0][0].url).toBe('http://localhost:9000/orders/42?full=1')
     expect(state()?.phase).toBe('done')
+  })
+
+  it('keeps its panel while the debugger starts, and only then', async () => {
+    setService()
+    await previewHttpVerification('s')
+    const asked: boolean[] = []
+    mocks.ensure.mockImplementationOnce(async () => { asked.push(endDebuggerBehind('s')); setService(service()); return service() })
+    mocks.execute.mockResolvedValue({ response: answer() })
+    await confirmHttpVerification('s')
+    expect(asked).toEqual([true])
+    await previewHttpVerification('s')
+    mocks.ensure.mockRejectedValueOnce(new Error('no Delve'))
+    await confirmHttpVerification('s')
+    expect(endDebuggerBehind('s')).toBe(false)
+  })
+
+  it('at a breakpoint the debugger opens, and the verdict brings Fake Run back', async () => {
+    const shown = () => useCodeStudioLspStore.getState().toolWindow
+    useCodeStudioStore.setState({ activeSessionId: 's', layout: { bottomOpen: true } } as never)
+    let respond = await sent()
+    openDebugger('s')
+    expect(shown()).toBe('debug')
+    await respond()
+    expect(shown()).toBe('fakerun')
+    for (const leave of [() => useCodeStudioLspStore.setState({ toolWindow: 'terminal' }), () => useCodeStudioStore.setState({ activeSessionId: 'z' } as never)]) {
+      vi.clearAllMocks()
+      useCodeStudioStore.setState({ activeSessionId: 's' } as never)
+      respond = await sent()
+      openDebugger('s')
+      leave()
+      const chosen = shown()
+      await respond()
+      expect(state()?.phase).toBe('done')
+      expect(shown()).toBe(chosen)
+    }
   })
 
   it('does not send to an address that is not the confirmed one', async () => {

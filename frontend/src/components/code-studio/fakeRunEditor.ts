@@ -13,6 +13,7 @@ import { documentForModel } from './codeStudioLanguageFeatures'
 import { activeCodeStudioEditor, mountedCodeStudioEditors, subscribeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
 import { editorModelUri } from './codeStudioModelUri'
+import { isTrusted, NEEDS_TRUST } from './fakeRunTrust'
 import { scopedTargetAt } from './useExplainTarget'
 
 export const NO_FUNCTION = 'Put the caret inside a function, then try again.'
@@ -41,6 +42,7 @@ export function showFakeRun({ document: { id, sessionId, relativePath, language 
 }
 
 async function targetAtCaret(sessionId: string): Promise<{ document: GoIDEEditorDocument; target: ScopedExplainTarget }> {
+  if (!isTrusted(sessionId)) throw new Error(NEEDS_TRUST)
   const editor = activeCodeStudioEditor()
   const model = editor?.getModel()
   const position = editor?.getPosition()
