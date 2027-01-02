@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -253,16 +255,21 @@ func TestLintCoverageReportsEditsAndBuffers(t *testing.T) {
 	if pos.line != 3 && pos.line != 2 {
 		t.Fatalf("editorPositionAt = %+v", pos)
 	}
+}
 
-	buffer := &limitedBuffer{limit: 4}
-	if n, err := buffer.Write([]byte("abcdef")); err != nil || n != 6 {
-		t.Fatalf("limited Write = %d, %v", n, err)
+func TestRunLinterRefusesOutputAboveTheLimit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake linter is a shell script")
 	}
-	if buffer.Len() != 4 || buffer.String() != "abcd" {
-		t.Fatalf("limitedBuffer = %q", buffer.String())
+	binary := filepath.Join(t.TempDir(), "linter")
+	script := "#!/bin/sh\nhead -c " + strconv.Itoa(maxLintOutput+1) + " /dev/zero\n"
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil { //nolint:gosec // it has to run
+		t.Fatal(err)
 	}
-	if n, err := buffer.Write([]byte("gh")); err != nil || n != 2 || buffer.String() != "abcd" {
-		t.Fatalf("limitedBuffer at limit = %q, %d, %v", buffer.String(), n, err)
+	for _, kind := range []string{LinterCustom, LinterStaticcheck} {
+		if output, err := runLinter(t.Context(), LinterInfo{Kind: kind, Binary: binary}, t.TempDir(), nil, nil); err == nil || !strings.Contains(err.Error(), "too much output") {
+			t.Errorf("%s: %d bytes, %v", kind, len(output), err)
+		}
 	}
 }
 
