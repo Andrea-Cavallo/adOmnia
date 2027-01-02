@@ -78,5 +78,9 @@ export {
     TraceRange,
     TraceReport,
     TraceSpan,
-    TraceStats
+    TraceStats,
+    VerifyPreview,
+    VerifyRequest,
+    VerifyResult,
+    VerifyValue
 } from "./models.js";

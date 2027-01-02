@@ -47,6 +47,7 @@ type Service struct {
 	terminal         *TerminalManager
 	debug            *DebugManager
 	tests            *TestManager
+	verifications    golang.Verifications
 	runConfigs       *RunConfigManager
 	recovery         *RecoveryManager
 	supervisor       *ProcessSupervisor
@@ -238,6 +239,7 @@ func (s *Service) Shutdown() {
 	s.watcher.Shutdown()
 	s.installer.Shutdown()
 	s.debug.Shutdown()
+	s.verifications.Shutdown()
 	s.terminal.Shutdown()
 	s.lsp.Shutdown()
 	s.processes.Shutdown()

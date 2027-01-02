@@ -201,6 +201,7 @@ func (s *Service) SetToolAuthorization(id string, allowed bool) (Session, error)
 		s.lsp.StopSession(session.ID)
 		s.terminal.CloseSession(session.ID)
 		s.debug.StopSession(session.ID)
+		s.verifications.Stop(id)
 		if revoked, ok := s.trustRevoked.Load().(func(string)); ok {
 			revoked(session.Project.RealPath)
 		}
@@ -259,6 +260,7 @@ func (s *Service) CloseSession(id string) error {
 	s.vcsMu.Unlock()
 	s.terminal.CloseSession(sessionID)
 	s.debug.StopSession(sessionID)
+	s.verifications.Stop(id)
 	s.watcher.Stop(sessionID)
 	s.documents.CloseSession(sessionID)
 	s.lsp.CloseSession(sessionID)
