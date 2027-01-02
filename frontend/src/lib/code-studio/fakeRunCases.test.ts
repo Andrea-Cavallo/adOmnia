@@ -59,6 +59,12 @@ describe('fake run cases', () => {
     expect(readCases('f').map((c) => c.id)).toEqual(['ok'])
   })
 
+  it('ignores a stored request whose path leaves the local server', () => {
+    const http = (path: string) => ({ ...value(path), inputs: null, http: { method: 'GET', path, headers: {}, body: '' } })
+    values.set(FAKE_RUN_CASES_KEY, JSON.stringify(['//evil.com', 'http://evil.com', '/\\evil', '/a\n', '/ok'].map((path) => ['f', http(path)])))
+    expect(readCases('f').map((c) => c.id)).toEqual(['/ok'])
+  })
+
   it('does not throw when storage is unavailable', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('full') } })
     expect(() => saveCase('f', value('1'))).not.toThrow()

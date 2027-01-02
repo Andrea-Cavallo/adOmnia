@@ -3,13 +3,37 @@ import type { FakeRunContext, FakeRunInput, FakeRunStep, FakeRunTrace, HttpInput
 
 export const MAX_TRACE_STEPS = 60
 const CUT_ASSUMPTION = `The trace was cut after ${MAX_TRACE_STEPS} steps`
-const FENCED_BLOCK = /(`{3,})[ \t]*(?:json)?[ \t]*\n([\s\S]*?)\n[ \t]*\1/
+const UNREADABLE_ASSUMPTION = 'Some assumptions could not be read'
+const FENCED_BLOCK = /(`{3,})[^\n`]*\n([\s\S]*?)\n[ \t]*\1/g
+
+/** Lunghezze massime dei testi mostrati: oltre, vengono tagliati con "…". */
+const MAX_TEXT = { name: 200, note: 1000, value: 2000, assumption: 500 }
+const MAX_LIST = { stack: 30, variables: 50, assumptions: 30, returns: 20, inputs: 50 }
+/** Ciò che si confronta o si esegue non si taglia mai: più lungo di così è rifiutato. */
+const MAX_WHOLE_TEXT = 100_000
+const MAX_PATH = 2000
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string'
+const isWhole = (value: unknown): value is string => isText(value) && value.length <= MAX_WHOLE_TEXT
+
+const cut = (text: string, max: number): string =>
+  text.length <= max ? text : `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`
+
+/** Solo percorsi sul server locale: un URL completo manderebbe la richiesta di verifica altrove. */
+export function isLocalPath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//') && !/[\\\p{Cc}]/u.test(path)
+}
+
+/** Le righe del codice inviato, senza quelle vuote in coda. */
+export function codeLines(code: string): string[] {
+  const lines = code.split(/\r?\n/)
+  while (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  return lines
+}
 
 function parseJson(text: string): unknown {
   try {
@@ -19,55 +43,48 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** L'oggetto JSON della risposta, nudo o dentro un blocco di codice; null se non c'è. */
-function answerObject(answer: string): Record<string, unknown> | null {
+/** I tratti `{…}` di primo livello di un testo libero; le graffe dentro le stringhe non contano. */
+function braceSpans(text: string): string[] {
+  const spans: string[] = []
+  let depth = 0
+  let start = 0
+  let quoted = false
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (quoted) {
+      if (char === '\\') index++
+      else if (char === '"') quoted = false
+    } else if (char === '"') {
+      quoted = depth > 0
+    } else if (char === '{') {
+      if (depth === 0) start = index
+      depth++
+    } else if (char === '}' && depth > 0) {
+      depth--
+      if (depth === 0) spans.push(text.slice(start, index + 1))
+    }
+  }
+  return spans
+}
+
+/** Gli oggetti che possono essere la risposta: nuda, in un blocco di codice, o l'unico in mezzo al testo. */
+function answerObjects(answer: string): Record<string, unknown>[] {
   const text = answer.replace(/\r\n/g, '\n').trim()
-  const value = parseJson(text) ?? parseJson(FENCED_BLOCK.exec(text)?.[2] ?? '')
-  return isRecord(value) ? value : null
+  const whole = parseJson(text)
+  if (whole !== undefined) return [whole].filter((item) => isRecord(item))
+  const blocks = Array.from(text.matchAll(FENCED_BLOCK), (match) => parseJson(match[2])).filter((item) => item !== undefined)
+  if (blocks.length > 0) return blocks.filter((item) => isRecord(item))
+  const inProse = braceSpans(text).map((span) => parseJson(span)).filter((item) => isRecord(item))
+  return inProse.length === 1 ? inProse : []
 }
 
-function toInput(item: unknown): FakeRunInput | null {
-  if (!isRecord(item) || !isText(item.name) || !item.name || !isText(item.type)) return null
-  return { name: item.name, type: item.type, value: isText(item.value) ? item.value : '' }
-}
-
-/** Un parametro illeggibile invalida tutto: saltarlo cambierebbe la chiamata. */
-export function parseInputs(answer: string): FakeRunInput[] | null {
-  const list = answerObject(answer)?.inputs
-  if (!Array.isArray(list)) return null
-  const inputs = list.map((item) => toInput(item)).filter((item) => item !== null)
-  return inputs.length === list.length ? inputs : null
-}
-
-export function parseHttpInput(answer: string): HttpInput | null {
-  const value = answerObject(answer)
-  if (!value) return null
-  const { method, path, headers = {}, body = '' } = value
-  if (!isText(method) || !/^[a-z]+$/i.test(method)) return null
-  // Solo percorsi locali: un URL completo manderebbe la richiesta di verifica altrove.
-  if (!isText(path) || !path.startsWith('/') || path.startsWith('//')) return null
-  if (!isRecord(headers) || !Object.values(headers).every((item) => isText(item)) || !isText(body)) return null
-  return { method: method.toUpperCase(), path, headers: headers as Record<string, string>, body }
-}
-
-/** Le righe davvero inviate, per file. */
-function sentLines({ target, called }: FakeRunContext): (path: unknown, line: unknown) => boolean {
-  const ranges = [target, ...called].map(({ path, startLine, code }) => ({
-    path, startLine, endLine: startLine + code.replace(/(\r?\n)+$/, '').split(/\r?\n/).length - 1,
-  }))
-  return (path, line) => Number.isInteger(line)
-    && ranges.some((range) => range.path === path && (line as number) >= range.startLine && (line as number) <= range.endLine)
-}
-
-type Sent = ReturnType<typeof sentLines>
-
-function toFrame(item: unknown, sent: Sent): FakeRunStep['stack'][number] | null {
-  if (!isRecord(item) || !isText(item.function) || !sent(item.path, item.line)) return null
-  return { function: item.function, path: item.path as string, line: item.line as number }
-}
-
-function toVariable(item: unknown): FakeRunStep['variables'][number] | null {
-  return isRecord(item) && isText(item.name) && isText(item.value) ? { name: item.name, value: item.value } : null
+/** Il primo oggetto della risposta che si lascia leggere. */
+function firstValid<T>(answer: string, convert: (value: Record<string, unknown>) => T | null): T | null {
+  for (const value of answerObjects(answer)) {
+    const result = convert(value)
+    if (result !== null) return result
+  }
+  return null
 }
 
 /** null se anche un solo elemento della lista non è valido. */
@@ -77,34 +94,121 @@ function allOf<T>(list: unknown, convert: (item: unknown) => T | null): T[] | nu
   return items.length === list.length ? items : null
 }
 
-function toStep(item: unknown, sent: Sent): FakeRunStep | null {
+function toInput(item: unknown): FakeRunInput | null {
+  if (!isRecord(item) || !isText(item.name) || !item.name || !isText(item.type)) return null
+  if (item.name.length > MAX_TEXT.name || item.type.length > MAX_TEXT.note) return null
+  return { name: item.name, type: item.type, value: isWhole(item.value) ? item.value : '' }
+}
+
+/** Un parametro illeggibile invalida tutto: saltarlo cambierebbe la chiamata. */
+export function parseInputs(answer: string): FakeRunInput[] | null {
+  return firstValid(answer, ({ inputs }) => {
+    const list = allOf(inputs, (item) => toInput(item))
+    return list && list.length <= MAX_LIST.inputs ? list : null
+  })
+}
+
+function toHttpInput({ method, path, headers = {}, body = '' }: Record<string, unknown>): HttpInput | null {
+  if (!isText(method) || !/^[a-z]{1,20}$/i.test(method)) return null
+  if (!isText(path) || path.length > MAX_PATH || !isLocalPath(path)) return null
+  if (!isRecord(headers) || !Object.values(headers).every((item) => isWhole(item)) || !isWhole(body)) return null
+  return { method: method.toUpperCase(), path, headers: headers as Record<string, string>, body }
+}
+
+export function parseHttpInput(answer: string): HttpInput | null {
+  return firstValid(answer, toHttpInput)
+}
+
+/** Le righe davvero inviate, per file. */
+function sentLines({ target, called }: FakeRunContext): (path: unknown, line: unknown) => boolean {
+  const ranges = [target, ...called].map(({ path, startLine, code }) => ({ path, startLine, endLine: startLine + codeLines(code).length - 1 }))
+  return (path, line) => Number.isInteger(line)
+    && ranges.some((range) => range.path === path && (line as number) >= range.startLine && (line as number) <= range.endLine)
+}
+
+type Sent = ReturnType<typeof sentLines>
+type Frame = FakeRunStep['stack'][number]
+
+/** null quando il frame è malformato; se è fuori dal codice inviato lo scarta solo `toStep`. */
+function toFrame(item: unknown): Frame | null {
+  if (!isRecord(item) || !isText(item.function) || !isText(item.path) || typeof item.line !== 'number') return null
+  return { function: cut(item.function, MAX_TEXT.name), path: item.path, line: item.line }
+}
+
+function toVariable(item: unknown): FakeRunStep['variables'][number] | null {
+  if (!isRecord(item) || !isText(item.name) || !isText(item.value)) return null
+  return { name: cut(item.name, MAX_TEXT.name), value: cut(item.value, MAX_TEXT.value) }
+}
+
+interface ReadStep { step: FakeRunStep; leftOut: string[] }
+
+function toStep(item: unknown, sent: Sent): ReadStep | null {
   if (!isRecord(item) || !sent(item.path, item.line) || !isText(item.function) || !isText(item.note)) return null
-  const stack = allOf(item.stack, (frame) => toFrame(frame, sent))
+  const frames = allOf(item.stack, (frame) => toFrame(frame))
   const variables = allOf(item.variables, (variable) => toVariable(variable))
-  if (!stack || !variables) return null
-  return { path: item.path as string, line: item.line as number, function: item.function, note: item.note, stack, variables }
+  if (!frames || !variables) return null
+  const stack = frames.filter((frame) => sent(frame.path, frame.line))
+  const leftOut = [
+    ...(stack.length > MAX_LIST.stack ? ['Some stack frames were left out'] : []),
+    ...(variables.length > MAX_LIST.variables ? ['Some variables were left out'] : []),
+  ]
+  const step: FakeRunStep = {
+    path: item.path as string,
+    line: item.line as number,
+    function: cut(item.function, MAX_TEXT.name),
+    note: cut(item.note, MAX_TEXT.note),
+    stack: stack.slice(0, MAX_LIST.stack),
+    variables: variables.slice(0, MAX_LIST.variables),
+  }
+  return { step, leftOut }
 }
 
-/** Valori di ritorno o panic; null quando la risposta non dice come va a finire. */
-function toOutcome({ returns, panic = null }: Record<string, unknown>): Pick<FakeRunTrace, 'returns' | 'panic'> | null {
-  if (panic !== null && !isText(panic)) return null
+/** Il testo di un'ipotesi scritta in una forma diversa da quella chiesta; null se non ce n'è. */
+function assumptionText(item: unknown): string | null {
+  if (isText(item)) return item
+  if (!isRecord(item)) return null
+  return ['text', 'assumption', 'description', 'note', 'message'].map((key) => item[key]).find((value) => isText(value)) ?? null
+}
+
+/** Le ipotesi dell'AI; ciò che non si riesce a leggere viene detto, non perso. */
+function readAssumptions(value: unknown): string[] {
+  if (value === undefined || value === null) return []
+  const texts = (Array.isArray(value) ? value : [value]).map((item) => assumptionText(item))
+  const readable = [...new Set(texts.filter((item) => item !== null).map((item) => cut(item.trim(), MAX_TEXT.assumption)).filter(Boolean))]
+  return [
+    ...readable.slice(0, MAX_LIST.assumptions),
+    ...(texts.includes(null) ? [UNREADABLE_ASSUMPTION] : []),
+    ...(readable.length > MAX_LIST.assumptions ? ['Some assumptions were left out'] : []),
+  ]
+}
+
+/** Valori di ritorno o panic, interi; null quando la risposta non dice come va a finire. */
+function toOutcome({ returns, panic = null }: Record<string, unknown>, http: boolean): Pick<FakeRunTrace, 'returns' | 'panic'> | null {
+  if (panic !== null && !isWhole(panic)) return null
   if (panic) return { returns: [], panic }
-  const values = allOf(returns, (item) => (isText(item) ? item : null))
-  return values ? { returns: values, panic: null } : null
+  const values = allOf(returns, (item) => (isWhole(item) ? item : null))
+  if (!values || values.length > MAX_LIST.returns) return null
+  // Per un handler: [status, body].
+  if (http && !(values.length === 2 && /^\d{3}$/.test(values[0]))) return null
+  return { returns: values, panic: null }
 }
 
-export function parseTrace(answer: string, context: FakeRunContext): FakeRunTrace | null {
-  const value = answerObject(answer)
-  if (!value || !Array.isArray(value.steps)) return null
+function toTrace(value: Record<string, unknown>, context: FakeRunContext, http: boolean): FakeRunTrace | null {
+  if (!Array.isArray(value.steps)) return null
   const sent = sentLines(context)
-  const steps = value.steps.map((item) => toStep(item, sent)).filter((item) => item !== null)
-  const outcome = toOutcome(value)
-  if (steps.length === 0 || !outcome) return null
-  const claimed = Array.isArray(value.assumptions) ? value.assumptions.filter((item) => isText(item)) : []
+  const read = value.steps.map((item) => toStep(item, sent)).filter((item) => item !== null)
+  const outcome = toOutcome(value, http)
+  if (read.length === 0 || !outcome) return null
+  const kept = read.slice(0, MAX_TRACE_STEPS)
   const assumptions = new Set([
-    ...claimed.map((item) => item.trim()).filter(Boolean),
+    ...readAssumptions(value.assumptions),
     ...context.unread.map((name) => `Not read: ${name}`),
-    ...(steps.length > MAX_TRACE_STEPS ? [CUT_ASSUMPTION] : []),
+    ...kept.flatMap((item) => item.leftOut),
+    ...(read.length > MAX_TRACE_STEPS ? [CUT_ASSUMPTION] : []),
   ])
-  return { steps: steps.slice(0, MAX_TRACE_STEPS), ...outcome, assumptions: [...assumptions] }
+  return { steps: kept.map((item) => item.step), ...outcome, assumptions: [...assumptions] }
+}
+
+export function parseTrace(answer: string, context: FakeRunContext, http = false): FakeRunTrace | null {
+  return firstValid(answer, (value) => toTrace(value, context, http))
 }

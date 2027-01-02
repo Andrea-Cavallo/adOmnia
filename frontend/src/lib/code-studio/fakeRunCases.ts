@@ -1,5 +1,5 @@
 /** Casi salvati per funzione: solo in locale, con i valori in chiaro. */
-import { isRecord } from './fakeRunParse'
+import { isLocalPath, isRecord } from './fakeRunParse'
 import type { FakeRunCase, FakeRunInput, HttpInput } from './fakeRunTypes'
 import { readStoredList, writeStoredList } from './storedList'
 
@@ -13,7 +13,7 @@ const hasText = (value: Record<string, unknown>, ...keys: string[]): boolean => 
 const isInput = (item: unknown): item is FakeRunInput => isRecord(item) && hasText(item, 'name', 'type', 'value')
 
 function isHttp(item: unknown): item is HttpInput {
-  return isRecord(item) && hasText(item, 'method', 'path', 'body')
+  return isRecord(item) && hasText(item, 'method', 'path', 'body') && isLocalPath(item.path as string)
     && isRecord(item.headers) && Object.values(item.headers).every((value) => typeof value === 'string')
 }
 
