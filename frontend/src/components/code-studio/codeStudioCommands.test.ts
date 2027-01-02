@@ -92,6 +92,10 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('nav.findInFiles', remote)).toBe(true)
     for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
     expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/language server/)
+    // A Blood or Rust file has its own server: gopls says nothing about it.
+    expect(commandAvailability('nav.usages', { ...ready, lspState: 'stopped', editorServerState: 'ready' })).toBe(true)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'starting' })).toMatch(/Waiting/)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'missing' })).toMatch(/not installed/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
     expect(commandAvailability('code.fakeRun', remote)).toMatch(/not sent to an AI/)
     expect(commandAvailability('code.fakeRun', ready)).toBe(true)
