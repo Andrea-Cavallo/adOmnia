@@ -941,7 +941,7 @@ export async function setRustToolchain(sessionId: string, path: string): Promise
   return GoIDEBindings.SetRustToolchain(sessionId, path)
 }
 
-/** Stores the "Low resources" option of rust-analyzer (RS-9.5); true when it changed, and a running server must restart. */
+/** Low-Resource Mode for the rust-analyzer of the session (RS-9.5); true when the running server must restart to take it. */
 export async function setRustLowResources(sessionId: string, enabled: boolean): Promise<boolean> {
   return GoIDEBindings.SetRustLowResources(sessionId, enabled)
 }

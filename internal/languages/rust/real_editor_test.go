@@ -26,6 +26,12 @@ const realEditorDocument workspace.DocumentID = "lib"
 
 func openRealEditor(t *testing.T, files map[string]string) *realEditor {
 	t.Helper()
+	return openRealEditorIn(t, files, false)
+}
+
+// openRealEditorIn opens the crate with Low-Resource Mode on or off.
+func openRealEditorIn(t *testing.T, files map[string]string, lowResources bool) *realEditor {
+	t.Helper()
 	requireRealCargo(t)
 	if !New().LocateServer("", "").Available {
 		skipMissingTool(t, "rust-analyzer is not installed (rustup component add rust-analyzer)")
@@ -48,7 +54,8 @@ func openRealEditor(t *testing.T, files map[string]string) *realEditor {
 	path := filepath.Join(root, "src", "lib.rs")
 	editor.manager.TrackDocument(editor.session, workspace.Document{ID: realEditorDocument, SessionID: editor.session.ID, URI: lsp.FileURI(path), Path: path}, editor.source, false)
 	spec := lsp.ServerSpec{Language: ID, PerUnitSpec: func(unitRoot string) (lsp.ServerSpec, error) {
-		return New().UnitServerSpec(root, unitRoot, "")
+		spec, err := New().UnitServerSpec(root, unitRoot, "")
+		return New().LowResourceSpec(spec, root, func() bool { return lowResources }), err
 	}}
 	if _, err := editor.manager.Start(editor.session, spec); err != nil {
 		t.Fatal(err)
@@ -104,12 +111,7 @@ func TestRealRustAnalyzerExpandsMacros(t *testing.T) {
 // A server that starts in Low-Resource Mode has no procedural macros: the user is told so, and macro_rules macros
 // still expand.
 func TestRealRustAnalyzerSaysProceduralMacrosAreOff(t *testing.T) {
-	files := macroCrate()
-	files[ProjectRustSettingsFile] = `{"lowResources": true}`
-	editor := openRealEditor(t, files)
-	if !ProjectLowResources(editor.root) {
-		t.Fatal("the fixture must turn Low-Resource Mode on")
-	}
+	editor := openRealEditorIn(t, macroCrate(), true)
 	eventually(t, "message with procedural macros off", 3*time.Minute, func() (bool, string) {
 		got, err := editor.expand(t, "mac::hello!", "hello")
 		return err != nil && err.Error() == proceduralMacrosOff, describe(got, err)
@@ -146,9 +148,7 @@ func TestRealRustAnalyzerRunsNoProjectCodeInLowResourceMode(t *testing.T) {
 		return len(found) == 2, fmt.Sprint(found)
 	})
 
-	files := markerCrate()
-	files[ProjectRustSettingsFile] = `{"lowResources": true}`
-	low := openRealEditor(t, files)
+	low := openRealEditorIn(t, markerCrate(), true)
 	eventually(t, "expansion of a macro_rules macro", 3*time.Minute, func() (bool, string) {
 		got, err := low.expand(t, "two!(n)", "two")
 		return err == nil && got.Name == "two!", describe(got, err)

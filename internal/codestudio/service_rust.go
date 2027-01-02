@@ -65,15 +65,15 @@ func (s *Service) SetRustToolchain(sessionID, path string) error {
 	return s.lsp.RefreshConfiguration(SessionID(sessionID), rust.ID)
 }
 
-// SetRustLowResources stores the "Low resources" option of the Rust server (RS-9.5) in `.adomnia/rust.local.json`:
-// no procedural macros, build scripts or Cargo check on save. It reports whether the value changed: the caller then
-// restarts a running server, because rust-analyzer decides on procedural macros while it starts.
+// SetRustLowResources turns Low-Resource Mode on or off for the Rust server of the session (RS-9.5): no procedural
+// macros, build scripts or Cargo check on save. It reports whether a running server started with the other value:
+// the caller then restarts it, because rust-analyzer decides on procedural macros while it starts.
 func (s *Service) SetRustLowResources(sessionID string, enabled bool) (bool, error) {
-	root, err := s.SessionRoot(sessionID)
+	session, err := s.session(sessionID)
 	if err != nil {
 		return false, err
 	}
-	return rust.SetProjectLowResources(root, enabled)
+	return s.lowResources.set(lowResourceKey{session.ID, rust.ID}, enabled), nil
 }
 
 // RustDependencyTree è l'albero delle dipendenze dal Cargo.lock (formato TOML stabile, offline,
@@ -108,7 +108,7 @@ func (s *Service) RustEnvironment(sessionID string) (RustEnvironmentReport, erro
 	}
 	report := RustEnvironmentReport{
 		Environment:  rust.RustEnvironmentOf(root),
-		LowResources: rust.ProjectLowResources(root),
+		LowResources: s.lowResources.wanted(lowResourceKey{SessionID(sessionID), rust.ID}),
 	}
 	if dir := rust.AnalyzerCacheDir(root); dir != "" {
 		report.AnalyzerTargetDir = dir

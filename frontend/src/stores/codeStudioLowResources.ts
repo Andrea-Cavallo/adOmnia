@@ -54,10 +54,8 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
   }
   const initialRestore = readRestore()
   const initialPaused = readPausedServices()
-  /** What every Rust project must store now: the ones open when it changes, and the others when their server starts. */
+  /** What every Rust session must run with: the ones open when it changes, and the others when their server starts. */
   let rustPaused = !!initialRestore && initialPaused.includes('analyses')
-  /** Sessions whose stored option changed while the running server still has the old one. */
-  const rustRestarts = new Set<string>()
   prepareServerStart('rust', async (sessionId) => { await setRustLowResources(sessionId, rustPaused) })
   const restartRustServer = async (sessionId: string) => {
     const servers = useIdeLanguageServersStore.getState()
@@ -69,18 +67,15 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
   }
   /**
    * RS-9.5: the "Low resources" option of rust-analyzer: no procedural macros, build scripts or Cargo check on save.
-   * rust-analyzer decides on them only while it starts, so a running server restarts, and only when its project's
-   * option really changed.
+   * rust-analyzer decides on them only while it starts, so a server restarts, and only when it runs with the other
+   * value. The backend keeps the value with the session: the project's files never change.
    */
   const rustAnalyses = (pause: boolean) => {
     rustPaused = pause
     return settleResourceStops(rustSessions().map(session => ({
       label: `${session.project.name}: rust-analyzer`,
       stop: async () => {
-        if (await setRustLowResources(session.id, pause)) rustRestarts.add(session.id)
-        if (!rustRestarts.has(session.id)) return
-        await restartRustServer(session.id)
-        rustRestarts.delete(session.id)
+        if (await setRustLowResources(session.id, pause)) await restartRustServer(session.id)
       },
     })))
   }
@@ -128,10 +123,12 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
       } })))
       const analyses = legacy || analysisChanged ? await restartAnalyses(legacy) : []
       const rust = resumeRust ? await rustAnalyses(false) : []
-      if (report([...agents, ...analyses, ...rust])) return // Keep the snapshot for Retry.
+      const failed = report([...agents, ...analyses, ...rust])
+      if (agents.length || analyses.length) return // Keep the snapshot for Retry.
       localStorage.removeItem(SNAPSHOT_KEY)
       set({ restore: null })
-      studioToast('Normal resources restored. Previously enabled assistants and analyses are available again.')
+      // A rust-analyzer that cannot start takes the normal value at its next start: there is nothing left to restore.
+      if (!failed) studioToast('Normal resources restored. Previously enabled assistants and analyses are available again.')
     } catch (error) { report([String(error)]) } finally { set({ busy: false }) }
   }
   return {

@@ -265,6 +265,7 @@ func (s *Service) CloseSession(id string) error {
 	s.watcher.Stop(sessionID)
 	s.documents.CloseSession(sessionID)
 	s.lsp.CloseSession(sessionID)
+	s.lowResources.forgetSession(sessionID)
 	s.toolchain.CloseSession(sessionID)
 	s.goplsMu.Lock()
 	delete(s.goplsBinaries, sessionID)

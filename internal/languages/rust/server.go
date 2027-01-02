@@ -101,22 +101,28 @@ func (l *Language) UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.
 	if !info.Available {
 		return lsp.ServerSpec{}, fmt.Errorf("%s", info.Error)
 	}
-	targetDir := rustAnalyzerTargetDir(projectRoot)
-	return lsp.ServerSpec{
+	spec := lsp.ServerSpec{
 		Language: ID, Name: info.Name, Binary: info.Binary,
-		// Rivalutata a ogni richiesta: segue l'opzione "Low resources" anche a server avviato.
-		Configuration:    func() any { return rustAnalyzerSettings(targetDir, ProjectLowResources(projectRoot)) },
 		WatchesFile:      watchesRustFile,
 		TraceEnvironment: []string{"RUSTUP_HOME", "CARGO_HOME", "RUSTUP_TOOLCHAIN"},
 
-		// rust-analyzer reads workspace/configuration only after a change, and decides on procedural macros and
-		// build scripts while it starts: without these options it would start with its own defaults.
-		InitializationOptionsAtLaunch: func() any { return rustAnalyzerOptions(targetDir, ProjectLowResources(projectRoot)) },
-
-		MacroExpansionMethod: macroExpansionMethod, MacroExpansionRefusal: macroExpansionRefusal(projectRoot),
-
+		MacroExpansionMethod:      macroExpansionMethod,
 		ClassifyUsagesByHighlight: l.ClassifiesUsagesByHighlight(),
-	}, nil
+	}
+	return l.LowResourceSpec(spec, projectRoot, func() bool { return false }), nil
+}
+
+// LowResourceSpec implements language.LowResourceServer: while low is true the server runs no code of the project
+// (procedural macros, build scripts, Cargo check on save), the heaviest part of its work (RS-9.5).
+func (*Language) LowResourceSpec(spec lsp.ServerSpec, projectRoot string, low func() bool) lsp.ServerSpec {
+	targetDir := rustAnalyzerTargetDir(projectRoot)
+	// Rivalutata a ogni richiesta.
+	spec.Configuration = func() any { return rustAnalyzerSettings(targetDir, low()) }
+	// rust-analyzer reads workspace/configuration only after a change, and decides on procedural macros and
+	// build scripts while it starts: without these options it would start with its own defaults.
+	spec.InitializationOptionsAtLaunch = func() any { return rustAnalyzerOptions(targetDir, low()) }
+	spec.MacroExpansionRefusal = macroExpansionRefusal(low)
+	return spec
 }
 
 // rustAnalyzerSettings è la configurazione servita a workspace/configuration (RS-4.3): i default

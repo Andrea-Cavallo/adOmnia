@@ -107,6 +107,7 @@ func (s *Service) StartProvidedLanguageServer(sessionID, languageID string) (Lan
 	spec := lsp.ServerSpec{Language: languageID}
 	if factory := s.perUnitSpec(languageID, session.Project.RealPath); factory != nil {
 		spec.PerUnitSpec = factory
+		spec = s.lowResources.apply(session, provider, spec)
 	} else {
 		spec, err = provider.ServerSpec(session.Project.RealPath, s.toolsRoot)
 		if err != nil {
@@ -140,6 +141,7 @@ func (s *Service) StopProvidedLanguageServer(sessionID, languageID string) error
 		return err
 	}
 	s.lsp.Stop(SessionID(sessionID), languageID)
+	s.lowResources.stopped(lowResourceKey{SessionID(sessionID), languageID})
 	return nil
 }
 

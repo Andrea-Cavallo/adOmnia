@@ -27,8 +27,8 @@ func (g *GoIDE) SetRustToolchain(sessionID, path string) error {
 	return g.service.SetRustToolchain(sessionID, path)
 }
 
-// SetRustLowResources stores the "Low resources" option of rust-analyzer (RS-9.5) and reports whether it changed:
-// a running server takes it only when it restarts.
+// SetRustLowResources turns Low-Resource Mode on or off for the rust-analyzer of the session (RS-9.5) and reports
+// whether the running server must restart to take it.
 func (g *GoIDE) SetRustLowResources(sessionID string, enabled bool) (bool, error) {
 	return g.service.SetRustLowResources(sessionID, enabled)
 }

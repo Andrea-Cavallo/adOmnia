@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 )
 
@@ -24,11 +25,7 @@ func TestMacroExpansionRefusal(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			if _, err := SetProjectLowResources(root, test.lowResources); err != nil {
-				t.Fatal(err)
-			}
-			got := macroExpansionRefusal(root)(test.expansion)
+			got := macroExpansionRefusal(func() bool { return test.lowResources })(test.expansion)
 			if refused := got != ""; refused != test.refused {
 				t.Fatalf("refusal = %q", got)
 			}
@@ -51,17 +48,20 @@ func TestServerStartsWithTheProjectSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The same spec serves every launch: a server resumed after the option changed starts with the new value.
+	paused := false
+	low := New().LowResourceSpec(spec, root, func() bool { return paused })
+	// The same spec serves every launch: a server resumed after the mode changed starts with the new value.
 	for _, lowResources := range []bool{false, true, false} {
-		if _, err := SetProjectLowResources(root, lowResources); err != nil {
-			t.Fatal(err)
-		}
-		options, ok := spec.InitializationOptionsAtLaunch().(map[string]any)
-		if !ok {
-			t.Fatalf("initialization options = %#v", spec.InitializationOptionsAtLaunch())
-		}
-		if macros, _ := options["procMacro"].(map[string]any); macros["enable"] != !lowResources {
-			t.Fatalf("low resources %v: procMacro = %#v", lowResources, options["procMacro"])
+		paused = lowResources
+		for name, launched := range map[string]lsp.ServerSpec{"plain": spec, "low": low} {
+			options, ok := launched.InitializationOptionsAtLaunch().(map[string]any)
+			if !ok {
+				t.Fatalf("initialization options = %#v", launched.InitializationOptionsAtLaunch())
+			}
+			want := name == "plain" || !lowResources
+			if macros, _ := options["procMacro"].(map[string]any); macros["enable"] != want {
+				t.Fatalf("%s, low resources %v: procMacro = %#v", name, lowResources, options["procMacro"])
+			}
 		}
 	}
 }

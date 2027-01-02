@@ -69,6 +69,12 @@ type UnitServers interface {
 	UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.ServerSpec, error)
 }
 
+// LowResourceServer is for languages whose server can leave out its heaviest work in Low-Resource Mode. The host
+// passes the spec of each server it starts and low, which says at any moment whether the mode is on.
+type LowResourceServer interface {
+	LowResourceSpec(spec lsp.ServerSpec, projectRoot string, low func() bool) lsp.ServerSpec
+}
+
 // ServerRoots è la capability di un linguaggio il cui language server copre più unità: raggruppa le
 // unità nelle radici dei server da avviare. Serve quando l'unità di build non è l'unità del server:
 // rust-analyzer serve un workspace Cargo intero, non il singolo crate, e un server per crate

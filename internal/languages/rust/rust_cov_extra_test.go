@@ -100,21 +100,12 @@ func TestRustCovExtraToolchain(t *testing.T) {
 	if err := SetProjectToolchain(root, "", cargo); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
 		t.Fatalf("corrupt settings err = %v", err)
 	}
-	if _, err := SetProjectLowResources(root, true); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
-		t.Fatalf("corrupt low resources err = %v", err)
-	}
 	_ = os.Remove(filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile)))
-	if _, err := SetProjectLowResources(root, true); err != nil {
-		t.Fatal(err)
-	}
-	if !ProjectLowResources(root) {
-		t.Fatal("low resources not enabled")
-	}
-	if _, err := SetProjectLowResources(root, false); err != nil {
+	if err := SetProjectToolchain(root, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile))); !os.IsNotExist(err) {
-		t.Fatal("empty settings file not removed")
+		t.Fatal("no choice must leave no settings file")
 	}
 	// unit settings and override
 	unit := filepath.Join(root, "crates", "app")
