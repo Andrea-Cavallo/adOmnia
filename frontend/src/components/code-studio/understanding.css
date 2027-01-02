@@ -36,7 +36,7 @@
 :is(.cs-card, .fake-run) button, .cs-card-opener { cursor: pointer; transition: background-color 120ms ease, color 120ms ease; }
 :is(.cs-card, .fake-run) button:focus-visible, .cs-card-opener:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 :is(.cs-card, .fake-run) button:is(:disabled, [aria-disabled=true]) { opacity: .45; cursor: default; }
-button.cs-pill:hover, .cs-card-icon-button:hover:not(:disabled, [aria-disabled=true]), .cs-card-action:hover:not(:disabled), .cs-card-opener:hover { background: var(--color-surface-3); color: var(--color-text-1); }
+button.cs-pill:hover, .cs-card-icon-button:hover:not(:disabled, [aria-disabled=true]), .cs-card-action:hover:not(:disabled, [aria-disabled=true]), .cs-card-opener:hover { background: var(--color-surface-3); color: var(--color-text-1); }
 .cs-card-icon-button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--radius-sm); color: var(--color-text-3); }
 .cs-card-action, .cs-card-primary { padding: 3px 10px; border: 1px solid var(--color-border-2); border-radius: var(--radius-sm); font-size: 12px; }
 .cs-card-primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }

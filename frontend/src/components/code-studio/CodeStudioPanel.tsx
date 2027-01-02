@@ -12,6 +12,7 @@ import { devServerPreviewRequest, hasWebAppToPreview } from '@/lib/code-studio/r
 import { requestRemoteDisconnect } from './requestRemoteDisconnect'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { useLivePreviewStore } from '@/stores/livePreview'
+import { authorizeProjectTools } from './codeStudioAuthorize'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { CodeStudioEmptyState } from './CodeStudioEmptyState'
 import { CreateProjectDialog, UnsavedChangesDialog } from './CodeStudioDialogs'
@@ -748,13 +749,6 @@ export function CodeStudioPanel() {
     return { onMouseDown, onArrow, onDoubleClick }
   }, [store.updateLayout, store.layout])
 
-  const authorize = async (allowed: boolean) => {
-    await store.setToolAuthorization(allowed)
-    if (!allowed || !store.activeSessionId || isRemoteSessionId(store.activeSessionId)) return
-    await store.detectToolchain()
-    await useCodeStudioLspStore.getState().ensureStarted(store.activeSessionId)
-  }
-
   // Prima apertura di una cartella non fidata: un solo popup. Il "sì" è ricordato dal backend;
   // un "no" vale per la sessione, poi si autorizza da Go → Trust Project Tools.
   const trustAsked = useRef(new Set<string>())
@@ -775,7 +769,7 @@ export function CodeStudioPanel() {
 Trusting lets Code Studio run language servers, build tools, tests, debuggers and terminals for this project. Only trust code you know. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
-    }).then((approved) => { if (approved) void authorize(true) })
+    }).then((approved) => { if (approved) void authorizeProjectTools(true) })
   }, [activeSession?.id, activeSessionTrusted])
 
   const tidy = async () => {
@@ -1024,7 +1018,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       case 'go.renameModule': return setDependenciesOpen('rename')
       case 'go.dependencies': return setDependenciesOpen(true)
       case 'go.tidy': return void tidy()
-      case 'go.trust': return void authorize(!authorized)
+      case 'go.trust': return void authorizeProjectTools(!authorized)
       case 'run.run': return activeSession && !activeConfig && !isRemoteSessionId(activeSession.id) && isWebOnlyProject(activeSession.project) ? void goLiveOrConfigure(activeSession.id) : startConfigured('run')
       case 'run.build': return startConfigured('build')
       case 'run.startWorkspace': return startWorkspace()
@@ -1137,7 +1131,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
           void startDiscoveredTarget(target, kind)
         }}
       />
-      {zen ? <ZenExit onExit={toggleZen} /> : <CodeStudioStatusBar session={activeSession} toolchain={toolchain} documentInfo={summary.activeId ? { id: summary.activeId, relativePath: summary.activePath ?? '', language: summary.activeLanguage ?? '', readOnly: summary.activeReadOnly, lineEnding: summary.activeLineEnding ?? 'LF' } : null} execution={activeExecution} onLanguageServer={openLanguageServerMenu} onLinter={() => runCommand(commandAvailability('code.lint', commandContext) === true ? 'code.lint' : 'go.toolPaths')} onSetAuthorization={(allowed) => void authorize(allowed)} onManageToolchains={() => setToolchainOpen(true)} />}
+      {zen ? <ZenExit onExit={toggleZen} /> : <CodeStudioStatusBar session={activeSession} toolchain={toolchain} documentInfo={summary.activeId ? { id: summary.activeId, relativePath: summary.activePath ?? '', language: summary.activeLanguage ?? '', readOnly: summary.activeReadOnly, lineEnding: summary.activeLineEnding ?? 'LF' } : null} execution={activeExecution} onLanguageServer={openLanguageServerMenu} onLinter={() => runCommand(commandAvailability('code.lint', commandContext) === true ? 'code.lint' : 'go.toolPaths')} onSetAuthorization={(allowed) => void authorizeProjectTools(allowed)} onManageToolchains={() => setToolchainOpen(true)} />}
       <CodeStudioQuickOpen />
       <CodeStudioFilePicker />
       <CodeStudioCaretPopup />

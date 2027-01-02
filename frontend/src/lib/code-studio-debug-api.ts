@@ -4,6 +4,7 @@ import type {
   DelveInfo, EvaluateResult, Execution, ExceptionBreakpointSettings, ExceptionBreakpointsView, FileBreakpoints, FunctionBreakpoint, FunctionBreakpointSettings, FunctionBreakpointsView,
   GoroutineOverview, JavaDebugRequest, NativeDebugRequest, ProcessInfo, PythonDebugRequest, RustDebugRequest, WebDebugRequest,
 } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import type { VerifyPreview, VerifyRequest, VerifyResult } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/golang/models'
 
 export type GoIDEDebugRequest = DebugRequest
 export type GoIDEDebugSession = DebugSessionInfo
@@ -12,6 +13,9 @@ export type GoIDEPythonDebugRequest = PythonDebugRequest
 export type GoIDERustDebugRequest = RustDebugRequest
 export type GoIDENativeDebugRequest = NativeDebugRequest
 export type GoIDEWebDebugRequest = WebDebugRequest
+export type GoIDEVerifyPreview = VerifyPreview
+export type GoIDEVerifyRequest = VerifyRequest
+export type GoIDEVerifyResult = VerifyResult
 /** Payload dell'evento debug.output (non esposto dai binding perché viaggia solo come evento). */
 export interface GoIDEDebugOutput {
   debugId: string
@@ -224,4 +228,19 @@ export function showGoIDEDebugRegisters(debugId: string, show: boolean): Promise
 /** Byte di memoria da un indirizzo (0x…) o dall'indirizzo di un'espressione (es. &buf[0]) nel frame. */
 export function readGoIDEDebugMemory(debugId: string, location: string, length: number, frameId: number): Promise<DebugMemory> {
   return GoIDEBindings.DebugReadMemory(debugId, location, length, frameId)
+}
+
+/** The test that would run one Go function with the given values. Nothing runs. */
+export function previewGoIDEVerification(sessionId: string, request: VerifyRequest): Promise<VerifyPreview> {
+  return GoIDEBindings.PreviewVerification(sessionId, request)
+}
+
+/** Runs the confirmed test: same request and same source as the preview. Resolves also when it is stopped. */
+export function runGoIDEVerification(sessionId: string, request: VerifyRequest, confirmedSource: string): Promise<VerifyResult> {
+  return GoIDEBindings.RunVerification(sessionId, request, confirmedSource)
+}
+
+/** Resolves when the process and its temporary files are gone. */
+export function stopGoIDEVerification(sessionId: string): Promise<void> {
+  return GoIDEBindings.StopVerification(sessionId)
 }

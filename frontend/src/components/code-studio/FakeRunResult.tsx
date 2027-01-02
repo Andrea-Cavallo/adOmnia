@@ -1,7 +1,11 @@
 import { useState } from 'react'
+import { useCodeStudioStore } from '@/stores/codeStudio'
 import type { FakeRunState } from '@/stores/codeStudioFakeRun'
 import { askWhy } from './fakeRunAsk'
 import { FakeRunCases } from './FakeRunCases'
+import { FakeRunVerdict } from './FakeRunVerdict'
+import { FakeRunVerifyControls } from './FakeRunVerifyControls'
+import { useFakeRunVerifyStore } from './fakeRunVerify'
 
 export type DoneFakeRun = Extract<FakeRunState, { phase: 'done' }>
 
@@ -18,6 +22,9 @@ function Outcome({ run: { trace: { returns, panic }, http } }: { run: DoneFakeRu
 export function FakeRunResult({ run, keepFocus, onEdit }: { run: DoneFakeRun; keepFocus: () => void; onEdit: () => void }) {
   const { trace } = run
   const step = trace.steps[run.step]
+  const verification = useFakeRunVerifyStore((state) => state.verifications[run.sessionId])
+  // Mentre il codice gira il pulsante Stop deve restare in vista.
+  const verifying = verification?.phase === 'previewing' || verification?.phase === 'running'
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const ask = async () => {
@@ -64,10 +71,12 @@ export function FakeRunResult({ run, keepFocus, onEdit }: { run: DoneFakeRun; ke
       </div>
     </div>
     {problem && <p role="alert" className="fake-run-strip fake-run-error">{problem}</p>}
+    {verification?.phase === 'done' && <FakeRunVerdict verdict={verification.verdict} onOpen={(path, line) => void useCodeStudioStore.getState().openLocation(path, line)} />}
     <footer className="fake-run-actions">
-      <button type="button" className="cs-card-action" onClick={() => { keepFocus(); onEdit() }}>Edit input</button>
+      <button type="button" className="cs-card-action" disabled={verifying} title={verifying ? 'Stop the verification first' : undefined} onClick={() => { keepFocus(); onEdit() }}>Edit input</button>
       <button type="button" className="cs-card-action" disabled={asking} title="Prepares a question about this step in the AI chat. Nothing is sent until you press Enter." onClick={() => void ask()}>Ask why</button>
       <FakeRunCases run={run} keepFocus={keepFocus} />
+      {run.language === 'go' && !run.http && <FakeRunVerifyControls run={run} verification={verification} keepFocus={keepFocus} />}
     </footer>
   </>
 }

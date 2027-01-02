@@ -1,0 +1,54 @@
+import { useId, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useCodeStudioStore } from '@/stores/codeStudio'
+import { authorizeProjectTools } from './codeStudioAuthorize'
+import type { DoneFakeRun } from './FakeRunResult'
+import { FakeRunVerifyDialog } from './FakeRunVerifyDialog'
+import { confirmVerification, declineVerification, previewVerification, stopVerification, type FakeRunVerification } from './fakeRunVerify'
+import './fakeRunVerify.css'
+
+// Riguardano la funzione o il risultato simulato: cambiare gli input non basta.
+const NOT_AN_INPUT = /^(?:only Go|files that use cgo|generic functions|init cannot)| is a (?:channel|function): it cannot be written| takes \d+ values?, | returns \d+ values?, /
+
+const WORKING: Partial<Record<FakeRunVerification['phase'], string>> = { previewing: 'Preparing the test…', running: 'Running your code…', stopping: 'Stopping…' }
+
+function blockedText(reason: string): string {
+  const text = `Cannot verify: ${reason}.`
+  return NOT_AN_INPUT.test(reason) ? text : `${text} Change the value with Edit input.`
+}
+
+/** Perché il pulsante non si può premere, e che cosa fare. */
+function obstacle(run: DoneFakeRun, authorized: boolean, verification: FakeRunVerification | undefined): string | null {
+  if (!authorized) return 'Permit tools for this project first'
+  if (run.stale) return 'The code changed since this run. Simulate it again before you verify it.'
+  return verification?.phase === 'blocked' ? blockedText(verification.reason) : null
+}
+
+/** Il pulsante che esegue davvero la funzione Go, con la conferma, lo stop e il motivo quando non si può. */
+export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: DoneFakeRun; verification: FakeRunVerification | undefined; keepFocus: () => void }) {
+  const { sessionId } = run
+  const reasonId = useId()
+  const authorized = useCodeStudioStore((state) => state.sessions.some(({ id, project }) => id === sessionId && project.authorization === 'tooling-permitted'))
+  const [permitting, setPermitting] = useState(false)
+  const permit = async () => {
+    setPermitting(true)
+    keepFocus()
+    await authorizeProjectTools(true).finally(() => setPermitting(false))
+  }
+  const working = verification && WORKING[verification.phase]
+  const blocked = obstacle(run, authorized, verification)
+  const problem = verification?.phase === 'stopping' ? verification.problem : null
+  const reason = problem ?? (working ? null : blocked ?? (verification?.phase === 'refused' ? verification.reason : null))
+  const canStop = verification?.phase === 'running' || problem !== null
+  const disabled = !!working || blocked !== null
+
+  return <div className="fake-run-verify">
+    {reason && <span id={reasonId} role="status" className="fake-run-warning">{reason}</span>}
+    {!authorized && !working && <button type="button" className="cs-card-action" disabled={permitting} title="Lets Code Studio run the build tools, tests and language servers of this project. Permit only code you know." onClick={() => void permit()}>Permit tools</button>}
+    {working && <span role="status" className="fake-run-busy"><Loader2 size={13} className="animate-spin" aria-hidden="true" />{working}</span>}
+    {canStop && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); void stopVerification(sessionId) }}>Stop</button>}
+    {/* aria-disabled: chiusa la conferma il focus torna qui, e si può leggere perché è spento. */}
+    <button type="button" className="cs-card-action" aria-disabled={disabled} aria-describedby={reason ? reasonId : undefined} title="Shows a test that runs this function with these values. It runs only after you confirm." onClick={() => { if (!disabled) void previewVerification(sessionId) }}>Verify for real</button>
+    {verification?.phase === 'confirm' && <FakeRunVerifyDialog name={run.target.name} preview={verification.preview} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmVerification(sessionId)} />}
+  </div>
+}
