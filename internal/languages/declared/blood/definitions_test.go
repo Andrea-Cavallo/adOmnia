@@ -297,7 +297,7 @@ func TestNewBloodDefinitionsFolder(t *testing.T) {
 }
 
 // The Blood adapter hands the std definition fallback to the language server spec.
-func TestBloodRowWiresTheDefinitionFallback(t *testing.T) {
+func TestBloodAdapterWiresTheDefinitionFallback(t *testing.T) {
 	fakeBloodToolchain(t, nil)
 	root := t.TempDir()
 	for name, spec := range map[string]func() (lsp.ServerSpec, error){

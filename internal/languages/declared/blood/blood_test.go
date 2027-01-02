@@ -23,15 +23,14 @@ func TestBloodKeepsEveryCapabilityOfANativeRow(t *testing.T) {
 		t.Errorf("info = %+v", got)
 	}
 	got := reflect.TypeOf(registered)
-	for _, row := range declared.Languages() {
-		if row.ID() != "zig" {
-			continue
-		}
-		native := reflect.TypeOf(row)
-		for method := range native.Methods() {
-			if _, ok := got.MethodByName(method.Name); !ok {
-				t.Errorf("method %s is missing", method.Name)
-			}
+	rows := declared.Languages()
+	zig := slices.IndexFunc(rows, func(row language.Language) bool { return row.ID() == "zig" })
+	if zig < 0 {
+		t.Fatal("no zig row to compare against")
+	}
+	for method := range reflect.TypeOf(rows[zig]).Methods() {
+		if _, ok := got.MethodByName(method.Name); !ok {
+			t.Errorf("method %s is missing", method.Name)
 		}
 	}
 	_, lldb := registered.(language.NativeLLDBDebugger)
@@ -48,9 +47,20 @@ func TestBloodProjectRunsAndServesWithItsOwnCommands(t *testing.T) {
 	root := t.TempDir()
 	unit := project.Unit{Language: ID, Root: root, Manifest: root + "/package.blood"}
 	suggestions := New().(run.SuggestionProvider).Suggest(t.Context(), root, unit)
-	if len(suggestions) != 1 || suggestions[0].Title != "Blood · blood run" ||
-		suggestions[0].Configuration.Target != "blood" || !slices.Equal(suggestions[0].Configuration.ProgramArguments, []string{"run"}) {
-		t.Errorf("suggestions = %+v", suggestions)
+	if len(suggestions) != 1 {
+		t.Fatalf("suggestions = %+v", suggestions)
+	}
+	s := suggestions[0]
+	if s.ID != ID+"|"+root+"|run" || s.Language != ID || s.Action != "run" || s.UnitRoot != root {
+		t.Errorf("suggestion = %+v", s)
+	}
+	if s.Title != "Blood · blood run" {
+		t.Errorf("title = %q", s.Title)
+	}
+	c := s.Configuration
+	if c.Language != ID || c.Name != "blood run" || c.Kind != "command" || c.Target != "blood" ||
+		!slices.Equal(c.ProgramArguments, []string{"run"}) || len(c.LanguageOptions) != 0 {
+		t.Errorf("configuration = %+v", c)
 	}
 	spec, err := New().(language.ServerProvider).ServerSpec(root, t.TempDir())
 	if err != nil || spec.Language != ID || spec.Name != "blood" || !slices.Equal(spec.Arguments, []string{"lsp"}) {
