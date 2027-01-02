@@ -73,7 +73,7 @@ import { useCopilotStore } from '@/stores/copilot'
 import { useAgentReviewStore } from '@/stores/codeStudioAgentReview'
 import { useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
 import { CodeStudioShortcutsDialog } from './CodeStudioShortcutsDialog'
-import { commandAvailability, commandChecked, commandsForKey, isStaleEditorKey, type CodeStudioCommandContext, type CodeStudioCommandId } from './codeStudioCommands'
+import { commandAvailability, commandChecked, commandsForKey, isStaleEditorKey, THEME_LOOKS, type CodeStudioCommandContext, type CodeStudioCommandId } from './codeStudioCommands'
 import { activeWhenContext } from '@/stores/codeStudioWhenContext'
 import { useCodeStudioProjectSettings } from '@/stores/codeStudioProjectSettings'
 import { activeCodeStudioEditor, hasCodeStudioEditor, subscribeCodeStudioEditor, isCodeStudioEditorCommand, runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
@@ -192,6 +192,8 @@ import { errorActions, offerMissingTool } from './codeStudioErrorGuidance'
 import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
+import { openSettingsSection } from '@/lib/moduleRouting'
+import { useQuickLook } from '@/components/themes/useQuickLook'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { usePanelVisible, usePanelActiveRef } from '@/components/layout/PanelActivity'
@@ -225,6 +227,7 @@ export function CodeStudioPanel() {
   const titlebar = useCodeStudioTitlebar()
   const toggleCodeStudioMaximized = useAppStore((state) => state.toggleCodeStudioMaximized)
   const zen = useAppStore((state) => state.codeStudioZen)
+  const { look, applyLook } = useQuickLook()
   const lowResources = useCodeStudioLowResources((state) => state.restore !== null)
   const setZen = useAppStore((state) => state.setCodeStudioZen)
   // Zen Mode: nasconde la chrome di Code Studio e chiude i pannelli; all'uscita li ripristina com'erano.
@@ -813,6 +816,7 @@ export function CodeStudioPanel() {
     bottomOpen: store.layout.bottomOpen,
     showIgnored: !!activeSession && (store.showIgnoredBySession[activeSession.id] ?? false),
     maximized: codeStudioMaximized,
+    look,
     lowResources,
     zen,
     editorPrefs: {
@@ -963,6 +967,8 @@ export function CodeStudioPanel() {
     if (runJavaCommand(id, activeSession?.id ?? null, currentActiveDocument() ?? null, useCodeStudioCursorStore.getState().line, runTarget)) return
     if (runPythonCommand(id, activeSession?.id ?? null)) return
     if (id === 'rust.attach') return setAttachMode('attach-rust')
+    const nextLook = THEME_LOOKS.get(id)
+    if (nextLook) return applyLook(nextLook)
     if (id === 'blood.selectToolchain') return activeSession && openBloodToolchainDialog(activeSession.id)
     if (runRustCommand(id, activeSession?.id ?? null)) return
     if (runDeclaredDebuggerCommand(id, activeSession?.id ?? null)) return
@@ -1006,6 +1012,7 @@ export function CodeStudioPanel() {
       case 'view.unsplit': return store.setSplit(null)
       case 'view.apiWorkspaceSplit': return void import('@/lib/api-code-link/actions').then((module) => module.restoreApiCodeSplit())
       case 'view.quickOpen': return store.setQuickOpen(true)
+      case 'view.themeMore': return openSettingsSection('appearance')
       case 'view.maximize': return toggleCodeStudioMaximized()
       case 'view.maximizeEditor': return store.toggleEditorMaximized()
       case 'view.zenMode': return toggleZen()

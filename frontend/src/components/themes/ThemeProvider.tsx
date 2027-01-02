@@ -10,6 +10,7 @@ import { usePluginsStore } from '@/stores/plugins'
 import { getActiveThemeId, setActiveThemeId } from '@/lib/themes-api'
 import { getAppIconForTheme } from '@/lib/brandAssets'
 import { inferThemeMode, loadAvailableThemes } from '@/lib/themeCatalog'
+import { startAppearanceSync } from '@/lib/appearanceSync'
 import { syncNativeIcon } from '@/lib/native-icon-api'
 
 interface ThemeContextValue {
@@ -211,6 +212,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // If the theme list cannot be read the built-in look from the stylesheet stays in place.
     void loadInitial().catch(() => undefined)
   }, [setThemes, setStoreActiveId, settingsLoaded, settingsThemeId, updateAppearance])
+
+  // A look chosen in one window reaches the others through the settings store.
+  useEffect(() => startAppearanceSync(), [])
 
   // Plugin skins join and leave the catalog when plugins are enabled, disabled
   // or reinstalled (the plugins store is refreshed by the Plugin Manager).

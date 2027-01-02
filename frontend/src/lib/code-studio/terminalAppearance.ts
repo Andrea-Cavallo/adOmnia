@@ -8,8 +8,10 @@ export interface TerminalAppearance {
   cursorBlink: boolean
   scrollback: number
 }
+/** No terminal theme chosen: the terminal is dark or light like the app. */
+export const MATCH_APP_TERMINAL = 'app'
 export const DEFAULT_TERMINAL_APPEARANCE: TerminalAppearance = {
-  preset: 'adomnia-dark', fontSize: 13, fontFamily: '', lineHeight: 1.35, letterSpacing: 0,
+  preset: MATCH_APP_TERMINAL, fontSize: 13, fontFamily: '', lineHeight: 1.35, letterSpacing: 0,
   cursorStyle: 'bar', cursorBlink: true, scrollback: 5000,
 }
 const bound = (value: unknown, fallback: number, min: number, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback

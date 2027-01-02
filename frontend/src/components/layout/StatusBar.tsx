@@ -2,15 +2,12 @@ import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { Moon, Palette, Sun } from 'lucide-react'
 import { useTabsStore } from '@/stores/tabs'
 import { useAppStore } from '@/stores/app'
-import { useThemesStore } from '@/stores/themes'
-import { useThemeContext } from '@/components/themes/ThemeProvider'
-import { inferThemeMode } from '@/lib/themeCatalog'
+import { useQuickLook, type QuickMode } from '@/components/themes/useQuickLook'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
 import { AccentColorSetting } from '@/components/settings/AccentColorSetting'
 import { useSettingsStore } from '@/stores/settings'
-import { luminance, validAccent } from '@/lib/accentPalette'
-import { ANTHRACITE_THEME_ID } from '@/lib/anthracitePalette'
+import { validAccent } from '@/lib/accentPalette'
 
 const BASE_PRESETS = { dark: ['#000000', '#0B1020', '#111827', '#1C1917'], light: ['#FFFFFF', '#F8FAFC', '#FAF7F0', '#EEF2F7'] } as const
 // Resource sampling and its exporters are not needed for the first frame: keep
@@ -32,9 +29,7 @@ export function StatusBar() {
   const inHub = useAppStore(s => s.activeRail === 'welcome')
   const inIDE = useAppStore((s) => s.activeRail === 'codestudio')
   const setActiveRail = useAppStore((s) => s.setActiveRail)
-  const themes = useThemesStore((s) => s.themes)
-  const activeThemeId = useThemesStore((s) => s.activeThemeId)
-  const { applyTheme } = useThemeContext()
+  const { mode: currentMode, look, applyMode, applyLook } = useQuickLook()
   const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -49,26 +44,7 @@ export function StatusBar() {
 
   const activeTab = tabs.find((t) => t.id === activeTabId)
   const response = activeTab?.response
-  const activeTheme = themes.find((t) => t.id === activeThemeId)
-  const currentMode = activeTheme ? inferThemeMode(activeTheme) : 'dark'
-
-  type QuickMode = 'dark' | 'light'
-  const currentQuickMode = currentMode
-  const updateAppearance = useSettingsStore((s) => s.updateAppearance)
-  // Each quick mode keeps its own base color: switching saves the current one and
-  // restores the other, instead of falling back to the adOmnia default.
-  const applyQuickMode = useCallback((mode: QuickMode, base?: string | null) => {
-    const next = themes.find((t) => t.id === `builtin-${mode}`)
-      ?? themes.find((t) => !['builtin-sketch', 'builtin-terminal-green'].includes(t.id) && inferThemeMode(t) === mode)
-    if (!next) return
-    const appearance = useSettingsStore.getState().settings.appearance
-    const bases = { ...appearance.modeBases, [currentMode]: appearance.baseColor }
-    if (base !== undefined) bases[mode] = base ?? undefined
-    applyTheme(next)
-    const baseColor = validAccent(bases[mode]) ? bases[mode] : undefined
-    updateAppearance({ modeBases: bases, baseColor, theme: baseColor ? (luminance(baseColor) > 0.179 ? 'light' : 'dark') : mode })
-  }, [themes, applyTheme, currentMode, updateAppearance])
-  const toggleTheme = useCallback(() => applyQuickMode(currentMode === 'dark' ? 'light' : 'dark'), [currentMode, applyQuickMode])
+  const toggleTheme = useCallback(() => applyMode(currentMode === 'dark' ? 'light' : 'dark'), [currentMode, applyMode])
 
   // Ctrl+Shift+L — toggle dark/light theme
   useEffect(() => {
@@ -88,15 +64,6 @@ export function StatusBar() {
   const activeBase = useSettingsStore((s) => s.settings.appearance.baseColor)
   const accentColor = useSettingsStore((s) => s.settings.appearance.accentColor)
   const signalColor = useSettingsStore((s) => s.settings.appearance.signalColor)
-  // Anthracite is a complete theme: base and accent come off, or they would repaint the measured palette.
-  const anthraciteActive = activeThemeId === ANTHRACITE_THEME_ID
-  const darkPresetActive = currentMode === 'dark' && !anthraciteActive
-  const applyAnthracite = () => {
-    const anthracite = themes.find((t) => t.id === ANTHRACITE_THEME_ID)
-    if (!anthracite) return
-    applyTheme(anthracite)
-    updateAppearance({ accentColor: undefined })
-  }
   const appearanceRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!paletteOpen) return
@@ -163,7 +130,7 @@ export function StatusBar() {
               <BaseColorPicker
                 mode={paletteMode!}
                 value={paletteMode === currentMode ? activeBase : modeBases?.[paletteMode!]}
-                onChange={(color) => applyQuickMode(paletteMode!, color)}
+                onChange={(color) => applyMode(paletteMode!, color)}
               />
             </div>
           )}
@@ -171,12 +138,11 @@ export function StatusBar() {
             { mode: 'dark' as const, Icon: Moon, label: tr('Dark theme'), text: 'Dark' },
             { mode: 'light' as const, Icon: Sun, label: tr('Light theme'), text: 'White' },
           ]).map(({ mode, Icon, label, text }) => {
-            // Dark and Anthracite share the dark mode: only one may look pressed.
-            const active = mode === 'dark' ? darkPresetActive : currentQuickMode === mode
+            const active = look === mode
             return (
               <button
                 key={mode}
-                onClick={() => { applyQuickMode(mode, null); updateAppearance({ accentColor: undefined, signalColor: undefined }) }}
+                onClick={() => applyLook(mode)}
                 title={`${label} · ${tr('Default colors')}`}
                 aria-label={label}
                 aria-pressed={active}
@@ -187,11 +153,11 @@ export function StatusBar() {
             )
           })}
           <button
-            onClick={applyAnthracite}
+            onClick={() => applyLook('anthracite')}
             title={tr('Anthracite theme')}
             aria-label={tr('Anthracite theme')}
-            aria-pressed={anthraciteActive}
-            className={quickButton(anthraciteActive)}
+            aria-pressed={look === 'anthracite'}
+            className={quickButton(look === 'anthracite')}
           >
             <span
               aria-hidden="true"

@@ -183,8 +183,8 @@
     background: var(--color-text-2);
     transition: transform 140ms ease, background-color 140ms ease;
   }
-  .gs-switch:checked { background: var(--color-accent); box-shadow: none; }
-  .gs-switch:checked::after { transform: translateX(14px); background: #fff; }
+  .gs-modal input[type='checkbox'].gs-switch:checked, .gs-switch:checked { background: var(--color-accent); box-shadow: none; }
+  .gs-switch:checked::after { transform: translateX(14px); background: var(--color-on-accent); }
   .gs-switch:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent); }
   .gs-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-2); cursor: pointer; }
   .gs-check input { width: 15px; height: 15px; accent-color: var(--color-accent); }

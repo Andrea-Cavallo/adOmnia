@@ -1,4 +1,5 @@
 import { effectiveAltBindings, effectiveBinding, isRemapped, useCodeStudioKeymap, type CodeStudioKeymapLayers } from './codeStudioKeymap'
+import type { QuickLook } from '@/components/themes/useQuickLook'
 import type { CodeStudioWhenContext } from '@/lib/code-studio/when'
 import { IDE_LANGUAGES, languageRequirement, type IdeRegisteredLanguage } from '@/components/ide/languages'
 import { GO_LANGUAGE_COMMANDS, type GoLanguageCommandId } from '@/components/ide/languages/go/commands'
@@ -28,6 +29,7 @@ export type CodeStudioCommandId =
   | 'file.localHistory' | 'view.todo'
   | 'view.splitRight' | 'view.splitDown' | 'view.unsplit' | 'view.terminal'
   | 'view.zoomIn' | 'view.zoomOut' | 'view.zoomReset' | 'view.zenMode' | 'view.stickyScroll' | 'view.explainCard' | 'view.fontLigatures' | 'view.previewTab' | 'view.multilineTabs' | 'view.lowResourceMode' | 'view.lowResourceOnBattery' | 'view.vimMode' | 'view.emacsMode'
+  | 'view.themeDark' | 'view.themeAnthracite' | 'view.themeWhite' | 'view.themeMore'
   | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.routes' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact' | 'code.fakeRun'
   | 'nav.declaration' | 'nav.typeDeclaration' | 'nav.implementation' | 'nav.usages' | 'nav.fileStructure' | 'nav.symbol' | 'nav.findInFiles'
   | 'nav.recentLocations' | 'nav.lastEdit' | 'nav.gotoTest' | 'code.generate' | 'nav.callHierarchy' | 'nav.typeHierarchy' | 'nav.nextProblem' | 'nav.previousProblem'
@@ -137,6 +139,10 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'edit.allOccurrences', menu: 'edit', label: 'Select All Occurrences', group: 'Multi-Caret', binding: { key: 'j', mod: true, alt: true, shift: true }, editorOwned: true },
   { id: 'edit.columnSelection', menu: 'edit', label: 'Column Selection Mode', group: 'Multi-Caret', binding: { key: 'Insert', alt: true, shift: true }, editorOwned: true },
   { id: 'view.quickOpen', menu: 'view', label: 'Go to File…', group: 'Focus', binding: { key: 'p', mod: true } },
+  { id: 'view.themeDark', menu: 'view', label: 'Dark', group: 'Theme', separatorBefore: true },
+  { id: 'view.themeAnthracite', menu: 'view', label: 'Anthracite', group: 'Theme' },
+  { id: 'view.themeWhite', menu: 'view', label: 'White', group: 'Theme' },
+  { id: 'view.themeMore', menu: 'view', label: 'More Themes…', group: 'Theme' },
   { id: 'view.zoomIn', menu: 'view', label: 'Zoom In', group: 'Zoom', binding: { key: '=', mod: true }, separatorBefore: true },
   { id: 'view.zoomOut', menu: 'view', label: 'Zoom Out', group: 'Zoom', binding: { key: '-', mod: true } },
   { id: 'view.zoomReset', menu: 'view', label: 'Reset Zoom', group: 'Zoom', binding: { key: '0', mod: true } },
@@ -383,6 +389,11 @@ export function commandShortcut(command: CodeStudioCommand): string {
   return command.id === 'nav.searchEverywhere' ? formatBinding(command.binding) : formatBinding(effectiveBinding(command))
 }
 
+/** The looks of View → Theme: the same three as the status bar. */
+export const THEME_LOOKS: ReadonlyMap<CodeStudioCommandId, QuickLook> = new Map([
+  ['view.themeDark', 'dark'], ['view.themeAnthracite', 'anthracite'], ['view.themeWhite', 'light'],
+])
+
 export interface CodeStudioCommandContext {
   workspaceUndo?: boolean
   workspaceRedo?: boolean
@@ -430,6 +441,8 @@ export interface CodeStudioCommandContext {
   bookmarkCount: number
   /** Preferenze dell'editor mostrate con spunta nei menu. */
   editorPrefs?: { resourceMode?: 'normal' | 'low' | 'auto'; editorMode?: 'default' | 'vim' | 'emacs'; previewTab?: boolean; multilineTabs?: boolean; stickyScroll: boolean; explainCard: boolean; bloodEffect?: boolean; fontLigatures: boolean; typeHints: boolean; autoSave: boolean; trimTrailingWhitespace: boolean }
+  /** The quick look of the app, the one the status bar shows pressed. */
+  look?: QuickLook
   /** Low-Resource Mode is on and pauses the optional work, the blood effect included. */
   lowResources?: boolean
   zen?: boolean
@@ -532,6 +545,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'view.zenMode') return context.detached ? 'Available in the main window' : true
   if (id === 'file.openProject' || id === 'file.newProject' || id === 'file.clone' || id === 'help.shortcuts') return true
   if (id === 'remote.connect' || id === 'remote.openFolder') return true
+  if (id === 'view.themeMore' || THEME_LOOKS.has(id)) return true
   if (id === 'blood.effect') return context.lowResources ? 'Low-Resource Mode hides the effect (View → Low-Resource Mode)' : true
   // Files, actions and panels need no language server (Shift Shift already opens it without one).
   if (id === 'nav.searchEverywhere') return context.hasSession ? true : NO_PROJECT
@@ -687,6 +701,9 @@ export function commandChecked(id: CodeStudioCommandId, context: CodeStudioComma
   switch (id) {
     case 'view.maximize': return context.maximized
     case 'view.zenMode': return !!context.zen
+    case 'view.themeDark':
+    case 'view.themeAnthracite':
+    case 'view.themeWhite': return THEME_LOOKS.get(id) === context.look
     case 'view.stickyScroll': return !!context.editorPrefs?.stickyScroll
     case 'view.explainCard': return !!context.editorPrefs?.explainCard
     case 'blood.effect': return !!context.editorPrefs?.bloodEffect

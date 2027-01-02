@@ -168,6 +168,7 @@ explicit operations. Sessions keep separate server connections and unsaved
 overlays, including when they open the same workspace root.
 
 - **View:** Sticky Scopes (on by default), Explanation Card (on by default, see [Explanation card](#explanation-card)), Font Ligatures, Preview Tab, Zoom (Ctrl+= / Ctrl+- / Ctrl+0, including the `+` key of Italian layouts and the numeric keypad) and Zen Mode (Alt+Shift+Z: only the code; leaving it restores the panes as they were).
+- **View → Theme:** Dark, Anthracite or White, with a check on the current look, the same three looks as the status bar of the main window. *More Themes…* opens Settings on Appearance. The choice needs no open project and applies at once to every adOmnia window: editor, tabs, project tree, diff views, dialogs and terminal (unless you chose a terminal theme).
 - **Docs** (the button above the editor): the documentation of the symbol at the caret, beside the code. It is closed by default. Once you open it, the choice is remembered (`adomnia.codeStudio.contextDocs`): in later sessions it opens by itself when the editor is wide enough and not split, except for HTML files, the compare view and side-by-side Live Preview. In those layouts the button still opens it.
 - **Preview Tab** (off by default): a single click in Project opens the file in an italic tab that the next click replaces. Editing it or double-clicking the file keeps it open.
 - **Code → Type Hints:** the inferred types of `:=` and `range`, composite literal types and constant values, on top of parameter hints.
@@ -1120,8 +1121,8 @@ Open Application resources from the status bar or Code Studio stripe. Apply the 
 
 ### Terminal appearance (2026-10-20)
 
-The terminal palette button opens a local appearance editor with nine bundled presets:
-adOmnia Dark (default), adOmnia OLED, Tokyo Night OLED, Catppuccin Mocha, Gruvbox Material,
+The terminal palette button opens a local appearance editor. *Match App* (default)
+keeps the terminal dark or light like the app; choosing one of the nine bundled presets fixes it: adOmnia Dark, adOmnia OLED, Tokyo Night OLED, Catppuccin Mocha, Gruvbox Material,
 Rose Pine Moon, Monochrome, Nord and adOmnia Light. Font family/size, line height, letter
 spacing, cursor shape/blink and scrollback are applied to existing xterm instances;
 changing appearance does not recreate the PTY. Session tabs sit above the terminal canvas;

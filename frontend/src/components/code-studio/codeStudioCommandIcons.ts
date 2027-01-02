@@ -12,8 +12,8 @@ import {
   Type, Undo2, Unplug, Wand2, WandSparkles, Workflow, Wrench, X, Zap, type LucideIcon, ArrowUpToLine, ArrowUpRight, Boxes, Eraser, Flame, Focus, Ligature, ZoomIn, ZoomOut, PenLine, ShieldAlert, CircleSlash
 } from 'lucide-react'
 import {
-  AppWindow, ArrowLeftRight, Brackets, Building2, Cable, Coffee, Columns3, Cpu, Droplets, ExternalLink, FileStack, Globe, Leaf, MonitorPlay,
-  Puzzle, Radio, Route, ScrollText, Share2, Shuffle, SlidersHorizontal, TriangleAlert, Upload, GitMerge,
+  AppWindow, ArrowLeftRight, Brackets, Building2, Cable, Coffee, Columns3, Contrast, Cpu, Droplets, ExternalLink, FileStack, Globe, Leaf, MonitorPlay, Moon, Palette,
+  Puzzle, Radio, Route, ScrollText, Share2, Shuffle, SlidersHorizontal, Sun, TriangleAlert, Upload, GitMerge,
 } from 'lucide-react'
 import { GoGopherIcon } from './GoGopherIcon'
 import type { CodeStudioCommandId, CodeStudioMenuId } from './codeStudioCommands'
@@ -97,6 +97,10 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'view.zoomOut': icon(ZoomOut),
   'view.zoomReset': icon(Search),
   'view.zenMode': icon(Focus),
+  'view.themeDark': icon(Moon),
+  'view.themeAnthracite': icon(Contrast),
+  'view.themeWhite': icon(Sun),
+  'view.themeMore': icon(Palette),
   'view.stickyScroll': icon(Pin),
   'view.explainCard': icon(Lightbulb),
   'view.fontLigatures': icon(Ligature),

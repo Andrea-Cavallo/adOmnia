@@ -5,7 +5,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import '@xterm/xterm/css/xterm.css'
-import { codeStudioTerminalTheme, TERMINAL_THEMES } from './codeStudioTerminalTheme'
+import { codeStudioTerminalTheme, terminalLinkColor } from './codeStudioTerminalTheme'
 import { closeGoIDETerminal, resizeGoIDETerminal, writeGoIDETerminal } from '@/lib/code-studio-api'
 import { attachTerminal, forgetTerminal } from './codeStudioTerminalBus'
 import { TerminalLineTracker, cleanBufferText, findTerminalLinks, type CodeStudioTerminalLink } from './codeStudioTerminalLinks'
@@ -93,8 +93,8 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
             clearLinkHighlight()
             const marker = instance.registerMarker(row - 1 - instance.buffer.active.baseY - instance.buffer.active.cursorY)
             if (!marker) return
-            const selected = terminalAppearance(useSettingsStore.getState().settings.appearance.terminal)
-            const color = TERMINAL_THEMES.find((item) => item.id === selected.preset)?.link ?? '#7DD3FC'
+            const look = useSettingsStore.getState().settings.appearance
+            const color = terminalLinkColor(look.theme, terminalAppearance(look.terminal).preset)
             const decoration = instance.registerDecoration({ marker, x: link.start, width: link.end - link.start, foregroundColor: color, layer: 'top' })
             linkHighlight = { dispose: () => { decoration?.dispose(); marker.dispose() } }
           },
@@ -232,6 +232,17 @@ export function CodeStudioTerminalView({ terminalId, active, onExit, onOpenLink,
     void document.fonts.load(`${next.fontSize}px ${next.fontFamily || terminalFontFamily()}`).then(refit).catch(() => undefined)
     return () => { disposed = true }
   }, [theme, accentColor, appearance, terminalId])
+
+  // xterm paints on a canvas: another look of the same mode, or one from another window, changes only the tokens.
+  useEffect(() => {
+    const repaint = () => {
+      if (!terminal.current) return
+      const look = useSettingsStore.getState().settings.appearance
+      terminal.current.options.theme = codeStudioTerminalTheme(look.theme, look.accentColor, terminalAppearance(look.terminal).preset)
+    }
+    window.addEventListener('adomnia:theme-tokens', repaint)
+    return () => window.removeEventListener('adomnia:theme-tokens', repaint)
+  }, [])
 
   useEffect(() => {
     if (!active || !terminal.current) return
