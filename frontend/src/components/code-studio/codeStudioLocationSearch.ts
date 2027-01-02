@@ -46,7 +46,7 @@ export async function findLocations({ sessionId, documentId, kind, line, column 
   const request = requestLocations(sessionId, documentId, kind, line, column)
   let cancelled = false
   let hideNotice: (() => void) | null = null
-  const label = kind === 'references' ? 'Finding usages…' : 'Finding implementations…'
+  const label = kind === 'implementation' ? 'Finding implementations…' : 'Finding usages…'
   const notice = setTimeout(() => { hideNotice = useStudioToastStore.getState().pushProgress(label, cancel) }, NOTICE_DELAY_MS)
   const stopWatching = watchForCancel(documentId, cancel)
 

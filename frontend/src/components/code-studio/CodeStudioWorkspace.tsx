@@ -13,6 +13,7 @@ import { CodeStudioRunPanel } from './CodeStudioRunPanel'
 import { CodeStudioDebugPanel } from './CodeStudioDebugPanel'
 import { CodeStudioToolWindowMenu, CodeStudioRightStripe } from './CodeStudioToolStripes'
 import { CodeStudioToolDrawer } from './CodeStudioToolDrawer'
+import { librarySourcePath } from '@/stores/codeStudioGeneratedText'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import type { CodeStudioRunTargetHandler } from './codeStudioRunTargets'
@@ -100,7 +101,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
               sconfinare nel gap senza essere tagliata da overflow: hidden. */}
           <div className="relative" style={styleFor('project')}>
             <div className="code-studio-island absolute inset-0">
-              <div className="h-full" hidden={reviewing}><CodeStudioProjectTree onReview={() => { useStudioTools.setState({ maximized: null }); setReviewSession(session.id) }} session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={active?.document.external ? active.document.path : null} onCommand={onCommand} onBookmarks={onBookmarks} /></div>
+              <div className="h-full" hidden={reviewing}><CodeStudioProjectTree onReview={() => { useStudioTools.setState({ maximized: null }); setReviewSession(session.id) }} session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={librarySourcePath(active)} onCommand={onCommand} onBookmarks={onBookmarks} /></div>
               {reviewSession === session.id && <div className="h-full" hidden={!reviewing}>
                 <CodeStudioCommitDialog key={session.id} sessionId={session.id} open onClose={() => setReviewSession(null)}
                   onResolveConflicts={() => onCommand('vcs.resolveConflicts')}

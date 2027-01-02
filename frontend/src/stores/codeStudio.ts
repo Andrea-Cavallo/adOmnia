@@ -189,7 +189,7 @@ function replaceExecution(executions: GoIDEExecution[], next: GoIDEExecution): G
   return executions.map((execution) => execution.id === next.id ? next : execution)
 }
 
-function toEditorDocument(opened: GoIDEOpenDocument): GoIDEEditorDocument {
+export function toEditorDocument(opened: GoIDEOpenDocument): GoIDEEditorDocument {
   return {
     ...opened,
     buffer: opened.content,
@@ -840,7 +840,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
   selectDocument: (documentId) => {
     const document = get().documents.find((item) => item.document.id === documentId)
     if (!document) return
-    rememberRecentFile(get().sessions, document.document)
+    if (!document.generated) rememberRecentFile(get().sessions, document.document)
     set((state) => ({ activeDocumentBySession: { ...state.activeDocumentBySession, [document.document.sessionId]: documentId } }))
   },
 
@@ -957,7 +957,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
     const sessionId = get().activeSessionId
     const documentId = sessionId ? get().activeDocumentBySession[sessionId] : null
     const current = get().documents.find((item) => item.document.id === documentId)
-    if (!current) return
+    if (!current || current.generated) return
     try {
       const externalState = await checkGoIDEDocument(current.document.sessionId, current.document.id, current.diskToken)
       if (externalState.changed) {
@@ -1065,7 +1065,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
   closeDocument: async (documentId) => {
     const current = get().documents.find((item) => item.document.id === documentId)
     if (!current) return
-    await closeGoIDEDocument(current.document.sessionId, current.document.id)
+    if (!current.generated) await closeGoIDEDocument(current.document.sessionId, current.document.id)
     const sessionId = current.document.sessionId
     cancelBufferRecovery(current.document.sessionId, current.document.relativePath)
     set((state) => {
@@ -1074,7 +1074,7 @@ export const useCodeStudioStore = create<GoIDEState>((set, get) => ({
       const wasActive = state.activeDocumentBySession[sessionId] === documentId
       const replacement = wasActive ? sessionDocuments[sessionDocuments.length - 1]?.document.id ?? null : state.activeDocumentBySession[sessionId] ?? null
       const closed: ClosedDocument = { path: current.document.external ? current.document.path : current.document.relativePath, external: !!current.document.external }
-      const history = [closed, ...(state.closedDocuments[sessionId] ?? []).filter((item) => item.path !== closed.path)].slice(0, MAX_CLOSED_HISTORY)
+      const history = current.generated ? state.closedDocuments[sessionId] ?? [] : [closed, ...(state.closedDocuments[sessionId] ?? []).filter((item) => item.path !== closed.path)].slice(0, MAX_CLOSED_HISTORY)
       const { [documentId]: _pinned, ...pinnedDocuments } = state.pinnedDocuments
       const split = state.splitBySession[sessionId]
       return {

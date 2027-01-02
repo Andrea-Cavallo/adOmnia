@@ -87,7 +87,7 @@ function languageServerReady(sessionId: string): boolean {
 /** Sincronizza il buffer e verifica che gopls sia pronto prima di una richiesta semantica. */
 export async function prepareDocument(model: Monaco.editor.ITextModel): Promise<PreparedDocument | null> {
   const document = documentForModel(model)
-  if (!document) return null
+  if (!document || document.generated) return null
   const extension = extensionLanguageForPath(document.document.relativePath)
   if (extension) {
     if (!extension.server || (await ExtensionLanguageStatus(document.document.sessionId,extension.id).catch(() => null))?.state !== 'ready') return null
@@ -99,7 +99,7 @@ export async function prepareDocument(model: Monaco.editor.ITextModel): Promise<
 }
 
 /** Lega una CancellablePromise al token Monaco e scarta risposte fallite o annullate. */
-async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
+export async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
   const subscription = token.onCancellationRequested(() => request.cancel())
   try {
     const result = await request

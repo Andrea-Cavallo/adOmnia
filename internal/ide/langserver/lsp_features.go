@@ -28,7 +28,11 @@ var locationMethods = map[string]string{
 	"typeDefinition": "textDocument/typeDefinition",
 	"implementation": "textDocument/implementation",
 	"references":     "textDocument/references",
+	plainReferences:  "textDocument/references",
 }
+
+// plainReferences are references without their usage, for who only counts or lists them: classifying costs requests.
+const plainReferences = "plainReferences"
 
 func withRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, defaultRequestTimeout)
@@ -188,17 +192,21 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 		return nil, err
 	}
 	state, _ := m.forDocument(sessionID, documentID)
+	position := lspPosition(line, column)
+	requestCtx, cancel := withRequestTimeout(ctx)
+	defer cancel()
+	params := locationParams(kind, document, position)
 	var locations []lsp.Location
-	if fallback := state.referencesFallback(process); kind == "references" && fallback != nil {
-		locations, err = state.fallbackReferences(ctx, m.referencesRequest(state, document, lspPosition(line, column)), fallback)
+	if fallback := state.referencesFallback(process); method == locationMethods["references"] && fallback != nil {
+		locations, err = state.fallbackReferences(ctx, m.referencesRequest(state, document, position), fallback)
 	} else {
-		locations, err = process.locations(ctx, method, document, lspPosition(line, column))
+		locations, err = process.locations(requestCtx, method, params)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if fallback := state.options.DefinitionFallback; len(locations) == 0 && kind == "definition" && fallback != nil {
-		locations = fallback(ctx, document.text, lspPosition(line, column))
+		locations = fallback(ctx, document.text, position)
 	}
 	if len(locations) > maxLocationResults {
 		locations = locations[:maxLocationResults]
@@ -206,6 +214,10 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	result := m.editorLocations(state, locations)
 	if kind == "references" {
 		classifyUsages(m.languages, result, func(location EditorLocation) string { return m.documentText(state, location.URI, location.Path) })
+		if state.options.ClassifyUsagesByHighlight {
+			edited := func() bool { return state.documentVersion(documentID) != document.version }
+			classifyUsagesByHighlight(requestCtx, referencesRequest{process.conn, params, edited}, result)
+		}
 	}
 	return result, nil
 }

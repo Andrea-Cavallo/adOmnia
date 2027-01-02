@@ -102,8 +102,10 @@ describe('lint status in Problems', () => {
     lintStatus.current = { running: 'lint', error: null, notice: null }
     expect(html()).toContain('Linting the Blood code…')
     expect(html()).toContain('Stop')
+    expect(html()).not.toContain('No problems')
     lintStatus.current = { running: null, error: 'main.blood:2:5: unknown name y', notice: null }
     expect(html()).toContain('Blood lint: main.blood:2:5: unknown name y')
     expect(html()).toContain('role="alert"')
+    expect(html()).not.toContain('No problems')
   })
 })

@@ -1,5 +1,6 @@
 import { effectiveAltBindings, effectiveBinding, isRemapped, useCodeStudioKeymap, type CodeStudioKeymapLayers } from './codeStudioKeymap'
 import type { QuickLook } from '@/components/themes/useQuickLook'
+import type { ServerState } from '@/stores/ideLanguageServers'
 import type { CodeStudioWhenContext } from '@/lib/code-studio/when'
 import { IDE_LANGUAGES, languageRequirement, type IdeRegisteredLanguage } from '@/components/ide/languages'
 import { GO_LANGUAGE_COMMANDS, type GoLanguageCommandId } from '@/components/ide/languages/go/commands'
@@ -403,7 +404,10 @@ export interface CodeStudioCommandContext {
   documentCount: number
   hasClosedDocuments: boolean
   split: boolean
+  /** State of gopls. */
   lspState: 'stopped' | 'starting' | 'ready' | 'crashed' | 'unavailable'
+  /** State of the server that adOmnia manages for the open file; absent when the file has none, as in Go. */
+  editorServerState?: ServerState
   goplsAvailable: boolean
   formatOnSave: boolean
   importsOnSave: boolean
@@ -472,7 +476,9 @@ const LSP_NOT_READY = 'Waiting for the language server'
 
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
   if (!context.hasEditor) return 'Open a file first'
-  return context.lspState === 'ready' ? true : LSP_NOT_READY
+  const state = context.editorServerState ?? context.lspState
+  if (state === 'missing') return 'The language server of this file is not installed'
+  return state === 'ready' ? true : LSP_NOT_READY
 }
 
 function runAvailability(context: CodeStudioCommandContext): true | string {

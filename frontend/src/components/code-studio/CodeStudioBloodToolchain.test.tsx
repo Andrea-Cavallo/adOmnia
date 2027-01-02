@@ -65,6 +65,25 @@ describe('CodeStudioBloodToolchain', () => {
     expect(button('Use Blood 0.0.30 in this project')).toBeDefined()
   })
 
+  it('installs the typed version with Enter, and explains one that is not valid', async () => {
+    await open()
+    const form = () => document.querySelector<HTMLInputElement>('input[aria-label="Blood version"]')!.form!
+    await type('0.0.3x')
+    expect(text()).toContain('Use three numbers, such as 0.0.30.')
+    expect(button('Install version…')!.disabled).toBe(true)
+    await type('0.0.31')
+    expect(text()).not.toContain('Use three numbers')
+    await act(async () => form().requestSubmit())
+    await lastInstall().install()
+    expect(api.installBloodToolchain).toHaveBeenCalledWith('s1', '0.0.31', true)
+  })
+
+  it('does not ask for a project folder before it has read the projects', async () => {
+    api.getBloodToolchains.mockReturnValueOnce(new Promise(() => undefined))
+    await open()
+    expect(text()).not.toContain('Open a folder with package.blood')
+  })
+
   it('says when it is loading, and shows an error with a retry', async () => {
     let fail: (reason: Error) => void = () => undefined
     api.getBloodToolchains.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))

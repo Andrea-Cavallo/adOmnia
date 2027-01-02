@@ -46,6 +46,9 @@ func TestReferencesFallbackAnswersWhenTheServerHasNone(t *testing.T) {
 	if got.Path != path || got.Text != "a\n  b\n" || got.Position != (lsp.Position{Line: 0, Character: 1}) || got.UnsavedFiles {
 		t.Errorf("request = %+v", got)
 	}
+	if counted, err := h.manager.Locations(t.Context(), h.session.ID, id, plainReferences, 1, 2); err != nil || len(counted) != 1 {
+		t.Errorf("plain references = %+v, %v, want the fallback too", counted, err)
+	}
 	_, other := h.open(t, "other.go", "x\n")
 	if err := os.WriteFile(other, []byte("x\n"), 0o600); err != nil {
 		t.Fatal(err)

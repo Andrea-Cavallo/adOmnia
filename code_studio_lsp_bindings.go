@@ -103,6 +103,12 @@ func (g *GoIDE) QuickDefinition(ctx context.Context, sessionID, documentID strin
 	return settleCancelled(ctx, value, err)
 }
 
+// ExpandMacro returns what the macro call at the position expands to.
+func (g *GoIDE) ExpandMacro(ctx context.Context, sessionID, documentID string, line, column int) (codestudio.MacroExpansion, error) {
+	value, err := g.service.ExpandMacro(ctx, sessionID, documentID, line, column)
+	return settleCancelled(ctx, value, err)
+}
+
 // Hover restituisce la documentazione del simbolo sotto il cursore.
 func (g *GoIDE) Hover(ctx context.Context, sessionID, documentID string, line, column int) (codestudio.HoverResult, error) {
 	value, err := g.service.Hover(ctx, sessionID, documentID, line, column)

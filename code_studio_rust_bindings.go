@@ -27,9 +27,9 @@ func (g *GoIDE) SetRustToolchain(sessionID, path string) error {
 	return g.service.SetRustToolchain(sessionID, path)
 }
 
-// SetRustLowResources è l'opzione "Low resources" di rust-analyzer (RS-9.5): proc-macro e build
-// script spengono senza riavviare il server.
-func (g *GoIDE) SetRustLowResources(sessionID string, enabled bool) error {
+// SetRustLowResources turns Low-Resource Mode on or off for the rust-analyzer of the session (RS-9.5) and reports
+// whether the running server must restart to take it.
+func (g *GoIDE) SetRustLowResources(sessionID string, enabled bool) (bool, error) {
 	return g.service.SetRustLowResources(sessionID, enabled)
 }
 

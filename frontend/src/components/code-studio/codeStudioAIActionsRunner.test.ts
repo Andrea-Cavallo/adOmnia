@@ -19,7 +19,7 @@ vi.mock('@/lib/code-studio-api', () => ({
   getGoIDEAIPolicy: async () => 'allowed',
   listGoIDEAIExcludedPaths: mocks.excluded,
 }))
-vi.mock('@/lib/code-studio-lsp-api', () => ({ requestLocations: mocks.locations }))
+vi.mock('./codeStudioLocationSearch', () => ({ findLocations: mocks.locations }))
 vi.mock('@/lib/code-studio-vcs-api', () => ({ getGoIDEFileAtRevision: async () => 'package main\n' }))
 vi.mock('@/stores/copilot', () => ({ useCopilotStore: { getState: () => ({ status: { state: 'ready' }, settings: { enabled: true } }) } }))
 vi.mock('@/stores/piAgent', () => ({ usePiAgentStore: { getState: () => ({ status: { state: 'idle' } }) } }))
@@ -127,7 +127,7 @@ describe('runCodeStudioAIAction on a given function', () => {
     expect(prompt).toContain('```python\ndef place_order():\n    return 2\n```')
     expect(prompt).not.toContain('SELECTED')
     expect(words).toEqual([{ lineNumber: 4, column: 5 }])
-    expect(mocks.locations).toHaveBeenCalledWith('s1', 'd1', 'references', 4, 5)
+    expect(mocks.locations).toHaveBeenCalledWith({ sessionId: 's1', documentId: 'd1', kind: 'plainReferences', line: 4, column: 5 })
     expect(setSelection).not.toHaveBeenCalled()
   })
 })

@@ -4,7 +4,7 @@ import { monaco, type Monaco } from '@/lib/monacoRef'
 import { requestDocumentSymbols, requestLocations, requestPrepareHierarchy, type GoIDESymbolNode } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { findLocations } from './codeStudioLocationSearch'
-import { prepareDocument } from './codeStudioLanguageFeatures'
+import { cancellable, prepareDocument } from './codeStudioLanguageFeatures'
 import { heavyFeatureEnabled } from './codeStudioResourceMode'
 
 // Provider LSP generici: valgono per ogni linguaggio servito da un language server.
@@ -71,19 +71,18 @@ async function provideVisionLenses(model: Monaco.editor.ITextModel, token: Monac
   }
 }
 
-async function resolveVisionLens(model: Monaco.editor.ITextModel, lens: VisionLens, token: Monaco.CancellationToken): Promise<Monaco.languages.CodeLens> {
+export async function resolveVisionLens(model: Monaco.editor.ITextModel, lens: VisionLens, token: Monaco.CancellationToken): Promise<Monaco.languages.CodeLens> {
   const { name, line, column, countUsages } = lens.visionSymbol
   const parts: string[] = []
   if (countUsages) {
     const prepared = await prepareDocument(model)
     if (prepared && !token.isCancellationRequested) {
-      try {
-        const locations = await requestLocations(prepared.sessionId, prepared.documentId, 'references', line, column)
+      const locations = await cancellable(requestLocations(prepared.sessionId, prepared.documentId, 'plainReferences', line, column), token)
+      // An unresolved symbol has no usage count to display.
+      if (locations) {
         // gopls include la dichiarazione tra i riferimenti.
         parts.push(usagesLabel(Math.max(0, locations.length - 1)))
         lens.command = { id: SHOW_USAGES_COMMAND, title: '', arguments: [prepared.sessionId, prepared.documentId, line, column, name] }
-      } catch {
-        // An unresolved symbol has no usage count to display.
       }
     }
   }

@@ -844,6 +844,34 @@ export class LanguageServerStatus {
 }
 
 /**
+ * MacroExpansion is the code a macro call expands to. Expansion is empty when the macro expands to nothing.
+ */
+export class MacroExpansion {
+    "name": string;
+    "expansion": string;
+
+    /** Creates a new MacroExpansion instance. */
+    constructor($$source: Partial<MacroExpansion> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("expansion" in $$source)) {
+            this["expansion"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MacroExpansion instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MacroExpansion {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MacroExpansion($$parsedSource as Partial<MacroExpansion>);
+    }
+}
+
+/**
  * QuickDefinitionResult è il sorgente della dichiarazione da mostrare in popup, senza lasciare il file corrente.
  */
 export class QuickDefinitionResult {

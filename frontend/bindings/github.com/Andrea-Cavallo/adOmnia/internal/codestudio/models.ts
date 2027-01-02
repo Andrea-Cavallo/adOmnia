@@ -3693,6 +3693,16 @@ export const LiveProfileRequest = golang$0.LiveProfileRequest;
 export type LiveProfileRequest = golang$0.LiveProfileRequest;
 
 /**
+ * Language server types live in internal/ide/langserver; the aliases keep the GoIDE bindings and callers unchanged.
+ */
+export const MacroExpansion = langserver$0.MacroExpansion;
+
+/**
+ * Language server types live in internal/ide/langserver; the aliases keep the GoIDE bindings and callers unchanged.
+ */
+export type MacroExpansion = langserver$0.MacroExpansion;
+
+/**
  * MakeInfo descrive il make usato dalla sessione.
  */
 export class MakeInfo {

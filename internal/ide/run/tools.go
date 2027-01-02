@@ -424,6 +424,8 @@ func (s *Tools) StartToolRun(session Session, kind, workingDirectory string, req
 		return Execution{}, err
 	}
 	spec.SessionID, spec.Kind, spec.WorkingDirectory, spec.Environment = session.ID, kind, workingDirectory, environment
+	// Before the start: OnExit reads the request from another goroutine.
+	request.SessionID, request.WorkingDirectory, request.Kind = session.ID, workingDirectory, kind
 	if kind == string(RunKindDockerRun) {
 		spec.Kind = string(RunKindDockerBuild)
 		spec.OnExit = func(build Execution) {
@@ -434,7 +436,6 @@ func (s *Tools) StartToolRun(session Session, kind, workingDirectory string, req
 	if err != nil {
 		return Execution{}, err
 	}
-	request.SessionID, request.WorkingDirectory, request.Kind = session.ID, workingDirectory, kind
 	s.Remember(execution.ID, request)
 	return execution, nil
 }

@@ -54,9 +54,9 @@ function crateOf(crates: RustCrate[], path: string): RustCrate | undefined {
 
 /** Cargo's own words: its progress lines come before the error. */
 function cargoProblem(chunks: ConsoleChunk[]): string {
-  const lines = parseConsoleLines(chunks).map((line) => line.text)
+  const lines = parseConsoleLines(chunks.filter((chunk) => chunk.stream !== 'system')).map((line) => line.text)
   const first = lines.findIndex((line) => line.startsWith('error'))
-  return lines.slice(Math.max(first, 0)).join('\n').trim() || 'Cargo did not complete. The output is in the Run console.'
+  return first < 0 ? 'Cargo did not complete. The output is in the Run console.' : lines.slice(first).join('\n').trim()
 }
 
 /** Why the last command of a package did not complete: a refusal, or a run whose output says it. */
@@ -158,6 +158,11 @@ function AddPane({ sessionId, crate, disabled, run }: PaneProps) {
   const [optional, setOptional] = useState(false)
   const dev = kind === DependencyKind.DependencyDev
   const wanted = name.trim()
+  const crateInput = useRef<HTMLInputElement>(null)
+  // The form appears after the dialog has put the focus on Close: move it, unless the user is choosing the package.
+  useEffect(() => {
+    if (!(document.activeElement instanceof HTMLSelectElement)) crateInput.current?.focus()
+  }, [])
   const invalid = wanted !== '' && !CRATE_NAME.test(wanted)
 
   const add = () => {
@@ -174,7 +179,7 @@ function AddPane({ sessionId, crate, disabled, run }: PaneProps) {
   return (
     <form className="grid grid-cols-2 gap-3 px-3 py-3" onSubmit={(event) => { event.preventDefault(); add() }}>
       <CodeStudioField label="Crate" hint={invalid ? 'Use letters, digits, - and _ only.' : undefined}>
-        <input aria-label="Crate" aria-invalid={invalid} value={name} onChange={(event) => setName(event.target.value)} placeholder="serde" className="gs-input font-mono" spellCheck={false} />
+        <input ref={crateInput} data-autofocus aria-label="Crate" aria-invalid={invalid} value={name} onChange={(event) => setName(event.target.value)} placeholder="serde" className="gs-input font-mono" spellCheck={false} />
       </CodeStudioField>
       <CodeStudioField label="Version" hint="Empty for the latest one.">
         <input aria-label="Version" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="1.0" className="gs-input font-mono" spellCheck={false} />
@@ -210,8 +215,8 @@ function RemovePane({ sessionId, crate, disabled, run }: PaneProps) {
     <div className="gs-list max-h-[50vh] overflow-auto">
       {crate.dependencies.map((item) => (
         <div key={`${item.kind}:${item.crate}`} className="gs-list-row">
-          <span className="truncate font-mono text-[12px] text-text-1">{item.crate}</span>
-          <span className="truncate font-mono text-[11px] text-text-3">{item.version || item.source}</span>
+          <span className="truncate font-mono text-[12px] text-text-1" title={item.crate}>{item.crate}</span>
+          <span className="truncate font-mono text-[11px] text-text-3" title={item.version || item.source}>{item.version || item.source}</span>
           <span className="flex min-w-0 flex-1 items-center gap-1">
             {KIND_BADGES.get(item.kind) && <span className="gs-badge">{KIND_BADGES.get(item.kind)}</span>}
             {item.optional && <span className="gs-badge">optional</span>}
@@ -270,12 +275,12 @@ function UpdatePane({ sessionId, crate, disabled, run }: PaneProps) {
   const changes = preview?.changes ?? []
   return (
     <>
-      <div className="flex items-center gap-2 border-b border-border-1 px-3 py-2">
+      <form className="flex items-center gap-2 border-b border-border-1 px-3 py-2" onSubmit={(event) => { event.preventDefault(); if (!checking && !disabled) void check() }}>
         <input aria-label="Crates" value={only} onChange={(event) => { setOnly(event.target.value); reset() }} placeholder="Every crate, or some names" className="gs-input min-w-0 flex-1 font-mono text-[11px]" spellCheck={false} />
         {checking
-          ? <CodeStudioButton small onClick={reset}>Stop</CodeStudioButton>
-          : <CodeStudioButton small disabled={disabled} onClick={() => void check()}>Check for Updates</CodeStudioButton>}
-      </div>
+          ? <CodeStudioButton key="stop" small onClick={reset}>Stop</CodeStudioButton>
+          : <CodeStudioButton key="check" type="submit" small disabled={disabled}>Check for Updates</CodeStudioButton>}
+      </form>
       {checking && <ToolLoadingRow>Checking for updates…</ToolLoadingRow>}
       {error && <div className="px-3 py-2"><CodeStudioAlert><pre className="gs-mono max-h-48 overflow-auto whitespace-pre-wrap">{error}</pre></CodeStudioAlert></div>}
       {preview && changes.length === 0 && <p role="status" className="px-3 py-3 text-[11px] text-text-3">Everything is up to date.</p>}
@@ -284,7 +289,7 @@ function UpdatePane({ sessionId, crate, disabled, run }: PaneProps) {
           <div className="gs-list max-h-[50vh] overflow-auto">
             {changes.map((item) => (
               <div key={`${item.action}:${item.crate}:${item.from}:${item.to}`} className="gs-list-row">
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-1">{item.crate}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-text-1" title={item.crate}>{item.crate}</span>
                 <span className="font-mono text-[11px] text-text-3">{[item.from, item.to].filter(Boolean).join(' → ')}</span>
                 <span className="gs-badge">{item.action}</span>
               </div>

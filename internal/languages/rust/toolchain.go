@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -233,9 +234,6 @@ const ProjectRustSettingsFile = ".adomnia/rust.local.json"
 type projectRustSettings struct {
 	Cargo string            `json:"cargo"`
 	Units map[string]string `json:"units,omitempty"`
-	// LowResources disattiva l'analisi pesante di rust-analyzer (proc-macro e build script,
-	// RS-9.5): l'opzione "Low resources" del server più pesante dopo JDT LS.
-	LowResources bool `json:"lowResources,omitempty"`
 }
 
 // ProjectToolchain è il cargo scelto per l'unità (o il progetto), "" se non c'è scelta.
@@ -248,13 +246,6 @@ func ProjectToolchain(root, unit string) string {
 		}
 	}
 	return settings.Cargo
-}
-
-// ProjectLowResources dice se l'analisi pesante di rust-analyzer è disattivata per il progetto
-// (RS-9.5). Il valore si rilegge a ogni richiesta di configurazione: cambiare l'opzione e inviare
-// `workspace/didChangeConfiguration` basta, senza riavviare il server.
-func ProjectLowResources(root string) bool {
-	return readProjectRustSettings(root).LowResources
 }
 
 // projectRustSettingsMu serializza il read-modify-write di `.adomnia/rust.local.json`: due chiamate
@@ -271,10 +262,11 @@ func SetProjectToolchain(root, unit, cargo string) error {
 	projectRustSettingsMu.Lock()
 	defer projectRustSettingsMu.Unlock()
 	path := filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile))
+	// The keys this version does not know (a hand-written note, the option of an older one) stay in the file.
+	stored := map[string]jsontext.Value{}
 	// Un file corrotto non viene sovrascritto: si dice all'utente invece di perdere i dati.
 	if data, err := os.ReadFile(path); err == nil {
-		var check projectRustSettings
-		if err := json.Unmarshal(data, &check); err != nil {
+		if err := json.Unmarshal(data, &stored); err != nil || stored == nil || json.Unmarshal(data, new(projectRustSettings)) != nil {
 			return fmt.Errorf("%s is not valid JSON: fix or delete it, then retry", ProjectRustSettingsFile)
 		}
 	}
@@ -292,13 +284,16 @@ func SetProjectToolchain(root, unit, cargo string) error {
 	} else {
 		settings.Cargo = cargo
 	}
-	if settings.Cargo == "" && len(settings.Units) == 0 && !settings.LowResources {
+	if err := errors.Join(storeOrDrop(stored, "cargo", settings.Cargo, settings.Cargo != ""), storeOrDrop(stored, "units", settings.Units, len(settings.Units) > 0)); err != nil {
+		return err
+	}
+	if len(stored) == 0 {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
 		return nil
 	}
-	data, err := jsonutil.Marshal(settings, jsontext.WithIndent("  "))
+	data, err := jsonutil.Marshal(stored, jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}
@@ -308,36 +303,15 @@ func SetProjectToolchain(root, unit, cargo string) error {
 	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
-// SetProjectLowResources attiva/disattiva l'analisi pesante di rust-analyzer per il progetto
-// (RS-9.5, opzione "Low resources"): proc-macro e build script spengono, il resto dell'editor e la
-// Run restano attivi. Persiste in `.adomnia/rust.local.json` come la toolchain (additivo, RS-9.3).
-func SetProjectLowResources(root string, enabled bool) error {
-	projectRustSettingsMu.Lock()
-	defer projectRustSettingsMu.Unlock()
-	path := filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile))
-	// Un file corrotto non viene sovrascritto: si dice all'utente invece di perdere i dati.
-	if data, err := os.ReadFile(path); err == nil {
-		var check projectRustSettings
-		if err := json.Unmarshal(data, &check); err != nil {
-			return fmt.Errorf("%s is not valid JSON: fix or delete it, then retry", ProjectRustSettingsFile)
-		}
-	}
-	settings := readProjectRustSettings(root)
-	settings.LowResources = enabled
-	if settings.Cargo == "" && len(settings.Units) == 0 && !settings.LowResources {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
+// storeOrDrop sets a key of the settings file, or removes it when there is no choice to keep.
+func storeOrDrop(stored map[string]jsontext.Value, key string, value any, keep bool) error {
+	if !keep {
+		delete(stored, key)
 		return nil
 	}
-	data, err := jsonutil.Marshal(settings, jsontext.WithIndent("  "))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	data, err := jsonutil.Marshal(value)
+	stored[key] = data
+	return err
 }
 
 func readProjectRustSettings(root string) projectRustSettings {

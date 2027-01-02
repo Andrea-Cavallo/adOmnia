@@ -125,6 +125,7 @@ export {
     LintResult,
     LinterInfo,
     LiveProfileRequest,
+    MacroExpansion,
     MakeInfo,
     MemoryModelReport,
     ModuleRegistryCheck,

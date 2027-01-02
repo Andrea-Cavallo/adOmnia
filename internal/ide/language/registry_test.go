@@ -75,6 +75,21 @@ func TestCapabilitiesDeriveFromInterfaces(t *testing.T) {
 	}
 }
 
+type fakeHighlighter struct {
+	fakeLanguage
+	classifies bool
+}
+
+func (f fakeHighlighter) ClassifiesUsagesByHighlight() bool { return f.classifies }
+
+func TestUsagesCapabilityComesFromTheServerHighlightsToo(t *testing.T) {
+	for _, classifies := range []bool{true, false} {
+		if got := CapabilitiesOf(fakeHighlighter{classifies: classifies}).Usages; got != classifies {
+			t.Fatalf("Usages = %v, want %v", got, classifies)
+		}
+	}
+}
+
 func TestDetectUnitsMergesLanguagesAndKeepsPartialResults(t *testing.T) {
 	registry := NewRegistry()
 	_ = registry.Register(fakeLanguage{id: "plain"})
