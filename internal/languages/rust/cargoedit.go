@@ -263,24 +263,20 @@ func (p CargoProject) Packages(ctx context.Context) ([]Package, error) {
 // WorkspaceRoot finds, without running cargo, the folder of the workspace that holds the crate in unitRoot: the
 // nearest [workspace] that does not exclude it, up to projectRoot, or the crate itself.
 func WorkspaceRoot(projectRoot, unitRoot string) string {
-	for folder := unitRoot; project.EnsureWithin(projectRoot, folder) == nil; {
-		if manifest := readManifest(folder); manifest.HasWorkspace && !manifest.excludes(folder, unitRoot) {
+	for _, folder := range ancestorRoots(projectRoot, unitRoot) {
+		if manifest := readManifest(folder); manifest.HasWorkspace && !manifest.excludes(unitRoot) {
 			return folder
 		}
-		parent := filepath.Dir(folder)
-		if parent == folder {
-			break // the opened folder can be the root of a drive
-		}
-		folder = parent
 	}
 	return unitRoot
 }
 
-// excludes says whether [workspace] exclude of the manifest in folder holds the crate in unitRoot.
-func (m Manifest) excludes(folder, unitRoot string) bool {
-	return slices.ContainsFunc(m.Exclude, func(path string) bool {
-		return project.EnsureWithin(filepath.Join(folder, filepath.FromSlash(path)), unitRoot) == nil
-	})
+// excludes is the rule of Cargo for [workspace].exclude: an explicit member wins.
+func (m Manifest) excludes(unitRoot string) bool {
+	below := func(pattern string) bool {
+		return project.EnsureWithin(filepath.Join(filepath.Dir(m.Path), filepath.FromSlash(pattern)), unitRoot) == nil
+	}
+	return slices.ContainsFunc(m.Exclude, below) && !slices.ContainsFunc(m.Members, below)
 }
 
 // PackageAt finds the package in a folder.

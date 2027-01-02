@@ -357,6 +357,7 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'blood.selectToolchain': icon(Cog),
   'blood.effect': icon(Droplets),
   'rust.selectToolchain': icon(Cog),
+  'rust.fixClippy': icon(Wand2),
   'rust.environment': icon(SlidersHorizontal),
   'rust.installDebugger': icon(Download),
   'rust.dependencyTree': icon(ListTree),

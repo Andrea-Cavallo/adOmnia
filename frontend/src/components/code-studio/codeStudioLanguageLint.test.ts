@@ -197,4 +197,27 @@ describe('previewLintFix', () => {
     expect(status()?.error).toContain('changed after the preview')
     expect(api.lint).not.toHaveBeenCalled()
   })
+
+  it('runs a tool that compiles the project only after the user agrees', async () => {
+    await previewLintFix('s1', 'rust', () => Promise.resolve(false))
+    expect(api.preview).not.toHaveBeenCalled()
+
+    const slow = pending<typeof fix>()
+    api.preview.mockReturnValueOnce(slow.request)
+    const before = Date.now()
+    const run = previewLintFix('s1', 'rust', () => Promise.resolve(true))
+    await vi.waitFor(() => expect(api.preview).toHaveBeenCalledWith('s1', 'rust'))
+    expect(useLanguageLintStore.getState().status.s1.rust.startedAt).toBeGreaterThanOrEqual(before)
+    slow.resolve(fix)
+    await run
+    expect(useLanguageLintStore.getState().status.s1.rust).toMatchObject({ running: null, startedAt: null })
+  })
+
+  it('waits for an unsaved manifest before it asks anything', async () => {
+    api.documents = [unsaved('crates/a/Cargo.toml', 'toml')]
+    const agree = vi.fn(() => Promise.resolve(true))
+    await previewLintFix('s1', 'rust', agree)
+    expect(agree).not.toHaveBeenCalled()
+    expect(useLanguageLintStore.getState().status.s1.rust.error).toBe('Save crates/a/Cargo.toml first: fixes change the saved files.')
+  })
 })

@@ -539,7 +539,6 @@ func TestRustCovExtraTestDebugAndDebugAdapter(t *testing.T) {
 		t.Fatal("attach ExplainError wrong")
 	}
 	// Build artifact path flags and error.
-	origRun = runCargoBuild
 	runCargoBuild = func(cargo, wd string, args []string) ([]byte, error) {
 		builtArgs = args
 		return okOut, nil

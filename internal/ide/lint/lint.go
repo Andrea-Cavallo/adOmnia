@@ -39,3 +39,9 @@ type RootsGrouper interface {
 	// LintRoots returns the folders to run in, never outside projectRoot, so that each unit is linted once.
 	LintRoots(projectRoot string, units []string) []string
 }
+
+// LinterProvider is for a language whose linter needs the folder opened in the IDE and the environment of its
+// runs, such as the toolchain chosen for the project.
+type LinterProvider interface {
+	ProjectLinter(projectRoot string, environment []string) ProjectLinter
+}
