@@ -371,7 +371,7 @@ describe('verify an HTTP handler', () => {
       setRoutes(...entities)
       showDone({ path: '/orders/export' })
       await previewHttpVerification('s')
-      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [expect.stringContaining('exportOrders')] } })
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: expect.arrayContaining([expect.stringContaining('exportOrders')]) } })
     })
 
     it('is refused in the same service, and a less precise one is not even named', async () => {
@@ -448,6 +448,70 @@ describe('verify an HTTP handler', () => {
         expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [] } })
         declineVerification('s')
       }
+    })
+
+    describe('with a root program and a worker', () => {
+      const main = (dir: string) => ({ id: `go:${dir}`, kind: 'service', label: dir, sources: [], attrs: { dir } })
+      const programs = [main('.'), main('cmd/worker')]
+      const root = service({ title: 'main' })
+      const inWorker = owned('cmd/worker/main.go')
+      const inRoot = owned('main.go')
+      const preview = async (running: LiveSession | null, ...entities: object[]) => {
+        setService(...(running ? [running] : []))
+        setRoutes(...entities)
+        await previewHttpVerification('s')
+      }
+
+      it.each([
+        ['the root program', root, inWorker, /root program.*cmd\/worker/],
+        ['the root program, not under the debugger', service({ kind: 'run', title: 'go run .' }), inWorker, /root program.*cmd\/worker/],
+        ['the worker', worker, inRoot, /cmd\/worker.*root program/],
+      ])('refuses %s for a route of the other, running or just started', async (_, running, entity, reason) => {
+        await preview(running, entity, ...programs)
+        expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringMatching(reason) })
+        await preview(null, entity, ...programs)
+        expect(state()?.phase).toBe('confirm-http')
+        mocks.ensure.mockResolvedValueOnce(running)
+        await confirmHttpVerification('s')
+        expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringMatching(reason) })
+        expect(mocks.execute).not.toHaveBeenCalled()
+      })
+
+      it.each([[root, inRoot], [worker, inWorker]])('uses the owner without a warning', async (running, entity) => {
+        await preview(running, entity, ...programs)
+        expect(state()).toMatchObject({ phase: 'confirm-http', plan: { service: { id: running.id }, warnings: [] } })
+      })
+
+      it.each(['remote host:4000', 'attach 42', 'Debug App'])('"%s" does not say which program it is: that is confirmed first, also after a start', async (title) => {
+        const unknown = service({ title })
+        await preview(null, inWorker, ...programs)
+        mocks.ensure.mockImplementationOnce(async () => { setService(unknown); return unknown })
+        await confirmHttpVerification('s')
+        expect(mocks.execute).not.toHaveBeenCalled()
+        expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('cannot tell') })
+        await previewHttpVerification('s')
+        expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [expect.stringContaining('cannot tell')] } })
+        mocks.execute.mockResolvedValue({ response: answer() })
+        await confirmHttpVerification('s')
+        expect(state()?.phase).toBe('done')
+      })
+
+      it('with one program there is nothing to ask', async () => {
+        await preview(service({ title: 'attach 42' }), inWorker, main('cmd/worker'))
+        expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [] } })
+        declineVerification('s')
+        await preview(root, owned('internal/x.go'), main('.'))
+        expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [] } })
+      })
+
+      it('a run in the folder of its program is the same service under the debugger', async () => {
+        const run = service({ id: 'worker', kind: 'run', title: 'go run .', workingDirectory: '/shop/cmd/worker' })
+        await preview(run, inWorker, ...programs)
+        mocks.ensure.mockImplementationOnce(async () => { setService(worker); return worker })
+        mocks.execute.mockResolvedValue({ response: answer() })
+        await confirmHttpVerification('s')
+        expect(state()?.phase).toBe('done')
+      })
     })
 
     it('recognises a module folder that the debugger does not name, and ignores the debug of a test', async () => {

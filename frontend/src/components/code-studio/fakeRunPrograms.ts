@@ -19,7 +19,8 @@ export function programOf(sessionId: string, route: DevEntity): string | null {
   const files = routeFiles(route)
   const inside = folders.filter((folder) => folder && files.some((file) => file.startsWith(`${folder}/`))).toSorted((a, b) => b.length - a.length)[0]
   const byName = files.map((file) => /^(?:.*\/)?cmd\/[^/]+(?=\/)/.exec(file)?.[0]).find((folder) => folder)
-  return inside ?? byName ?? (folders.length === 1 ? folders[0] : null)
+  const atRoot = folders.includes('') && files.some((file) => !file.includes('/')) ? '' : null
+  return inside ?? byName ?? atRoot ?? (folders.length === 1 ? folders[0] : null)
 }
 
 /** Senza programmi riconosciuti valgono il modulo ("orders" di "orders/src/…") o la stessa cartella. */

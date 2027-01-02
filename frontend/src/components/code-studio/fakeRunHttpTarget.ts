@@ -13,44 +13,70 @@ import { sourceDocuments } from './fakeRunVerify'
 const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 const join = (...parts: string[]) => parts.join('/').split(/[\\/]/).filter((part) => part && part !== '.').join('/')
 
-/** Il package avviato: "cmd/api" di "go run ./cmd/api" o del suo debug. '' se è la radice o non si sa. */
-function startedPackage({ kind, title, goSessionId }: LiveSession): string {
-  const started = kind === 'debug' ? title : /\bgo(?:\.exe)? run (?:-\S+ )*(\S+)/.exec(title)?.[1] ?? ''
+/** Una cartella del progetto, '' per la radice; null se non si sa. */
+type Folder = string | null
+
+/** Il package avviato: "cmd/api" di "go run ./cmd/api" o del suo debug. */
+function startedPackage({ kind, title, goSessionId }: LiveSession): Folder {
+  const started = kind === 'debug' ? title : /\bgo(?:\.exe)? run (?:-\S+ )*(\S+)/.exec(title)?.[1]
+  if (!started) return null
+  const programs = programFolders(goSessionId)
+  // Così si chiama il debug del package nella radice.
+  if (kind === 'debug' && started === 'main' && programs.includes('')) return ''
   const folder = join(started.replace(/[^\\/]*\.go$/, ''))
-  if (!/^[\w./-]*$/.test(folder) || /\.\w+$/.test(folder)) return ''
+  if (!/^[\w./-]*$/.test(folder) || /\.\w+$/.test(folder)) return null
   // Il titolo di un debug può essere anche un nome: senza "/" è una cartella solo se è quella di un programma.
-  return kind === 'run' || folder.includes('/') || programFolders(goSessionId).includes(folder) ? folder : ''
+  return kind === 'run' || folder.includes('/') || programs.includes(folder) ? folder : null
 }
 
 /** La stessa cosa, dalla radice del progetto. */
-function serviceFolder(service: LiveSession): string {
+function serviceFolder(service: LiveSession): Folder {
   const from = relativeToRoots(service.workingDirectory ?? '', [{ id: '', root: service.projectRoot }])?.relativePath ?? ''
-  return join(from, startedPackage(service))
+  const started = startedPackage(service)
+  return started === null ? from || null : join(from, started)
 }
 
 /** Il debugger dice il package dalla cartella del suo modulo: "cmd/api" può essere "backend/cmd/api". */
-function isProgram(folder: string, program: string | null): boolean {
-  return !!folder && !!program && (program === folder || program.endsWith(`/${folder}`))
+const samePackage = (a: string, b: string): boolean => a === b || (a !== '' && b.endsWith(`/${a}`)) || (b !== '' && a.endsWith(`/${b}`))
+
+function hasRoute(folder: string, program: Folder, files: string[]): boolean {
+  return (program !== null && samePackage(folder, program)) || (folder !== '' && files.some((file) => file.startsWith(`${folder}/`)))
 }
 
 /** Questo servizio non ha la route: la sua cartella si conosce, e la route è di un altro programma. */
-function runsAnother(service: LiveSession, program: string | null, files: string[]): boolean {
+function runsAnother(service: LiveSession, program: Folder, files: string[]): boolean {
   const folder = serviceFolder(service)
-  return !!folder && !!program && !isProgram(folder, program) && !files.some((file) => file.startsWith(`${folder}/`))
+  return folder !== null && program !== null && !hasRoute(folder, program, files)
 }
 
-const notItsRoute = (services: LiveSession[], program: string | null) =>
-  new Error(`The running service is ${services.map((service) => serviceFolder(service)).join(', ')}, but this route is in ${program}. Start that one under the debugger, then verify again.`)
+const nameOf = (folder: Folder): string => folder || 'the root program'
+const notItsRoute = (services: LiveSession[], program: Folder) =>
+  new Error(`The running service is ${services.map((service) => nameOf(serviceFolder(service))).join(', ')}, but this route is in ${nameOf(program)}. Start that one under the debugger, then verify again.`)
 
-/** Partito con il debugger deve essere il servizio confermato, e avere la route: la configurazione di debug può avviarne un altro. */
+/** Perché non è certo che service abbia la route, quando running è ciò che gira e nessuno ne è di sicuro il proprietario. */
+function doubtOf(sessionId: string, service: LiveSession, running: LiveSession[], program: Folder): string | null {
+  const folders = new Set(running.map((item) => serviceFolder(item)))
+  const programs = new Set([...programFolders(sessionId), ...folders, program].filter((folder) => folder !== null))
+  if (folders.size > 1 && programs.size > 1) return `Several services of this project are running, and adOmnia cannot tell which one serves this route. It uses ${service.service}.`
+  const folder = serviceFolder(service)
+  if (folder === null) return programs.size > 1 ? `adOmnia cannot tell which program ${service.service} is${program === null ? '' : `: this route is in ${nameOf(program)}`}.` : null
+  return folder || programs.size > 1 ? `adOmnia cannot tell whether ${service.service} serves this route: its code is not only in ${nameOf(folder)}.` : null
+}
+
+/**
+ * Partito con il debugger deve essere il servizio confermato, e avere la route: la configurazione di debug può
+ * avviarne un altro. Se non dice quale programma è, si torna alla conferma, che lo mostra.
+ */
 export function checkStarted(sessionId: string, route: DevEntity, confirmed: LiveSession | null, debugged: LiveSession): void {
-  const [before, after] = [confirmed ? startedPackage(confirmed) : '', startedPackage(debugged)]
-  if (before && after && before !== after) throw new Error(`The Debug configuration started ${after}, not ${before}. Nothing was sent.`)
+  if (confirmed?.id === debugged.id) return
+  const [before, after] = [confirmed && startedPackage(confirmed) !== null ? serviceFolder(confirmed) : null, serviceFolder(debugged)]
+  if (before !== null && after !== null && !samePackage(before, after)) throw new Error(`The Debug configuration started ${nameOf(after)}, not ${nameOf(before)}. Nothing was sent.`)
   const program = programOf(sessionId, route)
   if (runsAnother(debugged, program, routeFiles(route))) throw notItsRoute([debugged], program)
+  const doubt = after === null && program !== null ? doubtOf(sessionId, debugged, [debugged], program) : null
+  if (doubt) throw new Error(`${doubt} Nothing was sent. Verify again to confirm it.`)
 }
 
-/** doubt: perché non è certo che sia quello che ha la route. */
 interface ServiceChoice { service: LiveSession | null; doubt: string | null }
 
 const isTest = ({ kind, title }: LiveSession) => kind === 'debug' && /^(?:tests |(?:Test|Benchmark|Fuzz|Example)(?![a-z]))/.test(title)
@@ -62,18 +88,17 @@ export function serviceOf(sessionId: string, route: DevEntity): ServiceChoice {
   const primary = (list: LiveSession[]) => primarySession({ ...state, order: list.map(({ id }) => id) })
   const program = programOf(sessionId, route)
   const files = routeFiles(route)
-  const owned = running.map((service) => ({ service, folder: serviceFolder(service) })).filter(({ folder }) => folder && (isProgram(folder, program) || files.some((file) => file.startsWith(`${folder}/`))))
-  const deepest = Math.max(0, ...owned.map(({ folder }) => folder.length))
-  const owners = owned.filter(({ folder }) => folder.length === deepest).map(({ service }) => service)
+  const owned = running.flatMap((service) => {
+    const folder = serviceFolder(service)
+    return folder !== null && hasRoute(folder, program, files) ? [{ service, depth: folder.length }] : []
+  })
+  const deepest = Math.max(0, ...owned.map(({ depth }) => depth))
+  const owners = owned.filter(({ depth }) => depth === deepest).map(({ service }) => service)
   if (owners.length > 0) return { service: primary(owners.filter(({ port }) => port)) ?? primary(owners), doubt: null }
   const possible = running.filter((service) => !runsAnother(service, program, files))
   if (running.length > 0 && possible.length === 0) throw notItsRoute(running, program)
   const service = primary(possible.filter(({ port }) => port)) ?? primary(possible)
-  const folders = new Set(running.map((item) => serviceFolder(item)))
-  const doubt = folders.size > 1
-    ? `Several services of this project are running, and adOmnia cannot tell which one serves this route. It uses ${service?.service}.`
-    : `adOmnia cannot tell whether ${service?.service} serves this route: its code is not in ${[...folders][0]}.`
-  return { service, doubt: folders.size > 1 || (folders.size === 1 && !folders.has('')) ? doubt : null }
+  return { service, doubt: service && doubtOf(sessionId, service, running, program) }
 }
 
 /** Il servizio gira sui file salvati, e anche le route si leggono da lì. */

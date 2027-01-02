@@ -145,10 +145,21 @@ describe('Fake Run of an HTTP handler', () => {
       expect(dialog.textContent).toContain('Send DELETE /orders/7 for real?')
       expect(dialog.textContent).toContain('Service: shop (cmd/api)')
       expect(dialog.textContent).toContain('Look here.')
-      expect(dialog.textContent).toContain('adOmnia adds the headers X-AdOmnia-Request-ID and traceparent')
+      expect(dialog.textContent).toContain('adOmnia adds X-AdOmnia-Request-ID and traceparent to follow the request')
       expect(mocks.confirm).not.toHaveBeenCalled()
       await act(async () => button('Send')!.click())
       expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith('s')
+    })
+
+    it('names only the headers that adOmnia really adds', async () => {
+      const text = () => window.document.querySelector('[role=dialog]')!.textContent
+      const plan = { http, sent: { ...http, headers: { Traceparent: 'mine' } }, secrets: {}, service: null, base: null, warnings: [] }
+      await show({ phase: 'confirm-http', plan })
+      expect(text()).toContain('adOmnia adds X-AdOmnia-Request-ID to follow the request')
+      const { prefs } = useDevSessionStore.getState()
+      await act(async () => useDevSessionStore.setState({ prefs: { ...prefs, correlationHeader: false } }))
+      expect(text()).not.toContain('adOmnia adds')
+      useDevSessionStore.setState({ prefs })
     })
 
     it('is not asked over another section of the app', async () => {
