@@ -96,6 +96,15 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('nav.usages', { ...ready, lspState: 'stopped', editorServerState: 'ready' })).toBe(true)
     expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'starting' })).toMatch(/Waiting/)
     expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'missing' })).toMatch(/not installed/)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'crashed' })).toMatch(/stopped with an error/)
+    // A README in a Go project whose own server is not installed: what needs no server of that file still works.
+    for (const id of ['nav.recentLocations', 'nav.lastEdit', 'nav.nextProblem', 'nav.previousProblem', 'code.changeImpact', 'code.reformat'] as const) {
+      expect(commandAvailability(id, { ...ready, editorServerState: 'missing' }), id).toBe(true)
+      expect(commandAvailability(id, { ...ready, hasEditor: false }), id).toMatch(/Open a file/)
+    }
+    // Every ready server is asked for the symbols, not only gopls.
+    expect(commandAvailability('nav.symbol', { ...ready, lspState: 'stopped', editorServerState: 'ready' })).toBe(true)
+    expect(commandAvailability('nav.symbol', { ...ready, lspState: 'stopped' })).toMatch(/Waiting/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
     expect(commandAvailability('code.fakeRun', remote)).toMatch(/not sent to an AI/)
     expect(commandAvailability('code.fakeRun', ready)).toBe(true)

@@ -474,11 +474,18 @@ const NOT_TRUSTED = 'Trust this project to run project tools'
 const GOPLS_MISSING = 'Install gopls first (Go → Install gopls…)'
 const LSP_NOT_READY = 'Waiting for the language server'
 
+/** Read adOmnia's own history and findings: no server is asked. */
+const SERVERLESS_NAVIGATION = new Set<CodeStudioCommandId>(['nav.recentLocations', 'nav.lastEdit', 'nav.nextProblem', 'nav.previousProblem'])
+
+function serverAvailability(state: CodeStudioCommandContext['lspState'] | ServerState): true | string {
+  if (state === 'ready') return true
+  if (state === 'missing') return 'The language server of this file is not installed'
+  return state === 'crashed' ? 'The language server has stopped with an error: restart it from the status bar' : LSP_NOT_READY
+}
+
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
   if (!context.hasEditor) return 'Open a file first'
-  const state = context.editorServerState ?? context.lspState
-  if (state === 'missing') return 'The language server of this file is not installed'
-  return state === 'ready' ? true : LSP_NOT_READY
+  return serverAvailability(context.editorServerState ?? context.lspState)
 }
 
 function runAvailability(context: CodeStudioCommandContext): true | string {
@@ -596,6 +603,9 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'nav.toggleBookmark': return context.hasEditor ? true : 'Open a file first'
     case 'nav.bookmarks': return context.bookmarkCount > 0 ? true : 'No bookmarks yet (F11 adds one)'
   }
+  if (SERVERLESS_NAVIGATION.has(id)) return context.hasEditor ? true : 'Open a file first'
+  // The impact is computed by gopls. Formatting also works without the server of the file, e.g. in TOML.
+  if (id === 'code.changeImpact' || (id === 'code.reformat' && context.lspState === 'ready')) return semanticAvailability({ ...context, editorServerState: undefined })
   if (id.startsWith('nav.') && id !== 'nav.symbol' && id !== 'nav.findInFiles') return semanticAvailability(context)
   if (id === 'code.quality') return true
   if (id === 'code.lint' || id === 'code.lintConfig' || id === 'code.lintChanged' || id === 'code.lintBaseline' || id === 'code.lintBaselineClear') {
@@ -686,7 +696,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'debug.pause': return context.debugState === 'running' ? true : 'The program is not running under the debugger'
     case 'debug.restart': return context.debugState === 'none' || context.debugState === 'starting' ? 'No restartable debug session is active' : true
     case 'debug.stop': return context.debugState === 'none' ? 'No debug session is active' : true
-    case 'nav.symbol': return context.lspState === 'ready' ? true : LSP_NOT_READY
+    case 'nav.symbol': return context.editorServerState === 'ready' ? true : serverAvailability(context.lspState)
     case 'go.lspStart':
       if (!context.authorized) return NOT_TRUSTED
       if (!context.goplsAvailable) return GOPLS_MISSING
