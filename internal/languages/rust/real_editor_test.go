@@ -119,6 +119,50 @@ func TestRealRustAnalyzerSaysProceduralMacrosAreOff(t *testing.T) {
 	}
 }
 
+// markerCrate is macroCrate with code that leaves a file behind when it runs: a build script and a macro.
+func markerCrate() map[string]string {
+	files := macroCrate()
+	files["build.rs"] = "fn main() {\n    std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/build.marker\"), \"\").unwrap();\n}\n"
+	files["mac/src/lib.rs"] = strings.Replace(files["mac/src/lib.rs"], "    \"fn hi", "    std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../macro.marker\"), \"\").unwrap();\n    \"fn hi", 1)
+	return files
+}
+
+func (e *realEditor) markers(t *testing.T) []string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(e.root, "*.marker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+// TestRealRustAnalyzerRunsNoProjectCodeInLowResourceMode: opening and saving a file builds the project with normal
+// resources, and runs neither its build script nor its macro in Low-Resource Mode.
+func TestRealRustAnalyzerRunsNoProjectCodeInLowResourceMode(t *testing.T) {
+	normal := openRealEditor(t, markerCrate())
+	eventually(t, "markers with normal resources", 3*time.Minute, func() (bool, string) {
+		normal.manager.DocumentSaved(normal.session.ID, realEditorDocument)
+		found := normal.markers(t)
+		return len(found) == 2, fmt.Sprint(found)
+	})
+
+	files := markerCrate()
+	files[ProjectRustSettingsFile] = `{"lowResources": true}`
+	low := openRealEditor(t, files)
+	eventually(t, "expansion of a macro_rules macro", 3*time.Minute, func() (bool, string) {
+		got, err := low.expand(t, "two!(n)", "two")
+		return err == nil && got.Name == "two!", describe(got, err)
+	})
+	// The project is loaded: a check on save would start now, and a build this small takes a few seconds.
+	const buildTime = 15 * time.Second
+	for deadline := time.Now().Add(buildTime); time.Now().Before(deadline); time.Sleep(time.Second) {
+		low.manager.DocumentSaved(low.session.ID, realEditorDocument)
+		if found := low.markers(t); len(found) > 0 {
+			t.Fatalf("Low-Resource Mode ran the project's code: %v", found)
+		}
+	}
+}
+
 // TestRealRustAnalyzerClassifiesUsages asks for the usages of a field used in two files, only one of them open.
 func TestRealRustAnalyzerClassifiesUsages(t *testing.T) {
 	editor := openRealEditor(t, map[string]string{

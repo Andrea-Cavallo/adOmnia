@@ -13,7 +13,19 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/jsonutil"
 )
 
+// initializationOptions runs without the state lock: an adapter may read its settings from disk.
+func initializationOptions(state *lspSession) any {
+	state.mu.Lock()
+	spec := state.options
+	state.mu.Unlock()
+	if spec.InitializationOptionsAtLaunch != nil {
+		return spec.InitializationOptionsAtLaunch()
+	}
+	return spec.InitializationOptions
+}
+
 func initializeParams(state *lspSession) map[string]any {
+	options := initializationOptions(state)
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	resourceOperations := []string{}
@@ -25,7 +37,7 @@ func initializeParams(state *lspSession) map[string]any {
 		"clientInfo":            map[string]any{"name": "adOmnia IDE"},
 		"rootUri":               state.serverRootURI(),
 		"workspaceFolders":      state.workspaceFolders(),
-		"initializationOptions": state.options.InitializationOptions,
+		"initializationOptions": options,
 		"capabilities": map[string]any{
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
 			"workspace": map[string]any{

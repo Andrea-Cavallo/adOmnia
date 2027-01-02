@@ -22,7 +22,8 @@ async function expandMacro(editor: Monaco.editor.ICodeEditor): Promise<void> {
     const { sessionId, documentId } = prepared
     const { name, expansion } = await requestExpandMacro(sessionId, documentId, position.lineNumber, position.column)
     if (!expansion.trim()) return report(`${name} expands to nothing.`)
-    openGeneratedText({ sessionId, name: `Expansion of ${name}`, language: 'rust', content: expansion })
+    const source = `// ${prepared.document.document.relativePath}:${position.lineNumber}`
+    openGeneratedText({ sessionId, name: `Expansion of ${name}`, language: 'rust', content: `${source}\n\n${expansion}` })
   } catch (error) {
     report(error instanceof Error ? error.message : String(error))
   }

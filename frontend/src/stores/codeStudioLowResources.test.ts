@@ -12,20 +12,32 @@ const mocks = vi.hoisted(() => {
     status: { s1: { state: 'ready' } }, activity: {}, userStopped: {},
     updatePreferences: vi.fn(), updateSettings: vi.fn(), cancelLint: vi.fn(), restart: vi.fn(), ensureStarted: vi.fn(),
   }
-  return { agents, lsp, app: { sessions: [{ id: 's1', project: { name: 'demo' } }], executions: [{ id: 'running', status: 'running' }] }, setApp: vi.fn(), toast: vi.fn(), setRustLowResources: vi.fn(), servers: {} as Record<string, Record<string, { state: string }>>, restartServer: vi.fn() }
+  return { agents, lsp, app: { sessions: [{ id: 's1', project: { name: 'demo' } }], executions: [{ id: 'running', status: 'running' }] }, setApp: vi.fn(), toast: vi.fn(), setRustLowResources: vi.fn(), servers: {} as Record<string, Record<string, { state: string; error?: string }>>, restartServer: vi.fn(), rustStored: {} as Record<string, boolean>, beforeRustStart: null as null | ((sessionId: string) => Promise<void>) }
 })
 vi.mock('./copilot', () => ({ useCopilotStore: mocks.agents[0] }))
 vi.mock('./milk', () => ({ useMilkStore: mocks.agents[1] }))
 vi.mock('./claudeCode', () => ({ useClaudeCodeStore: mocks.agents[2] }))
 vi.mock('./codeStudio', () => ({ useCodeStudioStore: { getState: () => mocks.app, setState: mocks.setApp } }))
 vi.mock('./codeStudioLsp', () => ({ useCodeStudioLspStore: { getState: () => mocks.lsp, setState: vi.fn() } }))
-vi.mock('./ideLanguageServers', () => ({ useIdeLanguageServersStore: { getState: () => ({ servers: mocks.servers, restart: mocks.restartServer }) } }))
+vi.mock('./ideLanguageServers', () => ({
+  prepareServerStart: (_language: string, prepare: (sessionId: string) => Promise<void>) => { mocks.beforeRustStart = prepare },
+  serverEntry: (state: { servers: typeof mocks.servers }, sessionId: string, language: string) => state.servers[sessionId]?.[language] ?? { state: 'stopped' },
+  useIdeLanguageServersStore: { getState: () => ({ servers: mocks.servers, restart: mocks.restartServer }) },
+}))
 vi.mock('./codeStudioToast', () => ({ studioToast: mocks.toast }))
 vi.mock('@/lib/code-studio-api', () => ({ setRustLowResources: mocks.setRustLowResources }))
 import { useCodeStudioLowResources } from './codeStudioLowResources'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.servers = {}
+  mocks.rustStored = {}
+  mocks.restartServer.mockResolvedValue(undefined)
+  mocks.setRustLowResources.mockImplementation(async (sessionId: string, enabled: boolean) => {
+    const changed = (mocks.rustStored[sessionId] ?? false) !== enabled
+    mocks.rustStored[sessionId] = enabled
+    return changed
+  })
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) })
   mocks.lsp.preferences.resourceMode = 'normal'
@@ -108,6 +120,58 @@ describe('reversible low resources', () => {
     expect(mocks.setRustLowResources.mock.invocationCallOrder[0]).toBeLessThan(mocks.restartServer.mock.invocationCallOrder[0])
     await useCodeStudioLowResources.getState().deactivate()
     expect(mocks.restartServer).toHaveBeenCalledTimes(2)
+  })
+  const openRust = (...ids: string[]) => {
+    mocks.app.sessions = ids.map(id => ({ id, project: { name: id, units: [{ language: 'rust' }] } })) as never
+    for (const id of ids) mocks.servers[id] = { rust: { state: 'ready' } }
+  }
+  it('leaves rust-analyzer alone when another pause choice changes, and restarts it when its own does', async () => {
+    openRust('s1')
+    await useCodeStudioLowResources.getState().activate()
+    expect(mocks.restartServer).toHaveBeenCalledTimes(1)
+    await useCodeStudioLowResources.getState().setPaused(['ai', 'analyses', 'hover'])
+    expect(mocks.restartServer).toHaveBeenCalledTimes(1)
+    expect(mocks.rustStored.s1).toBe(true)
+    await useCodeStudioLowResources.getState().setPaused(['ai', 'hover'])
+    expect(mocks.restartServer).toHaveBeenCalledTimes(2)
+    expect(mocks.rustStored.s1).toBe(false)
+  })
+  it('does not touch a running rust-analyzer when analyses are not paused', async () => {
+    openRust('s1')
+    useCodeStudioLowResources.setState({ paused: ['ai'] })
+    await useCodeStudioLowResources.getState().activate()
+    await useCodeStudioLowResources.getState().deactivate()
+    expect(mocks.rustStored.s1).toBe(false)
+    expect(mocks.restartServer).not.toHaveBeenCalled()
+  })
+  it('reports a rust-analyzer that does not restart and retries it', async () => {
+    openRust('s1')
+    await useCodeStudioLowResources.getState().activate()
+    mocks.restartServer.mockImplementationOnce(async () => { mocks.servers.s1 = { rust: { state: 'crashed', error: 'no cargo' } } })
+    await useCodeStudioLowResources.getState().deactivate()
+    expect(useCodeStudioLowResources.getState().error).toContain('s1: rust-analyzer: Error: no cargo')
+    mocks.restartServer.mockImplementationOnce(async () => { mocks.servers.s1 = { rust: { state: 'ready' } } })
+    await useCodeStudioLowResources.getState().toggle()
+    expect(mocks.restartServer).toHaveBeenCalledTimes(3)
+    expect(useCodeStudioLowResources.getState().restore).toBeNull()
+  })
+  it('gives the current option to projects opened after the change, before their server starts', async () => {
+    await useCodeStudioLowResources.getState().activate()
+    await mocks.beforeRustStart?.('opened-later')
+    expect(mocks.rustStored['opened-later']).toBe(true)
+    // Closed while the mode was on, reopened after it went off.
+    await useCodeStudioLowResources.getState().deactivate()
+    await mocks.beforeRustStart?.('opened-later')
+    expect(mocks.rustStored['opened-later']).toBe(false)
+  })
+  it('says that Cargo diagnostics on save are paused only when a Rust project is open', async () => {
+    mocks.app.sessions = [{ id: 's1', project: { name: 'demo' } }]
+    await useCodeStudioLowResources.getState().activate()
+    expect(mocks.toast.mock.lastCall?.[0]).not.toContain('Cargo')
+    await useCodeStudioLowResources.getState().deactivate()
+    openRust('s1')
+    await useCodeStudioLowResources.getState().activate()
+    expect(mocks.toast.mock.lastCall?.[0]).toContain('Cargo diagnostics on save are paused')
   })
   it('persists only recovery flags, so restoration survives a module reload', async () => {
     await useCodeStudioLowResources.getState().activate()

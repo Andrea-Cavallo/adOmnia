@@ -111,8 +111,9 @@ func (l *Language) UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.
 
 		// rust-analyzer reads workspace/configuration only after a change, and decides on procedural macros and
 		// build scripts while it starts: without these options it would start with its own defaults.
-		InitializationOptions: rustAnalyzerOptions(targetDir, ProjectLowResources(projectRoot)),
-		MacroExpansionMethod:  macroExpansionMethod, MacroExpansionRefusal: macroExpansionRefusal(projectRoot),
+		InitializationOptionsAtLaunch: func() any { return rustAnalyzerOptions(targetDir, ProjectLowResources(projectRoot)) },
+
+		MacroExpansionMethod: macroExpansionMethod, MacroExpansionRefusal: macroExpansionRefusal(projectRoot),
 
 		ClassifyUsagesByHighlight: l.ClassifiesUsagesByHighlight(),
 	}, nil
@@ -137,6 +138,8 @@ func rustAnalyzerOptions(targetDir string, lowResources bool) map[string]any {
 	}
 	return map[string]any{
 		"cargo": cargo,
+		// The check on save runs Cargo, and Cargo runs the build scripts and the macros that the option turns off.
+		"checkOnSave": !lowResources,
 		"check": map[string]any{
 			"command": "check",
 		},

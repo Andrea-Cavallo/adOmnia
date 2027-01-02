@@ -24,6 +24,9 @@ type ServerSpec struct {
 	// (rivalutata a ogni richiesta, così le impostazioni possono cambiare a server avviato).
 	InitializationOptions any
 	Configuration         func() any
+	// InitializationOptionsAtLaunch, when set, replaces InitializationOptions and is evaluated at every launch: a
+	// server that resumes or restarts after a crash must start with the settings of that moment.
+	InitializationOptionsAtLaunch func() any
 	// WatchesFile filtra i file cambiati su disco da notificare al server (nil: nessuno).
 	WatchesFile func(path string) bool
 	// VirtualDocuments descrive i documenti che il server indirizza con URI non-file (es. jdt:// per le

@@ -4,7 +4,7 @@ const api = vi.hoisted(() => ({ checkGoIDEDocument: vi.fn(), closeGoIDEDocument:
 vi.mock('@/lib/code-studio-api', async (original) => ({ ...await original<typeof import('@/lib/code-studio-api')>(), ...api }))
 
 import { useCodeStudioStore } from './codeStudio'
-import { openGeneratedText } from './codeStudioGeneratedText'
+import { librarySourcePath, openGeneratedText } from './codeStudioGeneratedText'
 
 const expansion = (content: string) => openGeneratedText({ sessionId: 's1', name: 'Expansion of two!', language: 'rust', content })
 const documents = () => useCodeStudioStore.getState().documents
@@ -35,6 +35,15 @@ describe('generated text tabs', () => {
     openGeneratedText({ sessionId: 's1', name: 'Expansion of vec!', language: 'rust', content: '' })
     openGeneratedText({ sessionId: 's2', name: 'Expansion of two!', language: 'rust', content: '' })
     expect(new Set(documents().map((item) => item.document.id)).size).toBe(3)
+  })
+
+  it('is not a library source, so it does not open the library lists', () => {
+    expansion('n + n\n')
+    const [tab] = documents()
+    expect(librarySourcePath(tab)).toBeNull()
+    expect(librarySourcePath({ ...tab, generated: undefined })).toBe('Expansion of two!')
+    expect(librarySourcePath({ ...tab, generated: undefined, document: { ...tab.document, external: false } })).toBeNull()
+    expect(librarySourcePath(undefined)).toBeNull()
   })
 
   it('never asks the backend about a text that has no file, and cannot be reopened from it', async () => {

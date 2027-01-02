@@ -69,6 +69,13 @@ export function isServerReady(sessionId: string, languageId: string): boolean {
   return serverEntry(useIdeLanguageServersStore.getState(), sessionId, languageId).state === 'ready'
 }
 
+const startPreparations = new Map<string, (sessionId: string) => Promise<void>>()
+
+/** Runs before every start of the language's server, for settings the server reads only while it starts. */
+export function prepareServerStart(languageId: string, prepare: (sessionId: string) => Promise<void>): void {
+  startPreparations.set(languageId, prepare)
+}
+
 let unsubscribe: (() => void) | null = null
 
 export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
@@ -107,6 +114,8 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
           setEntry(sessionId, languageId, { state: 'missing', error: info?.error || 'Language server not found', installable: !!info?.installable })
           return
         }
+        // A setting that cannot be stored must not leave the editor without its server.
+        await startPreparations.get(languageId)?.(sessionId).catch(logBackgroundError('prepare language server'))
         setEntry(sessionId, languageId, fromStatus(await startLanguageServer(sessionId, languageId)))
       } catch (error) {
         setEntry(sessionId, languageId, { state: 'crashed', error: errorMessage(error) })

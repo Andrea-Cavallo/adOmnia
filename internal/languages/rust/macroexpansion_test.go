@@ -25,7 +25,7 @@ func TestMacroExpansionRefusal(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
-			if err := SetProjectLowResources(root, test.lowResources); err != nil {
+			if _, err := SetProjectLowResources(root, test.lowResources); err != nil {
 				t.Fatal(err)
 			}
 			got := macroExpansionRefusal(root)(test.expansion)
@@ -46,18 +46,19 @@ func TestServerStartsWithTheProjectSettings(t *testing.T) {
 	original := lookPath
 	lookPath = func(string) (string, error) { return binary, nil }
 	defer func() { lookPath = original }()
-	for _, lowResources := range []bool{false, true} {
-		root := t.TempDir()
-		if err := SetProjectLowResources(root, lowResources); err != nil {
+	root := t.TempDir()
+	spec, err := New().UnitServerSpec(root, root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same spec serves every launch: a server resumed after the option changed starts with the new value.
+	for _, lowResources := range []bool{false, true, false} {
+		if _, err := SetProjectLowResources(root, lowResources); err != nil {
 			t.Fatal(err)
 		}
-		spec, err := New().UnitServerSpec(root, root, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		options, ok := spec.InitializationOptions.(map[string]any)
+		options, ok := spec.InitializationOptionsAtLaunch().(map[string]any)
 		if !ok {
-			t.Fatalf("initialization options = %#v", spec.InitializationOptions)
+			t.Fatalf("initialization options = %#v", spec.InitializationOptionsAtLaunch())
 		}
 		if macros, _ := options["procMacro"].(map[string]any); macros["enable"] != !lowResources {
 			t.Fatalf("low resources %v: procMacro = %#v", lowResources, options["procMacro"])

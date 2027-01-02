@@ -65,19 +65,15 @@ func (s *Service) SetRustToolchain(sessionID, path string) error {
 	return s.lsp.RefreshConfiguration(SessionID(sessionID), rust.ID)
 }
 
-// SetRustLowResources è l'opzione "Low resources" del server Rust (RS-9.5): disattiva proc-macro e
-// build script di rust-analyzer (la parte più pesante) senza toccare l'editor né la Run; il cambio
-// arriva al server con workspace/didChangeConfiguration, senza riavvio. La scelta persiste in
-// `.adomnia/rust.local.json` come la toolchain.
-func (s *Service) SetRustLowResources(sessionID string, enabled bool) error {
+// SetRustLowResources stores the "Low resources" option of the Rust server (RS-9.5) in `.adomnia/rust.local.json`:
+// no procedural macros, build scripts or Cargo check on save. It reports whether the value changed: the caller then
+// restarts a running server, because rust-analyzer decides on procedural macros while it starts.
+func (s *Service) SetRustLowResources(sessionID string, enabled bool) (bool, error) {
 	root, err := s.SessionRoot(sessionID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := rust.SetProjectLowResources(root, enabled); err != nil {
-		return err
-	}
-	return s.lsp.RefreshConfiguration(SessionID(sessionID), rust.ID)
+	return rust.SetProjectLowResources(root, enabled)
 }
 
 // RustDependencyTree è l'albero delle dipendenze dal Cargo.lock (formato TOML stabile, offline,

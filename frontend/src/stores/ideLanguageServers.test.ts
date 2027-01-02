@@ -26,7 +26,7 @@ vi.mock('@/stores/codeStudioToast', () => ({ studioToast: vi.fn() }))
 vi.mock('@/stores/codeStudioToolInstall', () => ({ beginToolInstall: mocks.beginToolInstall, endToolInstall: mocks.endToolInstall }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: Object.assign(() => undefined, { getState: () => mocks.state, subscribe: () => () => undefined }) }))
 
-import { isServerReady, useIdeLanguageServersStore, serverLanguageForEditor, serverEntry, autoStartLanguagesFor, autoStartSessions } from './ideLanguageServers'
+import { isServerReady, prepareServerStart, useIdeLanguageServersStore, serverLanguageForEditor, serverEntry, autoStartLanguagesFor, autoStartSessions } from './ideLanguageServers'
 
 const RUN = { runId: 'run-9', task: 'install-web-language-servers', languages: ['html'] }
 const entry = (language: string) => serverEntry(useIdeLanguageServersStore.getState(), 's1', language)
@@ -72,6 +72,18 @@ describe('serverLanguageForEditor', () => {
     expect(serverLanguageForEditor('markdown')).toBe('markdown')
     expect(serverLanguageForEditor('plaintext')).toBeUndefined()
     expect(serverLanguageForEditor('java')).toBe('java')
+  })
+})
+
+describe('preparation of a server start', () => {
+  it('runs before the server starts, and a failure does not prevent the start', async () => {
+    const order: string[] = []
+    mocks.languageServers.mockResolvedValue([{ language: 'rust', available: true }])
+    mocks.startLanguageServer.mockImplementation(async () => { order.push('start'); return { state: 'ready' } })
+    prepareServerStart('rust', async (sessionId) => { order.push(`prepare ${sessionId}`); throw new Error('settings file is broken') })
+    await useIdeLanguageServersStore.getState().ensureStarted('s1', 'rust')
+    expect(order).toEqual(['prepare s1', 'start'])
+    expect(entry('rust').state).toBe('ready')
   })
 })
 

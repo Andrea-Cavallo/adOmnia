@@ -9,7 +9,7 @@ vi.mock('@/stores/codeStudioLsp', () => ({ useCodeStudioLspStore: { setState: mo
 
 import { installRustExpandMacro } from './expandMacro'
 
-const PREPARED = { sessionId: 's1', documentId: 'd1' }
+const PREPARED = { sessionId: 's1', documentId: 'd1', document: { document: { relativePath: 'src/lib.rs' } } }
 
 function install() {
   const addAction = vi.fn()
@@ -35,7 +35,7 @@ describe('Expand Macro', () => {
     mocks.expand.mockResolvedValue({ name: 'two!', expansion: 'n + n\n' })
     await install().run()
     expect(mocks.expand).toHaveBeenCalledWith('s1', 'd1', 3, 5)
-    expect(mocks.open).toHaveBeenCalledWith({ sessionId: 's1', name: 'Expansion of two!', language: 'rust', content: 'n + n\n' })
+    expect(mocks.open).toHaveBeenCalledWith({ sessionId: 's1', name: 'Expansion of two!', language: 'rust', content: '// src/lib.rs:3\n\nn + n\n' })
     expect(mocks.setState).not.toHaveBeenCalled()
   })
 

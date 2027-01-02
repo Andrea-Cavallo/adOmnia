@@ -251,8 +251,7 @@ func ProjectToolchain(root, unit string) string {
 }
 
 // ProjectLowResources dice se l'analisi pesante di rust-analyzer è disattivata per il progetto
-// (RS-9.5). Il valore si rilegge a ogni richiesta di configurazione: cambiare l'opzione e inviare
-// `workspace/didChangeConfiguration` basta, senza riavviare il server.
+// (RS-9.5). The value is read at every launch: rust-analyzer decides on procedural macros while it starts.
 func ProjectLowResources(root string) bool {
 	return readProjectRustSettings(root).LowResources
 }
@@ -311,7 +310,8 @@ func SetProjectToolchain(root, unit, cargo string) error {
 // SetProjectLowResources attiva/disattiva l'analisi pesante di rust-analyzer per il progetto
 // (RS-9.5, opzione "Low resources"): proc-macro e build script spengono, il resto dell'editor e la
 // Run restano attivi. Persiste in `.adomnia/rust.local.json` come la toolchain (additivo, RS-9.3).
-func SetProjectLowResources(root string, enabled bool) error {
+// It reports whether the stored value changed: a running server must restart only then.
+func SetProjectLowResources(root string, enabled bool) (bool, error) {
 	projectRustSettingsMu.Lock()
 	defer projectRustSettingsMu.Unlock()
 	path := filepath.Join(root, filepath.FromSlash(ProjectRustSettingsFile))
@@ -319,25 +319,28 @@ func SetProjectLowResources(root string, enabled bool) error {
 	if data, err := os.ReadFile(path); err == nil {
 		var check projectRustSettings
 		if err := json.Unmarshal(data, &check); err != nil {
-			return fmt.Errorf("%s is not valid JSON: fix or delete it, then retry", ProjectRustSettingsFile)
+			return false, fmt.Errorf("%s is not valid JSON: fix or delete it, then retry", ProjectRustSettingsFile)
 		}
 	}
 	settings := readProjectRustSettings(root)
+	if settings.LowResources == enabled {
+		return false, nil
+	}
 	settings.LowResources = enabled
 	if settings.Cargo == "" && len(settings.Units) == 0 && !settings.LowResources {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
+			return false, err
 		}
-		return nil
+		return true, nil
 	}
 	data, err := jsonutil.Marshal(settings, jsontext.WithIndent("  "))
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return false, err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return true, os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 func readProjectRustSettings(root string) projectRustSettings {

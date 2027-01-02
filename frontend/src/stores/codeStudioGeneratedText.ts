@@ -34,3 +34,8 @@ export function openGeneratedText({ sessionId, name, language, content }: Genera
     activeDocumentBySession: { ...state.activeDocumentBySession, [sessionId]: id },
   }))
 }
+
+/** The path of an SDK or dependency source, which the library lists reveal; null for project files and generated text. */
+export function librarySourcePath(item: GoIDEEditorDocument | null | undefined): string | null {
+  return item?.document.external && !item.generated ? item.document.path : null
+}

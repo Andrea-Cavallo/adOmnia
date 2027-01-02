@@ -122,7 +122,7 @@ export const JA_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "AI assistants": "AI アシスタント",
   "Copilot, milk, Claude Code": "Copilot, milk, Claude Code",
   "Optional analyses": "オプションの解析",
-  "staticcheck and vulnerability diagnostics": "staticcheck と脆弱性の診断",
+  "staticcheck and vulnerability diagnostics; for Rust, procedural macros and Cargo diagnostics on save (Check and Clippy still run on demand)": "staticcheck と脆弱性の診断。Rust では手続き型マクロと保存時の Cargo 診断も対象（Check と Clippy は必要なときに実行可能）",
   "Completion": "補完",
   "Suggestions and parameter hints": "候補とパラメーターヒント",
   "Navigation": "ナビゲーション",
