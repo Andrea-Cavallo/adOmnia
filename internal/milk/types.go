@@ -28,6 +28,8 @@ type Capabilities struct {
 	CloseSession    bool `json:"closeSession"`
 	PromptImages    bool `json:"promptImages"`
 	ReadTextFile    bool `json:"readTextFile"`
+	// Steering: a message can join the turn that is running.
+	Steering bool `json:"steering"`
 }
 
 type Status struct {

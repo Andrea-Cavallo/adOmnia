@@ -301,6 +301,9 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 	if method == "fs/read_text_file" {
 		return h.readTextFile(ctx, params)
 	}
+	if method == "elicitation/create" {
+		return h.elicit(ctx, params)
+	}
 	if method != "session/request_permission" {
 		return nil, ErrMethodNotFound
 	}

@@ -130,6 +130,49 @@ it('keeps the composer focused and usable while the agent answers', async () => 
   expect(host.ownerDocument.activeElement).toBe(textarea())
 })
 
+const steering = () => act(async () => { store.setState({ status: { state: 'ready', capabilities: { steering: true } } as MilkStatus }) })
+
+it('adds a message to the running answer when the agent allows it, and gives it back when it cannot', async () => {
+  const steer = vi.fn<NonNullable<AgentChatApi['steer']>>(async () => undefined)
+  store = createAgentChatStore({ ...api(), steer })
+  await show()
+  await steering()
+  setValue('hello')
+  await pressEnter()
+  setValue('use tabs')
+  await pressEnter()
+  expect(prompt).toHaveBeenCalledTimes(1)
+  expect(steer).toHaveBeenCalledWith(store.getState().chatThreads['/proj'].busyToken, 'use tabs')
+  expect(textarea().value).toBe('')
+  expect(store.getState().chatThreads['/proj'].messages.map((message) => [message.role, message.content])).toEqual([['user', 'hello'], ['user', 'use tabs'], ['assistant', '']])
+
+  setValue('/compact')
+  await pressEnter()
+  expect(steer).toHaveBeenCalledTimes(1)
+  steer.mockRejectedValueOnce(new Error('the turn has just ended'))
+  setValue('too late')
+  await pressEnter()
+  expect(textarea().value).toBe('too late')
+})
+
+it('answers a question of the agent with its form', async () => {
+  const respondElicitation = vi.fn<NonNullable<AgentChatApi['respondElicitation']>>(async () => undefined)
+  store = createAgentChatStore({ ...api(), respondElicitation })
+  await show()
+  const question = { sessionId: 's', message: 'Which database?', schema: { type: 'object', required: ['db'], properties: { db: { type: 'string', title: 'Database', oneOf: [{ const: 'pg', title: 'Postgres', description: 'The one in use' }, { const: 'my', title: 'MySQL' }] }, note: { type: 'string', title: 'Other' } } } }
+  await act(async () => store.setState({ questions: [{ ...question, requestId: 'q1', root: '/proj' }, { ...question, requestId: 'q2', root: '/another' }] }))
+  const forms = host.querySelectorAll('form.milk-question')
+  expect(forms).toHaveLength(1)
+  const submit = async () => { await act(async () => { (forms[0].querySelector('[type=submit]') as HTMLButtonElement).click() }); await flush() }
+  await submit()
+  expect(respondElicitation).not.toHaveBeenCalled()
+  expect(forms[0].querySelector('[role=alert]')?.textContent).toBe('An answer is needed here.')
+  await act(async () => { (forms[0].querySelector('[type=radio]') as HTMLInputElement).click() })
+  await submit()
+  expect(respondElicitation).toHaveBeenCalledWith('q1', 'accept', { db: 'pg' })
+  expect(host.querySelector('form.milk-question')).toBeNull()
+})
+
 it('returns the message to the composer when the turn fails, unless the user already typed', async () => {
   await show()
   setValue('hello')

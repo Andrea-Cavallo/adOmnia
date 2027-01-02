@@ -1,10 +1,12 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { prepareStudioChat, type StudioChatContext } from '@/lib/code-studio/studioChatContext'
+import { createAIRedactor } from '@/lib/aiRedaction'
 import { studioToast } from './codeStudioToast'
 import type {
   MilkChatEvent,
   MilkCommand,
   MilkCommandEvent,
+  MilkElicitationEvent,
   MilkHistoryMessage,
   MilkNotificationToast,
   MilkPermissionEvent,
@@ -35,6 +37,10 @@ export interface AgentChatApi {
   respondPermission: (requestId: string, allow: boolean) => Promise<void>
   /** Answers with the agent's exact option id (allow_always, reject_always…). */
   respondPermissionChoice: (requestId: string, optionId: string) => Promise<void>
+  /** Answers a question of the agent: accept with the form values, or decline. */
+  respondElicitation?: (requestId: string, action: string, content: Record<string, unknown>) => Promise<void>
+  /** Adds a message to the running turn (only agents whose status announces steering). */
+  steer?: (token: string, message: string) => Promise<void>
   /** Saved conversations of a project (only agents with session persistence). */
   listSessions?: (root: string) => Promise<MilkSessionSummary[]>
   /** Resumes a saved conversation and returns its replayed history. */
@@ -48,6 +54,8 @@ export interface AgentChatApi {
     permissionResolved: (requestId: string) => void
     commands?: (event: MilkCommandEvent) => void
     notification?: (event: MilkNotificationToast) => void
+    elicitation?: (event: MilkElicitationEvent) => void
+    elicitationResolved?: (requestId: string) => void
     /** The replayed history of a conversation the agent adopted on session/new. */
     history?: (event: { root: string; sessionId: string; messages: MilkHistoryMessage[] }) => void
   }) => () => void
@@ -91,6 +99,8 @@ export interface AgentChatState {
   dialogOpen: boolean
   chatThreads: Record<string, AgentChatThread>
   permissions: MilkPermissionEvent[]
+  /** Forms the agent is waiting on. */
+  questions: MilkElicitationEvent[]
   /** Slash commands advertised by the agent, per project root. */
   commandsByRoot: Record<string, MilkCommand[]>
   /** The agent keeps saved conversations resumable from the history picker. */
@@ -104,11 +114,14 @@ export interface AgentChatState {
   setDialogOpen: (open: boolean) => void
   setWorkspace: (root: string) => Promise<void>
   sendChat: (root: string, message: string, context?: StudioChatContext) => Promise<boolean>
+  /** Adds a message to the turn that is running; false when it could not join. */
+  steerChat: (root: string, message: string) => Promise<boolean>
   stopChat: (root: string) => Promise<void>
   newChat: (root: string, resetSession?: boolean) => Promise<void>
   respondPermission: (requestId: string, allow: boolean) => Promise<void>
   /** Answers with the agent's exact option id (allow_always, reject_always…). */
   respondPermissionChoice: (requestId: string, optionId: string) => Promise<void>
+  respondQuestion: (requestId: string, action: string, content?: Record<string, unknown>) => Promise<void>
   /** The saved conversations of a project, newest first. */
   listHistory: (root: string) => Promise<MilkSessionSummary[]>
   /** Replaces the thread with a saved conversation's history. */
@@ -171,7 +184,14 @@ export function applyAgentChatEvent(threads: Record<string, AgentChatThread>, ev
       messages = patch((message) => ({ ...message, thought: (message.thought ?? '') + (event.reply ?? '') }))
       break
     case 'tool':
-      if (event.tool) messages = patch((message) => ({ ...message, tools: upsertTool(message.tools, event.tool!) }))
+      if (event.tool) {
+        const tool = event.tool
+        // After a message joined the turn, a tool started before it still belongs to the earlier part.
+        const earlier = thread.messages.find((message) => message.id.startsWith(`${event.token}-part-`) && message.tools?.some((entry) => entry.toolCallId === tool.toolCallId))
+        messages = earlier
+          ? thread.messages.map((message) => (message === earlier ? { ...message, tools: upsertTool(message.tools, tool) } : message))
+          : patch((message) => ({ ...message, tools: upsertTool(message.tools, tool) }))
+      }
       break
     case 'route':
       if (event.route) messages = patch((message) => ({ ...message, route: event.route! }))
@@ -195,6 +215,24 @@ export function applyAgentChatEvent(threads: Record<string, AgentChatThread>, ev
 /** The user's Stop is not a failure: the assistant message is marked stopped, with no error banner. */
 function stoppedThread(thread: AgentChatThread, token: string): AgentChatThread {
   return { ...thread, busyToken: null, error: null, messages: thread.messages.map((entry) => (entry.id === `${token}-assistant` ? { ...entry, stopped: true } : entry)) }
+}
+
+/** Shows a message that joined the running turn: what the agent said so far stays above it, the rest goes below. */
+export function withSteeredMessage(thread: AgentChatThread, token: string, content: string): AgentChatThread {
+  const assistantId = `${token}-assistant`
+  const part = uuid()
+  return {
+    ...thread,
+    messages: thread.messages.flatMap((message): AgentChatMessage[] => {
+      if (message.id !== assistantId) return [message]
+      const started = message.content || message.thought || message.tools?.length || message.plan?.length
+      return [
+        ...(started ? [{ ...message, id: `${token}-part-${part}` }] : []),
+        { id: `${token}-user-${part}`, role: 'user', content },
+        { id: assistantId, role: 'assistant', content: '', ambient: message.ambient },
+      ]
+    }),
+  }
 }
 
 /** A replayed history message becomes a plain thread message. */
@@ -249,6 +287,7 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
       dialogOpen: false,
       chatThreads: {},
       permissions: [],
+      questions: [],
       commandsByRoot: {},
       historyEnabled: !!api.listSessions,
 
@@ -265,6 +304,8 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
             permissionResolved: (requestId) => set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) })),
             commands: (event) => set((state) => ({ commandsByRoot: { ...state.commandsByRoot, [event.root]: event.commands } })),
             notification: (event) => studioToast(event.commandHint ? `${event.body} (${event.commandHint})` : event.body, 'info'),
+            elicitation: (event) => set((state) => ({ questions: [...state.questions, event] })),
+            elicitationResolved: (requestId) => set((state) => ({ questions: state.questions.filter((entry) => entry.requestId !== requestId) })),
             history: (event) => set((state) => ({ chatThreads: applyAgentHistory(state.chatThreads, event) })),
           })
         }
@@ -352,6 +393,23 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
         }
       },
 
+      steerChat: async (root, rawMessage) => {
+        const message = rawMessage.trim()
+        const token = get().chatThreads[root]?.busyToken
+        if (!message || !token || !api.steer) return false
+        try {
+          await api.steer(token, createAIRedactor().redact(message))
+          set((state) => {
+            const current = state.chatThreads[root]
+            return current ? { chatThreads: { ...state.chatThreads, [root]: withSteeredMessage(current, token, message) } } : state
+          })
+          return true
+        } catch (error) {
+          studioToast(messageOf(error), 'error')
+          return false
+        }
+      },
+
       stopChat: async (root) => {
         const token = get().chatThreads[root]?.busyToken
         if (!token) return
@@ -380,6 +438,11 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
       respondPermissionChoice: async (requestId, optionId) => {
         set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) }))
         await api.respondPermissionChoice(requestId, optionId).catch(() => undefined)
+      },
+
+      respondQuestion: async (requestId, action, content = {}) => {
+        set((state) => ({ questions: state.questions.filter((entry) => entry.requestId !== requestId) }))
+        await api.respondElicitation?.(requestId, action, content).catch(() => undefined)
       },
 
       listHistory: async (root) => {

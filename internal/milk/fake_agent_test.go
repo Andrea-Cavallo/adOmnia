@@ -78,6 +78,7 @@ func (a *fakeAgent) HandleRequest(ctx context.Context, method string, params jso
 				"sessionCapabilities": map[string]any{"resume": map[string]any{}, "close": map[string]any{}},
 			},
 			"agentInfo": map[string]string{"version": "0.9.9-fake"},
+			"_meta":     map[string]any{"steering": map[string]bool{"supported": os.Getenv(fakeAgentModeEnv) != "no-steering"}},
 		}, nil
 	case "session/new":
 		id := fmt.Sprintf("sess-%d", a.sessions.Add(1))
@@ -91,6 +92,12 @@ func (a *fakeAgent) HandleRequest(ctx context.Context, method string, params jso
 		return map[string]any{}, nil
 	case "session/prompt":
 		return a.prompt(ctx, params)
+	case steerMethod:
+		fmt.Fprintln(os.Stderr, "steer "+string(params))
+		if strings.Contains(string(params), "too late") {
+			return map[string]string{"outcome": "promptRequired"}, nil
+		}
+		return map[string]string{"outcome": "injected"}, nil
 	}
 	return nil, ErrMethodNotFound
 }
@@ -132,6 +139,17 @@ func (a *fakeAgent) prompt(ctx context.Context, params jsonv1.RawMessage) (any, 
 		}
 		selected, _ := outcome["outcome"].(map[string]any)
 		return map[string]any{"messageId": fmt.Sprintf("%v", selected["optionId"]), "stopReason": "end_turn"}, nil
+	case strings.HasPrefix(text, "question"):
+		var answer map[string]any
+		err := a.conn.Call(ctx, "elicitation/create", map[string]any{
+			"sessionId": sid, "mode": strings.TrimPrefix(text, "question "), "message": "Which database?",
+			"requestedSchema": jsonv1.RawMessage(`{"type":"object","properties":{"zeta":{"type":"string"},"alpha":{"type":"integer"}}}`),
+		}, &answer)
+		if err != nil {
+			return map[string]any{"messageId": err.Error(), "stopReason": "end_turn"}, nil
+		}
+		reply, _ := json.Marshal(answer, json.Deterministic(true))
+		return map[string]any{"messageId": string(reply), "stopReason": "end_turn"}, nil
 	case strings.HasPrefix(text, "slow"):
 		select {
 		case <-a.cancelled:

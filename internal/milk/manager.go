@@ -93,6 +93,7 @@ type Manager struct {
 	replay         *replayCollector // raccolta dello storico durante session/new o session/resume
 	launchKey      string           // Launch.Key del processo in esecuzione
 	pending        map[string]*permission
+	questions      map[string]*elicitation // moduli dell'agente in attesa di risposta
 	log            []string
 	emit           Emitter
 	listeners      map[int]Emitter
@@ -132,6 +133,7 @@ func NewAgentManager(store *SettingsStore, agent Agent) *Manager {
 		ambient:        map[string]string{},
 		freshNext:      map[string]bool{},
 		pending:        map[string]*permission{},
+		questions:      map[string]*elicitation{},
 		listeners:      map[int]Emitter{},
 	}
 }
@@ -468,6 +470,11 @@ func (m *Manager) launch(command Launch, root string) error {
 		AgentInfo struct {
 			Version string `json:"version"`
 		} `json:"agentInfo"`
+		Meta struct {
+			Steering struct {
+				Supported bool `json:"supported"`
+			} `json:"steering"`
+		} `json:"_meta"`
 	}
 	if err := running.conn.Call(ctx, "initialize", m.initializeParams(), &result); err != nil {
 		m.abandon(running)
@@ -496,6 +503,7 @@ func (m *Manager) launch(command Launch, root string) error {
 			CloseSession:    bool(result.AgentCapabilities.SessionCapabilities.Close),
 			PromptImages:    result.AgentCapabilities.PromptCapabilities.Image,
 			ReadTextFile:    true,
+			Steering:        result.Meta.Steering.Supported,
 		}
 		if result.Info.Version != "" {
 			status.Version = result.Info.Version
@@ -1034,6 +1042,7 @@ func (m *Manager) Prompt(parent context.Context, request PromptRequest) (PromptR
 		if ctx.Err() != nil {
 			// Il turno continuerebbe in milk anche se nessuno aspetta più la risposta.
 			_ = conn.Notify("session/cancel", map[string]any{"sessionId": sessionID})
+			m.cancelQuestions(sessionID)
 			if parent.Err() == nil {
 				return PromptResponse{}, fmt.Errorf("the turn was stopped after %s: %s did not finish in time", timeout, m.agent.Name)
 			}
@@ -1054,19 +1063,12 @@ func (m *Manager) CancelSession(sessionID string) {
 		return
 	}
 	_ = conn.Notify("session/cancel", map[string]any{"sessionId": sessionID})
+	m.cancelQuestions(sessionID)
 }
 
 // CancelPrompt interrompe il turno individuando la sessione dal token.
 func (m *Manager) CancelPrompt(token string) {
-	m.mu.Lock()
-	sessionID := ""
-	for sid, tok := range m.turns {
-		if tok == token {
-			sessionID = sid
-			break
-		}
-	}
-	m.mu.Unlock()
+	sessionID, _ := m.sessionForToken(token)
 	if sessionID == "" {
 		return
 	}
@@ -1217,13 +1219,13 @@ func (m *Manager) initializeParams() map[string]any {
 		return map[string]any{
 			"protocolVersion":    1,
 			"clientInfo":         map[string]string{"name": editorName},
-			"clientCapabilities": map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false},
+			"clientCapabilities": map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false, "elicitation": map[string]any{"form": map[string]any{}}},
 		}
 	}
 	return map[string]any{
 		"protocolVersion": 2,
 		"info":            map[string]string{"name": editorName},
-		"capabilities":    map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false},
+		"capabilities":    map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false, "elicitation": map[string]any{"form": map[string]any{}}},
 	}
 }
 

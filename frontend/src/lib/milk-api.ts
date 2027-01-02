@@ -78,6 +78,16 @@ export interface MilkPermissionEvent {
   category?: string
 }
 
+/** A question of the agent (ACP elicitation/create), answered with a form in the chat. */
+export interface MilkElicitationEvent {
+  requestId: string
+  sessionId: string
+  root: string
+  message: string
+  /** The agent's JSON Schema, unchecked: read it with agentFormFields. */
+  schema: unknown
+}
+
 /** A turn-unrelated toast the agent sends over _milk/notification (ADR-0048). */
 export interface MilkNotificationToast {
   severity?: string
@@ -106,6 +116,7 @@ export const getProjectPermissionRules = async (root: string): Promise<Record<st
 export const saveProjectPermissionRules = async (root: string, rules: Record<string, string>): Promise<Record<string, string>> => clean(await MilkBindings.SaveProjectPermissionRules(root, rules))
 const clean = (rules: Record<string, string | undefined> | null | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(rules ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+export const respondMilkElicitation = (requestId: string, action: string, content: Record<string, unknown>): Promise<void> => MilkBindings.RespondElicitation(requestId, action, content)
 export const respondMilkPermission = (requestId: string, allow: boolean): Promise<void> => MilkBindings.RespondPermission(requestId, allow)
 /** Answers a permission request with the agent's exact option (also allow_always/reject_always). */
 export const respondMilkPermissionChoice = (requestId: string, optionId: string): Promise<void> => MilkBindings.RespondPermissionChoice(requestId, optionId)
@@ -152,6 +163,10 @@ export interface AgentEventHandlers {
   commands?: (event: MilkCommandEvent) => void
   /** A turn-unrelated toast from the agent (_milk/notification). */
   notification?: (event: MilkNotificationToast) => void
+  /** The agent asks something with a form. */
+  elicitation?: (event: MilkElicitationEvent) => void
+  /** The question was answered, timed out or its turn was stopped. */
+  elicitationResolved?: (requestId: string) => void
   /** The replayed history of a conversation the agent adopted on session/new. */
   history?: (event: MilkHistoryEvent) => void
 }
@@ -166,6 +181,8 @@ export function subscribeAgentEvents(prefix: string, handlers: AgentEventHandler
   ]
   if (handlers.commands) offs.push(Events.On(`${prefix}.commands`, (event) => handlers.commands!(event.data as MilkCommandEvent)))
   if (handlers.notification) offs.push(Events.On(`${prefix}.notification`, (event) => handlers.notification!(event.data as MilkNotificationToast)))
+  if (handlers.elicitation) offs.push(Events.On(`${prefix}.elicitation`, (event) => handlers.elicitation!(event.data as MilkElicitationEvent)))
+  if (handlers.elicitationResolved) offs.push(Events.On(`${prefix}.elicitationResolved`, (event) => handlers.elicitationResolved!((event.data as { requestId: string }).requestId)))
   if (handlers.history) offs.push(Events.On(`${prefix}.history`, (event) => handlers.history!(event.data as MilkHistoryEvent)))
   return () => offs.forEach((off) => off())
 }

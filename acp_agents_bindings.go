@@ -156,3 +156,22 @@ func (a *ACPAgents) RespondPermissionChoice(id, permission, optionID string) err
 	manager.RespondPermissionChoice(permission, optionID)
 	return nil
 }
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (a *ACPAgents) RespondElicitation(id, requestID, action string, content map[string]any) error {
+	manager, err := a.manager(id)
+	if err != nil {
+		return err
+	}
+	manager.RespondElicitation(requestID, action, content)
+	return nil
+}
+
+// Steer aggiunge un messaggio al turno in corso, se l'agente lo permette.
+func (a *ACPAgents) Steer(ctx context.Context, id, token, message string) error {
+	manager, err := a.manager(id)
+	if err != nil {
+		return err
+	}
+	return manager.Steer(ctx, token, message)
+}

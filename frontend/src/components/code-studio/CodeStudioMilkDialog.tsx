@@ -124,7 +124,7 @@ function McpServersSection() {
     <section className="flex flex-col gap-2.5">
       <h3 className="gs-section-title">Context servers (MCP)</h3>
       <p className="text-[12.5px] text-text-2">
-        Configured once, passed to every agent (milk, Claude Code) when a new chat session starts. Stdio: <span className="gs-mono">command</span>, <span className="gs-mono">args</span>, <span className="gs-mono">env</span>. HTTP: <span className="gs-mono">url</span>, <span className="gs-mono">headers</span>.
+        Configured once, passed to the agents (Claude Code and the others) when a new chat session starts. milk receives the list but still uses only the servers of its own configuration: add them there with <span className="gs-mono">milk config mcp add</span> and <span className="gs-mono">milk config mcp assign</span>. Stdio: <span className="gs-mono">command</span>, <span className="gs-mono">args</span>, <span className="gs-mono">env</span>. HTTP: <span className="gs-mono">url</span>, <span className="gs-mono">headers</span>.
       </p>
       {error && <CodeStudioAlert icon={AlertCircle}>{error}</CodeStudioAlert>}
       <textarea

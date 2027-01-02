@@ -59,3 +59,8 @@ func (p *PiAgent) Install(ctx context.Context) (milk.Status, error) {
 	}
 	return p.manager.Status(), nil
 }
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (p *PiAgent) RespondElicitation(requestID, action string, content map[string]any) {
+	p.manager.RespondElicitation(requestID, action, content)
+}

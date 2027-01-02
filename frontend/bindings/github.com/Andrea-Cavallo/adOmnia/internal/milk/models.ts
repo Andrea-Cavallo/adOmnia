@@ -106,6 +106,11 @@ export class Capabilities {
     "promptImages": boolean;
     "readTextFile": boolean;
 
+    /**
+     * Steering: a message can join the turn that is running.
+     */
+    "steering": boolean;
+
     /** Creates a new Capabilities instance. */
     constructor($$source: Partial<Capabilities> = {}) {
         if (!("protocolVersion" in $$source)) {
@@ -125,6 +130,9 @@ export class Capabilities {
         }
         if (!("readTextFile" in $$source)) {
             this["readTextFile"] = false;
+        }
+        if (!("steering" in $$source)) {
+            this["steering"] = false;
         }
 
         Object.assign(this, $$source);

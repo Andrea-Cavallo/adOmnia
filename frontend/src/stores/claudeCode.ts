@@ -15,6 +15,8 @@ export const useClaudeCodeStore = createAgentChatStore({
   resetSession: (root) => ClaudeCode.ResetSession(root),
   respondPermission: (requestId, allow) => ClaudeCode.RespondPermission(requestId, allow),
   respondPermissionChoice: (requestId, optionId) => ClaudeCode.RespondPermissionChoice(requestId, optionId),
+  respondElicitation: (requestId, action, content) => ClaudeCode.RespondElicitation(requestId, action, content),
+  steer: (token, message) => ClaudeCode.Steer(token, message),
   subscribe: (handlers) => subscribeAgentEvents('claude', handlers),
 })
 

@@ -111,3 +111,13 @@ func (c *ClaudeCode) InstallAdapter(ctx context.Context) (milk.Status, error) {
 	}
 	return c.manager.Status(), nil
 }
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (c *ClaudeCode) RespondElicitation(requestID, action string, content map[string]any) {
+	c.manager.RespondElicitation(requestID, action, content)
+}
+
+// Steer aggiunge un messaggio al turno in corso, se l'agente lo permette.
+func (c *ClaudeCode) Steer(ctx context.Context, token, message string) error {
+	return c.manager.Steer(ctx, token, message)
+}

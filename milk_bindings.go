@@ -149,3 +149,8 @@ func (m *Milk) UseProvider(id, role string) (milk.AgentsInfo, error) {
 	}
 	return milk.Agents()
 }
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (m *Milk) RespondElicitation(requestID, action string, content map[string]any) {
+	m.manager.RespondElicitation(requestID, action, content)
+}

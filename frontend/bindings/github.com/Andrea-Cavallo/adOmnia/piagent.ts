@@ -35,6 +35,13 @@ export function ResetSession(root: string): $CancellablePromise<void> {
     return $Call.ByID(786721785, root);
 }
 
+/**
+ * RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+ */
+export function RespondElicitation(requestID: string, action: string, content: { [_ in string]?: any }): $CancellablePromise<void> {
+    return $Call.ByID(984100010, requestID, action, content);
+}
+
 export function RespondPermission(id: string, allow: boolean): $CancellablePromise<void> {
     return $Call.ByID(1682568706, id, allow);
 }

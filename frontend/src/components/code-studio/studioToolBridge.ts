@@ -46,7 +46,7 @@ function snapshot(sessionId: string, tool: StudioTool) {
     document: tool === 'copilot' || tool === 'local' || agent ? document ?? null : null,
     executions, activeRun: ide.activeRunBySession[sessionId],
     consoleByRun: tool === 'run' || tool === 'logs' ? Object.fromEntries(executions.map((run) => [run.id, ide.consoleByRun[run.id] ?? []])) : {},
-    agent: agent ? { status: agent.status, settings: agent.settings, chatThreads: { [root]: agent.chatThreads[root] }, permissions: agent.permissions } : null,
+    agent: agent ? { status: agent.status, settings: agent.settings, chatThreads: { [root]: agent.chatThreads[root] }, permissions: agent.permissions, questions: agent.questions.filter((question) => question.root === root) } : null,
     copilot: tool === 'copilot' ? { status: copilot.status, settings: copilot.settings, chatThreads: { [root]: copilot.chatThreads[root] }, chatModels: copilot.chatModels, chatModelsLoaded: copilot.chatModelsLoaded, chatModelsError: copilot.chatModelsError } : null,
     draft: assistant.pane === tool ? assistant.draft : null,
     terminalRequest: tool === 'terminal' ? useCodeStudioLspStore.getState().terminalRequest : null,
@@ -181,11 +181,14 @@ async function runOwnerAction(message: Request, state: NonNullable<Snapshot>): P
     switch (action) {
       case 'ensure': return agent.ensure()
       case 'setWorkspace': return agent.setWorkspace(root)
-      case 'sendChat': void agent.sendChat(root, String(args[1] ?? ''), args[2] as Parameters<typeof agent.sendChat>[2]); return null
+      // true: the message left the composer. A failed turn shows its error in the thread.
+      case 'sendChat': void agent.sendChat(root, String(args[1] ?? ''), args[2] as Parameters<typeof agent.sendChat>[2]); return true
+      case 'steerChat': return agent.steerChat(root, String(args[1] ?? ''))
       case 'stopChat': return agent.stopChat(root)
       case 'newChat': return agent.newChat(root)
       case 'respondPermission': return agent.respondPermission(String(args[0]), args[1] === true)
       case 'respondPermissionChoice': return agent.respondPermissionChoice(String(args[0]), String(args[1]))
+      case 'respondQuestion': return agent.respondQuestion(String(args[0]), String(args[1]), args[2] as Record<string, unknown> | undefined)
       case 'listHistory': return agent.listHistory(root)
       case 'resumeHistory': return agent.resumeHistory(root, String(args[0]))
       case 'deleteHistory': return agent.deleteHistory(String(args[0]))
@@ -273,7 +276,7 @@ export function startStudioToolClient(onReady: () => void) {
     openLocation: forward('openLocation') as ReturnType<typeof useCodeStudioStore.getState>['openLocation'],
     openExternalLocation: forward('openExternalLocation') as ReturnType<typeof useCodeStudioStore.getState>['openExternalLocation'],
   })
-  agentStore(context.tool)?.setState(Object.fromEntries(['ensure', 'setWorkspace', 'sendChat', 'stopChat', 'newChat', 'respondPermission', 'respondPermissionChoice', 'listHistory', 'resumeHistory', 'deleteHistory', 'setDialogOpen'].map((action) => [action, forward(action)])))
+  agentStore(context.tool)?.setState(Object.fromEntries(['ensure', 'setWorkspace', 'sendChat', 'steerChat', 'stopChat', 'newChat', 'respondPermission', 'respondPermissionChoice', 'respondQuestion', 'listHistory', 'resumeHistory', 'deleteHistory', 'setDialogOpen'].map((action) => [action, forward(action)])))
   useCopilotStore.setState(Object.fromEntries(['loadChatModels', 'sendChat', 'stopChat', 'newChat', 'selectChatModel', 'setDialogOpen'].map((action) => [action, forward(action)])))
   useCodeStudioLspStore.setState({ showToolWindow: (view) => { void forward('showToolWindow')(view) } })
   useCodeStudioTestsStore.setState({ start: forward('startTests') as ReturnType<typeof useCodeStudioTestsStore.getState>['start'] })

@@ -18,6 +18,7 @@ import type { AgentChatMessage, AgentChatStore, AgentToolActivity } from '@/stor
 import type { AgentSessionControls, MilkCommand, MilkRouteInfo, MilkSessionSummary, MilkStatus } from '@/lib/milk-api'
 import { permissionChoices } from '@/lib/permissionChoices'
 import { readAgentAttachments, type AgentAttachment } from '@/lib/code-studio/agentAttachments'
+import { CodeStudioAgentQuestion } from './CodeStudioAgentQuestion'
 import { useToolView } from './studioToolState'
 import type { GoIDEEditorDocument } from '@/stores/codeStudio'
 import { selectedRange } from './CodeStudioCopilotChat'
@@ -164,6 +165,7 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
   const status = store((state) => state.status)
   const thread = store((state) => state.chatThreads[root])
   const permissions = store((state) => state.permissions).filter((permission) => !permission.sessionKey)
+  const questions = store((state) => state.questions).filter((question) => question.root === root)
   const advertisedCommands = store((state) => state.commandsByRoot[root])
   const historyEnabled = store((state) => state.historyEnabled)
   const [historySessions, setHistorySessions] = useState<MilkSessionSummary[] | null>(null)
@@ -211,10 +213,12 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [thread?.messages, permissions])
+  }, [thread?.messages, permissions, questions.length])
 
   const busy = !!thread?.busyToken
   const ready = status?.state === 'ready'
+  // A message typed while the agent answers joins that turn, when the agent allows it. Commands and attachments wait.
+  const canSteer = ready && busy && !!status?.capabilities?.steering
   const messages = thread?.messages ?? []
   const attachments = attachmentsByRoot[root] ?? []
   const currentControls = controls?.root === root ? controls : null
@@ -294,7 +298,17 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() }
   }
 
+  const steer = async () => {
+    const message = draft.trim()
+    if (!message || message.startsWith('/')) return
+    setDraft('')
+    requestAnimationFrame(() => draftRef.current?.focus())
+    const joined = await store.getState().steerChat(root, message)
+    if (!joined && activeRoot.current === root && !draftRef.current?.value) setDraft(message)
+  }
+
   const send = async () => {
+    if (canSteer) return steer()
     if (!ready || busy || controlsBusy || readingFiles || (!draft.trim() && !attachments.length)) return
     if (modelControl && isModelCommand(draft)) {
       // Never a prompt: one match switches, otherwise the model list stays open to choose from.
@@ -394,6 +408,7 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
             </div>
           </div>
         ))}
+        {questions.map((question) => <CodeStudioAgentQuestion key={question.requestId} question={question} onAnswer={(action, content) => void store.getState().respondQuestion(question.requestId, action, content)} />)}
       </div>
 
       <div className="milk-composer">
@@ -436,12 +451,13 @@ export function CodeStudioAgentChat({ agent, session, document }: CodeStudioAgen
           onKeyDown={onComposerKeyDown}
           disabled={!ready}
           rows={3}
-          placeholder={ready ? (busy ? `${name} is answering…` : `Ask ${name}, or type / for a command`) : `Enable ${name} to chat`}
+          placeholder={ready ? (canSteer ? `Add something while ${name} is answering` : busy ? `${name} is answering…` : `Ask ${name}, or type / for a command`) : `Enable ${name} to chat`}
           aria-label={`Message ${name}`}
         />
         <div className="milk-composer-bar">
           <button type="button" disabled={!ready || busy || controlsBusy || readingFiles} onClick={() => fileInput.current?.click()} title={imageMode === 'file' ? 'Attach text files or images (images are sent as @file references)' : 'Attach text files or PNG/JPEG/GIF/WebP images'} aria-label="Add attachments" className="code-studio-icon-button h-7 w-7"><Paperclip size={14} /></button>
           <span>Enter to send, Shift+Enter for a new line</span>
+          {canSteer && <button type="button" onClick={() => void steer()} disabled={!draft.trim() || draft.trimStart().startsWith('/')} className="milk-send" title="Add to the running answer" aria-label="Add to the running answer"><Send size={14} /></button>}
           {busy
             ? <button type="button" onClick={() => void store.getState().stopChat(root)} className="milk-stop"><Square size={10} fill="currentColor" />Stop</button>
             : <button type="button" onClick={() => void send()} disabled={!ready || controlsBusy || readingFiles || (!draft.trim() && !attachments.length)} className="milk-send" title="Send" aria-label="Send"><Send size={14} /></button>}

@@ -28,6 +28,13 @@ export function ResetSession(id: string, root: string): $CancellablePromise<void
     return $Call.ByID(2909098291, id, root);
 }
 
+/**
+ * RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+ */
+export function RespondElicitation(id: string, requestID: string, action: string, content: { [_ in string]?: any }): $CancellablePromise<void> {
+    return $Call.ByID(2808660900, id, requestID, action, content);
+}
+
 export function RespondPermission(id: string, permission: string, allow: boolean): $CancellablePromise<void> {
     return $Call.ByID(4160087896, id, permission, allow);
 }
@@ -75,6 +82,13 @@ export function Status(id: string): $CancellablePromise<milk$0.Status> {
     return $Call.ByID(388024256, id).then(($result: any) => {
         return $$createType3($result);
     });
+}
+
+/**
+ * Steer aggiunge un messaggio al turno in corso, se l'agente lo permette.
+ */
+export function Steer(id: string, token: string, message: string): $CancellablePromise<void> {
+    return $Call.ByID(3800508259, id, token, message);
 }
 
 // Private type creation functions
