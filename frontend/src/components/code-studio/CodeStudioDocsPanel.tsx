@@ -9,6 +9,8 @@ import { MarkdownPreview } from '@/components/markdown/MarkdownPreview'
 import { architectureFor } from '@/lib/code-studio/architectureCache'
 import { applyErrorFinding } from './CodeStudioErrorsPanel'
 import { apiDocsMarkdown, architectureMarkdown, openApiFromRoutes, packageDocMarkdown, parseSourceLink, protoMarkdown } from './codeStudioDocsGen'
+import { useErrorToast } from './codeStudioErrorToast'
+import { studioToast } from '@/stores/codeStudioToast'
 
 type DocsTab = 'packages' | 'missing' | 'protos' | 'generate'
 
@@ -46,6 +48,13 @@ export function CodeStudioDocsPanel({ session }: { session: GoIDESession }) {
     setLoading(true)
   }
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
+  useErrorToast(message?.tone === 'error' ? message.text : null, () => setMessage(null))
+  // Anche le conferme-ok sono toast (auto-dismiss): niente più barre inline nel pannello.
+  useEffect(() => {
+    if (message?.tone !== 'ok') return
+    studioToast(message.text, 'success')
+    setMessage(null)
+  }, [message])
   const [tab, setTab] = useState<DocsTab>('packages')
   const [selected, setSelected] = useState(0)
   const [busy, setBusy] = useState<string | null>(null)
@@ -115,7 +124,6 @@ export function CodeStudioDocsPanel({ session }: { session: GoIDESession }) {
         {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setSelected(0) }} className={`border-b-2 px-2 py-1 ${tab === id ? 'border-accent text-text-1' : 'border-transparent text-text-3 hover:text-text-1'}`}>{label}</button>)}
         <button type="button" onClick={() => void refresh()} title="Read the documentation again" className="ml-auto grid h-6 w-6 place-items-center rounded text-text-3 hover:bg-surface-3 hover:text-text-1">{loading ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} aria-hidden="true" />}</button>
       </div>
-      {message && <div className={`shrink-0 border-b px-2 py-1 ${message.tone === 'error' ? 'border-danger/30 bg-danger/10 text-danger' : 'border-success/30 bg-success/10 text-success'}`}>{message.text}</div>}
       <div className="flex min-h-0 flex-1">
         {!docs ? <p className="p-3 text-text-4">{loading ? 'Reading documentation…' : 'No documentation loaded.'}</p>
           : tab === 'packages' ? <DocList items={docs.packages.map((pkg) => ({ label: pkg.importPath, hint: pkg.synopsis }))} selected={selected} onSelect={setSelected} markdown={docs.packages[selected] ? packageDocMarkdown(docs.packages[selected]) : ''} empty="No Go packages." />

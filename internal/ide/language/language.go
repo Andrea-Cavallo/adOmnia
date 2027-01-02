@@ -69,6 +69,12 @@ type UnitServers interface {
 	UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.ServerSpec, error)
 }
 
+// LowResourceServer is for languages whose server can leave out its heaviest work in Low-Resource Mode. The host
+// passes the spec of each server it starts and low, which says at any moment whether the mode is on.
+type LowResourceServer interface {
+	LowResourceSpec(spec lsp.ServerSpec, projectRoot string, low func() bool) lsp.ServerSpec
+}
+
 // ServerRoots è la capability di un linguaggio il cui language server copre più unità: raggruppa le
 // unità nelle radici dei server da avviare. Serve quando l'unità di build non è l'unità del server:
 // rust-analyzer serve un workspace Cargo intero, non il singolo crate, e un server per crate
@@ -177,6 +183,12 @@ type UsageClassifier interface {
 	ClassifyUsages(text string, positions []lsp.Position) []string
 }
 
+// HighlightUsages is for languages whose server tells reads from writes in its highlights: the host asks it
+// (lsp.ServerSpec.ClassifyUsagesByHighlight) and the adapter needs no UsageClassifier.
+type HighlightUsages interface {
+	ClassifiesUsagesByHighlight() bool
+}
+
 // DeclarationExtractor estrae il sorgente della dichiarazione che contiene la posizione (con la sua
 // documentazione) e la riga 1-based da cui parte; ok è false se la posizione non è in una dichiarazione.
 type DeclarationExtractor interface {
@@ -200,6 +212,9 @@ func CapabilitiesOf(l Language) Capabilities {
 	_, detects := l.(ProjectDetector)
 	_, selects := l.(DocumentSelector)
 	_, classifies := l.(UsageClassifier)
+	if server, ok := l.(HighlightUsages); ok {
+		classifies = classifies || server.ClassifiesUsagesByHighlight()
+	}
 	_, extracts := l.(DeclarationExtractor)
 	_, runs := l.(Runner)
 	_, tests := l.(TestRunner)

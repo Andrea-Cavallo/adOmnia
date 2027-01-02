@@ -23,6 +23,10 @@ import type {
   WorkspaceChange,
   WorkspaceSymbol,
   Execution,
+  LanguageLintCommand,
+  LanguageLintFix,
+  LanguageLintFixed,
+  LanguageLintResult,
   LintResult,
   LinterInfo,
   SemanticTokensResult,
@@ -31,7 +35,7 @@ import type {
   RecursiveCallsResult,
   QuickDefinitionResult, HierarchyItem } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 // Types nested only inside other results are generated in the package that declares them.
-import type { EditorTextEdit, FileChange, LanguageServerFeatures, SymbolNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver/models'
+import type { EditorTextEdit, FileChange, LanguageServerFeatures, MacroExpansion, SymbolNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver/models'
 
 export type GoIDELanguageServerStatus = LanguageServerStatus
 export type GoIDELanguageServerFeatures = LanguageServerFeatures
@@ -89,7 +93,8 @@ export interface GoIDELanguageServerProgress {
   percentage?: number
 }
 
-export type GoIDELocationKind = 'definition' | 'typeDefinition' | 'implementation' | 'references'
+/** `plainReferences` leaves `usage` empty: for who counts or lists references, because finding the usage costs requests. */
+export type GoIDELocationKind = 'definition' | 'typeDefinition' | 'implementation' | 'references' | 'plainReferences'
 
 // Gestione del language server: promise normali.
 export async function detectGopls(sessionId: string): Promise<GoplsInfo> {
@@ -161,6 +166,33 @@ export function clearLintBaseline(sessionId: string): Promise<void> {
 /** changedOnly: solo i package dei file Go modificati (git status), riportando solo quei file. */
 export function requestLint(sessionId: string, changedOnly = false): CancellablePromise<LintResult> {
   return changedOnly ? GoIDEBindings.RunLintChanged(sessionId) : GoIDEBindings.RunLint(sessionId)
+}
+
+/** Lints every project of a language with its own tool. cancel() stops it. */
+export function lintLanguageProject(sessionId: string, language: string): CancellablePromise<LanguageLintResult> {
+  return GoIDEBindings.LintLanguageProject(sessionId, language)
+}
+
+export type { LanguageLintCommand }
+
+/** The commands that previewLanguageLintFix runs, to confirm them first. cancel() stops it. */
+export function languageLintFixCommands(sessionId: string, language: string): CancellablePromise<LanguageLintCommand[]> {
+  return GoIDEBindings.LanguageLintFixCommands(sessionId, language)
+}
+
+/** Prepares the automatic fixes of a linter without writing them. cancel() stops it. */
+export function previewLanguageLintFix(sessionId: string, language: string): CancellablePromise<LanguageLintFix> {
+  return GoIDEBindings.PreviewLanguageLintFix(sessionId, language)
+}
+
+/** Writes the fixes of a preview the user confirmed; refused when one of its files changed since. */
+export function applyLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<LanguageLintFixed> {
+  return GoIDEBindings.ApplyLanguageLintFix(sessionId, language, previewId, true)
+}
+
+/** Drops a preview that was closed without applying it. */
+export function discardLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<void> {
+  return GoIDEBindings.DiscardLanguageLintFix(sessionId, language, previewId)
 }
 
 // Richieste semantiche: restituiscono la CancellablePromise del binding, così cancel() annulla il ctx Go e gopls.
@@ -269,6 +301,16 @@ export function requestRecursiveCalls(sessionId: string, documentId: string): Ca
 
 export function requestQuickDefinition(sessionId: string, documentId: string, line: number, column: number): CancellablePromise<QuickDefinitionResult> {
   return GoIDEBindings.QuickDefinition(sessionId, documentId, line, column)
+}
+
+/** What the macro at the position expands to. Fails with a message for the user when there is no macro there. */
+export function requestExpandMacro(sessionId: string, documentId: string, line: number, column: number): CancellablePromise<MacroExpansion> {
+  return GoIDEBindings.ExpandMacro(sessionId, documentId, line, column)
+}
+
+/** Le dichiarazioni dei simboli alle posizioni indicate di un file, anche chiuso; il sorgente c'è solo per quelle del progetto. */
+export function requestUsedDefinitions(sessionId: string, relativePath: string, positions: GoIDEEditorRange[]): Promise<GoIDEQuickDefinition[]> {
+  return GoIDEBindings.UsedDefinitions(sessionId, relativePath, positions)
 }
 
 export type GoIDEHierarchyItem = HierarchyItem

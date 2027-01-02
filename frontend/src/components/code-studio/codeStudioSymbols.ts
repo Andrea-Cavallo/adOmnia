@@ -28,7 +28,7 @@ export function useCodeStudioSymbolServer(sessionId: string, editorLanguage: str
 /** Mantiene aggiornati i simboli del documento attivo nello store: una sola richiesta per Structure e breadcrumb. */
 export function useCodeStudioDocumentSymbols(document: GoIDEEditorDocument | null): void {
   const sessionId = document?.document.sessionId ?? ''
-  const documentId = document?.document.id ?? null
+  const documentId = document && !document.generated ? document.document.id : null
   // I simboli arrivano dal language server: ci sono per ogni linguaggio che ne ha uno (Go, Java, web),
   // non solo per Go. Stesso elenco dei provider LSP generici di codeStudioLanguageFeatures.
   const server = useCodeStudioSymbolServer(sessionId, document?.document.language ?? '')
@@ -83,6 +83,13 @@ export function useCodeStudioSymbolSnapshot(documentId: string | null, fallbackD
 
 export function useCodeStudioSymbolsFor(documentId: string | null): GoIDESymbolNode[] {
   return useCodeStudioSymbolSnapshot(documentId).symbols
+}
+
+/** I simboli solo se descrivono esattamente document.buffer; null mentre sono più vecchi del testo o non ci sono. */
+export function useCurrentCodeStudioSymbols(document: GoIDEEditorDocument): GoIDESymbolNode[] | null {
+  const { symbols, source, pending } = useCodeStudioSymbolSnapshot(document.document.id, document)
+  if (pending) return null
+  return source === 'local' || symbolBuffers.get(symbols) === document.buffer ? symbols : null
 }
 
 /** Catena dei simboli che contengono la posizione, dal più esterno al più interno. */

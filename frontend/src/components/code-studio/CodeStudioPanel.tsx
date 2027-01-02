@@ -12,6 +12,7 @@ import { devServerPreviewRequest, hasWebAppToPreview } from '@/lib/code-studio/r
 import { requestRemoteDisconnect } from './requestRemoteDisconnect'
 import { projectProfile } from '@/lib/code-studio/projectProfile'
 import { useLivePreviewStore } from '@/stores/livePreview'
+import { authorizeProjectTools, trustFolderQuestion } from './codeStudioAuthorize'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { CodeStudioEmptyState } from './CodeStudioEmptyState'
 import { CreateProjectDialog, UnsavedChangesDialog } from './CodeStudioDialogs'
@@ -52,7 +53,7 @@ import { ideLanguageForEditor } from '@/components/ide/languages'
 import { CodeStudioWorkspaceSwitcher } from './CodeStudioWorkspaceSwitcher'
 import { currentActiveDocument, currentSessionDocuments, selectPanelState } from './codeStudioPanelState'
 import { scheduleLintOnSave, withRaceDetector } from './codeStudioPanelRun'
-import { ErrorBanner, ZenExit } from './CodeStudioBanners'
+import { ZenExit } from './CodeStudioBanners'
 
 // Font sans della UI di Code Studio, locale via @fontsource: il codice resta sul font mono dell'utente.
 import '@fontsource/inter/400.css'
@@ -72,7 +73,7 @@ import { useCopilotStore } from '@/stores/copilot'
 import { useAgentReviewStore } from '@/stores/codeStudioAgentReview'
 import { useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
 import { CodeStudioShortcutsDialog } from './CodeStudioShortcutsDialog'
-import { commandAvailability, commandChecked, commandsForKey, isStaleEditorKey, type CodeStudioCommandContext, type CodeStudioCommandId } from './codeStudioCommands'
+import { commandAvailability, commandChecked, commandsForKey, isStaleEditorKey, THEME_LOOKS, type CodeStudioCommandContext, type CodeStudioCommandId } from './codeStudioCommands'
 import { activeWhenContext } from '@/stores/codeStudioWhenContext'
 import { useCodeStudioProjectSettings } from '@/stores/codeStudioProjectSettings'
 import { activeCodeStudioEditor, hasCodeStudioEditor, subscribeCodeStudioEditor, isCodeStudioEditorCommand, runCodeStudioEditorCommand } from './codeStudioEditorRegistry'
@@ -108,7 +109,9 @@ import { CodeStudioMoveSymbolDialog } from './CodeStudioMoveSymbolDialog'
 import { CodeStudioSpringEndpoints } from './CodeStudioSpringEndpoints'
 import { CodeStudioJavaJdk } from './CodeStudioJavaJdk'
 import { CodeStudioPythonInterpreter } from './CodeStudioPythonInterpreter'
+import { CodeStudioBloodToolchain } from './CodeStudioBloodToolchain'
 import { CodeStudioRustToolchain } from './CodeStudioRustToolchain'
+import { CodeStudioCargoDependencies } from './CodeStudioCargoDependencies'
 import { CodeStudioRustTree } from './CodeStudioRustTree'
 import { CodeStudioRustEnvironment } from './CodeStudioRustEnvironment'
 import { CodeStudioJavaTree } from './CodeStudioJavaTree'
@@ -170,11 +173,10 @@ import {
 import * as DevContextBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/devcontext'
 import { ListLocalPorts } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/devsession'
 import { CodeStudioWorkspaceBar } from './CodeStudioWorkspaceBar'
-import { CodeStudioToasts } from './CodeStudioToasts'
 import { CodeStudioSnapshots, useSnapshotsDrawer } from './CodeStudioSnapshots'
 import { CodeStudioStartupAnalyzer, useStartupDrawer } from './CodeStudioStartupAnalyzer'
 import { openWorkspaceApi, openWorkspaceLogs } from '@/lib/devsession/workspaceFlow'
-import { clampPaneSize, DEFAULT_PANE_SIZES, type GoIDEPaneSizeKey, type PaneBounds } from '@/lib/codeStudioLayout'
+import { bottomHeightFor, clampPaneSize, DEFAULT_PANE_SIZES, type GoIDEPaneSizeKey, type PaneBounds } from '@/lib/codeStudioLayout'
 import type { ResizeHandleInteraction } from '@/components/ui/ResizeHandle'
 import type { GoIDEDebugRequest, GoIDEJavaDebugRequest, GoIDEPythonDebugRequest, GoIDERustDebugRequest, GoIDEWebDebugRequest } from '@/lib/code-studio-debug-api'
 import { javaDebugTargetOf } from '@/lib/code-studio/javaDebug'
@@ -182,15 +184,22 @@ import { pythonDebugTargetOf } from '@/lib/code-studio/pythonDebug'
 import { rustDebugTargetOf } from '@/lib/code-studio/rustDebug'
 import { nativeDebugTargetOf } from '@/lib/code-studio/nativeDebug'
 import { webDebugTargetOf } from '@/lib/code-studio/webDebug'
+import { runBloodCommand } from './codeStudioBloodCommands'
 import { runRustCommand } from './codeStudioRustCommands'
 import { runDeclaredDebuggerCommand } from './codeStudioDeclaredDebuggerCommands'
 import { runWebCommand } from './codeStudioWebCommands'
 import { confirm } from '@/lib/confirmDialog'
 import { errorActions, offerMissingTool } from './codeStudioErrorGuidance'
+import { useErrorToast } from './codeStudioErrorToast'
 import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
+import { openSettingsSection } from '@/lib/moduleRouting'
+import { serverEntry, serverLanguageForEditor, useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
+import { useQuickLook } from '@/components/themes/useQuickLook'
+import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { useStudioToastStore } from '@/stores/codeStudioToast'
 import { usePanelVisible, usePanelActiveRef } from '@/components/layout/PanelActivity'
 import type { GoDebugStartDetail } from '@/lib/devsession/debugRequest'
 import { CodeStudioRunTargetPicker } from './CodeStudioRunTargetPicker'
@@ -222,6 +231,8 @@ export function CodeStudioPanel() {
   const titlebar = useCodeStudioTitlebar()
   const toggleCodeStudioMaximized = useAppStore((state) => state.toggleCodeStudioMaximized)
   const zen = useAppStore((state) => state.codeStudioZen)
+  const { look, applyLook } = useQuickLook()
+  const lowResources = useCodeStudioLowResources((state) => state.restore !== null)
   const setZen = useAppStore((state) => state.setCodeStudioZen)
   // Zen Mode: nasconde la chrome di Code Studio e chiude i pannelli; all'uscita li ripristina com'erano.
   const toggleZen = () => {
@@ -725,11 +736,13 @@ export function CodeStudioPanel() {
         otherWidth: key === 'structureWidth' && store.layout.projectOpen ? store.layout.projectWidth : key === 'projectWidth' && store.layout.structureOpen ? store.layout.structureWidth : 0,
       }
     }
+    // Si parte dall'altezza che si vede, che per Fake Run può non essere quella salvata.
+    const shownSize = () => key === 'bottomHeight' ? bottomHeightFor(useCodeStudioLspStore.getState().toolWindow, store.layout[key]) : store.layout[key]
     const onMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
       event.preventDefault()
       const horizontal = key === 'bottomHeight'
       const start = horizontal ? event.clientY : event.clientX
-      const initial = store.layout[key]
+      const initial = shownSize()
       const bounds = boundsOf(event.currentTarget)
       const onMove = (moveEvent: MouseEvent) => {
         const coordinate = horizontal ? moveEvent.clientY : moveEvent.clientX
@@ -740,20 +753,13 @@ export function CodeStudioPanel() {
       window.addEventListener('mouseup', onUp)
     }
     const onArrow = (delta: number, event: ReactKeyboardEvent<HTMLDivElement>) => {
-      store.updateLayout({ [key]: clampPaneSize(key, store.layout[key] + delta * direction, boundsOf(event.currentTarget)) })
+      store.updateLayout({ [key]: clampPaneSize(key, shownSize() + delta * direction, boundsOf(event.currentTarget)) })
     }
     const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
       store.updateLayout({ [key]: clampPaneSize(key, DEFAULT_PANE_SIZES[key], boundsOf(event.currentTarget)) })
     }
     return { onMouseDown, onArrow, onDoubleClick }
   }, [store.updateLayout, store.layout])
-
-  const authorize = async (allowed: boolean) => {
-    await store.setToolAuthorization(allowed)
-    if (!allowed || !store.activeSessionId || isRemoteSessionId(store.activeSessionId)) return
-    await store.detectToolchain()
-    await useCodeStudioLspStore.getState().ensureStarted(store.activeSessionId)
-  }
 
   // Prima apertura di una cartella non fidata: un solo popup. Il "sì" è ricordato dal backend;
   // un "no" vale per la sessione, poi si autorizza da Go → Trust Project Tools.
@@ -768,14 +774,7 @@ export function CodeStudioPanel() {
       message: `Host: ${host}\nRemote root: ${activeSession.project.realPath}\n\nTrusting lets Code Studio run your login shell, find and run tools, build, run, test and debug the project, use Git with the credentials of the server, and open terminals on this server with your user's permissions. A terminal is not limited to this folder. You can still browse and edit files without trusting it.`,
       confirmLabel: 'Trust Folder',
       cancelLabel: 'Browse Only',
-    } : {
-      title: 'Trust this folder?',
-      message: `${activeSession.project.rootPath}
-
-Trusting lets Code Studio run language servers, build tools, tests, debuggers and terminals for this project. Only trust code you know. You can still browse and edit files without trusting it.`,
-      confirmLabel: 'Trust Folder',
-      cancelLabel: 'Browse Only',
-    }).then((approved) => { if (approved) void authorize(true) })
+    } : trustFolderQuestion(activeSession.project.rootPath)).then((approved) => { if (approved) void authorizeProjectTools(true) })
   }, [activeSession?.id, activeSessionTrusted])
 
   const tidy = async () => {
@@ -785,6 +784,8 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
 
   const authorized = activeSessionTrusted
   const lspStatus = activeSession ? lsp.statusInfo : undefined
+  const editorServer = summary.activeLanguage ? serverLanguageForEditor(summary.activeLanguage) : undefined
+  const editorServerState = useIdeLanguageServersStore((state) => activeSession && editorServer ? serverEntry(state, activeSession.id, editorServer).state : undefined)
   const commandContext: CodeStudioCommandContext = {
     workspaceUndo: !!workspaceHistory?.undo.length,
     workspaceRedo: !!workspaceHistory?.redo.length,
@@ -798,6 +799,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
     hasClosedDocuments: !!activeSession && (store.closedDocuments[activeSession.id]?.length ?? 0) > 0,
     split: !!activeSession && !!store.splitBySession[activeSession.id],
     lspState: (lspStatus?.state || 'stopped') as CodeStudioCommandContext['lspState'],
+    editorServerState,
     goplsAvailable: !!activeSession && !!lsp.goplsInfo?.available,
     formatOnSave: lsp.preferences.formatOnSave,
     importsOnSave: lsp.preferences.organizeImportsOnSave,
@@ -821,9 +823,11 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
     bottomOpen: store.layout.bottomOpen,
     showIgnored: !!activeSession && (store.showIgnoredBySession[activeSession.id] ?? false),
     maximized: codeStudioMaximized,
+    look,
+    lowResources,
     zen,
     editorPrefs: {
-      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, fontLigatures: lsp.preferences.fontLigatures,
+      resourceMode: lsp.preferences.resourceMode, editorMode: lsp.preferences.editorMode, previewTab: lsp.preferences.previewTab, stickyScroll: lsp.preferences.stickyScroll, explainCard: lsp.preferences.explainCard, bloodEffect: lsp.preferences.bloodEffect, fontLigatures: lsp.preferences.fontLigatures,
       typeHints: lsp.preferences.typeHints, autoSave: lsp.preferences.autoSave, trimTrailingWhitespace: lsp.preferences.trimTrailingWhitespace,
     },
     projectOpen: store.layout.projectOpen,
@@ -970,6 +974,9 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
     if (runJavaCommand(id, activeSession?.id ?? null, currentActiveDocument() ?? null, useCodeStudioCursorStore.getState().line, runTarget)) return
     if (runPythonCommand(id, activeSession?.id ?? null)) return
     if (id === 'rust.attach') return setAttachMode('attach-rust')
+    const nextLook = THEME_LOOKS.get(id)
+    if (nextLook) return applyLook(nextLook)
+    if (runBloodCommand(id, activeSession?.id ?? null)) return
     if (runRustCommand(id, activeSession?.id ?? null)) return
     if (runDeclaredDebuggerCommand(id, activeSession?.id ?? null)) return
     if (runWebCommand(id, activeSession?.id ?? null)) return
@@ -1012,6 +1019,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       case 'view.unsplit': return store.setSplit(null)
       case 'view.apiWorkspaceSplit': return void import('@/lib/api-code-link/actions').then((module) => module.restoreApiCodeSplit())
       case 'view.quickOpen': return store.setQuickOpen(true)
+      case 'view.themeMore': return openSettingsSection('appearance')
       case 'view.maximize': return toggleCodeStudioMaximized()
       case 'view.maximizeEditor': return store.toggleEditorMaximized()
       case 'view.zenMode': return toggleZen()
@@ -1024,7 +1032,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       case 'go.renameModule': return setDependenciesOpen('rename')
       case 'go.dependencies': return setDependenciesOpen(true)
       case 'go.tidy': return void tidy()
-      case 'go.trust': return void authorize(!authorized)
+      case 'go.trust': return void authorizeProjectTools(!authorized)
       case 'run.run': return activeSession && !activeConfig && !isRemoteSessionId(activeSession.id) && isWebOnlyProject(activeSession.project) ? void goLiveOrConfigure(activeSession.id) : startConfigured('run')
       case 'run.build': return startConfigured('build')
       case 'run.startWorkspace': return startWorkspace()
@@ -1094,15 +1102,27 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
   const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
-  const windowError = windows.error && <ErrorBanner message={windows.error} onClose={windows.clearError} />
+  // Gli errori della finestra e dello store sono toast con la X, non barre rosse che spingono l'editor.
+  useErrorToast(store.error, store.clearError, errorActions(store.error ?? '', store.activeSessionId))
+  useErrorToast(windows.error, windows.clearError)
+  // I messaggi informativi del Code Studio (lsp.message) diventano toast: il rendering è dell'host
+  // condiviso montato nel root della webview (ToastStack), qui resta solo il forwarder.
+  useEffect(() => {
+    const forward = (message: string | null) => {
+      if (!message) return
+      useStudioToastStore.getState().push(message, 'info')
+      useCodeStudioLspStore.getState().clearMessage()
+    }
+    forward(useCodeStudioLspStore.getState().message)
+    return useCodeStudioLspStore.subscribe((state) => forward(state.message))
+  }, [])
   if (!activeSession && pinnedSessionId && store.initialized) {
-    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}{windowError}<CodeStudioElsewhere mode="closed" projectName="" onClose={() => void closeGoIDESessionWindow(windows.context.windowId)} /></div>
+    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}<CodeStudioElsewhere mode="closed" projectName="" onClose={() => void closeGoIDESessionWindow(windows.context.windowId)} /></div>
   }
   if (activeSession && (windows.owners[activeSession.id] ?? 'main') !== windows.context.windowId) {
     return (
       <div className="code-studio-root flex min-h-0 flex-1 flex-col text-text-1">
         <CodeStudioToolbar mainMenu={mainMenu} trailing={<CodeStudioWorkspaceSwitcher />} onSearchEverywhere={() => runCommand('nav.searchEverywhere')} onDebug={() => runCommand('debug.debug')} onTest={() => { const target = configurationTestTarget(activeSession.project, activeConfig); if (target) void useCodeStudioTestsStore.getState().start({ sessionId: activeSession.id, language: target.language, workingDirectory: target.workingDirectory, packages: target.packages }) }} recentProjects={recentNotOpen} onOpenRecent={(path) => void store.openProject(path)} runConfigurations={runConfigurations} activeConfigId={activeConfigId} onSelectConfiguration={(id) => store.selectRunConfiguration(id)} sessions={workspaceSessions} activeSession={activeSession} activeExecution={activeExecution} toolchain={toolchain} loading={store.loading} onSelect={(id) => void store.selectSession(id)} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onDetectToolchain={() => void store.detectToolchain()} onToolchainSettings={() => setToolchainOpen(true)} onDependencies={() => setDependenciesOpen(true)} onConfigure={() => setConfigureOpen(true)} onBuild={() => runCommand('run.build')} onRun={() => runCommand('run.run')} onTidy={() => void tidy()} onStop={() => void store.stopRun()} onClose={() => void useCodeStudioWindowsStore.getState().bringBack(activeSession.id)} />
-        {windowError}
         <CodeStudioElsewhere mode="elsewhere" projectName={activeSession.project.name} onFocus={() => void useCodeStudioWindowsStore.getState().focusOwner(activeSession.id)} onBringBack={() => void useCodeStudioWindowsStore.getState().bringBack(activeSession.id)} />
         {sharedDialogs}
       </div>
@@ -1110,16 +1130,13 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
   }
 
   if (!activeSession) {
-    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}{store.error && <ErrorBanner message={store.error} onClose={store.clearError} actions={errorActions(store.error, store.activeSessionId)} />}<CodeStudioEmptyState loading={store.loading} recentProjects={store.recentProjects} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onOpenRecent={(path) => void store.openProject(path)} onRemoveRecent={(path) => void store.removeRecentProject(path)} />{sharedDialogs}</div>
+    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}<CodeStudioEmptyState loading={store.loading} recentProjects={store.recentProjects} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onOpenRecent={(path) => void store.openProject(path)} onRemoveRecent={(path) => void store.removeRecentProject(path)} />{sharedDialogs}</div>
   }
 
   return (
     <div className="code-studio-root flex min-h-0 flex-1 flex-col text-text-1">
       {!zen && <CodeStudioToolbar mainMenu={mainMenu} trailing={<CodeStudioWorkspaceSwitcher />} onSearchEverywhere={() => runCommand('nav.searchEverywhere')} onDebug={() => runCommand('debug.debug')} onTest={() => { const target = configurationTestTarget(activeSession.project, activeConfig); if (target) void useCodeStudioTestsStore.getState().start({ sessionId: activeSession.id, language: target.language, workingDirectory: target.workingDirectory, packages: target.packages }) }} activeLanguage={summary.activeLanguage ?? undefined} extra={<CodeStudioBranchWidget sessionId={activeSession.id} onCommit={() => setVcsDialog('commit')} />} maximized={codeStudioMaximized} onToggleMaximize={toggleCodeStudioMaximized} recentProjects={recentNotOpen} onOpenRecent={(path) => void store.openProject(path)} runConfigurations={runConfigurations} activeConfigId={activeConfigId} onSelectConfiguration={(id) => store.selectRunConfiguration(id)} sessions={workspaceSessions} activeSession={activeSession} activeExecution={activeExecution} toolchain={toolchain} loading={store.loading} onSelect={(id) => void store.selectSession(id)} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onDetectToolchain={() => void store.detectToolchain()} onToolchainSettings={() => setToolchainOpen(true)} onDependencies={() => setDependenciesOpen(true)} onConfigure={() => setConfigureOpen(true)} onBuild={() => runCommand('run.build')} onRun={() => runCommand('run.run')} onTidy={() => void tidy()} onStop={() => void store.stopRun()} onClose={() => void closeFlow.requestCloseSession()} />}
-      {store.error && <ErrorBanner message={store.error} onClose={store.clearError} actions={errorActions(store.error, store.activeSessionId)} />}
-      {windowError}
       {!zen && <CodeStudioWorkspaceBar goSessionId={activeSession.id} />}
-      <CodeStudioToasts />
       <CodeStudioBloodRun sessionId={activeSession.id} />
       <CodeStudioSnapshots sessionId={activeSession.id} />
       <CodeStudioStartupAnalyzer sessionId={activeSession.id} />
@@ -1137,7 +1154,7 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
           void startDiscoveredTarget(target, kind)
         }}
       />
-      {zen ? <ZenExit onExit={toggleZen} /> : <CodeStudioStatusBar session={activeSession} toolchain={toolchain} documentInfo={summary.activeId ? { id: summary.activeId, relativePath: summary.activePath ?? '', language: summary.activeLanguage ?? '', readOnly: summary.activeReadOnly, lineEnding: summary.activeLineEnding ?? 'LF' } : null} execution={activeExecution} onLanguageServer={openLanguageServerMenu} onLinter={() => runCommand(commandAvailability('code.lint', commandContext) === true ? 'code.lint' : 'go.toolPaths')} onSetAuthorization={(allowed) => void authorize(allowed)} onManageToolchains={() => setToolchainOpen(true)} />}
+      {zen ? <ZenExit onExit={toggleZen} /> : <CodeStudioStatusBar session={activeSession} toolchain={toolchain} documentInfo={summary.activeId ? { id: summary.activeId, relativePath: summary.activePath ?? '', language: summary.activeLanguage ?? '', readOnly: summary.activeReadOnly, lineEnding: summary.activeLineEnding ?? 'LF' } : null} execution={activeExecution} onLanguageServer={openLanguageServerMenu} onLinter={() => runCommand(commandAvailability('code.lint', commandContext) === true ? 'code.lint' : 'go.toolPaths')} onSetAuthorization={(allowed) => void authorizeProjectTools(allowed)} onManageToolchains={() => setToolchainOpen(true)} />}
       <CodeStudioQuickOpen />
       <CodeStudioFilePicker />
       <CodeStudioCaretPopup />
@@ -1152,7 +1169,9 @@ Trusting lets Code Studio run language servers, build tools, tests, debuggers an
       <CodeStudioJavaJdk />
       <CodeStudioPythonInterpreter />
       <CodeStudioRustToolchain />
+      <CodeStudioBloodToolchain />
       <CodeStudioRustTree />
+      <CodeStudioCargoDependencies />
       <CodeStudioRustEnvironment />
       <CodeStudioJavaTree />
       <CodeStudioJavaOsgi />

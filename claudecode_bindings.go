@@ -82,6 +82,11 @@ func (c *ClaudeCode) RespondPermission(requestID string, allow bool) {
 	c.manager.RespondPermission(requestID, allow)
 }
 
+// RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+func (c *ClaudeCode) RespondPermissionChoice(requestID, optionID string) {
+	c.manager.RespondPermissionChoice(requestID, optionID)
+}
+
 // Inspect mostra quale backend (account, API key, Bedrock, Vertex, Foundry, gateway) e quale
 // modello Claude Code userà nel progetto root, letti dai suoi settings. Mai i valori dei segreti.
 func (c *ClaudeCode) Inspect(root string) claudecode.Config {
@@ -105,4 +110,14 @@ func (c *ClaudeCode) InstallAdapter(ctx context.Context) (milk.Status, error) {
 		return c.manager.Status(), err
 	}
 	return c.manager.Status(), nil
+}
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (c *ClaudeCode) RespondElicitation(requestID, action string, content map[string]any) {
+	c.manager.RespondElicitation(requestID, action, content)
+}
+
+// Steer aggiunge un messaggio al turno in corso, se l'agente lo permette.
+func (c *ClaudeCode) Steer(ctx context.Context, token, message string) error {
+	return c.manager.Steer(ctx, token, message)
 }

@@ -1,18 +1,19 @@
 import { monaco, type Monaco } from '@/lib/monacoRef'
-import { getGoIDEAIPolicy, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
-import { requestLocations } from '@/lib/code-studio-lsp-api'
+import { listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
 import { getGoIDEFileAtRevision } from '@/lib/code-studio-vcs-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { useCopilotStore } from '@/stores/copilot'
-import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioTestsStore } from '@/stores/codeStudioTests'
 import { isChatPane, type CodeStudioChatPane, useCodeStudioAssistantStore } from '@/stores/codeStudioAssistant'
 import { usePiAgentStore } from '@/stores/piAgent'
 import { useMilkStore } from '@/stores/milk'
 import { useClaudeCodeStore } from '@/stores/claudeCode'
-import { documentForModel } from './codeStudioLanguageFeatures'
+import { blockedByPolicy, pathForAI } from './aiPolicyGate'
+import { documentForModel, documentServerReady } from './codeStudioLanguageFeatures'
 import { openInlineAssistant } from './codeStudioInlineAssistantSession'
+import { findLocations } from './codeStudioLocationSearch'
 import type { GoIDEArchitecture } from '@/lib/code-studio-api'
 import { architectureFor, cachedArchitecture } from '@/lib/code-studio/architectureCache'
 import { mergedReports } from '@/stores/codeStudioLsp'
@@ -32,7 +33,7 @@ function notify(message: string | null): void {
 }
 
 /** La chat già aperta vince; altrimenti quella pronta: milk, Claude Code, Copilot. */
-function targetAssistant(): CodeStudioChatPane {
+export function targetAssistant(): CodeStudioChatPane {
   const pane = useCodeStudioAssistantStore.getState().pane
   if (isChatPane(pane)) return pane
   if (usePiAgentStore.getState().status?.state === 'ready' && useCodeStudioAssistantStore.getState().lastProvider === 'pi') return 'pi'
@@ -42,7 +43,14 @@ function targetAssistant(): CodeStudioChatPane {
   return useCopilotStore.getState().settings?.enabled && !useMilkStore.getState().settings?.enabled ? 'copilot' : 'milk'
 }
 
-function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextModel): CodeStudioAIContext['focus'] {
+/** Funzione scelta dal chiamante, al posto di selezione e cursore. */
+export interface CodeStudioAIActionTarget { startLine: number; endLine: number; line: number; column: number }
+
+function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextModel, target?: CodeStudioAIActionTarget): CodeStudioAIContext['focus'] {
+  if (target) {
+    const { startLine, endLine } = target
+    return { startLine, endLine, code: model.getLinesContent().slice(startLine - 1, endLine).join('\n'), kind: 'function' }
+  }
   const selection = editor.getSelection()
   if (selection && !selection.isEmpty()) {
     return { startLine: selection.startLineNumber, endLine: selection.endLineNumber, code: model.getValueInRange(selection), kind: 'selection' }
@@ -53,13 +61,14 @@ function focusOf(editor: Monaco.editor.ICodeEditor, model: Monaco.editor.ITextMo
   return { startLine: 1, endLine: lines.length, code: model.getValue(), kind: 'file' }
 }
 
-async function referencesAt(editor: Monaco.editor.ICodeEditor, sessionId: string, documentId: string): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
+async function referencesAt(editor: Monaco.editor.ICodeEditor, document: GoIDEEditorDocument, target?: CodeStudioAIActionTarget): Promise<{ symbol?: string; references: string[]; paths: string[] }> {
   const model = editor.getModel()
-  const position = editor.getPosition()
+  const position = target ? { lineNumber: target.line, column: target.column } : editor.getPosition()
   const symbol = model && position ? model.getWordAtPosition(position)?.word : undefined
-  if (!symbol || !position || useCodeStudioLspStore.getState().status[sessionId]?.state !== 'ready') return { references: [], paths: [] }
+  if (!symbol || !position || !await documentServerReady(document)) return { references: [], paths: [] }
   try {
-    const locations = await requestLocations(sessionId, documentId, 'references', position.lineNumber, position.column)
+    const { sessionId, id: documentId } = document.document
+    const locations = await findLocations({ sessionId, documentId, kind: 'plainReferences', line: position.lineNumber, column: position.column }) ?? []
     const internal = locations.filter((location) => !location.external && location.relativePath).slice(0, MAX_REFERENCES)
     const references = internal.map((location) => `${location.relativePath}:${location.range.startLine}${location.preview ? ` ${location.preview.trim()}` : ''}`)
     return { symbol, references, paths: internal.map((location) => location.relativePath!) }
@@ -131,22 +140,14 @@ function workspaceErrors(sessionId: string, relativePath: string): CodeStudioAIC
     .slice(0, MAX_WORKSPACE_ERRORS)
 }
 
-async function blockedByPolicy(sessionId: string, relativePath: string, localProvider: boolean): Promise<string | null> {
-  // ponytail: milk e Copilot sono trattati come provider remoti (milk può avere agenti cloud).
-  const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], localProvider)
-  if (!excluded.includes(relativePath)) return null
-  const policy = await getGoIDEAIPolicy(sessionId).catch(() => 'allowed')
-  if (policy === 'off') return 'AI is turned off for this project (.adomnia/ai-policy.json)'
-  if (policy === 'local-only') return 'this project allows only local AI models (.adomnia/ai-policy.json)'
-  return `${relativePath} is excluded from AI by .adomnia/aiignore`
-}
-
 /** Raccoglie il contesto e apre la chat con il prompt pronto: niente parte senza l'invio dell'utente. */
-export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, action: CodeStudioAIAction): Promise<void> {
+export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, action: CodeStudioAIAction, target?: CodeStudioAIActionTarget): Promise<void> {
   const model = editor.getModel()
   const document = model ? documentForModel(model) : null
   if (!model || !document) return
-  const { sessionId, relativePath, id: documentId } = document.document
+  const { sessionId, relativePath, language } = document.document
+  // Subito: durante le attese le righe possono spostarsi.
+  const focus = focusOf(editor, model, target)
   const problems = monaco.editor.getModelMarkers({ resource: model.uri })
     .filter((marker) => marker.severity >= monaco.MarkerSeverity.Warning)
     .sort((a, b) => b.severity - a.severity || a.startLineNumber - b.startLineNumber)
@@ -157,6 +158,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
   }
   try {
     const assistant = targetAssistant()
+    // ponytail: milk e Copilot sono trattati come provider remoti (milk può avere agenti cloud).
     const localProvider = assistant === 'local'
     const blocked = await blockedByPolicy(sessionId, relativePath, localProvider)
     if (blocked) {
@@ -167,7 +169,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
     const buffer = model.getValue()
     const projectRoot = useCodeStudioStore.getState().sessions.find((session) => session.id === sessionId)?.project.realPath ?? ''
     const [references, diff, project] = await Promise.all([
-      referencesAt(editor, sessionId, documentId),
+      referencesAt(editor, document, target),
       diffAgainstHead(sessionId, relativePath, buffer),
       action.brief ? briefFor(sessionId, action.brief) : Promise.resolve<ProjectBrief>({}),
     ])
@@ -188,7 +190,7 @@ export async function runCodeStudioAIAction(editor: Monaco.editor.ICodeEditor, a
       return
     }
     const context: CodeStudioAIContext = {
-      relativePath, focus: focusOf(editor, model), problems, diff, workspaceErrors: errors,
+      relativePath: pathForAI(relativePath), language, focus, problems, diff, workspaceErrors: errors,
       ...projectContext, ...referenceContext, ...testContextValue,
     }
     // I segreti nel codice restano sulla macchina anche quando il prompt si rilegge prima dell'invio.

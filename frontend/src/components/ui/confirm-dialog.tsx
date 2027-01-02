@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { AlertTriangle, CircleHelp, SquareTerminal, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
@@ -13,6 +13,7 @@ interface ConfirmDialogProps {
   confirmLabel?: string
   cancelLabel?: string
   variant?: 'danger' | 'default'
+  initialFocus?: 'confirm'
   onConfirm: () => void
   onCancel: () => void
 }
@@ -62,27 +63,23 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'default',
+  initialFocus,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const tr = useUiTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
-  const confirmRef = useRef<HTMLButtonElement>(null)
-  const cancelRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const messageId = useId()
   const { message, details } = splitConfirmMessage(rawMessage, rawDetails)
   const isDanger = variant === 'danger'
+  const confirmFirst = initialFocus === 'confirm' && !isDanger
   const hasCommand = details.some((detail) => detail.mono)
   const resolvedConfirmLabel = confirmLabel === 'Confirm' ? tr('Confirm') : confirmLabel
   const resolvedCancelLabel = cancelLabel === 'Cancel' ? tr('Cancel') : cancelLabel
 
+  // The first focus is on Cancel, unless the caller asks for the confirm button.
   useModalFocusTrap(open, onCancel, dialogRef)
-
-  // Invio conferma solo le azioni sicure: per quelle distruttive il focus parte da Annulla.
-  useEffect(() => {
-    if (open) (isDanger ? cancelRef : confirmRef).current?.focus()
-  }, [isDanger, open])
 
   if (!open) return null
 
@@ -134,7 +131,7 @@ export function ConfirmDialog({
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-1 bg-surface-0/60 px-5 py-3">
           {resolvedCancelLabel && (
             <button
-              ref={cancelRef}
+              data-autofocus={!confirmFirst || undefined}
               type="button"
               onClick={onCancel}
               className="h-8 rounded-lg px-3.5 text-xs font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
@@ -143,8 +140,10 @@ export function ConfirmDialog({
             </button>
           )}
           <button
-            ref={confirmRef}
+            data-autofocus={confirmFirst || undefined}
             type="button"
+            // The Enter that opened the dialog, when held, must not answer it.
+            onKeyDown={(event) => { if (event.repeat && event.key === 'Enter') event.preventDefault() }}
             onClick={() => { onConfirm(); onCancel() }}
             className={cn(
               'flex h-8 items-center gap-1.5 rounded-lg px-4 text-xs font-semibold text-white shadow-sm transition-[background-color,transform] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-1',

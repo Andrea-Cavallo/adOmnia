@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
   getAppIconForTheme: vi.fn(),
   updateAppearance: vi.fn(),
   save: vi.fn(),
+  startAppearanceSync: vi.fn(),
 }))
+
+vi.mock('@/lib/appearanceSync', () => ({ startAppearanceSync: mocks.startAppearanceSync }))
 
 vi.mock('@/lib/themeCatalog', () => ({
   loadAvailableThemes: mocks.loadAvailableThemes,
@@ -192,6 +195,33 @@ async function renderProvider(): Promise<void> {
   })
   await flush()
 }
+
+describe('ThemeProvider look changes', () => {
+  it('keeps the latest of two quick changes when the first one resolves last', async () => {
+    const catalog = [makeTheme('builtin-dark'), makeTheme('builtin-light', { meta: { mode: 'light' } })]
+    const slow = deferred<Theme[]>()
+    mocks.loadAvailableThemes.mockReturnValueOnce(slow.promise).mockResolvedValue(catalog)
+    configureSettings('builtin-dark', false)
+    await renderProvider()
+    await act(async () => configureSettings('builtin-light', false))
+    await flush()
+    expect(useThemesStore.getState().activeThemeId).toBe('builtin-light')
+    await act(async () => slow.resolve(catalog))
+    await flush()
+    expect(useThemesStore.getState().activeThemeId).toBe('builtin-light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('builtin-light')
+    expect(mocks.setActiveThemeId).not.toHaveBeenCalledWith('builtin-dark')
+  })
+
+  it('stops the sync between windows on unmount', async () => {
+    const stop = vi.fn()
+    mocks.startAppearanceSync.mockReturnValue(stop)
+    await renderProvider()
+    expect(mocks.startAppearanceSync).toHaveBeenCalledTimes(1)
+    act(() => root.unmount())
+    expect(stop).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('ThemeProvider plugin skins', () => {
   it('loads plugin CSS from the package and keeps skin colors despite personal appearance settings', async () => {

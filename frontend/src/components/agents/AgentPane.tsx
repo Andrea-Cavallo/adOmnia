@@ -4,6 +4,7 @@ import { CodeStudioTerminalView, terminalHandle } from '@/components/code-studio
 import { attachTerminal } from '@/components/code-studio/codeStudioTerminalBus'
 import { Button } from '@/components/ui/button'
 import { confirm } from '@/lib/confirmDialog'
+import { useErrorToast } from '@/hooks/useErrorToast'
 import { agentSpace, AgentView, discoverLocalServers, type SpaceAbilities, type SpaceAgent, type SpaceProfile } from '@/lib/agent-space-api'
 import { describeActivity, operationsOf } from '@/lib/agentActivity'
 import { cn } from '@/lib/utils'
@@ -80,6 +81,17 @@ export function AgentPane({ onStatus, say, agent, projectFolder, full, onFull, o
     await store.start(target, target.profile === 'full' ? duration : 0)
   })
 
+  // L'avviso "agente offline" è un toast warning con le sue azioni, non una barra in cima al pannello.
+  useErrorToast(
+    offline ? say(`${agent.model} non risponde su ${agent.localUrl}.`, `${agent.model} does not answer at ${agent.localUrl}.`) : null,
+    () => setOffline(false),
+    [
+      { label: say('Riprova', 'Retry'), run: () => void start(agent) },
+      ...(onEdit ? [{ label: say('Cambia modello', 'Change model'), run: onEdit }] : []),
+    ],
+    'warning',
+  )
+
   /** A running agent is stopped only after the user agrees; then it starts again with the change. */
   const change = async (next: SpaceAgent, message: string, duration = minutes) => {
     const processes = live ? await agentSpace.Processes(sessionId, agent.id).catch(() => []) : []
@@ -152,13 +164,6 @@ export function AgentPane({ onStatus, say, agent, projectFolder, full, onFull, o
           </div>
         </div>
       </header>
-      {offline && (
-        <div role="alert" className="flex items-center gap-2 border-b border-border-1 px-2 py-1.5 text-xs text-warning">
-          <span className="flex-1">{say(`${agent.model} non risponde su ${agent.localUrl}.`, `${agent.model} does not answer at ${agent.localUrl}.`)}</span>
-          <Button variant="outline" size="sm" onClick={() => void start(agent)}>{say('Riprova', 'Retry')}</Button>
-          {onEdit && <Button variant="outline" size="sm" onClick={onEdit}>{say('Cambia modello', 'Change model')}</Button>}
-        </div>
-      )}
       {!own && latest && !following && !watched && <button type="button" className="truncate border-b border-border-1 px-2 py-0.5 text-left text-[11px] text-text-3 hover:text-text-1" onClick={() => follow('tab')}>{latest.tool} · {describeActivity(latest).title}</button>}
       {!own && following && <div className="h-1/2 min-h-0 shrink-0 border-b border-border-1"><ActivityView say={say} agent={agent} /></div>}
       <div className="min-h-0 flex-1 p-1.5">

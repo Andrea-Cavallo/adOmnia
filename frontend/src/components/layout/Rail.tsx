@@ -19,7 +19,7 @@ import {
   Wrench, FileText, Workflow, FileCode, FileBox, Database, Braces, ChevronRight, FolderOpen,
   Lock, Puzzle, Settings, GitBranch, X,
   Zap, BarChart2, Activity, HardDrive, History, Layers,
-  BookOpen, Search, CodeXml, Bot, Boxes, AppWindow, Users,
+  BookOpen, Search, CodeXml, Bot, Boxes, SquareTerminal, AppWindow, Users,
 } from 'lucide-react'
 
 interface SubItem {
@@ -88,6 +88,7 @@ export const FEATURE_ICONS: Partial<Record<RailItem, React.ElementType>> = {
   plugins: Puzzle,
   codestudio: CodeXml,
   kube: Boxes,
+  ssh: SquareTerminal,
   agents: Bot,
 }
 

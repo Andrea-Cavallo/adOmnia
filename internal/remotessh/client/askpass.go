@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/sshcore"
 )
 
 // ssh asks for a passphrase, a password or a yes/no by running SSH_ASKPASS, which is this same executable.
@@ -227,9 +229,33 @@ func (a *asker) serve(conn net.Conn) {
 var reusable = regexp.MustCompile(`(?i)(passphrase for|password:\s*$)`)
 
 func (a *asker) ask(conn net.Conn, question askpassQuestion, retry bool) askpassAnswer {
-	prompt := Prompt{ID: newID(), Host: a.host, Kind: promptKind(question), Text: printable(question.Text), Retry: retry}
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		_, _ = conn.Read(make([]byte, 1)) // ends when ssh stops the askpass process, or with this call
+	}()
+	prompt := Prompt{Host: a.host, Kind: promptKind(question), Text: question.Text, Retry: retry}
+	answer, expired := a.manager.ask(prompt, gone)
+	select {
+	case <-gone:
+		return askpassAnswer{}
+	default:
+	}
+	if expired {
+		a.mu.Lock()
+		a.expired = true
+		a.mu.Unlock()
+	}
+	if !answer.OK {
+		a.abort()
+	}
+	return answer
+}
+
+// ask shows a question and waits for its answer, for its time limit, or for gone: nobody waits for it any more.
+func (m *Manager) ask(prompt Prompt, gone <-chan struct{}) (answer askpassAnswer, expired bool) {
+	prompt.ID, prompt.Text = newID(), printable(prompt.Text)
 	answers := make(chan askpassAnswer, 1)
-	m := a.manager
 	m.mu.Lock()
 	m.asks[prompt.ID] = openPrompt{prompt, answers}
 	m.mu.Unlock()
@@ -239,27 +265,28 @@ func (a *asker) ask(conn net.Conn, question askpassQuestion, retry bool) askpass
 		m.mu.Unlock()
 		m.emit("remote-ssh:prompt-closed", prompt.ID)
 	}()
-	gone := make(chan struct{})
-	go func() {
-		defer close(gone)
-		_, _ = conn.Read(make([]byte, 1)) // ends when ssh stops the askpass process, or with this call
-	}()
 	m.emit("remote-ssh:prompt", prompt)
 	select {
 	case answer := <-answers:
-		if !answer.OK || (prompt.Kind == PromptConfirm && answer.Text != "yes") {
-			a.abort()
-			return askpassAnswer{}
+		if prompt.Kind == PromptConfirm && answer.Text != "yes" {
+			return askpassAnswer{}, false
 		}
-		return answer
+		return answer, false
 	case <-gone:
+		return askpassAnswer{}, false
 	case <-time.After(promptTimeout):
-		a.mu.Lock()
-		a.expired = true
-		a.mu.Unlock()
-		a.abort()
+		return askpassAnswer{}, true
 	}
-	return askpassAnswer{}
+}
+
+// Ask puts a question of sshcore in the same window as the ones of ssh.
+func (m *Manager) Ask(ctx context.Context, q sshcore.Question) (string, bool) {
+	prompt := Prompt{Host: q.Host, Kind: PromptSecret, Text: q.Text, Retry: q.Retry}
+	if q.Confirm {
+		prompt.Kind = PromptConfirm
+	}
+	answer, _ := m.ask(prompt, ctx.Done())
+	return answer.Text, answer.OK
 }
 
 func promptKind(question askpassQuestion) string {

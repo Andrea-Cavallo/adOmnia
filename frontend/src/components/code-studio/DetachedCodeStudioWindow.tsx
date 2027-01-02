@@ -1,6 +1,7 @@
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { ConfirmDialogHost } from '@/components/ui/ConfirmDialogHost'
+import { ToastStack } from '@/components/ui/ToastStack'
 import { useAppInit } from '@/hooks/useAppInit'
 import { useAppearance } from '@/hooks/useAppearance'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -37,6 +38,7 @@ export function DetachedCodeStudioWindow() {
           </div>}
         </div>
         <ConfirmDialogHost />
+        <ToastStack />
         <CodeStudioCloseGuard windowId={windowId} />
       </ThemeProvider>
     </ErrorBoundary>

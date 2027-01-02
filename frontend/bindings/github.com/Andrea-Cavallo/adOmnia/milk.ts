@@ -38,6 +38,13 @@ export function CancelSession(sessionID: string): $CancellablePromise<void> {
 }
 
 /**
+ * DeleteSession elimina una sessione salvata dell'agente (session/delete).
+ */
+export function DeleteSession(sessionID: string): $CancellablePromise<void> {
+    return $Call.ByID(628187206, sessionID);
+}
+
+/**
  * Install scarica e installa l'ultima release di milk dal repo upstream.
  */
 export function Install(): $CancellablePromise<milk$0.Status> {
@@ -47,11 +54,21 @@ export function Install(): $CancellablePromise<milk$0.Status> {
 }
 
 /**
+ * ListSessions elenca le sessioni salvate dell'agente per una cartella
+ * (session/list): id, titolo e ultimo uso.
+ */
+export function ListSessions(root: string): $CancellablePromise<milk$0.SessionSummary[]> {
+    return $Call.ByID(2941301640, root).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * Log restituisce le ultime righe di log del processo.
  */
 export function Log(): $CancellablePromise<string[]> {
     return $Call.ByID(657099561).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -60,7 +77,7 @@ export function Log(): $CancellablePromise<string[]> {
  */
 export function MCPServers(): $CancellablePromise<milk$0.MCPServer[]> {
     return $Call.ByID(1901222849).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -69,7 +86,7 @@ export function MCPServers(): $CancellablePromise<milk$0.MCPServer[]> {
  */
 export function ProjectPermissionRules(root: string): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(2798842980, root).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -78,7 +95,7 @@ export function ProjectPermissionRules(root: string): $CancellablePromise<{ [_ i
  */
 export function Prompt(request: milk$0.PromptRequest): $CancellablePromise<milk$0.PromptResponse> {
     return $Call.ByID(1998047459, request).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
@@ -90,10 +107,24 @@ export function ResetSession(root: string): $CancellablePromise<void> {
 }
 
 /**
+ * RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+ */
+export function RespondElicitation(requestID: string, action: string, content: { [_ in string]?: any }): $CancellablePromise<void> {
+    return $Call.ByID(36840951, requestID, action, content);
+}
+
+/**
  * RespondPermission risponde a una richiesta di autorizzazione tool.
  */
 export function RespondPermission(requestID: string, allow: boolean): $CancellablePromise<void> {
     return $Call.ByID(3348645969, requestID, allow);
+}
+
+/**
+ * RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+ */
+export function RespondPermissionChoice(requestID: string, optionID: string): $CancellablePromise<void> {
+    return $Call.ByID(984920722, requestID, optionID);
 }
 
 /**
@@ -104,11 +135,21 @@ export function Restart(): $CancellablePromise<void> {
 }
 
 /**
+ * ResumeSession riprende una sessione salvata (session/resume con replay) e ne
+ * restituisce lo storico: la sessione diventa la chat della cartella.
+ */
+export function ResumeSession(root: string, sessionID: string): $CancellablePromise<milk$0.HistoryMessage[]> {
+    return $Call.ByID(1343633190, root, sessionID).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
  * SaveMCPServers valida e salva i context server condivisi (valgono dalla prossima sessione).
  */
 export function SaveMCPServers(servers: milk$0.MCPServer[]): $CancellablePromise<milk$0.MCPServer[]> {
     return $Call.ByID(1337834956, servers).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -117,7 +158,7 @@ export function SaveMCPServers(servers: milk$0.MCPServer[]): $CancellablePromise
  */
 export function SaveProjectPermissionRules(root: string, rules: { [_ in string]?: string }): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(2881789445, root, rules).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -126,13 +167,13 @@ export function SaveProjectPermissionRules(root: string, rules: { [_ in string]?
  */
 export function SaveSettings(settings: milk$0.Settings): $CancellablePromise<milk$0.Settings> {
     return $Call.ByID(4063823965, settings).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
 export function SessionControls(root: string): $CancellablePromise<milk$0.SessionControls> {
     return $Call.ByID(2911452761, root).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType12($result);
     });
 }
 
@@ -145,7 +186,7 @@ export function SetActiveWorkspace(root: string): $CancellablePromise<void> {
 
 export function SetSessionControl(root: string, id: string, value: any): $CancellablePromise<milk$0.SessionControls> {
     return $Call.ByID(4072898334, root, id, value).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType12($result);
     });
 }
 
@@ -154,7 +195,7 @@ export function SetSessionControl(root: string, id: string, value: any): $Cancel
  */
 export function Settings(): $CancellablePromise<milk$0.Settings> {
     return $Call.ByID(3002270608).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
@@ -182,10 +223,14 @@ export function UseProvider(id: string, role: string): $CancellablePromise<milk$
 // Private type creation functions
 const $$createType0 = milk$0.AgentsInfo.createFrom;
 const $$createType1 = milk$0.Status.createFrom;
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = milk$0.MCPServer.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $Create.Map($Create.Any, $Create.Any);
-const $$createType6 = milk$0.PromptResponse.createFrom;
-const $$createType7 = milk$0.Settings.createFrom;
-const $$createType8 = milk$0.SessionControls.createFrom;
+const $$createType2 = milk$0.SessionSummary.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = milk$0.MCPServer.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = milk$0.PromptResponse.createFrom;
+const $$createType9 = milk$0.HistoryMessage.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = milk$0.Settings.createFrom;
+const $$createType12 = milk$0.SessionControls.createFrom;

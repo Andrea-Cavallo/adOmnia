@@ -19,8 +19,8 @@ export function CodeStudioSecurityPanel({ session }: { session: GoIDESession }) 
   // Entrambe restano montate: cambiare scheda non perde scansioni e selezioni.
   return (
     <div className="h-full min-h-0">
-      <div className={tab === 'code' ? 'h-full' : 'hidden'}><CodeStudioCodeSecurityView session={session} lead={lead} /></div>
-      <div className={tab === 'dependencies' ? 'h-full' : 'hidden'}><CodeStudioVulnPanel session={session} lead={lead} /></div>
+      <div className={tab === 'code' ? 'h-full' : 'hidden'}><CodeStudioCodeSecurityView session={session} lead={lead} active={tab === 'code'} /></div>
+      <div className={tab === 'dependencies' ? 'h-full' : 'hidden'}><CodeStudioVulnPanel session={session} lead={lead} active={tab === 'dependencies'} /></div>
     </div>
   )
 }

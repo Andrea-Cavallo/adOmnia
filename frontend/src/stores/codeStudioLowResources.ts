@@ -4,7 +4,7 @@ import { setRustLowResources } from '@/lib/code-studio-api'
 import { create } from 'zustand'
 import { useCodeStudioStore } from './codeStudio'
 import { useCodeStudioLspStore } from './codeStudioLsp'
-import { useIdeLanguageServersStore } from './ideLanguageServers'
+import { prepareServerStart, serverEntry, useIdeLanguageServersStore } from './ideLanguageServers'
 import { useCopilotStore } from './copilot'
 import { useMilkStore } from './milk'
 import { useClaudeCodeStore } from './claudeCode'
@@ -39,6 +39,10 @@ interface LowResourcesState {
   toggle: () => Promise<void>
 }
 
+function rustSessions() {
+  return useCodeStudioStore.getState().sessions.filter(session => (session.project.units ?? []).some(unit => unit.language === 'rust'))
+}
+
 /** Suspend optional work while keeping completion, navigation, diagnostics, runs and debug available. */
 export const useCodeStudioLowResources = create<LowResourcesState>((set, get) => {
   const report = (failures: string[]) => {
@@ -48,17 +52,35 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
     useCodeStudioStore.setState({ error })
     return true
   }
+  const initialRestore = readRestore()
+  const initialPaused = readPausedServices()
+  /** What every Rust session must run with: the ones open when it changes, and the others when their server starts. */
+  let rustPaused = !!initialRestore && initialPaused.includes('analyses')
+  prepareServerStart('rust', async (sessionId) => { await setRustLowResources(sessionId, rustPaused) })
+  const restartRustServer = async (sessionId: string) => {
+    const servers = useIdeLanguageServersStore.getState()
+    const { state } = serverEntry(servers, sessionId, 'rust')
+    if (state === 'stopped' || state === 'missing') return
+    await servers.restart(sessionId, 'rust')
+    const entry = serverEntry(useIdeLanguageServersStore.getState(), sessionId, 'rust')
+    if (entry.state === 'crashed') throw new Error(entry.error ?? 'The language server did not restart')
+  }
   /**
-   * RS-9.5: l'opzione "Low resources" di rust-analyzer — proc-macro e build script (la parte più
-   * pesante del server) spengono e riaccendono senza riavviarlo, per ogni sessione Rust del
-   * progetto. Il resto dell'editor, la Run e il debug restano attivi.
+   * RS-9.5: the "Low resources" option of rust-analyzer: no procedural macros, build scripts or Cargo check on save.
+   * rust-analyzer decides on them only while it starts, so a server restarts, and only when it runs with the other
+   * value. The backend keeps the value with the session: the project's files never change.
+   * notSet lists the sessions that still have the old value; notStarted the ones that have the new one without a server.
    */
-  const rustAnalyses = (enabled: boolean) => {
-    const sessions = useCodeStudioStore.getState().sessions.filter(session => (session.project.units ?? []).some(unit => unit.language === 'rust'))
-    return settleResourceStops(sessions.map(session => ({
-      label: `${session.project.name}: rust-analyzer`,
-      stop: async () => { await setRustLowResources(session.id, enabled) },
-    })))
+  const rustAnalyses = async (pause: boolean) => {
+    rustPaused = pause
+    const toRestart: { label: string; stop: () => Promise<void> }[] = []
+    const notSet = await settleResourceStops(rustSessions().map(session => {
+      const label = `${session.project.name}: rust-analyzer`
+      return { label, stop: async () => {
+        if (await setRustLowResources(session.id, pause)) toRestart.push({ label, stop: () => restartRustServer(session.id) })
+      } }
+    }))
+    return { notSet, notStarted: await settleResourceStops(toRestart) }
   }
   const restartAnalyses = async (legacy = false) => {
     const lsp = useCodeStudioLspStore.getState()
@@ -83,10 +105,36 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
     }
     return failures
   }
-  const initialRestore = readRestore()
-  const initialPaused = readPausedServices()
   // A reload while Low-Resource Mode is on must keep the editor providers paused.
   applySuspended(initialRestore ? initialPaused : [])
+  /** Rust stays as it is when the mode comes straight back (setPaused): its server would restart twice for nothing. */
+  const release = async (mode?: 'normal' | 'auto', resumeRust = true) => {
+    if (get().busy) return
+    set({ busy: true, error: null })
+    applySuspended([])
+    try {
+      const restore = get().restore
+      const lsp = useCodeStudioLspStore.getState()
+      const legacy = !restore && lsp.preferences.resourceMode === 'low'
+      const analysisChanged = restore && (lsp.settings.staticcheck !== restore.staticcheck || lsp.settings.vulncheck !== restore.vulncheck)
+      lsp.updatePreferences({ resourceMode: mode ?? restore?.mode ?? 'normal' })
+      if (restore) await lsp.updateSettings(null, { staticcheck: restore.staticcheck, vulncheck: restore.vulncheck })
+      const agents = await settleResourceStops(Object.entries(restore?.agents ?? {}).map(([label, enabled]) => ({ label, stop: async () => {
+        const store = AGENTS[label as keyof typeof AGENTS]
+        if (!store.getState().settings) await store.getState().ensure()
+        if (store.getState().settings?.enabled !== enabled && !await store.getState().setEnabled(enabled)) throw new Error(store.getState().error ?? 'Could not restore assistant')
+      } })))
+      const analyses = legacy || analysisChanged ? await restartAnalyses(legacy) : []
+      const rust = resumeRust ? await rustAnalyses(false) : { notSet: [], notStarted: [] }
+      const toRetry = [...agents, ...analyses, ...rust.notSet]
+      const failed = report([...toRetry, ...rust.notStarted])
+      if (toRetry.length) return // Keep the snapshot for Retry.
+      localStorage.removeItem(SNAPSHOT_KEY)
+      set({ restore: null })
+      // A rust-analyzer that cannot start takes the normal value at its next start: there is nothing left to restore.
+      if (!failed) studioToast('Normal resources restored. Previously enabled assistants and analyses are available again.')
+    } catch (error) { report([String(error)]) } finally { set({ busy: false }) }
+  }
   return {
     busy: false, error: null, restore: initialRestore, paused: initialPaused,
     setPaused: async (services) => {
@@ -94,8 +142,10 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
       set({ paused: services })
       // Already on: apply the new choice by restoring and pausing again.
       if (!get().busy && (get().restore || useCodeStudioLspStore.getState().preferences.resourceMode === 'low')) {
-        await get().deactivate()
+        await release(undefined, false)
         await get().activate()
+        // The mode could not come back: rust-analyzer must not stay paused on its own.
+        if (!get().restore) report(Object.values(await rustAnalyses(false)).flat())
       }
     },
     activate: async () => {
@@ -129,36 +179,12 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
           if (store.getState().settings?.enabled && !await store.getState().setEnabled(false)) throw new Error(store.getState().error ?? 'Could not suspend assistant')
         } })))
         const analyses = pauseAnalyses && (restore.staticcheck || restore.vulncheck) ? await restartAnalyses() : []
-        // RS-9.5: con "Low resources" anche rust-analyzer perde proc-macro e build script.
-        const rust = pauseAnalyses ? await rustAnalyses(true) : []
-        if (!report([...stops, ...analyses, ...rust])) studioToast(`Low resources enabled. ${paused.length ? 'Paused: ' + paused.join(', ') + '.' : 'Nothing is paused.'} Everything else, Run and Debug remain available.`)
+        const rust = await rustAnalyses(pauseAnalyses)
+        const rustNote = pauseAnalyses && rustSessions().length ? ' Rust: Cargo diagnostics on save are paused; Check and Clippy still run on demand.' : ''
+        if (!report([...stops, ...analyses, ...rust.notSet, ...rust.notStarted])) studioToast(`Low resources enabled. ${paused.length ? 'Paused: ' + paused.join(', ') + '.' : 'Nothing is paused.'} Everything else, Run and Debug remain available.${rustNote}`)
       } catch (error) { report([String(error)]) } finally { set({ busy: false }) }
     },
-    deactivate: async (mode) => {
-      if (get().busy) return
-      set({ busy: true, error: null })
-      applySuspended([])
-      try {
-        const restore = get().restore
-        const lsp = useCodeStudioLspStore.getState()
-        const legacy = !restore && lsp.preferences.resourceMode === 'low'
-        const analysisChanged = restore && (lsp.settings.staticcheck !== restore.staticcheck || lsp.settings.vulncheck !== restore.vulncheck)
-        lsp.updatePreferences({ resourceMode: mode ?? restore?.mode ?? 'normal' })
-        if (restore) await lsp.updateSettings(null, { staticcheck: restore.staticcheck, vulncheck: restore.vulncheck })
-        const agents = await settleResourceStops(Object.entries(restore?.agents ?? {}).map(([label, enabled]) => ({ label, stop: async () => {
-          const store = AGENTS[label as keyof typeof AGENTS]
-          if (!store.getState().settings) await store.getState().ensure()
-          if (store.getState().settings?.enabled !== enabled && !await store.getState().setEnabled(enabled)) throw new Error(store.getState().error ?? 'Could not restore assistant')
-        } })))
-        const analyses = legacy || analysisChanged ? await restartAnalyses(legacy) : []
-        // RS-9.5: ripristino dell'analisi pesante di rust-analyzer (proc-macro e build script).
-        const rust = await rustAnalyses(false)
-        if (report([...agents, ...analyses, ...rust])) return // Keep the snapshot for Retry.
-        localStorage.removeItem(SNAPSHOT_KEY)
-        set({ restore: null })
-        studioToast('Normal resources restored. Previously enabled assistants and analyses are available again.')
-      } catch (error) { report([String(error)]) } finally { set({ busy: false }) }
-    },
+    deactivate: (mode) => release(mode),
     toggle: async () => {
       if (get().restore || useCodeStudioLspStore.getState().preferences.resourceMode === 'low') await get().deactivate()
       else await get().activate()

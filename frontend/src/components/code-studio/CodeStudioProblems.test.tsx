@@ -26,6 +26,12 @@ vi.mock('@/stores/codeStudioLsp', async (original) => {
   return { ...actual, useCodeStudioLspStore: Object.assign((select: (state: ReturnType<typeof store.getState>) => unknown) => select(store.getState()), store) }
 })
 
+const lintStatus = vi.hoisted(() => ({ current: null as unknown }))
+vi.mock('./codeStudioLanguageLint', () => ({
+  cancelLanguageLint: vi.fn(), dismissLanguageLintStatus: vi.fn(),
+  useLanguageLintStore: (select: (state: unknown) => unknown) => select({ status: lintStatus.current ? { empty: { blood: lintStatus.current } } : {} }),
+}))
+
 const sessionID = 's1'
 const root = 'C:\\work\\shop'
 useCodeStudioStore.setState({
@@ -87,5 +93,19 @@ describe('Problems grouped by build unit', () => {
     const html = renderToStaticMarkup(<CodeStudioProblems sessionId={sessionID} buildProblems={[]} onOpenBuildProblem={() => undefined} />)
     expect(html).toContain('No problems')
     expect(html).not.toContain('Filter problems')
+  })
+})
+
+describe('lint status in Problems', () => {
+  it('shows the progress with Stop, then why the lint failed, even without problems', () => {
+    const html = () => renderToStaticMarkup(<CodeStudioProblems sessionId="empty" buildProblems={[]} onOpenBuildProblem={() => undefined} />)
+    lintStatus.current = { running: 'lint', error: null, notice: null }
+    expect(html()).toContain('Linting the Blood code…')
+    expect(html()).toContain('Stop')
+    expect(html()).not.toContain('No problems')
+    lintStatus.current = { running: null, error: 'main.blood:2:5: unknown name y', notice: null }
+    expect(html()).toContain('Blood lint: main.blood:2:5: unknown name y')
+    expect(html()).toContain('role="alert"')
+    expect(html()).not.toContain('No problems')
   })
 })

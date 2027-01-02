@@ -37,6 +37,8 @@ export interface GoIDEEditorDocument extends GoIDEOpenDocument {
   externalState: GoIDEDocumentDiskState | null
   /** Text of a save that failed without a verified outcome: compared with the disk before any resend. */
   unconfirmedSave?: string
+  /** A text with no file behind it (openGeneratedText): neither the backend nor the language server knows it. */
+  generated?: boolean
 }
 
 export interface GoIDEConsoleChunk {
@@ -87,6 +89,8 @@ export interface GoIDEState {
   initialize: () => Promise<void>
   openProject: (path?: string) => Promise<void>
   createProject: (parentPath: string, name: string, modulePath: string, template?: string) => Promise<boolean>
+  /** The Hub's "Try the demo": a small Go API in ~/adOmnia-demo, created on first use. */
+  openDemoProject: () => Promise<boolean>
   removeRecentProject: (path: string) => Promise<void>
   selectSession: (sessionId: string) => Promise<void>
   setToolAuthorization: (allowed: boolean) => Promise<void>

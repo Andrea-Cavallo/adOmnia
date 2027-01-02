@@ -99,6 +99,21 @@ func (m *Milk) Prompt(ctx context.Context, request milk.PromptRequest) (milk.Pro
 // ResetSession fa ripartire da zero la conversazione milk di un progetto.
 func (m *Milk) ResetSession(root string) { m.manager.ResetSession(root) }
 
+// ListSessions elenca le sessioni salvate dell'agente per una cartella
+// (session/list): id, titolo e ultimo uso.
+func (m *Milk) ListSessions(root string) ([]milk.SessionSummary, error) {
+	return m.manager.ListSessions(root)
+}
+
+// ResumeSession riprende una sessione salvata (session/resume con replay) e ne
+// restituisce lo storico: la sessione diventa la chat della cartella.
+func (m *Milk) ResumeSession(root, sessionID string) ([]milk.HistoryMessage, error) {
+	return m.manager.ResumeSession(root, sessionID)
+}
+
+// DeleteSession elimina una sessione salvata dell'agente (session/delete).
+func (m *Milk) DeleteSession(sessionID string) error { return m.manager.DeleteSession(sessionID) }
+
 // CancelSession interrompe il turno in corso su una sessione.
 func (m *Milk) CancelSession(sessionID string) { m.manager.CancelSession(sessionID) }
 
@@ -108,6 +123,11 @@ func (m *Milk) CancelPrompt(token string) { m.manager.CancelPrompt(token) }
 // RespondPermission risponde a una richiesta di autorizzazione tool.
 func (m *Milk) RespondPermission(requestID string, allow bool) {
 	m.manager.RespondPermission(requestID, allow)
+}
+
+// RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+func (m *Milk) RespondPermissionChoice(requestID, optionID string) {
+	m.manager.RespondPermissionChoice(requestID, optionID)
 }
 
 // Agents restituisce gli agenti di milk e i provider con una chiave nell'env (mai i valori).
@@ -128,4 +148,9 @@ func (m *Milk) UseProvider(id, role string) (milk.AgentsInfo, error) {
 		}
 	}
 	return milk.Agents()
+}
+
+// RespondElicitation risponde a una domanda dell'agente (accept con i valori, decline, cancel).
+func (m *Milk) RespondElicitation(requestID, action string, content map[string]any) {
+	m.manager.RespondElicitation(requestID, action, content)
 }

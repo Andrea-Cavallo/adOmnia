@@ -54,6 +54,8 @@ const CodeStudioGitPanel = lazy(() => import('./CodeStudioGitPanel').then((modul
 const CodeStudioGoPanel = lazy(() => import('./CodeStudioGoPanel').then((module) => ({ default: module.CodeStudioGoPanel })))
 const CodeStudioTerminalPanel = lazy(() => import('./CodeStudioTerminalPanel').then((module) => ({ default: module.CodeStudioTerminalPanel })))
 const CodeStudioPortsPanel = lazy(() => import('./CodeStudioPortsPanel').then((module) => ({ default: module.CodeStudioPortsPanel })))
+const CodeStudioRoutesPanel = lazy(() => import('./CodeStudioRoutesPanel').then((module) => ({ default: module.CodeStudioRoutesPanel })))
+const CodeStudioFakeRunPanel = lazy(() => import('./CodeStudioFakeRunPanel').then((module) => ({ default: module.CodeStudioFakeRunPanel })))
 const CodeStudioLivePreview = lazy(() => import('./CodeStudioLivePreview').then((module) => ({ default: module.CodeStudioLivePreview })))
 
 interface CodeStudioRunPanelProps {
@@ -219,6 +221,8 @@ const TOOL_WINDOW_TITLES: Record<GoIDEToolWindow, string> = {
   go: 'Go',
   preview: 'Live Preview',
   ports: 'Ports',
+  routes: 'Routes',
+  fakerun: 'Fake Run',
 }
 
 const STATUS_DOT: Record<string, string> = {
@@ -459,6 +463,8 @@ export const CodeStudioRunPanel = memo(function CodeStudioRunPanel({ session, fi
       {view === 'todo' && <div className="min-h-0 flex-1"><CodeStudioTodoPanel sessionId={sessionId} /></div>}
       {view === 'preview' && <div className="min-h-0 flex-1"><CodeStudioLivePreview session={session} embedded /></div>}
       {view === 'ports' && <div className="min-h-0 flex-1"><CodeStudioPortsPanel sessionId={sessionId} /></div>}
+      {view === 'routes' && <div className="min-h-0 flex-1"><CodeStudioRoutesPanel sessionId={sessionId} /></div>}
+      {view === 'fakerun' && <div className="min-h-0 flex-1"><CodeStudioFakeRunPanel key={sessionId} sessionId={sessionId} visible={visible} /></div>}
       {view === 'context' && <div className="min-h-0 flex-1"><CodeStudioContextPanel sessionId={sessionId} /></div>}
       {view === 'profile' && <div className="min-h-0 flex-1"><CodeStudioProfilePanel session={session} /></div>}
       {view === 'trace' && <div className="min-h-0 flex-1"><CodeStudioTracePanel session={session} /></div>}

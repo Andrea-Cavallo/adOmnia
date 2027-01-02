@@ -10,6 +10,7 @@ import { sessionStorageKey } from '@/lib/code-studio/remoteSession'
 import { formatDuration } from '@/lib/code-studio/codeStudioTestTree'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { fuzzReplayRequestForTarget, fuzzRunRequestForTarget } from './codeStudioQuickActions'
+import { useErrorToast } from './codeStudioErrorToast'
 import { fuzzSeedCall as buildFuzzSeedCall, fuzzSeedCopy } from './codeStudioFuzzSeed'
 
 type FuzzTab = 'corpus' | 'crashes' | 'sessions'
@@ -43,6 +44,7 @@ export function CodeStudioFuzzPanel({ session }: { session: GoIDESession }) {
   const [targets, setTargets] = useState<GoIDEFuzzTarget[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [activeKey, setActiveKey] = useState('')
   const [tab, setTab] = useState<FuzzTab>('corpus')
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -124,7 +126,6 @@ export function CodeStudioFuzzPanel({ session }: { session: GoIDESession }) {
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`border-b-2 px-2 py-1 ${tab === id ? 'border-accent text-text-1' : 'border-transparent text-text-3 hover:text-text-1'}`}>{label}</button>
         ))}
       </div>
-      {error && <div className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-danger">{error}</div>}
       <div className="flex min-h-0 flex-1">
         <div className="min-h-0 w-1/2 min-w-[14rem] overflow-auto border-r border-border-1">
           {target && tab === 'corpus' && <CorpusList target={target} selection={selection} onSelect={setSelection} />}

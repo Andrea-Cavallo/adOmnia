@@ -18,9 +18,11 @@ import { copiesForKey } from './codeStudioSharedCopies'
 import { useCodeStudioTestsStore, visibleCoverage } from '@/stores/codeStudioTests'
 import { isGeneratedGoFile } from './codeStudioExtraLanguages'
 import { coverageForDocument } from './codeStudioCoverage'
+import { useErrorToast } from './codeStudioErrorToast'
 import { CodeStudioMarkdownDocument, isMarkdownDocument } from './CodeStudioMarkdownView'
 import { CodeStudioImageView, isImageDocument } from './CodeStudioImageView'
 import { CodeStudioLargeFileView } from './CodeStudioLargeFileView'
+import { loadDocsOpen, saveDocsOpen } from '@/lib/code-studio/docsPreference'
 import { isLargeTextDocument } from '@/lib/code-studio/largeFile'
 import { CodeStudioCertificateDocument } from './CodeStudioCertificateView'
 import { isCertificateDocument } from '@/lib/code-studio/certificateDocument'
@@ -32,7 +34,6 @@ import { CodeStudioEditorEmpty } from './CodeStudioEditorEmpty'
 import { selectSessionPreview, useLivePreviewStore } from '@/stores/livePreview'
 
 const ContextDocs = lazy(() => import('./ContextDocs'))
-const docsKey = 'adomnia.codeStudio.contextDocs'
 
 interface CodeStudioEditorProps {
   documents: GoIDEEditorDocument[]
@@ -43,14 +44,14 @@ interface CodeStudioEditorProps {
 }
 
 export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, onRunTarget }: CodeStudioEditorProps) {
+  // niente clear qui: saveError alimenta la riconciliazione del salvataggio; lo stato resta visibile nel tab (data-save-state).
+  useErrorToast(active?.saveError ?? null)
   const projectName = useCodeStudioStore(state => state.sessions.find(item => item.id === active?.document.sessionId)?.project.name)
   const actions = useMemo(() => !active || active.document.readOnly || isLargeDocument(active.buffer) ? [] : packageLenses(active.document.relativePath, active.buffer),
     [active?.document.readOnly, active?.document.relativePath, active?.buffer])
   const host = useRef<HTMLDivElement>(null)
   const [wide, setWide] = useState(false)
-  const [docs, setDocs] = useState<boolean | null>(() => {
-    try { return localStorage.getItem(docsKey) === 'hidden' ? false : null } catch { return null }
-  })
+  const [docs, setDocs] = useState<boolean | null>(() => loadDocsOpen() ? null : false)
   const hasFile = !!active
   useEffect(() => {
     if (!host.current) return
@@ -58,13 +59,6 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
     resize.observe(host.current)
     return () => resize.disconnect()
   }, [hasFile])
-  function toggleDocs(open: boolean) {
-    setDocs(open ? (wide ? null : true) : false)
-    try {
-      if (open) localStorage.removeItem(docsKey)
-      else localStorage.setItem(docsKey, 'hidden')
-    } catch { /* Per-session preference. */ }
-  }
   const [compare, setCompare] = useState(false)
   const [cursorPos, setCursorPos] = useState<{ line: number; column: number }>({ line: 1, column: 1 })
   const handleCursor = (line: number, column: number) => { setCursorPos({ line, column }); onCursor(line, column) }
@@ -97,6 +91,8 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
   )
   const elsewhereNames = dirtyElsewhere.map((item) => sessions.find((session) => session.id === item.document.sessionId)?.project.name ?? 'another project')
   useCodeStudioDocumentSymbols(active)
+  // Il secondo pannello mostra un altro file: anche la sua scheda ha bisogno dei simboli.
+  useCodeStudioDocumentSymbols(splitDocument?.document.id === active?.document.id ? null : splitDocument)
 
   useEffect(() => { setCompare(false) }, [active?.document.id])
 
@@ -115,7 +111,13 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
   if (!active) return <CodeStudioEditorEmpty documents={documents} onRequestClose={onRequestClose} />
 
   const canRead = !isImageDocument(active) && !isLargeTextDocument(active) && !isMarkdownDocument(active) && !previewTabShown && !isCertificateDocument(active.document.relativePath, active.buffer)
-  const open = canRead && (docs ?? (wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)))
+  // Dove Docs si apre da solo; altrove lo apre solo il suo pulsante.
+  const docsHasRoom = wide && !split && !previewInSplit && !compare && !isHtmlDocument(active)
+  const open = canRead && (docs ?? docsHasRoom)
+  const toggleDocs = (next: boolean) => {
+    setDocs(next && docsHasRoom ? null : next)
+    saveDocsOpen(next)
+  }
   const main = (
     <section aria-label="Editor" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <CodeStudioEditorTabs
@@ -163,7 +165,6 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
           <AlertTriangle size={12} className="text-warning" aria-hidden="true" /> Generated file (Code generated … DO NOT EDIT). Change the generator or its input and run go generate instead of editing it.
         </div>
       )}
-      {active.saveError && <div className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-[10px] text-danger">{active.saveError}</div>}
       <div data-code-studio-editor-host className={`relative min-h-0 flex-1 ${previewTabShown ? 'hidden' : ''}`}>
         {compare && active.externalState ? (
           <DiffEditor

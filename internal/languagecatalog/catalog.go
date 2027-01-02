@@ -6,8 +6,11 @@
 package languagecatalog
 
 import (
+	"slices"
+
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared"
+	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared/blood"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/java"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/python"
@@ -19,7 +22,14 @@ import (
 func Adapters() []language.Language {
 	adapters := append([]language.Language{golang.New()}, web.Languages()...)
 	adapters = append(adapters, java.New(), python.New(), rust.New())
-	return append(adapters, declared.Languages()...)
+	rows := declared.Languages()
+	// Blood keeps its place in the list, after Zig, where its table row used to be.
+	// Without a Zig row it goes last.
+	at := slices.IndexFunc(rows, func(row language.Language) bool { return row.ID() == "zig" }) + 1
+	if at == 0 {
+		at = len(rows)
+	}
+	return append(adapters, slices.Insert(rows, at, blood.New())...)
 }
 
 // NewRegistry returns a registry with every built-in adapter registered. A duplicate ID is a

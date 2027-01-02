@@ -1,6 +1,7 @@
 package langserver
 
 import (
+	"context"
 	"crypto/sha256"
 	"io"
 	"os/exec"
@@ -45,10 +46,12 @@ type lspEmitter func(eventType string, sessionID SessionID, resourceID string, p
 
 type serverProcess struct {
 	syncKind int
-	command  *exec.Cmd
-	stdin    io.WriteCloser
-	conn     *lsp.Conn
-	exited   chan struct{}
+	// capabilities is the initialize answer, set before the server becomes ready.
+	capabilities serverCapabilities
+	command      *exec.Cmd
+	stdin        io.WriteCloser
+	conn         *lsp.Conn
+	exited       chan struct{}
 }
 
 type trackedDocument struct {
@@ -114,6 +117,9 @@ type lspSession struct {
 	progress map[string]progressTrace
 	// repairs counts the DiagnosticsRepair commands run per key and process (lsp_repair.go).
 	repairs map[repairKey]int
+	// searches are the running references fallbacks, by number (references_fallback.go).
+	searches map[int]context.CancelCauseFunc
+	searchID int
 }
 
 // lspKey identifica un language server: uno per linguaggio in ogni sessione, e uno per unità

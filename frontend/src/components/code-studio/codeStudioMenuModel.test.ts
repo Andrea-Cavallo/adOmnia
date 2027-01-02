@@ -134,6 +134,9 @@ describe('main menu search', () => {
     ['spring endpoints', 'java.springEndpoints'],
     ['python interpreter', 'python.selectInterpreter'],
     ['rust cargo', 'rust.dependencyTree'],
+    ['rust add dependency', 'rust.addDependency'],
+    ['rust build documentation', 'rust.doc'],
+    ['blood version', 'blood.selectToolchain'],
     ['ctrl shift f', 'nav.findInFiles'],
   ])('finds %s', (query, expected) => {
     expect(top(query)).toBe(expected)
@@ -143,7 +146,7 @@ describe('main menu search', () => {
     const results = searchCommands('rust cargo', everything).map((result) => result.command.id)
     expect(results).toContain('rust.dependencyTree')
     expect(results).not.toContain('go.trust')
-    expect(searchCommands('blood', everything)).toEqual([])
+    expect(searchCommands('zzgraph', everything)).toEqual([])
     expect(searchCommands('rl', everything).length).toBeGreaterThan(0)
   })
 

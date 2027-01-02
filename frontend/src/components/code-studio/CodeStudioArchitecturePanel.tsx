@@ -10,6 +10,7 @@ import { CodeStudioGraphView } from './CodeStudioGraphView'
 import { CodeStudioArchitectureRules } from './CodeStudioArchitectureRules'
 import { CodeStudioDependencyHeatmap } from './CodeStudioDependencyHeatmap'
 import { CodeStudioApiContract } from './CodeStudioApiContract'
+import { useErrorToast } from './codeStudioErrorToast'
 import { CodeStudioBinaryInspector } from './CodeStudioBinaryInspector'
 import { CodeStudioMemoryModel } from './CodeStudioMemoryModel'
 import { CodeStudioGoroutinesView } from './CodeStudioGoroutinesView'
@@ -58,6 +59,7 @@ export function CodeStudioArchitecturePanel({ session, initialTab = 'packages' }
   const [result, setResult] = useState<GoIDEArchitectureResult | null>(() => cachedArchitecture(session.id))
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [tab, setTab] = useState<ArchitectureTab>(initialTab)
   const [query, setQuery] = useState('')
   const report = result?.report ?? null
@@ -100,7 +102,6 @@ export function CodeStudioArchitecturePanel({ session, initialTab = 'packages' }
       <div className="flex shrink-0 items-center gap-0.5 border-b border-border-1 px-2" role="tablist">
         {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`border-b-2 px-2 py-1 ${tab === id ? 'border-accent text-text-1' : 'border-transparent text-text-3 hover:text-text-1'}`}>{label}</button>)}
       </div>
-      {error && <div className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-danger">{error}</div>}
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'memory' ? (authorized ? <CodeStudioMemoryModel sessionId={sessionId} /> : <p className="p-3 text-text-4">Trust the project to analyze it.</p>)
           : tab === 'binary' ? (authorized ? <CodeStudioBinaryInspector sessionId={sessionId} targets={mainTargets(report)} /> : <p className="p-3 text-text-4">Trust the project to build it.</p>)

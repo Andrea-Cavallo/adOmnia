@@ -32,6 +32,7 @@ if (-not $makensis) {
 if (-not $makensis) { throw 'NSIS is not installed: run "winget install NSIS.NSIS" or "choco install nsis".' }
 
 $script = Join-Path $PSScriptRoot '..\build\windows\installer\adomnia.nsi'
+
 $shimDir = Join-Path $PSScriptRoot '..\build\windows\launchers'
 $adomniaShim = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia')).Path
 $adomniaCmd = (Resolve-Path -LiteralPath (Join-Path $shimDir 'adomnia.cmd')).Path

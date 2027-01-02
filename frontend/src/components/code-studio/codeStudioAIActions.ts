@@ -23,8 +23,10 @@ export interface CodeStudioAIAction {
   brief?: CodeStudioAIBrief
 }
 
+export const EXPLAIN_CODE_ACTION: CodeStudioAIAction = { id: 'explain-code', label: 'Explain Code', contextMenu: true, instruction: 'Explain what this code does, why it is written this way and anything surprising about it. Use the references to say who depends on it.' }
+
 export const CODE_STUDIO_AI_ACTIONS: readonly CodeStudioAIAction[] = [
-  { id: 'explain-code', label: 'Explain Code', contextMenu: true, instruction: 'Explain what this Go code does, why it is written this way and anything surprising about it. Use the references to say who depends on it.' },
+  EXPLAIN_CODE_ACTION,
   { id: 'explain-error', label: 'Explain Error', contextMenu: true, instruction: 'Explain the reported problems in plain words: the root cause, why the compiler or linter reports it, and the smallest correct fix.' },
   { id: 'generate-tests', label: 'Generate Tests', contextMenu: true, instruction: 'Write table-driven Go tests for this code in the _test.go file of the same package. Cover the edge cases and the error paths; use the coverage data to target what is not covered yet.' },
   { id: 'improve-errors', label: 'Improve Error Handling', contextMenu: true, instruction: 'Review the error handling: unchecked errors, errors without context (wrap with %w), swallowed errors, panics that should be errors. Propose the corrected code.' },
@@ -58,6 +60,8 @@ export interface CodeStudioAIFailingTest {
 /** Contesto raccolto dall'editor e dal workspace; ogni campo opzionale manca se non è disponibile. */
 export interface CodeStudioAIContext {
   relativePath: string
+  /** Linguaggio del blocco di codice; senza, Go. */
+  language?: string
   /** Righe 1-based del codice in focus. */
   focus: { startLine: number; endLine: number; code: string; kind: 'selection' | 'function' | 'file' }
   symbol?: string
@@ -222,7 +226,7 @@ export function buildAIActionPrompt(action: CodeStudioAIAction, context: CodeStu
   const where = focus.kind === 'file' ? context.relativePath : `${context.relativePath}, lines ${focus.startLine}-${focus.endLine}`
   const sections = [
     `${action.instruction}\nReply in the language of this request. Reference code as file:line.`,
-    `Code (${focus.kind === 'selection' ? 'selection' : focus.kind === 'function' ? 'enclosing declaration' : 'whole file'}, ${where}):\n\`\`\`go\n${clip(focus.code, MAX_FOCUS_CHARS)}\n\`\`\``,
+    `Code (${focus.kind === 'selection' ? 'selection' : focus.kind === 'function' ? 'enclosing declaration' : 'whole file'}, ${where}):\n\`\`\`${context.language ?? 'go'}\n${clip(focus.code, MAX_FOCUS_CHARS)}\n\`\`\``,
     context.problems.length ? `Compiler and linter problems in ${context.relativePath}:\n${context.problems.map((problem) => `- line ${problem.line}: ${problem.message}${problem.source ? ` (${problem.source})` : ''}`).join('\n')}` : '',
     context.references.length ? `References to ${context.symbol ?? 'this symbol'} (gopls):\n${context.references.map((reference) => `- ${reference}`).join('\n')}` : '',
     context.diff ? `Uncommitted changes in this file (git diff against HEAD):\n\`\`\`diff\n${clip(context.diff, MAX_DIFF_CHARS)}\n\`\`\`` : '',

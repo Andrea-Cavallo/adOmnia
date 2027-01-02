@@ -10,6 +10,7 @@ import {
   type TraceEvent, type TraceFrame, type TraceGoroutine, type TraceReport, type TraceSpan,
 } from './codeStudioTrace'
 import { CodeStudioTraceTimeline, type TraceTimelineRow } from './CodeStudioTraceTimeline'
+import { useErrorToast } from './codeStudioErrorToast'
 import { VizBar, VizSegmented } from './CodeStudioVizKit'
 import { CodeStudioPerfExport } from './CodeStudioPerfExport'
 import { CodeStudioCreateProfile } from './CodeStudioCreateProfile'
@@ -46,6 +47,7 @@ export function CodeStudioTracePanel({ session }: CodeStudioTracePanelProps) {
   const [report, setReport] = useState<TraceReport | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [tab, setTab] = useState<TraceTab>('timeline')
   const [search, setSearch] = useState('')
 
@@ -131,7 +133,6 @@ export function CodeStudioTracePanel({ session }: CodeStudioTracePanelProps) {
         {report && <span className="ml-auto"><CodeStudioPerfExport fileName={markdownFileName(report.name, 'trace')} build={() => traceToMarkdown(report)} /></span>}
       </div>
 
-      {error && <p className="border-b border-danger/30 bg-danger/10 px-3 py-1 text-[11.5px] text-danger">{error}</p>}
 
       {!report && !loading && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-text-4">

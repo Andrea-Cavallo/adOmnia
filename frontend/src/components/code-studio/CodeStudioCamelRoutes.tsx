@@ -92,6 +92,7 @@ export function CodeStudioCamelRoutes() {
       preview: () => previewCamelCatalogInstall(sessionId),
       install: () => installCamelCatalog(sessionId),
       confirmLabel: 'Download catalog',
+      initialFocus: 'confirm',
       done: `Camel ${catalog?.version ?? ''} catalog ready: endpoint URIs now have documentation, option completion and validation.`,
       onDone: () => {
         void import('./codeStudioCamel').then(({ invalidateCamelIndex }) => invalidateCamelIndex(sessionId))

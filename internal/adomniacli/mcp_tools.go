@@ -59,11 +59,14 @@ func mcpTools() []mcpTool {
 		{"collection_list_environments", "List environments", "List the environments of the collection with their variable names. Secret values and secret-looking variable names are masked.", object(map[string]any{"collection": collection}), readOnly},
 		{"collection_upsert_environment", "Create or update an environment", "Create or replace an environment and its variables. Set merge=true to update only the supplied variables and preserve all others, including secrets. Values remain local and are masked in responses.", object(map[string]any{"collection": collection, "environment": environment, "merge": map[string]any{"type": "boolean", "description": "Merge supplied variables by key instead of replacing the whole environment."}}, "environment"), write},
 		{"collection_delete_environment", "Delete an environment", "Delete an environment and all its variables by name.", object(map[string]any{"collection": collection, "name": str("Environment name from collection_list_environments.")}, "name"), destructive},
-		{"collection_run", "Run a collection", "Run a collection's requests (with their tests) against real endpoints and return pass/fail per request.", object(map[string]any{
+		{"collection_run", "Run a collection", "Run a collection's requests (with their tests) against real endpoints and return pass/fail per request. report=true adds a Markdown verification report ready to paste into a pull request; with project set, the report also lists the project's vulnerable dependencies.", object(map[string]any{
 			"collection": collection,
 			"folder":     str("Only run requests under this folder name or slash path."),
 			"env":        str("Environment name loaded from environments/<name>.json."),
 			"vars":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Variable overrides."},
+			"report":     map[string]any{"type": "boolean", "description": "Add a Markdown verification report (requests, status, times) for the pull request."},
+			"project":    str("With report=true: project folder whose dependencies are checked against public advisories and listed in the report."),
+			"offline":    map[string]any{"type": "boolean", "description": "With project: use only the local advisory cache."},
 		}), network},
 		{"mock_start", "Start the mock server", "Start the local mock server. config: {port, endpoints: [{method, path: \"/users/:id\", responses: [{status, headers, body, isActive: true, delayMs}]}]}.", object(map[string]any{"config": map[string]any{"type": "object", "description": "Mock server configuration."}}, "config"), local},
 		{"mock_status", "Mock server status", "Report whether the mock server is running and on which port.", object(map[string]any{}), readOnly},
@@ -94,6 +97,7 @@ func mcpTools() []mcpTool {
 			"task":           str("Replace the arguments of a command build (e.g. 'clean build'). Fixed-tool units such as Go and Cargo ignore it."),
 			"timeoutSeconds": map[string]any{"type": "integer", "description": "Timeout per unit in seconds (default 900, max 3600)."},
 		}, "project"), local},
+		{"project_scan_dependencies", "Scan project dependencies", "Check the dependencies declared in the project's manifests (go.mod, pom.xml, Gradle, Cargo.toml, Python) against public advisories (OSV, with EPSS and KEV) and return a summary plus a Markdown report with each finding and its fixed version. Starts no process; only package names and versions leave the machine. offline=true uses the local advisory cache only.", object(map[string]any{"project": project, "offline": map[string]any{"type": "boolean", "description": "Use only the local advisory cache: nothing leaves the machine."}}, "project"), map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}},
 		{"performance_report", "Full performance report (Markdown)", "Run startup benchmark, collection benchmark and/or stress test (the stress test requires --write) then generate a complete Markdown report. Saves to outputDir if provided. Includes an IDE Code Studio checklist for manual entries. Use this as the main sprint/release performance gate.", object(map[string]any{
 			"title":      str("Report title (default: 'adOmnia Performance')."),
 			"collection": collection,
@@ -182,6 +186,8 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		Request     jsonv1.RawMessage `json:"request"`
 		Environment jsonv1.RawMessage `json:"environment"`
 		Merge       bool              `json:"merge"`
+		Offline     bool              `json:"offline"`
+		Report      bool              `json:"report"`
 		Pre         *string           `json:"pre"`
 		Post        *string           `json:"post"`
 		Tests       *string           `json:"tests"`
@@ -226,12 +232,16 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		if err != nil {
 			return "", err
 		}
-		return jsonText(executeCollection(collection, collectionRunOptions{
+		summary := executeCollection(collection, collectionRunOptions{
 			collectionRoot:  folder,
 			vars:            vars,
 			variableSources: sources,
 			folderFilter:    args.Folder,
-		}))
+		})
+		if !args.Report {
+			return jsonText(summary)
+		}
+		return s.collectionRunReport(summary, args.Project, args.Offline)
 	case "mock_start":
 		if len(args.Config) == 0 {
 			return "", fmt.Errorf("config is required")
@@ -258,6 +268,8 @@ func (s *mcpServer) callTool(name string, raw jsonv1.RawMessage) (string, error)
 		return s.projectBuildPlan(args.Project)
 	case "project_build":
 		return s.projectBuild(args.Project, args.Task, args.TimeoutSecs, args.Unit)
+	case "project_scan_dependencies":
+		return s.projectScanDependencies(args.Project, args.Offline)
 	case "performance_report":
 		return s.performanceReport(perfReportParams{
 			Title:      args.Title,

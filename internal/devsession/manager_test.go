@@ -408,6 +408,36 @@ func TestNewListeningPortIgnoresStrangerSockets(t *testing.T) {
 	}
 }
 
+// A debugged service that does not log its port is found by the socket of its own process, and only by that.
+func TestDebuggedServicePortComesFromItsOwnSocket(t *testing.T) {
+	ports := []Port{{Port: 8082, PID: 99, Process: "stranger"}, {Port: 8083, PID: 88, Process: "__debug_bin2"}, {Port: 8091, PID: 42, Process: "__debug_bin1"}}
+	manager, _ := testManager(Hooks{ListPorts: func() ([]Port, error) { return ports, nil }})
+	manager.DebugState("go-1", "d1", "starting", "api", "", 0, "")
+	time.Sleep(20 * time.Millisecond)
+	if got := manager.Snapshot().Sessions[0].Port; got != 0 {
+		t.Fatalf("port = %d before the process is known", got)
+	}
+	manager.DebugProcess("d1", 42)
+	waitFor(t, "port", func() bool { return manager.Snapshot().Sessions[0].Port != 0 })
+	if got := manager.Snapshot().Sessions[0]; got.Port != 8091 || got.PortSource != "listening" {
+		t.Fatalf("session = %+v, want the port of its own process", got)
+	}
+}
+
+// The process id of a service on a server says nothing about the sockets of this computer.
+func TestRemoteProcessIsNotLookedUpOnThisComputer(t *testing.T) {
+	manager, _ := testManager(Hooks{
+		ListPorts: func() ([]Port, error) { return []Port{{Port: 8082, PID: 42, Process: "stranger"}}, nil },
+		Tunnel:    func(string, int) (int, bool) { return 0, true },
+	})
+	manager.DebugState("ssh~c~1", "d1", "running", "api", "", 0, "")
+	manager.DebugProcess("d1", 42)
+	time.Sleep(30 * time.Millisecond)
+	if got := manager.Snapshot().Sessions[0]; got.ServerPort != 0 || got.Port != 0 {
+		t.Fatalf("session = %+v, want no port", got)
+	}
+}
+
 // A service on a Remote SSH server is reached at the local end of its tunnel, never at its own port number.
 func TestServerPortIsReachedThroughItsTunnel(t *testing.T) {
 	local := 0

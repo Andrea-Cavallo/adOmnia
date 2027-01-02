@@ -3,7 +3,7 @@ import { panelIntent } from './panelIntent'
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { validAccent } from '@/lib/accentPalette'
 import { DEFAULT_SIGNAL_COLOR } from '@/components/settings/AccentColorSetting'
-import { ArrowUpRight, MapPin, FileText, ChevronRight } from 'lucide-react'
+import { ArrowUpRight, MapPin, FileText, ChevronRight, FolderOpen, Sparkles } from 'lucide-react'
 import { isFeatureVisible } from '@/lib/featureRegistry'
 import { minuteAlignedTimeout } from '@/lib/visiblePolling'
 import { loadRecentFiles, timeAgo, type RecentFile } from '@/lib/recentFiles'
@@ -16,6 +16,7 @@ import { useTranslationLanguage } from '@/lib/lazyTranslations'
 import '@fontsource/doto/latin-800.css'
 import '@fontsource/geist-mono/latin-400.css'
 import { loadHubPhrase } from './hubPhrases'
+import { HUB_SLOGAN, openDemoWithRoutes, openFolderWithRoutes } from './hubStart'
 import { HubOverview } from './HubOverview'
 import { DotMatrixWave } from './DotMatrixWave'
 import codestudioMark from './hub-assets/codestudio.png'
@@ -86,6 +87,10 @@ export function WelcomePanel() {
   const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
   const date = now.toLocaleDateString(language, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
   const zone = zoneLabel(now, language)
+  // Nothing opened yet: the Hub leads with the slogan and one path, folder → routes → breakpoint.
+  const firstRun = recent.length === 0
+  const italian = language === 'it'
+  const headline = firstRun ? HUB_SLOGAN[italian ? 'it' : 'en'] : phrase
 
   useEffect(() => {
     // Ctrl/Cmd+F apre la command palette.
@@ -105,8 +110,8 @@ export function WelcomePanel() {
         <header className="hub-hero">
           <DotMatrixWave className="hub-dot-wave" />
           <div className="hub-copy">
-            <h1 data-long={phrase.title.length > 23}>{phrase.title}</h1>
-            <p>{phrase.subtitle}</p>
+            <h1 data-long={headline.title.length > 23}>{headline.title}</h1>
+            <p>{headline.subtitle}</p>
           </div>
           <div className="hub-clock">
             <time dateTime={now.toISOString()}>{clock}</time>
@@ -114,6 +119,20 @@ export function WelcomePanel() {
           </div>
         </header>
 
+        {firstRun && (
+          <section className="hub-first-run" aria-label={t('Start here')}>
+            <button type="button" className="hub-first-primary" {...panelIntent('codestudio')} onClick={() => void openFolderWithRoutes()}>
+              <FolderOpen size={22} strokeWidth={1.6} aria-hidden="true" />
+              <span>{italian ? 'Apri una cartella' : 'Open a folder'}<small>{italian ? 'adOmnia trova le route. Clicca una route e ti fermi nel suo handler.' : 'adOmnia finds its routes. Click one to stop in its handler.'}</small></span>
+            </button>
+            <button type="button" className="hub-first-demo" {...panelIntent('codestudio')} onClick={() => void openDemoWithRoutes()}>
+              <Sparkles size={16} strokeWidth={1.6} aria-hidden="true" />
+              <span>{italian ? 'Prova il progetto demo' : 'Try the demo project'}<small>{italian ? 'Una piccola API Go in ~/adOmnia-demo' : 'A small Go API in ~/adOmnia-demo'}</small></span>
+            </button>
+          </section>
+        )}
+
+        {firstRun && <p className="hub-eyebrow hub-tools-eyebrow">{italian ? 'Oppure apri uno strumento' : 'Or open a tool'}</p>}
         <section className="hub-start-actions" aria-label={t('Start here')}>
           {START_ACTIONS.filter(item => isFeatureVisible(item.id, flags)).map(({ id, label, mark, description }) => (
             <button type="button" key={id} {...panelIntent(id)} data-action={id} onClick={() => open(id)}>

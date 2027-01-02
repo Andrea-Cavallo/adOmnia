@@ -83,7 +83,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	fs := flag.NewFlagSet("adomnia run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	reporter := fs.String("reporter", "cli", "reporter: cli or json")
+	reporter := fs.String("reporter", "cli", "reporter: cli, json, junit or markdown")
 	outPath := fs.String("out", "", "write reporter output to file")
 	bail := fs.Bool("bail", false, "stop on first failed request")
 	envName := fs.String("env", "", "environment name loaded from environments/<name>.json")
@@ -95,7 +95,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if strings.TrimSpace(folder) == "" {
-		fmt.Fprintln(stderr, "usage: adomnia run <collection-folder> [--folder name] [--env name] [--env-var KEY=VALUE] [--reporter cli|json|junit] [--out file] [--bail]")
+		fmt.Fprintln(stderr, "usage: adomnia run <collection-folder> [--folder name] [--env name] [--env-var KEY=VALUE] [--reporter cli|json|junit|markdown] [--out file] [--bail]")
 		return 2
 	}
 
@@ -435,6 +435,8 @@ func renderSummary(summary RunSummary, reporter string) ([]byte, error) {
 		return append(data, '\n'), nil
 	case "junit":
 		return renderJUnit(summary)
+	case "markdown", "md":
+		return []byte(renderMarkdownReport(summary, "")), nil
 	case "cli", "":
 		var b strings.Builder
 		fmt.Fprintf(&b, "adOmnia run: %s\n", summary.Collection)

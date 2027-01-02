@@ -246,6 +246,7 @@ func main() {
 	agentSpace := NewAgentSpace(app, goIDE)
 	remoteSSH := NewRemoteSSH()
 	remoteSSH.follow(devSession, devContext)
+	sshStudio := NewSSHStudio(remoteSSH, goIDE.service)
 
 	var mainWindow *application.WebviewWindow
 	appOptions := application.Options{
@@ -286,6 +287,7 @@ func main() {
 			application.NewService(aiRequests),
 			application.NewService(agentMode),
 			application.NewServiceWithOptions(remoteSSH, application.ServiceOptions{MarshalError: client.MarshalError}),
+			application.NewService(sshStudio),
 		},
 		// Only one process may hold the bbolt lock. Additional launches focus
 		// the running main window instead of starting with an empty workspace,
@@ -320,6 +322,7 @@ func main() {
 	app.AttachDesktop(desktopApp)
 	goIDE.attachDesktop(desktopApp)
 	remoteSSH.attachDesktop(desktopApp)
+	sshStudio.attachDesktop(desktopApp)
 	goIDE.appOperations = agentAppOperations(desktopApp, loadTest)
 	maps.Copy(goIDE.appOperations, agentAIOperations(aiRequests, agentMode, desktopApp))
 	maps.Copy(goIDE.appOperations, agentSpace.operations())

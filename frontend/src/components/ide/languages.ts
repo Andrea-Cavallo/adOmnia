@@ -6,6 +6,7 @@ import type { IdeFileIcon } from '@/lib/code-studio/fileIconTypes'
 import { DECLARED_LANGUAGES } from './languages/declared'
 import { GO_LANGUAGE } from './languages/go'
 import { JAVA_LANGUAGE } from './languages/java'
+import { BLOOD_LANGUAGE } from './languages/blood'
 import { PYTHON_LANGUAGE } from './languages/python'
 import { RUST_LANGUAGE } from './languages/rust'
 import { WEB_LANGUAGES } from './languages/web'
@@ -30,8 +31,12 @@ export interface IdeLanguageContribution {
   icon: BrandIconSlug
   /** ID Monaco dei file serviti dal language server: i provider LSP generici si registrano su questi. */
   editorLanguages: readonly string[]
+  /** Project files that the tools of this language read, by exact name, when their editor language is a shared one (e.g. Cargo.toml). */
+  manifests?: readonly string[]
   /** Funzioni, metodi e tipi riconosciuti senza server: colorano il file mentre il server carica il progetto. */
   syntacticTokens?: (source: string) => import('@/lib/code-studio/goSyntacticTokens').SyntacticToken[]
+  /** The lint is the same tool whose findings a Run reports (Cargo): the last of the two replaces the other in Problems. */
+  lintsLikeBuild?: boolean
   /** Nome del language server mostrato nella status bar (es. "gopls"). */
   languageServer?: string
   /** Menu proprio del linguaggio nella barra dei menu. */
@@ -110,7 +115,7 @@ export interface IdeRegisteredLanguage {
   name: string
 }
 
-export const IDE_LANGUAGES: readonly IdeLanguageContribution[] = [GO_LANGUAGE, ...WEB_LANGUAGES, JAVA_LANGUAGE, PYTHON_LANGUAGE, RUST_LANGUAGE, ...DECLARED_LANGUAGES]
+export const IDE_LANGUAGES: readonly IdeLanguageContribution[] = [GO_LANGUAGE, ...WEB_LANGUAGES, JAVA_LANGUAGE, PYTHON_LANGUAGE, RUST_LANGUAGE, BLOOD_LANGUAGE, ...DECLARED_LANGUAGES]
 
 /** Nome mostrato di ogni linguaggio registrato, per i riepiloghi che ricevono solo l'id dal backend. */
 export const IDE_LANGUAGE_NAMES: Readonly<Record<string, string>> = Object.fromEntries(IDE_LANGUAGES.map((language) => [language.id, language.name]))

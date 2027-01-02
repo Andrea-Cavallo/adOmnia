@@ -1,18 +1,16 @@
 import { Browser } from '@wailsio/runtime'
 import { installRust, installSystemTool, previewRustInstall, previewSystemToolInstall } from '@/lib/code-studio-api'
+import { installLanguageServer, previewServerInstall } from '@/lib/ide-servers-api'
 import { confirm } from '@/lib/confirmDialog'
 import { useCodeStudioStore } from '@/stores/codeStudio'
-import { studioToast } from '@/stores/codeStudioToast'
+import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
+import { studioToast, type StudioToastAction } from '@/stores/codeStudioToast'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { openRustToolchainDialog } from './CodeStudioRustToolchain'
 import { runVisibleInstall } from './codeStudioVisibleInstall'
 
-/** Un passo che il banner d'errore propone: l'IDE guida verso la soluzione invece di limitarsi a riportare. */
-export interface ErrorAction {
-  label: string
-  primary?: boolean
-  run: () => void | Promise<void>
-}
+/** Un passo che il toast d'errore propone: l'IDE guida verso la soluzione invece di limitarsi a riportare. */
+export type ErrorAction = StudioToastAction
 
 /**
  * Regole errore → azioni. Aggiungerne una è una riga: il messaggio del backend resta la fonte, qui si
@@ -31,9 +29,13 @@ const RULES: ReadonlyArray<{ match: RegExp; actions: (sessionId: string) => Erro
 /** Frasi del backend che nominano un tool di sistema assente, e il comando da installare. */
 const MISSING_TOOLS: ReadonlyArray<{ match: RegExp; tool?: string }> = [
   { match: /(?:^|[\s:])([\w+.-]+) is not on PATH/ },
+  { match: /(?:^|[\s:])blood not found in PATH/, tool: 'blood' },
   { match: /Node\.js was not found|\bnode was not found|npm is needed/i, tool: 'node' },
   { match: /no Python interpreter was found|Python 3 is required/i, tool: 'python' },
 ]
+
+/** Tools the system package manager does not have: the language installs them like its language server. */
+const LANGUAGE_TOOLS = new Map([['blood', 'Blood']])
 
 /** Il tool di sistema che manca secondo il messaggio, o null se l'errore è un altro. */
 export function missingTool(message: string): string | null {
@@ -48,12 +50,14 @@ export function missingTool(message: string): string | null {
 export function installMissingTool(sessionId: string, tool: string): Promise<void> {
   const { error, failedRun } = useCodeStudioStore.getState()
   const retry = failedRun && failedRun.message === error ? failedRun.retry : null
+  const language = LANGUAGE_TOOLS.get(tool)
   return runVisibleInstall(sessionId, {
-    preview: () => previewSystemToolInstall(sessionId, tool),
-    install: () => installSystemTool(sessionId, tool, true),
+    preview: () => language ? previewServerInstall(sessionId, tool) : previewSystemToolInstall(sessionId, tool),
+    install: () => language ? installLanguageServer(sessionId, tool) : installSystemTool(sessionId, tool, true),
     confirmLabel: retry ? 'Install and run' : 'Install',
-    done: retry ? `${tool} is ready: starting your program.` : `${tool} is ready.`,
+    done: retry ? `${language ?? tool} is ready: starting your program.` : `${language ?? tool} is ready.`,
     onDone: () => {
+      if (language) useIdeLanguageServersStore.getState().toolInstalled(sessionId, [tool])
       const store = useCodeStudioStore.getState()
       if (store.error === error) store.clearError()
       if (retry && store.activeSessionId === sessionId) void retry()
@@ -65,7 +69,7 @@ const offered = new Set<string>()
 
 /**
  * Un Play fallito per un tool assente apre da solo la proposta d'installazione. Una volta sola per
- * progetto e tool: se dopo l'installazione manca ancora, resta il pulsante nel banner, non un ciclo di dialoghi.
+ * progetto e tool: se dopo l'installazione manca ancora, resta il pulsante nel toast, non un ciclo di dialoghi.
  */
 export function offerMissingTool(sessionId: string, message: string): void {
   const tool = missingTool(message)
@@ -81,7 +85,7 @@ const URL_PATTERN = /https:\/\/[^\s)'"]+/g
 export function errorActions(message: string, sessionId: string | null): ErrorAction[] {
   const actions = sessionId ? RULES.filter((rule) => rule.match.test(message)).flatMap((rule) => rule.actions(sessionId)) : []
   const tool = sessionId ? missingTool(message) : null
-  if (sessionId && tool) actions.push({ label: `Install ${tool}…`, primary: true, run: () => installMissingTool(sessionId, tool) })
+  if (sessionId && tool) actions.push({ label: `Install ${LANGUAGE_TOOLS.get(tool) ?? tool}…`, primary: true, run: () => installMissingTool(sessionId, tool) })
   const urls = [...new Set(message.match(URL_PATTERN) ?? [])].map((url) => url.replace(/[.,;:]+$/, ''))
   for (const url of urls) actions.push({ label: `Open ${new URL(url).host}`, run: () => void Browser.OpenURL(url) })
   return actions

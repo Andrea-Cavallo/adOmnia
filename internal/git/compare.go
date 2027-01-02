@@ -2,8 +2,10 @@ package git
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -202,6 +204,24 @@ func FileExistsAtCommit(repoPath, ref, path string) bool {
 	}
 	_, err := runGit(repoPath, "cat-file", "-e", ref+":"+path)
 	return err == nil
+}
+
+// ConfirmAbsentAtCommit returns nil when path really is not in ref, or ref is the HEAD of a repository
+// without commits; otherwise the reason why Git could not read it.
+func ConfirmAbsentAtCommit(repoPath, ref, path string) error {
+	listed, err := runGit(repoPath, "ls-tree", "--name-only", ref, "--", path)
+	if err == nil {
+		if listed == "" {
+			return nil
+		}
+		return fmt.Errorf("git could not read %s at %s", path, ref)
+	}
+	// Exit code 1 is "no such revision"; a broken or untrusted repository exits with 128.
+	_, missing := runGit(repoPath, "rev-parse", "--quiet", "--verify", ref)
+	if exit, ok := errors.AsType[*exec.ExitError](missing); ok && exit.ExitCode() == 1 && ref == "HEAD" {
+		return nil
+	}
+	return err
 }
 
 // FileHistory returns the commits that touched a path (rename-following).

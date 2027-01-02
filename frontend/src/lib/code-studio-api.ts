@@ -1,10 +1,10 @@
-import type { JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustEnvironmentReport, RustToolchainReport, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import type { BloodToolchainReport, BloodToolchainUse, JavaJDKReport, JavaJFRRecording, PythonInterpreterReport, PythonUnitDependencies, RustCacheCleanReport, RustCrate, RustEnvironmentReport, RustToolchainReport, RustUpdatePreview, ServerInstallPreview } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import type { Block as LargeFileBlock, Index as LargeFileIndex, Position as LargeFilePosition } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/largefile/models'
 import { isRemoteSessionId } from '@/lib/code-studio/goideRemoteRouting'
 import { createTerminalOutbox } from '@/lib/code-studio/terminalOutbox'
 import type { EnvironmentPlan } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/python/models'
 import type { CamelComponent, CamelIndex, JVMHeapSample, JVMProcess, MainClassInfo, MyBatisIndex, PomDependency, SpringEndpoint, TreeNode, SpringIndex, SpringMetadataReport, VersionInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/java/models'
-import type { CargoTreeNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/rust/models'
+import type { CargoTreeNode, DependencyChange as RustDependencyChange } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/rust/models'
 import type { CertificateInfo } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/nettools/models'
 import type { AppLaunch as OsgiAppLaunch, BundleDetail, DependencyLookup, ExplorerReport, FocusGraph, Impact, LooseJarResult, P2DownloadResult, P2Preview, RuntimeSnapshot, SearchHit, TargetComparison, WorkspaceReport } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/eclipsepde/models'
 import type { Explanation as FlowExplanation, FlowEntry, Impact as FlowImpact, Overview as FlowOverview, Path as FlowPath, RuntimeEvidence as FlowRuntimeEvidence, Trace as FlowTrace } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/flowintel/models'
@@ -148,6 +148,11 @@ export type GoIDEProjectTemplateList = ProjectTemplateList
 
 export async function createGoIDEProject(request: CreateProjectRequest): Promise<CreateProjectResult> {
   return GoIDEBindings.CreateProject(request)
+}
+
+/** Opens the bundled Go demo, creating it in ~/adOmnia-demo on first use. */
+export async function openGoIDEDemoProject(): Promise<CreateProjectResult> {
+  return GoIDEBindings.OpenDemoProject()
 }
 
 export async function listGoIDEProjectTemplates(): Promise<ProjectTemplateList> {
@@ -936,8 +941,8 @@ export async function setRustToolchain(sessionId: string, path: string): Promise
   return GoIDEBindings.SetRustToolchain(sessionId, path)
 }
 
-/** Opzione "Low resources" per rust-analyzer (RS-9.5): spenge proc-macro e build script senza riavviare il server. */
-export async function setRustLowResources(sessionId: string, enabled: boolean): Promise<void> {
+/** Low-Resource Mode for the rust-analyzer of the session (RS-9.5); true when the running server must restart to take it. */
+export async function setRustLowResources(sessionId: string, enabled: boolean): Promise<boolean> {
   return GoIDEBindings.SetRustLowResources(sessionId, enabled)
 }
 
@@ -984,6 +989,58 @@ export async function previewRustToolchainInstall(sessionId: string, channel: st
 /** Albero delle dipendenze dal Cargo.lock (offline) con i duplicati di versione in evidenza. */
 export async function getRustDependencyTree(sessionId: string): Promise<CargoTreeNode[]> {
   return GoIDEBindings.RustDependencyTree(sessionId)
+}
+
+export type { RustCrate, RustDependencyChange, RustUpdatePreview }
+
+/** Crates of the workspace with the dependencies they declare, read by Cargo without the network. */
+export async function getRustDependencies(sessionId: string): Promise<RustCrate[]> {
+  return GoIDEBindings.RustDependencies(sessionId)
+}
+
+/** Exact `cargo add` command for the crate in `module`. */
+export async function previewRustDependencyAdd(sessionId: string, module: string, change: RustDependencyChange): Promise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewRustDependencyAdd(sessionId, module, change)
+}
+
+/** Adds a dependency: only after a confirmation. */
+export async function addRustDependency(sessionId: string, module: string, change: RustDependencyChange, confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.AddRustDependency(sessionId, module, change, confirmed)
+}
+
+/** Exact `cargo remove` command for the crate in `module`. */
+export async function previewRustDependencyRemove(sessionId: string, module: string, change: RustDependencyChange): Promise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewRustDependencyRemove(sessionId, module, change)
+}
+
+/** Removes a dependency: only after a confirmation. */
+export async function removeRustDependency(sessionId: string, module: string, change: RustDependencyChange, confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.RemoveRustDependency(sessionId, module, change, confirmed)
+}
+
+/** Versions that `cargo update` would change. It uses the network and writes nothing; cancelling stops Cargo. */
+export function previewRustDependencyUpdate(sessionId: string, module: string, crates: string[]): CancellablePromise<RustUpdatePreview> {
+  return GoIDEBindings.PreviewRustDependencyUpdate(sessionId, module, crates)
+}
+
+/** Updates Cargo.lock: only after a confirmation. */
+export async function updateRustDependencies(sessionId: string, module: string, crates: string[], confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.UpdateRustDependencies(sessionId, module, crates, confirmed)
+}
+
+/** Exact `cargo doc` command for the crate in `module`. */
+export async function previewRustDoc(sessionId: string, module: string, withDependencies: boolean): Promise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewRustDoc(sessionId, module, withDependencies)
+}
+
+/** Builds the documentation, which runs code of the project: only after a confirmation. */
+export async function runRustDoc(sessionId: string, module: string, withDependencies: boolean, confirmed: boolean): Promise<Execution> {
+  return GoIDEBindings.RunRustDoc(sessionId, module, withDependencies, confirmed)
+}
+
+/** Local web address of the last documentation built for the crate in `module`. */
+export async function getRustDocPage(sessionId: string, module: string): Promise<string> {
+  return GoIDEBindings.RustDocPage(sessionId, module)
 }
 
 /** Ambiente Rust del progetto: variabili, `.cargo/config.toml`, cache di rust-analyzer, Low resources (RS-2). */
@@ -1063,6 +1120,32 @@ export function listBloodLibraries(sessionId: string): CancellablePromise<Langua
 /** The source of a Blood package, read-only. */
 export function resolveBloodLibrarySource(sessionId: string, name: string, module: string): CancellablePromise<GoIDEDependencySource> {
   return GoIDEBindings.BloodLibrarySource(sessionId, name, module)
+}
+
+export type { BloodToolchainReport }
+
+/** The Blood versions of this machine and the one each Blood project chooses. Runs `blood toolchain list`. */
+export function getBloodToolchains(sessionId: string): CancellablePromise<BloodToolchainReport> {
+  return GoIDEBindings.BloodToolchains(sessionId)
+}
+
+/** The exact command that installs a Blood version ('' is the latest, on a machine without Blood). */
+export function previewBloodToolchainInstall(sessionId: string, version: string): CancellablePromise<ServerInstallPreview> {
+  return GoIDEBindings.PreviewBloodToolchainInstall(sessionId, version)
+}
+
+export function installBloodToolchain(sessionId: string, version: string, confirmed: boolean): CancellablePromise<GoIDEExecution> {
+  return GoIDEBindings.InstallBloodToolchain(sessionId, version, confirmed)
+}
+
+/** What choosing a Blood version would run, and the manifest it would edit. */
+export function previewBloodToolchainUse(sessionId: string, module: string, version: string): CancellablePromise<BloodToolchainUse> {
+  return GoIDEBindings.PreviewBloodToolchainUse(sessionId, module, version)
+}
+
+/** Writes the Blood version in `confirmedManifest`; refused when the command would now edit another file. */
+export function pinBloodToolchain(sessionId: string, module: string, version: string, confirmedManifest: string): CancellablePromise<GoIDEExecution> {
+  return GoIDEBindings.UseBloodToolchain(sessionId, module, version, confirmedManifest)
 }
 
 /** Bundle OSGi/PDE del progetto e come si risolvono sulla target platform attiva (legge solo i manifest). */

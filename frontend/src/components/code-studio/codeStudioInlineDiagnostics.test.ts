@@ -15,6 +15,7 @@ describe('inline diagnostics', () => {
     const result = inlineDiagnosticDecorations(model, [marker(4, 'Warning'), marker(8, 'Broken\ncode')], [8, 4, 2])
     expect(result).toHaveLength(1)
     expect(result[0].range.startColumn).toBe(12)
+    expect(result[0].options.showIfCollapsed).toBe(true)
     expect(result[0].options.after?.content).toBe('  Broken code (+1)')
     expect(result[0].options.className).toBe('code-studio-diagnostic-line-error')
     expect(result[0].options.hoverMessage).toHaveLength(2)

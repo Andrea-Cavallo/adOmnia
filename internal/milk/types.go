@@ -28,6 +28,8 @@ type Capabilities struct {
 	CloseSession    bool `json:"closeSession"`
 	PromptImages    bool `json:"promptImages"`
 	ReadTextFile    bool `json:"readTextFile"`
+	// Steering: a message can join the turn that is running.
+	Steering bool `json:"steering"`
 }
 
 type Status struct {
@@ -142,6 +144,14 @@ type RouteInfo struct {
 	Agent  string `json:"agent"`
 	Target string `json:"target"`
 	Reason string `json:"reason"`
+}
+
+// NotificationToast è un toast ADR-0048 (_milk/notification) dell'agente:
+// un avviso non legato a un turno, con un eventuale suggerimento di comando.
+type NotificationToast struct {
+	Severity    string `json:"severity,omitempty"`
+	CommandHint string `json:"commandHint,omitempty"`
+	Body        string `json:"body"`
 }
 
 // ChatEvent è un delta streaming già normalizzato per il renderer.

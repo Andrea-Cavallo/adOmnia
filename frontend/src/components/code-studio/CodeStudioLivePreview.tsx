@@ -14,6 +14,7 @@ import { CodeStudioPreviewFrame, type PreviewFrameHandle } from './CodeStudioPre
 import { CodeStudioPreviewSetup } from './CodeStudioPreviewSetup'
 import { CodeStudioPreviewDrawer } from './CodeStudioPreviewDrawer'
 import { DESIGN_CONTAINER_ID, DesignCanvas, DesignPanel, useDesignMode } from '@/features/visual-editor/useDesignMode'
+import { useErrorToast } from './codeStudioErrorToast'
 
 interface LivePreviewProps {
   session: GoIDESession
@@ -81,6 +82,7 @@ export function CodeStudioLivePreview({ session, embedded = false }: LivePreview
 
   // Design Mode (visual editing of React sources): needs the bridge and a dev server with hot reload.
   const design = useDesignMode(sessionId, relativeDirectory(session.project.realPath, preview?.root))
+  useErrorToast(design.error ? `Design Mode could not start: ${design.error}` : null, design.clearError)
   const designUnavailable = !live ? 'Start the preview first' : !preview?.bridged ? 'The preview bridge is off for this page' : !hmr ? 'Design Mode edits React sources: start the dev server instead of the static preview' : ''
   const designOn = !!design.session && !designUnavailable
   const stopDesign = design.stop
@@ -196,7 +198,6 @@ export function CodeStudioLivePreview({ session, embedded = false }: LivePreview
           {!preview.bridged && (
             <p role="status" className="shrink-0 border-b border-warning/30 bg-warning/10 px-3 py-1 text-[11px] text-text-2">The preview bridge could not start, so back/forward, console and error reporting are off. The page itself works normally.</p>
           )}
-          {design.error && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger/10 px-3 py-1 text-[11px] text-text-2">Design Mode could not start: {design.error}</p>}
           <div className="flex min-h-0 min-w-0 flex-1">
             <CodeStudioPreviewFrame
               ref={frame} src={src} title={`Live preview of ${preview.label ?? 'the project'}`} bridged={preview.bridged} autoReload={view.autoReload} width={viewport.width} height={viewport.height} onMessage={onMessage}

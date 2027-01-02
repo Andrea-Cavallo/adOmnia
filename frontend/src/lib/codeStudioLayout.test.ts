@@ -5,6 +5,7 @@ import {
   MIN_EDITOR_WIDTH,
   MIN_PANE_HEIGHT,
   MIN_PANE_WIDTH,
+  bottomHeightFor,
   clampPaneSize,
 } from './codeStudioLayout'
 
@@ -15,6 +16,12 @@ describe('Code Studio pane sizes', () => {
     expect(clampPaneSize('projectWidth', 0, bounds)).toBe(MIN_PANE_WIDTH)
     expect(clampPaneSize('structureWidth', 40, bounds)).toBe(MIN_PANE_WIDTH)
     expect(clampPaneSize('bottomHeight', 0, bounds)).toBe(MIN_PANE_HEIGHT)
+  })
+
+  it('gives Fake Run more room, but never changes a height the user chose', () => {
+    expect(bottomHeightFor('fakerun', DEFAULT_PANE_SIZES.bottomHeight)).toBeGreaterThan(260)
+    expect(bottomHeightFor('run', DEFAULT_PANE_SIZES.bottomHeight)).toBe(DEFAULT_PANE_SIZES.bottomHeight)
+    for (const chosen of [112, 180, 191, 400]) expect(bottomHeightFor('fakerun', chosen)).toBe(chosen)
   })
 
   it('never lets a pane swallow the editor area', () => {

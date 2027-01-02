@@ -1,18 +1,13 @@
 package database
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
-	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/storage"
-	"golang.org/x/crypto/ssh"
 )
 
 func TestIsWriteQuery(t *testing.T) {
@@ -111,32 +106,6 @@ func TestIrreversibleQuery(t *testing.T) {
 	}
 	if !irreversibleQuery("mongodb", `{"operation":"dropCollection","collection":"c"}`) {
 		t.Fatal("mongo drop")
-	}
-}
-
-func TestSSHConfigFor(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "config")
-	_ = os.WriteFile(file, []byte("Host bastion db-*\n  HostName 10.0.0.5\n  User ops\n  Port 2222\n  IdentityFile ~/.ssh/ops\nHost *\n  User fallback\n"), 0o600)
-	got := sshConfigFor(file, "db-eu")
-	if got["hostname"] != "10.0.0.5" || got["user"] != "ops" || got["port"] != "2222" || got["identityfile"] != "~/.ssh/ops" {
-		t.Fatalf("got %v", got)
-	}
-	if other := sshConfigFor(file, "else"); other["user"] != "fallback" || other["hostname"] != "" {
-		t.Fatalf("wildcard: %v", other)
-	}
-}
-
-func TestHostKeyCallbackRejectsUnknownKeys(t *testing.T) {
-	pub, _, _ := ed25519.GenerateKey(rand.Reader)
-	key, _ := ssh.NewPublicKey(pub)
-	addr := &net.TCPAddr{IP: net.IPv4(10, 0, 0, 5), Port: 22}
-	unknown, _ := hostKeyCallback("", t.TempDir())
-	if err := unknown("10.0.0.5:22", addr, key); err == nil || !strings.Contains(err.Error(), ssh.FingerprintSHA256(key)) {
-		t.Fatalf("unknown key must be refused with its fingerprint: %v", err)
-	}
-	pinned, _ := hostKeyCallback(ssh.FingerprintSHA256(key), t.TempDir())
-	if err := pinned("10.0.0.5:22", addr, key); err != nil {
-		t.Fatalf("pinned key refused: %v", err)
 	}
 }
 

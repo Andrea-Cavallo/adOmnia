@@ -44,6 +44,8 @@
     --color-error: oklch(0.70 0.18 25);
     --color-danger: var(--color-error);
     --color-info: oklch(0.65 0.12 250);
+    /* Fake Run: the line of the current step, apart from the debugger line */
+    --color-fake-run-step: oklch(0.71 0.16 293);
 
     /* HTTP Methods */
     --color-method-get: var(--color-accent);
@@ -130,6 +132,8 @@
     --color-error: oklch(0.50 0.18 25);
     --color-danger: var(--color-error);
     --color-info: oklch(0.48 0.12 250);
+    /* Fake Run: the line of the current step, apart from the debugger line */
+    --color-fake-run-step: oklch(0.52 0.20 288);
 
     --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.07);

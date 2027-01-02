@@ -30,20 +30,20 @@ vi.mock('@/stores/codeStudioWindows', async () => {
 })
 vi.mock('@/stores/milk', async () => {
   const { create } = await import('zustand')
-  return { useMilkStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], sendChat: transport.sendChat })) }
+  return { useMilkStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], questions: [], sendChat: transport.sendChat })) }
 })
 vi.mock('@/stores/piAgent', async () => {
   const { create } = await import('zustand')
-  return { usePiAgentStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], sendChat: transport.sendChat })) }
+  return { usePiAgentStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], questions: [], sendChat: transport.sendChat })) }
 })
 vi.mock('@/stores/acpAgents', async () => {
   const { create } = await import('zustand')
-  const store = () => create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], sendChat: transport.sendChat }))
+  const store = () => create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], questions: [], sendChat: transport.sendChat }))
   return { ACP_AGENT_STORES: { opencode: store(), vibe: store(), gemini: store(), qwen: store(), goose: store(), kimi: store(), codex: store(), hermes: store() } }
 })
 vi.mock('@/stores/claudeCode', async () => {
   const { create } = await import('zustand')
-  return { useClaudeCodeStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [] })) }
+  return { useClaudeCodeStore: create(() => ({ status: null, settings: null, chatThreads: {}, permissions: [], questions: [] })) }
 })
 vi.mock('@/stores/copilot', async () => {
   const { create } = await import('zustand')
@@ -85,7 +85,7 @@ describe('tool owner routing', () => {
   })
   it.each(['milk', 'pi'])('acknowledges %s chat submission while streaming continues in the owner', async tool => {
     transport.handlers.get('studio-tool:request')?.({ data: { session: 'session-1', tool, id: 'chat', action: 'sendChat', args: ['/ignored-client-root', 'hello'] } })
-    await vi.waitFor(() => expect(transport.emit).toHaveBeenCalledWith('studio-tool:response', expect.objectContaining({ id: 'chat', result: null })))
+    await vi.waitFor(() => expect(transport.emit).toHaveBeenCalledWith('studio-tool:response', expect.objectContaining({ id: 'chat', result: true })))
     expect(transport.sendChat).toHaveBeenCalledWith('/project', 'hello', undefined)
   })
   it('sends active document updates to the detached milk window', async () => {

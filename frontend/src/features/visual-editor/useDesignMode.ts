@@ -20,6 +20,8 @@ export interface DesignMode {
   session: DesignSession | null
   starting: boolean
   error: string | null
+  /** Chiude l'errore mostrato (il toast della Live Preview lo chiama quando l'utente preme la X). */
+  clearError: () => void
   start: () => void
   stop: () => void
   /** Connects the editor to the page the preview iframe just loaded. */
@@ -62,5 +64,7 @@ export function useDesignMode(sessionId: string, root: string): DesignMode {
     session?.attach(iframe, origin, reload)
   }, [session])
 
-  return { session, starting, error, start, stop, attach }
+  const clearError = useCallback(() => setError(null), [])
+
+  return { session, starting, error, clearError, start, stop, attach }
 }

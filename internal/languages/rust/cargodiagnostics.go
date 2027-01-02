@@ -2,6 +2,7 @@ package rust
 
 import (
 	"encoding/json/v2"
+	"path/filepath"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
 )
@@ -10,8 +11,10 @@ import (
 // il campo `rendered` conserva il testo colorato per la console, i campi strutturati alimentano il
 // diagnostico. Le altre ragioni (compiler-artifact, build-finished) non sono diagnostici.
 type cargoDiagnostic struct {
-	Reason  string `json:"reason"`
-	Message struct {
+	Reason    string      `json:"reason"`
+	PackageID string      `json:"package_id"`
+	Target    cargoTarget `json:"target"`
+	Message   struct {
 		Code *struct {
 			Code string `json:"code"`
 		} `json:"code"`
@@ -21,18 +24,55 @@ type cargoDiagnostic struct {
 		Children []cargoChild `json:"children"`
 		Rendered string       `json:"rendered"`
 	} `json:"message"`
+	// Filenames e Profile descrivono un compiler-artifact, Success la fine della build.
+	Filenames []string `json:"filenames"`
+	Profile   struct {
+		Test bool `json:"test"`
+	} `json:"profile"`
+	Success bool `json:"success"`
+}
+
+// cargoTarget è un target di un package: la libreria, un binario, un test.
+type cargoTarget struct {
+	Kind []string `json:"kind"`
+	Name string   `json:"name"`
 }
 
 type cargoSpan struct {
 	FileName    string `json:"file_name"`
 	LineStart   int    `json:"line_start"`
 	ColumnStart int    `json:"column_start"`
+	LineEnd     int    `json:"line_end"`
+	ColumnEnd   int    `json:"column_end"`
 	IsPrimary   bool   `json:"is_primary"`
+	// Applicability dice se la sostituzione suggerita si può applicare da sola (MachineApplicable).
+	Applicability string `json:"suggestion_applicability"`
+	// Replacement è il testo suggerito, nil se lo span indica solo un punto del codice.
+	Replacement *string `json:"suggested_replacement"`
+	// ByteStart e ByteEnd contano i byte del file su disco, anche con CRLF o BOM.
+	ByteStart int `json:"byte_start"`
+	ByteEnd   int `json:"byte_end"`
+	// Expansion non è nil quando il codice viene da una macro.
+	Expansion *struct{} `json:"expansion"`
+	// Text sono le righe del file lette dal compilatore.
+	Text []struct {
+		Text string `json:"text"`
+	} `json:"text"`
+}
+
+// path è il percorso assoluto del file: il compilatore parte dalla radice del workspace.
+func (s cargoSpan) path(workspace string) string {
+	path := filepath.FromSlash(s.FileName)
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(workspace, path)
 }
 
 type cargoChild struct {
-	Level   string `json:"level"`
-	Message string `json:"message"`
+	Level   string      `json:"level"`
+	Message string      `json:"message"`
+	Spans   []cargoSpan `json:"spans"`
 }
 
 // cargoDiagnosticFromLine interpreta una riga dell'output JSON di cargo e restituisce il
@@ -40,24 +80,23 @@ type cargoChild struct {
 // ignorate, mai parsate dal colore.
 func cargoDiagnosticFromLine(line string) (run.Diagnostic, bool) {
 	var message cargoDiagnostic
-	if err := json.Unmarshal([]byte(line), &message); err != nil || message.Reason != "compiler-message" {
+	if err := json.Unmarshal([]byte(line), &message); err != nil {
 		return run.Diagnostic{}, false
 	}
+	return message.diagnostic()
+}
+
+func (message cargoDiagnostic) diagnostic() (run.Diagnostic, bool) {
 	severity := map[string]int{"error": 1, "warning": 2, "note": 3, "help": 4}[message.Message.Level]
-	if severity == 0 {
+	if message.Reason != "compiler-message" || severity == 0 {
 		return run.Diagnostic{}, false
 	}
 	diagnostic := run.Diagnostic{Severity: severity, Message: message.Message.Message, Source: "cargo"}
 	if message.Message.Code != nil {
 		diagnostic.Code = message.Message.Code.Code
 	}
-	for _, span := range message.Message.Spans {
-		if span.IsPrimary {
-			diagnostic.File = span.FileName
-			diagnostic.Line = span.LineStart
-			diagnostic.Column = span.ColumnStart
-			break
-		}
+	if span, located := message.primarySpan(); located {
+		diagnostic.File, diagnostic.Line, diagnostic.Column = span.FileName, span.LineStart, span.ColumnStart
 	}
 	for _, child := range message.Message.Children {
 		if child.Level == "help" && diagnostic.Help == "" {
@@ -65,6 +104,15 @@ func cargoDiagnosticFromLine(line string) (run.Diagnostic, bool) {
 		}
 	}
 	return diagnostic, true
+}
+
+func (message cargoDiagnostic) primarySpan() (cargoSpan, bool) {
+	for _, span := range message.Message.Spans {
+		if span.IsPrimary {
+			return span, true
+		}
+	}
+	return cargoSpan{}, false
 }
 
 // cargoConsoleLine riscrive per la console i messaggi JSON di cargo: i diagnostici diventano il

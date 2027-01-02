@@ -53,9 +53,17 @@ type process struct {
 	stderr     []string
 }
 
+// permissionChoice è la risposta dell'utente a una richiesta di autorizzazione:
+// l'opzione scelta (allow_once, allow_always, reject_once, reject_always).
+type permissionChoice struct {
+	optionID string
+	allow    bool
+}
+
 // permission è una richiesta di autorizzazione in attesa di risposta.
 type permission struct {
-	ch chan bool
+	ch      chan permissionChoice
+	options []PermissionOption
 }
 
 // Manager possiede il processo di un agente ACP (milk, Claude Code): avvio, handshake,
@@ -81,8 +89,11 @@ type Manager struct {
 	turns          map[string]string // sessionId -> token
 	ambient        map[string]string // sessionId -> token dei turni avviati da milk (background follow-up)
 	ambientSeq     int
-	launchKey      string // Launch.Key del processo in esecuzione
+	freshNext      map[string]bool  // chat a cui l'utente ha chiesto esplicitamente una conversazione nuova
+	replay         *replayCollector // raccolta dello storico durante session/new o session/resume
+	launchKey      string           // Launch.Key del processo in esecuzione
 	pending        map[string]*permission
+	questions      map[string]*elicitation // moduli dell'agente in attesa di risposta
 	log            []string
 	emit           Emitter
 	listeners      map[int]Emitter
@@ -120,7 +131,9 @@ func NewAgentManager(store *SettingsStore, agent Agent) *Manager {
 		scopeBySession: map[string]string{},
 		turns:          map[string]string{},
 		ambient:        map[string]string{},
+		freshNext:      map[string]bool{},
 		pending:        map[string]*permission{},
+		questions:      map[string]*elicitation{},
 		listeners:      map[int]Emitter{},
 	}
 }
@@ -457,6 +470,11 @@ func (m *Manager) launch(command Launch, root string) error {
 		AgentInfo struct {
 			Version string `json:"version"`
 		} `json:"agentInfo"`
+		Meta struct {
+			Steering struct {
+				Supported bool `json:"supported"`
+			} `json:"steering"`
+		} `json:"_meta"`
 	}
 	if err := running.conn.Call(ctx, "initialize", m.initializeParams(), &result); err != nil {
 		m.abandon(running)
@@ -485,6 +503,7 @@ func (m *Manager) launch(command Launch, root string) error {
 			CloseSession:    bool(result.AgentCapabilities.SessionCapabilities.Close),
 			PromptImages:    result.AgentCapabilities.PromptCapabilities.Image,
 			ReadTextFile:    true,
+			Steering:        result.Meta.Steering.Supported,
 		}
 		if result.Info.Version != "" {
 			status.Version = result.Info.Version
@@ -718,30 +737,41 @@ func (m *Manager) forgetSessionsLocked() {
 	m.ambient = map[string]string{}
 }
 
-// ResetSession dimentica solo la chat di una cartella; le sessioni dei task hanno una chiave separata.
+// ResetSession dimentica solo la chat di una cartella; le sessioni dei task
+// hanno una chiave separata. Segna la prossima chat come nuova: "New chat" è
+// l'azione esplicita che non deve riprendere la conversazione precedente.
 func (m *Manager) ResetSession(root string) {
 	m.sessionMu.Lock()
 	defer m.sessionMu.Unlock()
+	conn, sessionID := m.forgetChatSession(root)
 	m.mu.Lock()
-	var conn *Conn
-	var sessionID string
-	if id, ok := m.sessions[root]; ok {
-		sessionID = id
-		delete(m.sessions, root)
-		delete(m.rootBySession, id)
-		delete(m.scopeBySession, id)
-		delete(m.controls, root)
-		delete(m.commands, root)
-		if m.status.Capabilities.CloseSession && m.current != nil {
-			conn = m.current.conn
-		}
-	}
+	m.freshNext[sessionMapKey(root, "")] = true
 	m.mu.Unlock()
 	if conn != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = conn.Call(ctx, "session/close", map[string]any{"sessionId": sessionID}, nil)
 	}
+}
+
+// forgetChatSession scollega la chat corrente di una cartella e restituisce
+// connessione e id della sessione da chiudere (vuoti se non c'era).
+func (m *Manager) forgetChatSession(root string) (*Conn, string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, ok := m.sessions[root]
+	if !ok {
+		return nil, ""
+	}
+	delete(m.sessions, root)
+	delete(m.rootBySession, id)
+	delete(m.scopeBySession, id)
+	delete(m.controls, root)
+	delete(m.commands, root)
+	if m.status.Capabilities.CloseSession && m.current != nil {
+		return m.current.conn, id
+	}
+	return nil, id
 }
 
 // ForgetScopedSession dimentica la sessione di un tentativo di task e, se
@@ -803,6 +833,10 @@ func (m *Manager) connection() (*Conn, error) {
 
 // sessionFor restituisce (creandola al primo uso) la sessione per root e scope.
 // Lo scope vuoto è la chat; ogni tentativo di task usa una chiave distinta.
+// La chat riprende per default la conversazione precedente: milk adotta
+// l'ultima sessione della cartella (senza il flag fresh) e ne fa il replay, che
+// qui diventa lo storico del thread. Una sessione nuova parte solo su "New
+// chat" esplicito (freshNext) o per i tentativi di task, che sono run puliti.
 func (m *Manager) sessionFor(root, scope string) (string, error) {
 	m.sessionMu.Lock()
 	defer m.sessionMu.Unlock()
@@ -817,6 +851,7 @@ func (m *Manager) sessionFor(root, scope string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	fresh := scope != "" || m.takeFreshNext(key)
 	ctx, cancel := context.WithTimeout(context.Background(), sessionTimeout)
 	defer cancel()
 	var result struct {
@@ -830,12 +865,27 @@ func (m *Manager) sessionFor(root, scope string) (string, error) {
 			} `json:"availableModels"`
 		} `json:"models"`
 	}
-	params := m.sessionParams(root)
-	if err := conn.Call(ctx, "session/new", params, &result); err != nil {
+	params := m.sessionParams(root, fresh)
+	collector := m.armReplay()
+	err = conn.Call(ctx, "session/new", params, &result)
+	history := collector.drain(result.SessionID)
+	m.disarmReplay()
+	if err != nil {
+		if fresh && scope == "" {
+			// "New chat" resta valido per il prossimo tentativo: senza, riprenderebbe la conversazione vecchia.
+			m.mu.Lock()
+			m.freshNext[key] = true
+			m.mu.Unlock()
+		}
 		return "", fmt.Errorf("cannot open %s session for %s: %w", m.agent.Name, root, err)
 	}
 	if result.SessionID == "" {
 		return "", errors.New("agent returned no session ID")
+	}
+	if len(history) > 0 {
+		// L'adozione riprende la conversazione precedente e ne fa il replay
+		// prima della risposta: lo storico va mostrato nel thread.
+		m.publish("history", HistoryEvent{Root: root, SessionID: result.SessionID, Messages: history})
 	}
 	m.mu.Lock()
 	if m.current == nil || m.current.conn != conn {
@@ -883,10 +933,13 @@ func sessionMapKey(root, scope string) string {
 }
 
 // sessionParams è il payload di session/new. milk v0.7+ accepts mcpServers too
-// (probe 2026-10-21); the project AI policy still filters the list.
-func (m *Manager) sessionParams(root string) map[string]any {
+// (probe 2026-10-21); the project AI policy still filters the list. Il flag
+// fresh chiede una conversazione nuova: senza di esso milk adotta (e fa il
+// replay di) la conversazione precedente della cartella — è il default della
+// chat, la continuità fra un giorno e l'altro.
+func (m *Manager) sessionParams(root string, fresh bool) map[string]any {
 	params := map[string]any{"cwd": root}
-	if m.agent.Event == "milk" {
+	if m.agent.Event == "milk" && fresh {
 		params["_meta"] = map[string]any{"milk": map[string]bool{"fresh": true}}
 	}
 	params["mcpServers"] = m.sessionMCPServers(root)
@@ -989,6 +1042,7 @@ func (m *Manager) Prompt(parent context.Context, request PromptRequest) (PromptR
 		if ctx.Err() != nil {
 			// Il turno continuerebbe in milk anche se nessuno aspetta più la risposta.
 			_ = conn.Notify("session/cancel", map[string]any{"sessionId": sessionID})
+			m.cancelQuestions(sessionID)
 			if parent.Err() == nil {
 				return PromptResponse{}, fmt.Errorf("the turn was stopped after %s: %s did not finish in time", timeout, m.agent.Name)
 			}
@@ -1009,36 +1063,60 @@ func (m *Manager) CancelSession(sessionID string) {
 		return
 	}
 	_ = conn.Notify("session/cancel", map[string]any{"sessionId": sessionID})
+	m.cancelQuestions(sessionID)
 }
 
 // CancelPrompt interrompe il turno individuando la sessione dal token.
 func (m *Manager) CancelPrompt(token string) {
-	m.mu.Lock()
-	sessionID := ""
-	for sid, tok := range m.turns {
-		if tok == token {
-			sessionID = sid
-			break
-		}
-	}
-	m.mu.Unlock()
+	sessionID, _ := m.sessionForToken(token)
 	if sessionID == "" {
 		return
 	}
 	m.CancelSession(sessionID)
 }
 
-// RespondPermission risponde a una richiesta di autorizzazione in attesa.
+// RespondPermission risponde a una richiesta di autorizzazione con la scelta
+// binaria: la prima opzione allow/reject (variante *_once quando c'è).
+// Le opzioni "always" richiedono RespondPermissionChoice.
 func (m *Manager) RespondPermission(requestID string, allow bool) {
+	perm := m.takePermission(requestID)
+	if perm == nil {
+		return
+	}
+	sendPermissionChoice(perm, permissionChoice{optionID: binaryOptionID(perm.options, allow), allow: allow})
+}
+
+// RespondPermissionChoice risponde a una richiesta di autorizzazione con
+// l'opzione esatta scelta dall'utente (anche allow_always/reject_always).
+// Un optionId sconosciuto viene trattato come "cancelled": un id inventato
+// non sarebbe riconosciuto dall'agente.
+func (m *Manager) RespondPermissionChoice(requestID, optionID string) {
+	perm := m.takePermission(requestID)
+	if perm == nil {
+		return
+	}
+	choice := permissionChoice{}
+	for _, option := range perm.options {
+		if option.OptionID == optionID {
+			choice = permissionChoice{optionID: optionID, allow: strings.HasPrefix(option.Kind, "allow")}
+			break
+		}
+	}
+	sendPermissionChoice(perm, choice)
+}
+
+func (m *Manager) takePermission(requestID string) *permission {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	perm := m.pending[requestID]
 	delete(m.pending, requestID)
-	m.mu.Unlock()
-	if perm != nil {
-		select {
-		case perm.ch <- allow:
-		default:
-		}
+	return perm
+}
+
+func sendPermissionChoice(perm *permission, choice permissionChoice) {
+	select {
+	case perm.ch <- choice:
+	default:
 	}
 }
 
@@ -1141,13 +1219,13 @@ func (m *Manager) initializeParams() map[string]any {
 		return map[string]any{
 			"protocolVersion":    1,
 			"clientInfo":         map[string]string{"name": editorName},
-			"clientCapabilities": map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false},
+			"clientCapabilities": map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false, "elicitation": map[string]any{"form": map[string]any{}}},
 		}
 	}
 	return map[string]any{
 		"protocolVersion": 2,
 		"info":            map[string]string{"name": editorName},
-		"capabilities":    map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false},
+		"capabilities":    map[string]any{"fs": map[string]bool{"readTextFile": true, "writeTextFile": false}, "terminal": false, "elicitation": map[string]any{"form": map[string]any{}}},
 	}
 }
 

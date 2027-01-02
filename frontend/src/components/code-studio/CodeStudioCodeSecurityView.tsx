@@ -8,6 +8,7 @@ import { confirm } from '@/lib/confirmDialog'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { CodeStudioPerfExport } from './CodeStudioPerfExport'
 import { VizSegmented } from './CodeStudioVizKit'
+import { useErrorToast } from './codeStudioErrorToast'
 import {
   DEFAULT_SECURITY_FILTER, SECURITY_SEVERITIES, filterFindings, groupByCategory, inlineSuppressionComment, ruleOf, securityReportToMarkdown, summarize,
   type SecurityFilter, type SecuritySeverity,
@@ -32,12 +33,13 @@ function openFinding(finding: GoIDESecurityFinding): void {
 }
 
 /** Analisi statica offline del codice: segreti, TLS, crypto, injection, permessi; soppressioni motivate e baseline. */
-export function CodeStudioCodeSecurityView({ session, lead }: { session: GoIDESession; lead?: ReactNode }) {
+export function CodeStudioCodeSecurityView({ session, lead, active = true }: { session: GoIDESession; lead?: ReactNode; active?: boolean }) {
   const [report, setReport] = useState<GoIDESecurityReport | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<SecurityFilter>(DEFAULT_SECURITY_FILTER)
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(active ? error : null, () => setError(null))
   const [notice, setNotice] = useState<string | null>(null)
   const [exposure, setExposure] = useState<Record<string, GoIDESecurityExposure>>({})
   // Security path analysis: findings reachable from a route, an RPC or a consumed topic come first.
@@ -101,7 +103,6 @@ export function CodeStudioCodeSecurityView({ session, lead }: { session: GoIDESe
         )}
       </div>
 
-      {error && <p className="border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-[11.5px] text-danger">{error}</p>}
       {notice && <p className="border-b border-accent/25 bg-accent/10 px-3 py-1.5 text-[11.5px] text-text-2">{notice}</p>}
 
       {!report && !scanning && (

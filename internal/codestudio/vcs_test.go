@@ -187,3 +187,46 @@ func TestGitHubAuthor(t *testing.T) {
 		}
 	}
 }
+
+func TestVCSFileAtRevisionTellsAnAbsentFileFromAFailure(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	repo := t.TempDir()
+	gitCommand(t, repo, "init", "-q", "-b", "main")
+	writeFixtureFile(t, repo, "main.go", "package main\n")
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	session, err := service.OpenProject(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(path, revision string) (string, error) {
+		return service.VCSFileAtRevision(string(session.ID), path, revision)
+	}
+	absent := func(path string) {
+		t.Helper()
+		if text, err := read(path, "HEAD"); err != nil || text != "" {
+			t.Fatalf("%s = %q, %v; want empty without an error", path, text, err)
+		}
+	}
+	absent("main.go") // No commits yet.
+
+	writeFixtureFile(t, repo, "empty.go", "")
+	gitCommand(t, repo, "add", ".")
+	gitCommand(t, repo, "commit", "-q", "-m", "initial")
+	writeFixtureFile(t, repo, "new.go", "package main\n")
+	absent("new.go")
+	absent("empty.go")
+	if _, err := read("main.go", "0123456789012345678901234567890123456789"); err == nil {
+		t.Fatal("an unknown commit must be an error")
+	}
+
+	blob := strings.TrimSpace(gitCommand(t, repo, "rev-parse", "HEAD:main.go"))
+	if err := os.Remove(filepath.Join(repo, ".git", "objects", blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := read("main.go", "HEAD"); err == nil {
+		t.Fatalf("an unreadable file must be an error, got %q", text)
+	}
+}

@@ -27,6 +27,26 @@ describe('createAIRedactor', () => {
     expect(redactor.restore('x := ADOMNIA_REDACTED_99')).toBe('x := ADOMNIA_REDACTED_99')
   })
 
+  it('restores a secret that contains another one', () => {
+    const redactor = createAIRedactor()
+    const source = 'token := login(password: "hunter22")'
+    const sent = redactor.redact(source)
+    expect(sent).not.toContain('hunter22')
+    expect(redactor.restore(sent)).toBe(source)
+  })
+
+  it('does not blow up on placeholders written in the source', () => {
+    const redactor = createAIRedactor()
+    const source = ['token = first', ...Array.from({ length: 40 }, (_, index) => `token = ADOMNIA_REDACTED_${index + 1} ADOMNIA_REDACTED_${index + 1}`)].join('\n')
+    const restored = redactor.restore(redactor.redact(source))
+    expect(restored.length).toBeLessThan(200_000)
+  }, 2000)
+
+  it('ends quickly on a long run of key words', () => {
+    const text = 'token'.repeat(2000)
+    expect(createAIRedactor().redact(text)).toBe(text)
+  }, 2000)
+
   it('redacts a whole PEM private key block', () => {
     const redactor = createAIRedactor()
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIabc\n-----END RSA PRIVATE KEY-----'
@@ -47,5 +67,39 @@ describe('createAIRedactor', () => {
     expect(sent).toContain('"host": "localhost"')
     expect(sent).toContain('{"name": "keep-me"}')
     expect(redactor.restore(sent)).toBe(source)
+  })
+
+  it.each([
+    '// - PASSWORD=value-1', '// password: value-1', '# API_KEY=value-1', '#API_KEY=value-1', ' * token: value-1', '/** token: value-1',
+    '- password: value-1', '* client_secret = value-1', '-- PASSWORD=value-1', '; password=value-1', '//! secret: value-1', '    # - authorization: value-1',
+  ])('redacts a secret in a comment or a list: %s', (line) => {
+    const redactor = createAIRedactor()
+    const source = `before\n${line}\nafter`
+    const sent = redactor.redact(source)
+    expect(sent).toBe(source.replace('value-1', 'ADOMNIA_REDACTED_1'))
+    expect(redactor.restore(sent)).toBe(source)
+  })
+
+  it.each([
+    '// The token is checked before the order is saved.', '// see newToken(ctx) for the format', ' * @param token the session token', '# Password rules', '- tokenize the input',
+    'if token == expected {', '// if token == expected, go on', '*token++', 'x := a - tokenCount', 'return token', 'a = b // token', '--tokens', 'func (t *token) String() string {',
+  ])('leaves ordinary code and comments alone: %s', (line) => {
+    const redactor = createAIRedactor()
+    expect(redactor.redact(`before\n${line}\nafter`)).toBe(`before\n${line}\nafter`)
+    expect(redactor.count()).toBe(0)
+  })
+
+  it.each(['#', '/', ';', '-', '*', '# ', '- ', '/*'])('stays fast on a long separator line made of %j', (mark) => {
+    const line = mark.repeat(2000)
+    const start = performance.now()
+    expect(createAIRedactor().redact(`before\n${line}\nafter`)).toBe(`before\n${line}\nafter`)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
+  it('keeps its placeholders when a text passes twice', () => {
+    const redactor = createAIRedactor()
+    const once = redactor.redact('PASSWORD=value-1')
+    expect(redactor.redact(`- ${once}`)).toBe(`- ${once}`)
+    expect(redactor.restore(once)).toBe('PASSWORD=value-1')
   })
 })

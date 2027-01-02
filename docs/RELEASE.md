@@ -6,6 +6,10 @@ See [v1.0.0 release notes](releases/v1.0.0.md). Published at the user’s explic
 
 The v1 frontend scope and reactivation gates are tracked in `mds/V1-RELEASE-SCOPE-TODO.md` (local planning note; the published status is [ISSUES.md](ISSUES.md)). Preparing that scope does not publish v1.0.0 or close its native acceptance gates.
 
+## v1.0.45 — SSH Studio, routes to a breakpoint, Fake Run
+
+[Release notes](releases/v1.0.45.md). SSH Studio with terminals, files, tunnels, monitor and import on one shared connection; Routes tool window and guided first launch; explanation card, Fake Run and Verify for real; small debug card and readable variables; agent chats that resume, ask questions and take messages while they answer; Blood and Rust tools; dependency scan over MCP and a verification report for pull requests; persistent error notices. Covered by automated tests; macOS and Linux desktop acceptance remains manual.
+
 ## v1.0.44 — New Code Studio menu, plugins in Code Studio, WSL launcher
 
 [Release notes](releases/v1.0.44.md). One searchable Code Studio main menu with pinned and recent commands and language pages built from the open projects; plugin status items, skins and web views; `adomnia` in WSL returns the prompt at once; Open with adOmnia in File Explorer; `install.ps1` keeps the user `Path` expandable; vulnerable test and tooling dependencies updated. Covered by automated tests and Remote SSH fixtures; macOS and Linux desktop acceptance remains manual.

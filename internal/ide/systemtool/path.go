@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -52,6 +53,14 @@ func mergePath(current string, folders []string) string {
 		merged += folder
 	}
 	return merged
+}
+
+// existingFolders keeps the folders that are on this machine: PATH gets no entry for a tool never installed.
+func existingFolders(folders []string) []string {
+	return slices.DeleteFunc(folders, func(folder string) bool {
+		info, err := os.Stat(folder)
+		return err != nil || !info.IsDir()
+	})
 }
 
 func pathKey(folder string) string {

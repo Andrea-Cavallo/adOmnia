@@ -10,6 +10,7 @@ import {
   type GoIDESonarConfig, type GoIDESonarScannerInfo, type GoIDESonarScanResult,
 } from '@/lib/code-studio-api'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useErrorToast } from './codeStudioErrorToast'
 import { filterSonarIssues, formatSonarIssue, formatSonarIssues, isSecurityIssue, sonarIssuesToAIFixTargets, sonarSeverityTone, sortSonarIssues } from './codeStudioSonar'
 import { codeStudioAIFixAvailable, resolveAllCodeStudioProblemsWithAI } from './codeStudioAIFixRunner'
 
@@ -38,6 +39,7 @@ export function CodeStudioSonarPanel({ session }: CodeStudioSonarPanelProps) {
   const [startedAt, setStartedAt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [notice, setNotice] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [severity, setSeverity] = useState('')
@@ -211,7 +213,6 @@ export function CodeStudioSonarPanel({ session }: CodeStudioSonarPanelProps) {
       </div>
 
       {!authorized && <p className="border-b border-warning/30 bg-warning/10 px-3 py-1 text-[11.5px] text-warning">Trust the project tools to run SonarQube scans.</p>}
-      {error && <p className="border-b border-danger/30 bg-danger/10 px-3 py-1 text-[11.5px] text-danger">{error}</p>}
       {notice && <p className="border-b border-border-1 bg-surface-2/60 px-3 py-1 text-[11.5px] text-text-3">{notice}</p>}
       {!settings && scanBlockedReason && <div role="status" className="flex items-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1 text-[11.5px] text-warning"><span>{scanBlockedReason}</span><button type="button" onClick={() => setShowSettings(true)} className="ml-auto shrink-0 underline">Settings</button></div>}
 

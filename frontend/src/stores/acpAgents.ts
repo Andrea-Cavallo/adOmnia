@@ -10,6 +10,9 @@ function acpStore(id: AcpAgentId): AgentChatStore {
     setWorkspace: (root) => Acp.SetActiveWorkspace(id, root), prompt: (request) => Acp.Prompt(id, request),
     cancelPrompt: (token) => Acp.CancelPrompt(id, token), resetSession: (root) => Acp.ResetSession(id, root),
     respondPermission: (requestId, allow) => Acp.RespondPermission(id, requestId, allow),
+    respondPermissionChoice: (requestId, optionId) => Acp.RespondPermissionChoice(id, requestId, optionId),
+    respondElicitation: (requestId, action, content) => Acp.RespondElicitation(id, requestId, action, content),
+    steer: (token, message) => Acp.Steer(id, token, message),
     subscribe: (handlers) => subscribeAgentEvents(`acp-${id}`, handlers),
   })
 }

@@ -2,11 +2,12 @@ import { monaco, type Monaco } from '@/lib/monacoRef'
 import { DATABASE_PENDING_QUERY_KEY, handOff } from '@/lib/moduleHandoff'
 import { showModule } from '@/lib/moduleRouting'
 import { sqlStatementAt } from '@/lib/code-studio/sqlStatement'
-import { requestLocations, requestOrganizeImports, type GoIDELocationKind } from '@/lib/code-studio-lsp-api'
+import { requestOrganizeImports, type GoIDELocationKind } from '@/lib/code-studio-lsp-api'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { isRemoteSessionId } from '@/lib/code-studio/remoteSession'
 import { REMOTE_UNAVAILABLE } from './codeStudioCommands'
 import { documentForModel, navigateToLocation, prepareDocument } from './codeStudioLanguageFeatures'
+import { findLocations } from './codeStudioLocationSearch'
 import { applyCodeStudioWorkspaceChange } from './codeStudioWorkspaceEdits'
 import { caretAnchor, showHierarchy, showQuickDefinition, showTypeInfo, showUsagesPopup } from './codeStudioSemanticFeatures'
 import { goToTest } from './codeStudioCodeGen'
@@ -75,7 +76,8 @@ async function showLocations(editor: Monaco.editor.ICodeEditor, kind: GoIDELocat
   const prepared = await prepareDocument(model)
   if (!prepared) return report('The language server is not ready for this file yet.')
   try {
-    const locations = await requestLocations(prepared.sessionId, prepared.documentId, kind, position.lineNumber, position.column)
+    const locations = await findLocations({ sessionId: prepared.sessionId, documentId: prepared.documentId, kind, line: position.lineNumber, column: position.column })
+    if (!locations) return
     if (locations.length === 0) return report(`${title}: nothing found.`)
     if (kind === 'implementation' && locations.length === 1) return navigateToLocation(locations[0])
     useCodeStudioLspStore.getState().showReferences(prepared.sessionId, { title, locations })

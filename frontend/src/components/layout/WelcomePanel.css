@@ -108,6 +108,21 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) [data-hub-f
 .hub-start-actions button:is(:hover, :focus-visible) > svg { opacity: 1; }
 .hub-start-actions small { display: block; padding-right: 10px; margin-top: 4px; font-size: 11.5px; font-weight: 400; color: var(--hub-muted); }
 
+/* First run: one path, folder → routes → breakpoint; the demo is the fallback for people without code. */
+.hub-first-run { display: flex; align-items: stretch; gap: 14px; padding-block: 14px 6px; }
+.hub-first-run button { display: flex; align-items: center; gap: 14px; border-radius: 10px; transition: background-color 180ms ease, border-color 180ms ease, transform 180ms var(--hub-ease); }
+.hub-first-run button:hover { transform: translateY(-1px); }
+.hub-first-run button:active { transform: translateY(0); }
+.hub-first-run span { display: grid; gap: 4px; }
+.hub-first-run small { font-size: 11.5px; font-weight: 400; color: var(--hub-muted); }
+.hub-first-primary { flex: 1.6; padding: 18px 22px; font: 600 18px/1.2 var(--font-sans); border: 1px solid color-mix(in srgb, var(--hub-signal) 55%, transparent); background: color-mix(in srgb, var(--hub-signal) 12%, transparent); }
+.hub-first-primary:hover { background: color-mix(in srgb, var(--hub-signal) 18%, transparent); }
+.hub-first-primary > svg { color: var(--hub-signal); flex: none; }
+.hub-first-demo { flex: 1; padding: 14px 18px; font: 500 14px/1.2 var(--font-sans); border: 1px solid var(--hub-line); }
+.hub-first-demo:hover { border-color: color-mix(in srgb, var(--hub-ink) 24%, transparent); background: color-mix(in srgb, var(--hub-ink) 4%, transparent); }
+.hub-first-demo > svg { color: var(--hub-muted); flex: none; }
+.hub-tools-eyebrow { padding: 16px 13px 0; }
+
 /* Current Project */
 .hub-overview { padding: 22px 12px 14px; border-block: 1px solid var(--hub-line); }
 .hub-overview header { justify-content: flex-start; gap: 14px; }
@@ -230,7 +245,7 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) [data-hub-f
 .hub-context span:first-child::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--color-success); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hub-module-mark, .hub-start-actions button, .hub-recent li > button { transition: none; }
+  .hub-module-mark, .hub-start-actions button, .hub-recent li > button, .hub-first-run button { transition: none; }
 }
 @media (min-width: 1051px) {
   .hub-start-actions { grid-template-columns: 24.5fr 25.5fr 25.5fr 24.5fr; }
@@ -250,6 +265,7 @@ html:not(.light):is([data-theme='builtin-dark'], :not([data-theme])) [data-hub-f
   .hub-start-actions button:nth-child(odd) { border-left: 0; padding-left: 13px; }
   .hub-copy { max-width: 73%; }
   .hub-recents { grid-template-columns: 1fr; }
+  .hub-first-run { flex-direction: column; }
 }
 @media (max-width: 760px) {
   [data-hub-page] { display: block; overflow-y: auto; }

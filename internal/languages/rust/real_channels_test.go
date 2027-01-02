@@ -10,7 +10,7 @@ import (
 // installazione (RS-2.1). Opt-in come gli altri test con gli strumenti reali.
 func TestRealRustupToolchainListAndMissingChannel(t *testing.T) {
 	if _, err := exec.LookPath("rustup"); err != nil {
-		t.Skip("rustup is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "rustup is not installed (set up Rust to run this check)")
 	}
 	installed, err := readInstalledChannels()
 	if err != nil {

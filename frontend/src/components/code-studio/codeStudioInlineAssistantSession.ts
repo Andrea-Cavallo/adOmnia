@@ -1,12 +1,13 @@
 import { create } from 'zustand'
 import { monaco, type Monaco } from '@/lib/monacoRef'
 import * as AIEngine from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/aiengine'
-import { getGoIDEAIPolicy, isLocalAIProvider, listGoIDEAIExcludedPaths } from '@/lib/code-studio-api'
+import { isLocalAIProvider } from '@/lib/code-studio-api'
 import { createAIRedactor } from '@/lib/aiRedaction'
 import { ensureAIConfigured } from '@/lib/aiEngine'
 import { isAICompanionAvailable } from '@/lib/aiAvailability'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useSettingsStore } from '@/stores/settings'
+import { blockedByPolicy } from './aiPolicyGate'
 import { documentForModel } from './codeStudioLanguageFeatures'
 import { enclosingTopLevelBlock } from './codeStudioAIActions'
 import {
@@ -72,16 +73,6 @@ function syncCounts(): void {
   const addedLines = session.hunks.reduce((total, hunk) => total + hunk.addedLines.length, 0)
   const removedLines = session.hunks.reduce((total, hunk) => total + hunk.removedLines.length, 0)
   useCodeStudioInlineAssistantStore.setState({ hunks: session.hunks.length, addedLines, removedLines })
-}
-
-/** null se il file può essere inviato all'AI; altrimenti il motivo del rifiuto (.adomnia/aiignore, policy). */
-async function blockedByPolicy(sessionId: string, relativePath: string, local: boolean): Promise<string | null> {
-  const excluded = await listGoIDEAIExcludedPaths(sessionId, [relativePath], local)
-  if (!excluded.includes(relativePath)) return null
-  const policy = await getGoIDEAIPolicy(sessionId).catch(() => 'allowed')
-  if (policy === 'off') return 'AI is turned off for this project (.adomnia/ai-policy.json)'
-  if (policy === 'local-only') return 'this project allows only local AI models (.adomnia/ai-policy.json): use Ollama or a localhost endpoint'
-  return `${relativePath} is excluded from AI by .adomnia/aiignore`
 }
 
 /** Selezione attiva, oppure la dichiarazione che contiene il cursore, come le AI actions. */

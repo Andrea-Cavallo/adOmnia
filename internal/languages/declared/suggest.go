@@ -41,7 +41,6 @@ func (a adapter) Suggest(_ context.Context, _ string, unit project.Unit) []run.S
 var projectCommands = map[string][]string{
 	"package.swift": {"swift", "run"},
 	"build.zig":     {"zig", "build", "run"},
-	"package.blood": {"blood", "run"},
 	"build.sbt":     {"sbt", "run"},
 	"rebar.config":  {"rebar3", "shell"},
 	"project.clj":   {"lein", "run"},
@@ -49,7 +48,11 @@ var projectCommands = map[string][]string{
 
 func (a adapter) startConfiguration(unit project.Unit) (run.Configuration, string, bool) {
 	manifest := strings.ToLower(filepath.Base(unit.Manifest))
-	if args := projectCommands[manifest]; args != nil {
+	args := projectCommands[manifest]
+	if args == nil {
+		args = a.run
+	}
+	if args != nil {
 		return command(args...)
 	}
 	switch {

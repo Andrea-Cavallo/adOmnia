@@ -154,7 +154,6 @@ export interface AppSettings {
     dailyScenariosEnabled: boolean
     showAdvancedFeatures: boolean
     showLabFeatures: boolean
-    /** The Hub's LET'S PLAY! launcher: off until turned on in Settings → Feature Surface. */
   }
   markdown: {
     templatesFolder: string

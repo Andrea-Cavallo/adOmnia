@@ -22,6 +22,13 @@ export const DEFAULT_PANE_SIZES = {
   bottomHeight: 190,
 } as const
 
+/** Passo, ritorno, ipotesi e primo verdetto stanno in vista insieme. */
+const FAKE_RUN_HEIGHT = 300
+
+/** L'altezza del pannello in basso: Fake Run ne chiede di più, ma solo se l'utente non ne ha scelta una. */
+export const bottomHeightFor = (toolWindow: string, height: number): number =>
+  toolWindow === 'fakerun' && height === DEFAULT_PANE_SIZES.bottomHeight ? FAKE_RUN_HEIGHT : height
+
 export type GoIDEPaneSizeKey = keyof typeof DEFAULT_PANE_SIZES
 
 export interface PaneBounds {

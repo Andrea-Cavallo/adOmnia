@@ -122,7 +122,7 @@ export const ZH_UI_MESSAGES_A: Partial<Record<UiMessage, string>> = {
   "AI assistants": "AI 助手",
   "Copilot, milk, Claude Code": "Copilot, milk, Claude Code",
   "Optional analyses": "可选分析",
-  "staticcheck and vulnerability diagnostics": "staticcheck 和漏洞诊断",
+  "staticcheck and vulnerability diagnostics; for Rust, procedural macros and Cargo diagnostics on save (Check and Clippy still run on demand)": "staticcheck 和漏洞诊断；对于 Rust，还包括过程宏和保存时的 Cargo 诊断（Check 和 Clippy 仍可按需运行）",
   "Completion": "补全",
   "Suggestions and parameter hints": "建议和参数提示",
   "Navigation": "导航",

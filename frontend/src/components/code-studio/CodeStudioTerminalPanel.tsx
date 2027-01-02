@@ -1,15 +1,16 @@
 import { isRemoteSessionId, projectStorageKey } from '@/lib/code-studio/remoteSession'
 import './codeStudioTerminal.css'
 import { CodeStudioTerminalAppearance } from './CodeStudioTerminalAppearance'
-import { codeStudioTerminalTheme, TERMINAL_THEMES } from './codeStudioTerminalTheme'
+import { codeStudioTerminalTheme, terminalLinkColor, TERMINAL_THEMES } from './codeStudioTerminalTheme'
 import { terminalAppearance } from '@/lib/code-studio/terminalAppearance'
 import { useSettingsStore } from '@/stores/settings'
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from 'react'
 import { ChevronDown, ChevronUp, Columns2, Copy, FlaskConical, History, Palette, Plus, Search, TerminalSquare, Trash2, X } from 'lucide-react'
 import { ContextMenu } from '@/components/ui/ContextMenu'
 import { CodeStudioTerminalView, closeTerminal, terminalHandle } from './CodeStudioTerminalView'
 import { startCodeStudioTerminalBus } from './codeStudioTerminalBus'
 import { detectGoCommand, projectRelativePath, pushHistory, terminalLinkTarget, type CodeStudioDetectedGoCommand, type CodeStudioTerminalLink } from './codeStudioTerminalLinks'
+import { useErrorToast } from './codeStudioErrorToast'
 import { readSavedTerminals, snapshotTerminals, writeSavedTerminals } from './codeStudioTerminalRestore'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -86,6 +87,12 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   const accent = useSettingsStore((state) => state.settings.appearance.accentColor)
   const terminalOptions = terminalAppearance(appearance)
   const colors = codeStudioTerminalTheme(appTheme, accent, terminalOptions.preset)
+  // The colors above read the live tokens: sample them again when only the tokens change.
+  const [, repaint] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    window.addEventListener('adomnia:theme-tokens', repaint)
+    return () => window.removeEventListener('adomnia:theme-tokens', repaint)
+  }, [])
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [terminals, setTerminals] = useState<GoIDETerminalSession[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -99,6 +106,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const renameRef = useRef<HTMLInputElement | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(visible ? error : null, () => setError(null))
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const authorized = session.project.authorization === 'tooling-permitted'
@@ -363,7 +371,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   }
 
   return (
-    <section aria-label="Code Studio terminals" className="code-studio-terminal flex h-full min-h-0 flex-col" style={{ '--terminal-bg': colors.background, '--terminal-fg': colors.foreground, '--terminal-link': TERMINAL_THEMES.find((item) => item.id === terminalOptions.preset)?.link } as CSSProperties}>
+    <section aria-label="Code Studio terminals" className="code-studio-terminal flex h-full min-h-0 flex-col" style={{ '--terminal-bg': colors.background, '--terminal-fg': colors.foreground, '--terminal-link': terminalLinkColor(appTheme, terminalOptions.preset) } as CSSProperties}>
       {appearanceOpen && <CodeStudioTerminalAppearance onClose={() => setAppearanceOpen(false)} />}
       <div className="terminal-toolbar">
         <TerminalSquare size={14} className="shrink-0 text-text-3" aria-hidden="true" />
@@ -390,7 +398,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
             </button>
           )
         })()}
-        <span className="terminal-theme-indicator">{TERMINAL_THEMES.find((item) => item.id === terminalOptions.preset)?.name ?? 'adOmnia Dark'}</span>
+        <span className="terminal-theme-indicator">{TERMINAL_THEMES.find((item) => item.id === terminalOptions.preset)?.name ?? 'Match App'}</span>
         <div className="min-w-2 flex-1" />
         <button type="button" onClick={() => setAppearanceOpen(true)} aria-label="Terminal appearance" title="Terminal appearance" className={toolButton}><Palette size={14} /></button>
         <button type="button" onClick={openSearch} disabled={!targetId} title="Find in terminal (Ctrl+F)" className={toolButton}>
@@ -526,11 +534,6 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
         </div>
       )}
 
-      {error && (
-        <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-[12px] text-danger">
-          {error}
-        </p>
-      )}
       {notice && <p role="status" className="shrink-0 border-b border-border-1 px-3 py-1 text-[12px] text-text-3">{notice}</p>}
 
       <div className="terminal-workspace flex min-h-0 flex-1">

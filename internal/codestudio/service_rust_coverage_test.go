@@ -166,34 +166,6 @@ func TestSetRustToolchainValidationErrors(t *testing.T) {
 	}
 }
 
-func TestSetRustLowResourcesPersistsAndRejectsCorruptFile(t *testing.T) {
-	root := t.TempDir()
-	service := NewService(&memoryStore{}, nil)
-	t.Cleanup(service.Shutdown)
-	session := openRustProject(t, service, root)
-
-	if err := service.SetRustLowResources(string(session.ID), true); err != nil {
-		t.Fatalf("enable: %v", err)
-	}
-	if !rust.ProjectLowResources(session.Project.RealPath) {
-		t.Fatal("low resources not persisted")
-	}
-	if err := service.SetRustLowResources(string(session.ID), false); err != nil {
-		t.Fatalf("disable: %v", err)
-	}
-	if rust.ProjectLowResources(session.Project.RealPath) {
-		t.Fatal("low resources still enabled")
-	}
-	if err := service.SetRustLowResources("missing", true); err == nil {
-		t.Fatal("an unknown session was accepted")
-	}
-
-	writeFixtureFile(t, root, ".adomnia/rust.local.json", "{not json")
-	if err := service.SetRustLowResources(string(session.ID), true); err == nil || !strings.Contains(err.Error(), "not valid JSON") {
-		t.Fatalf("corrupt settings: %v", err)
-	}
-}
-
 func TestRustDependencyTreeReadsCargoLock(t *testing.T) {
 	root := t.TempDir()
 	writeFixtureFile(t, root, "Cargo.lock", `version = 3

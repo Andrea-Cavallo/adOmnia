@@ -28,6 +28,9 @@ type NativeOptions struct {
 	Adapter string `json:"adapter,omitempty"`
 }
 
+// Native is the shared adapter of a native-code language, for a language package that embeds it.
+type Native = nativeAdapter
+
 // nativeAdapter is a row whose programs are native code that LLDB debugs (C, C++, Objective-C, Zig, Swift).
 type nativeAdapter struct{ adapter }
 

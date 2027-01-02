@@ -20,7 +20,7 @@ import (
 func requireRealCargo(t *testing.T) {
 	t.Helper()
 	if os.Getenv("ADOMNIA_TEST_CARGO") == "" {
-		t.Skip("ADOMNIA_TEST_CARGO is not set: opt in with ADOMNIA_TEST_CARGO=1 to run real-tool tests")
+		skipMissingTool(t, "ADOMNIA_TEST_CARGO is not set: opt in with ADOMNIA_TEST_CARGO=1 to run real-tool tests")
 	}
 }
 
@@ -138,7 +138,7 @@ fn main() {
 func TestRealCargoAliasRuns(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	root := writeCrate(t, "fn main() {}\n")
 	writeFile(t, root, ".cargo/config.toml", "[alias]\nqcheck = \"check\"\n")
@@ -157,7 +157,7 @@ func TestRealCargoAliasRuns(t *testing.T) {
 func TestRealCargoBuildExplainsAMissingLinker(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	root := writeCrate(t, "fn main() {}\n")
 	t.Setenv("RUSTFLAGS", "-C linker=absent/link.exe")
@@ -181,7 +181,7 @@ func TestRealCargoBuildExplainsAMissingLinker(t *testing.T) {
 func TestRealCargoBuildErrorsBecomeDiagnosticsAndReadableConsole(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	broken := writeCrate(t, "fn main() {\n    let x: u32 = \"text\";\n    println!(\"{}\", x);\n}\n")
 	execution, console := runReal(t, broken, "build", `{}`)
@@ -211,7 +211,7 @@ func TestRealCargoBuildErrorsBecomeDiagnosticsAndReadableConsole(t *testing.T) {
 func TestRealCargoRunStopEndsTheWholeProcessTree(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	root := writeCrate(t, `use std::{fs, net::TcpListener, thread, time::Duration};
 fn main() {
@@ -275,7 +275,7 @@ fn main() {
 func TestRealCargoTestVirtualWorkspaceFillsTheTree(t *testing.T) {
 	requireRealCargo(t)
 	if _, err := exec.LookPath("cargo"); err != nil {
-		t.Skip("cargo is not installed (set up Rust to run this check)")
+		skipMissingTool(t, "cargo is not installed (set up Rust to run this check)")
 	}
 	root := t.TempDir()
 	writeFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"util\", \"app\"]\nresolver = \"2\"\n")

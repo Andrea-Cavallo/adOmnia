@@ -41,12 +41,15 @@ func TestSessionParamsCarryPolicyFilteredServers(t *testing.T) {
 		return []MCPServer{{Name: "remote", URL: "https://example.test/mcp"}}
 	})
 
-	params := manager.sessionParams(root)
+	params := manager.sessionParams(root, true)
 	if params["cwd"] != root {
 		t.Fatalf("cwd missing from session/new payload: %+v", params)
 	}
 	if _, ok := params["_meta"]; !ok {
-		t.Fatal("milk sessions need the fresh _meta flag")
+		t.Fatal("fresh sessions need the _meta flag so milk cannot silently resume")
+	}
+	if _, ok := manager.sessionParams(root, false)["_meta"]; ok {
+		t.Fatal("a session without fresh must let milk adopt the previous conversation")
 	}
 	servers, ok := params["mcpServers"].([]any)
 	if !ok || len(servers) != 1 {
@@ -56,7 +59,7 @@ func TestSessionParamsCarryPolicyFilteredServers(t *testing.T) {
 	if err := aipolicy.Save(root, aipolicy.Off); err != nil {
 		t.Fatal(err)
 	}
-	if servers := manager.sessionParams(root)["mcpServers"].([]any); len(servers) != 0 {
+	if servers := manager.sessionParams(root, true)["mcpServers"].([]any); len(servers) != 0 {
 		t.Fatalf("off policy must forward no server, got %+v", servers)
 	}
 }

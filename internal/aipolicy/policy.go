@@ -32,12 +32,15 @@ type document struct {
 	AI     string `json:"ai"`
 }
 
-// Load reads the project policy; a missing or unreadable file means "allowed",
-// except an unknown value, which means "off" for safety.
+// Load reads the project policy. A missing file means "allowed"; one that cannot be
+// read or holds an unknown value means "off" for safety.
 func Load(root string) string {
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(File)))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return Allowed
+	}
+	if err != nil {
+		return Off
 	}
 	var doc document
 	if json.Unmarshal(data, &doc) != nil {

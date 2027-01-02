@@ -27,6 +27,8 @@ func (m *DebugManager) readConnectionEvents(session *debugger, client *Client, i
 				signalled = true
 				close(initialized)
 			}
+		case "process":
+			m.programStarted(session, event.Body, child)
 		case "stopped":
 			var body struct {
 				Reason   string `json:"reason"`
@@ -205,4 +207,27 @@ func (m *DebugManager) releaseBeforeDetach(session *debugger, client *Client) {
 	ctx, cancel := context.WithTimeout(context.Background(), debugDisconnectTimeout)
 	defer cancel()
 	_ = client.Call(ctx, "continue", map[string]any{"threadId": 0}, nil)
+}
+
+// programStarted takes the pid of the debugged program from the "process" event. Behind npm the program is the
+// node process of the child connection; any other later process was started by the program itself. The pid of a
+// server adOmnia did not start may belong to another computer.
+func (m *DebugManager) programStarted(session *debugger, data []byte, child *childSession) {
+	body := struct {
+		PID   int  `json:"systemProcessId"`
+		Local bool `json:"isLocalProcess"`
+	}{Local: true}
+	_ = json.Unmarshal(data, &body)
+	session.mu.Lock()
+	if body.PID <= 0 || !body.Local || session.command == nil || (session.info.PID != 0 && child == nil) {
+		session.mu.Unlock()
+		return
+	}
+	session.info.PID = body.PID
+	running := session.info.State == DebugRunning
+	session.mu.Unlock()
+	// Before the start and during a pause the next state carries it: a repeated pause would look like a new one.
+	if running {
+		m.publishState(session)
+	}
 }

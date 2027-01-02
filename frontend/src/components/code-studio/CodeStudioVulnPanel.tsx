@@ -9,6 +9,7 @@ import { openExternal } from '@/lib/openExternal'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { CodeStudioPerfExport } from './CodeStudioPerfExport'
 import { VULN_LEVELS, countByLevel, frameLabel, frameLocation, isGoToolchainModule, upgradePreview, vulnLevel, vulnReportToMarkdown, type VulnLevel } from './codeStudioVulns'
+import { useErrorToast } from './codeStudioErrorToast'
 
 const VULN_PROMPT = 'Review this Go vulnerability report. For each reachable finding explain the risk through the call path and propose the safest fix (upgrade or code change) with file:line references.\n\n'
 
@@ -32,13 +33,14 @@ function openFrame(frame: GoIDEVulnFrame): void {
 }
 
 /** Security Studio: govulncheck con raggiungibilità, percorsi di chiamata cliccabili e aggiornamento con anteprima. */
-export function CodeStudioVulnPanel({ session, lead }: { session: GoIDESession; lead?: React.ReactNode }) {
+export function CodeStudioVulnPanel({ session, lead, active = true }: { session: GoIDESession; lead?: React.ReactNode; active?: boolean }) {
   const modules = goModules(session.project)
   const [moduleDirectory, setModuleDirectory] = useState(modules[0]?.path ?? '')
   const [report, setReport] = useState<GoIDEVulnReport | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(active ? error : null, () => setError(null))
   const [notice, setNotice] = useState<string | null>(null)
   const counts = useMemo(() => countByLevel(report?.findings ?? []), [report])
   const selected = report?.findings.find((finding) => finding.id === selectedId) ?? report?.findings[0] ?? null
@@ -95,7 +97,6 @@ export function CodeStudioVulnPanel({ session, lead }: { session: GoIDESession; 
         {report && <span className="ml-auto"><CodeStudioPerfExport fileName="vulnerabilities.md" prompt={VULN_PROMPT} build={() => vulnReportToMarkdown(report)} /></span>}
       </div>
 
-      {error && <p className="border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-[11.5px] text-danger">{error}</p>}
       {notice && <p className="border-b border-accent/25 bg-accent/10 px-3 py-1.5 text-[11.5px] text-text-2">{notice}</p>}
 
       {!report && !scanning && (

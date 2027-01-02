@@ -13,7 +13,7 @@ import { useDevContextStore } from '@/stores/devcontext'
 
 // .proto → Go: on every rpc, the Go method that serves it, Debug and a call in the gRPC client.
 const LANGUAGE = 'proto'
-// Code Studio shows action errors in its own banner.
+// Code Studio shows action errors in its error toast.
 const notify = (message: string) => useCodeStudioStore.setState({ error: message })
 const HANDLER_COMMAND = 'codeStudio.protoHandler'
 const CALL_COMMAND = 'codeStudio.protoCall'

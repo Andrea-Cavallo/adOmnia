@@ -11,6 +11,7 @@ import type { CodeStudioCommandId } from './codeStudioCommands'
 import { activeCodeStudioEditor } from './codeStudioEditorRegistry'
 import { runtimeLensEnabled, setRuntimeLensEnabled } from './codeStudioRuntimeLens'
 import { requestImpactAtCursor } from './CodeStudioImpactPanel'
+import { openFakeRunAtCaret } from './fakeRunEditor'
 import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 
 /** Testo selezionato nell'editor attivo, usato per precompilare Find in Files. */
@@ -84,6 +85,7 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
     case 'view.config': lsp.showToolWindow('config'); return true
     case 'view.runtimeLens': setRuntimeLensEnabled(!runtimeLensEnabled()); return true
     case 'view.interfaces': lsp.showToolWindow('interfaces'); return true
+    case 'view.routes': lsp.showToolWindow('routes'); return true
     case 'view.goroutines': lsp.showToolWindow('goroutines'); return true
     case 'view.documentation': lsp.showToolWindow('docs'); return true
     case 'view.vulnerabilities': lsp.showToolWindow('vulns'); return true
@@ -97,6 +99,8 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
     case 'code.inlayHints': lsp.updatePreferences({ inlayHints: !lsp.preferences.inlayHints }); return true
     case 'code.typeHints': lsp.updatePreferences({ typeHints: !lsp.preferences.typeHints }); return true
     case 'view.stickyScroll': lsp.updatePreferences({ stickyScroll: !lsp.preferences.stickyScroll }); return true
+    case 'view.explainCard': lsp.updatePreferences({ explainCard: !lsp.preferences.explainCard }); return true
+    case 'blood.effect': lsp.updatePreferences({ bloodEffect: !lsp.preferences.bloodEffect }); return true
     case 'view.previewTab': lsp.updatePreferences({ previewTab: !lsp.preferences.previewTab }); return true
     case 'view.multilineTabs': lsp.updatePreferences({ multilineTabs: !lsp.preferences.multilineTabs }); return true
     // Le due modalità si escludono: riselezionare quella attiva torna a normal.
@@ -128,6 +132,7 @@ export function runLanguageCommand(id: CodeStudioCommandId, sessionId: string | 
       return true
     case 'go.installGolangci': void confirmInstall(sessionId, 'golangci-lint'); return true
     case 'go.installStaticcheck': void confirmInstall(sessionId, 'staticcheck'); return true
+    case 'code.fakeRun': void openFakeRunAtCaret(sessionId); return true
     case 'code.lint': lsp.showToolWindow('problems'); void lsp.runLint(sessionId); return true
     case 'code.lintChanged': lsp.showToolWindow('problems'); void lsp.runLint(sessionId, true); return true
     case 'code.lintConfig': void openLinterConfig(sessionId); return true

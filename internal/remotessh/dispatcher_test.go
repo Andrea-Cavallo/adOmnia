@@ -15,10 +15,12 @@ func TestAllowlistAndNilSlices(t *testing.T) {
 	service := codestudio.NewService(&MemoryStore{}, nil)
 	defer service.Shutdown()
 	dispatcher := NewDispatcher(service)
-	_, err := dispatcher.Invoke(t.Context(), "ConfigureToolchainStorage", jsontext.Value(`{"args":[]}`))
-	var failure *protocol.Failure
-	if !errors.As(err, &failure) || failure.Code != "unsupported" {
-		t.Fatalf("unlisted method: %v", err)
+	for _, method := range []string{"ConfigureToolchainStorage", "PreviewVerification", "RunVerification", "StopVerification", "UsedDefinitions"} {
+		_, err := dispatcher.Invoke(t.Context(), method, jsontext.Value(`{"args":[]}`))
+		var failure *protocol.Failure
+		if !errors.As(err, &failure) || failure.Code != "unsupported" {
+			t.Fatalf("unlisted method %s: %v", method, err)
+		}
 	}
 	result, err := dispatcher.Invoke(t.Context(), "ListSessions", jsontext.Value(`{"args":[]}`))
 	if err != nil || string(result) != "[]" {

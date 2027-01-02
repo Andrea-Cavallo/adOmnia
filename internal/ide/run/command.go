@@ -33,7 +33,7 @@ func Command(root, wd, target string, args []string) (CommandSpec, error) {
 	if err != nil {
 		return CommandSpec{}, err
 	}
-	return CommandSpec{Executable: executable, Arguments: append([]string(nil), args...), WorkingDirectory: wd, DisplayCommand: displayCommand(target, args)}, nil
+	return CommandSpec{Executable: executable, Arguments: append([]string(nil), args...), WorkingDirectory: wd, DisplayCommand: DisplayCommand(target, args)}, nil
 }
 
 func NormalizeCommandConfiguration(config Configuration) (Configuration, error) {

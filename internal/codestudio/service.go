@@ -2,9 +2,7 @@
 package codestudio
 
 import (
-	"fmt"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,6 +23,12 @@ type Service struct {
 	serviceTaps sync.Map
 	// unitRedetect raggruppa i cambi di struttura di una sessione in un solo nuovo rilevamento (SessionID → *time.Timer).
 	unitRedetect sync.Map
+	// installing holds the folders a command is writing (InstallPlan.Folder → struct{}).
+	installing sync.Map
+	// rustDocs is the page of the last `cargo doc` of every crate (rustDocKey → string).
+	rustDocs sync.Map
+	// lowResources is Low-Resource Mode for the servers that take it only while they start.
+	lowResources lowResourceServers
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.
 	agentWorktrees atomic.Value
@@ -47,6 +51,7 @@ type Service struct {
 	terminal         *TerminalManager
 	debug            *DebugManager
 	tests            *TestManager
+	verifications    golang.Verifications
 	runConfigs       *RunConfigManager
 	recovery         *RecoveryManager
 	supervisor       *ProcessSupervisor
@@ -76,9 +81,10 @@ type Service struct {
 	delveBinaries map[SessionID]string
 	makeBinaries  map[SessionID]string
 	lint          lintRegistry
+	lintFixes     languageLintFixes
 	sonar         sonarRegistry
 	watcher       *WatchManager
-	// searches are the streaming Find in Files jobs (search_stream.go).
+	// searches are the streaming Find in Files jobs and the lints of a project (search_stream.go).
 	searchesMu sync.Mutex
 	searches   map[string]searchJob
 	// previews è il Live Server: server statici e dev server dei progetti web, uno per anteprima e sessione.
@@ -238,6 +244,7 @@ func (s *Service) Shutdown() {
 	s.watcher.Shutdown()
 	s.installer.Shutdown()
 	s.debug.Shutdown()
+	s.verifications.Shutdown()
 	s.terminal.Shutdown()
 	s.lsp.Shutdown()
 	s.processes.Shutdown()
@@ -265,14 +272,4 @@ func (s *Service) emit(eventType string, sessionID SessionID, resourceID string,
 	})
 }
 
-func displayCommand(executable string, arguments []string) string {
-	parts := []string{executable}
-	for _, argument := range arguments {
-		if strings.ContainsAny(argument, " \t\"") {
-			parts = append(parts, fmt.Sprintf("%q", argument))
-		} else {
-			parts = append(parts, argument)
-		}
-	}
-	return strings.Join(parts, " ")
-}
+var displayCommand = run.DisplayCommand

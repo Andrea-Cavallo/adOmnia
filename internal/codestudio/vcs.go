@@ -188,6 +188,7 @@ func (s *Service) VCSStatus(sessionID string) (VCSStatus, error) {
 }
 
 // VCSFileAtRevision restituisce il contenuto del file a una revisione (HEAD per il gutter diff); vuoto se non esisteva.
+// Any other failure of Git is an error: an empty file would read as "this file has no history".
 func (s *Service) VCSFileAtRevision(sessionID, relativePath, revision string) (string, error) {
 	_, paths, err := s.vcsPathsForFile(sessionID, relativePath)
 	if err != nil {
@@ -200,7 +201,11 @@ func (s *Service) VCSFileAtRevision(sessionID, relativePath, revision string) (s
 	if revision = strings.TrimSpace(revision); revision == "" || strings.HasPrefix(revision, "-") {
 		return "", fmt.Errorf("invalid revision")
 	}
-	return git.FileAtCommit(paths.repoRoot, revision, repoPath)
+	content, err := git.FileAtCommit(paths.repoRoot, revision, repoPath)
+	if err != nil || content != "" || git.FileExistsAtCommit(paths.repoRoot, revision, repoPath) {
+		return content, err
+	}
+	return "", git.ConfirmAbsentAtCommit(paths.repoRoot, revision, repoPath)
 }
 
 // VCSFileHistory elenca i commit che hanno toccato il file, seguendo i rename.

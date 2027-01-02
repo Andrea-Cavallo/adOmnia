@@ -3701,6 +3701,234 @@ export class TraceStats {
     }
 }
 
+/**
+ * VerifyPreview is what the user confirms before anything runs.
+ */
+export class VerifyPreview {
+    /**
+     * Source is the generated test.
+     */
+    "source": string;
+
+    /**
+     * Blocked is "" when the function can run, else the reason, naming the parameter.
+     */
+    "blocked": string;
+    "hasTestMain": boolean;
+
+    /** Creates a new VerifyPreview instance. */
+    constructor($$source: Partial<VerifyPreview> = {}) {
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+        if (!("blocked" in $$source)) {
+            this["blocked"] = "";
+        }
+        if (!("hasTestMain" in $$source)) {
+            this["hasTestMain"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VerifyPreview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VerifyPreview {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new VerifyPreview($$parsedSource as Partial<VerifyPreview>);
+    }
+}
+
+/**
+ * VerifyRequest names the function, the values to call it with and the simulated results.
+ */
+export class VerifyRequest {
+    "relativePath": string;
+
+    /**
+     * Line is any line of the declaration.
+     */
+    "line": number;
+
+    /**
+     * Buffers are the unsaved Go files, project-relative path to text.
+     */
+    "buffers": { [_ in string]?: string };
+
+    /**
+     * Receiver is a Go expression, "" for a plain function.
+     */
+    "receiver": string;
+
+    /**
+     * Arguments holds one Go expression per parameter; a variadic parameter takes one slice.
+     */
+    "arguments": string[];
+
+    /**
+     * Expected holds the simulated results as Go expressions: empty means unknown.
+     * An entry that is blank, or that is not a plain value, is unknown too.
+     */
+    "expected": string[];
+    "expectedPanic": boolean;
+
+    /** Creates a new VerifyRequest instance. */
+    constructor($$source: Partial<VerifyRequest> = {}) {
+        if (!("relativePath" in $$source)) {
+            this["relativePath"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("buffers" in $$source)) {
+            this["buffers"] = {};
+        }
+        if (!("receiver" in $$source)) {
+            this["receiver"] = "";
+        }
+        if (!("arguments" in $$source)) {
+            this["arguments"] = [];
+        }
+        if (!("expected" in $$source)) {
+            this["expected"] = [];
+        }
+        if (!("expectedPanic" in $$source)) {
+            this["expectedPanic"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VerifyRequest instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VerifyRequest {
+        const $$createField2_0 = $$createType2;
+        const $$createField4_0 = $$createType1;
+        const $$createField5_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("buffers" in $$parsedSource) {
+            $$parsedSource["buffers"] = $$createField2_0($$parsedSource["buffers"]);
+        }
+        if ("arguments" in $$parsedSource) {
+            $$parsedSource["arguments"] = $$createField4_0($$parsedSource["arguments"]);
+        }
+        if ("expected" in $$parsedSource) {
+            $$parsedSource["expected"] = $$createField5_0($$parsedSource["expected"]);
+        }
+        return new VerifyRequest($$parsedSource as Partial<VerifyRequest>);
+    }
+}
+
+/**
+ * VerifyResult is the outcome of a real run.
+ */
+export class VerifyResult {
+    "outcome": string;
+    "values": VerifyValue[];
+    "panic": string;
+
+    /**
+     * Error explains a run without a result: compiler, timeout, stopped, exited before returning.
+     */
+    "error": string;
+
+    /**
+     * ErrorPath is project-relative, "" when the error is not in a project file.
+     */
+    "errorPath": string;
+    "errorLine": number;
+    "output": string;
+    "durationMs": number;
+
+    /** Creates a new VerifyResult instance. */
+    constructor($$source: Partial<VerifyResult> = {}) {
+        if (!("outcome" in $$source)) {
+            this["outcome"] = "";
+        }
+        if (!("values" in $$source)) {
+            this["values"] = [];
+        }
+        if (!("panic" in $$source)) {
+            this["panic"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("errorPath" in $$source)) {
+            this["errorPath"] = "";
+        }
+        if (!("errorLine" in $$source)) {
+            this["errorLine"] = 0;
+        }
+        if (!("output" in $$source)) {
+            this["output"] = "";
+        }
+        if (!("durationMs" in $$source)) {
+            this["durationMs"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VerifyResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VerifyResult {
+        const $$createField1_0 = $$createType96;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("values" in $$parsedSource) {
+            $$parsedSource["values"] = $$createField1_0($$parsedSource["values"]);
+        }
+        return new VerifyResult($$parsedSource as Partial<VerifyResult>);
+    }
+}
+
+/**
+ * VerifyValue is one result of the function next to the simulated one. Matches is nil when they were not compared.
+ */
+export class VerifyValue {
+    "type": string;
+    "text": string;
+    "expected": string;
+    "matches": boolean | null;
+
+    /**
+     * Rounded is true when two floats match only within the tolerance (one part in a billion).
+     */
+    "rounded": boolean;
+
+    /** Creates a new VerifyValue instance. */
+    constructor($$source: Partial<VerifyValue> = {}) {
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("expected" in $$source)) {
+            this["expected"] = "";
+        }
+        if (!("matches" in $$source)) {
+            this["matches"] = null;
+        }
+        if (!("rounded" in $$source)) {
+            this["rounded"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VerifyValue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): VerifyValue {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new VerifyValue($$parsedSource as Partial<VerifyValue>);
+    }
+}
+
 // Private type creation functions
 const $$createType0 = ArchSite.createFrom;
 const $$createType1 = $Create.Array($Create.Any);
@@ -3797,3 +4025,5 @@ const $$createType91 = $Create.Array($$createType90);
 const $$createType92 = TraceEvent.createFrom;
 const $$createType93 = $Create.Array($$createType92);
 const $$createType94 = TraceStats.createFrom;
+const $$createType95 = VerifyValue.createFrom;
+const $$createType96 = $Create.Array($$createType95);

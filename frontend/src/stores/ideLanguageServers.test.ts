@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
   beginToolInstall: vi.fn(),
   endToolInstall: vi.fn(),
+  listeners: new Set<(event: unknown) => void>(),
   state: { sessions: [{ id: 's1', project: { authorization: 'tooling-permitted' } }], documents: [] as unknown[] },
 }))
 
@@ -20,13 +21,18 @@ vi.mock('@/lib/ide-servers-api', () => ({
   previewServerInstall: mocks.previewServerInstall,
   installLanguageServer: mocks.installLanguageServer,
 }))
-vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: () => () => undefined }))
+vi.mock('@/lib/code-studio-api', () => ({
+  subscribeGoIDEEvents: (listener: (event: unknown) => void) => {
+    mocks.listeners.add(listener)
+    return () => { mocks.listeners.delete(listener) }
+  },
+}))
 vi.mock('@/lib/confirmDialog', () => ({ confirm: mocks.confirm }))
 vi.mock('@/stores/codeStudioToast', () => ({ studioToast: vi.fn() }))
 vi.mock('@/stores/codeStudioToolInstall', () => ({ beginToolInstall: mocks.beginToolInstall, endToolInstall: mocks.endToolInstall }))
 vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: Object.assign(() => undefined, { getState: () => mocks.state, subscribe: () => () => undefined }) }))
 
-import { isServerReady, useIdeLanguageServersStore, serverLanguageForEditor, serverEntry, autoStartLanguagesFor, autoStartSessions } from './ideLanguageServers'
+import { isServerReady, prepareServerStart, useIdeLanguageServersStore, serverLanguageForEditor, serverEntry, autoStartLanguagesFor, autoStartSessions } from './ideLanguageServers'
 
 const RUN = { runId: 'run-9', task: 'install-web-language-servers', languages: ['html'] }
 const entry = (language: string) => serverEntry(useIdeLanguageServersStore.getState(), 's1', language)
@@ -72,6 +78,18 @@ describe('serverLanguageForEditor', () => {
     expect(serverLanguageForEditor('markdown')).toBe('markdown')
     expect(serverLanguageForEditor('plaintext')).toBeUndefined()
     expect(serverLanguageForEditor('java')).toBe('java')
+  })
+})
+
+describe('preparation of a server start', () => {
+  it('runs before the server starts, and a failure does not prevent the start', async () => {
+    const order: string[] = []
+    mocks.languageServers.mockResolvedValue([{ language: 'rust', available: true }])
+    mocks.startLanguageServer.mockImplementation(async () => { order.push('start'); return { state: 'ready' } })
+    prepareServerStart('rust', async (sessionId) => { order.push(`prepare ${sessionId}`); throw new Error('settings file is broken') })
+    await useIdeLanguageServersStore.getState().ensureStarted('s1', 'rust')
+    expect(order).toEqual(['prepare s1', 'start'])
+    expect(entry('rust').state).toBe('ready')
   })
 })
 
@@ -134,6 +152,7 @@ describe('web language servers', () => {
     await useIdeLanguageServersStore.getState().confirmInstall('s1', 'typescript')
     expect(mocks.installLanguageServer).not.toHaveBeenCalled()
     expect(mocks.confirm.mock.calls[0][0].message).toContain('npm install --prefix')
+    expect(mocks.confirm.mock.calls[0][0].initialFocus).toBe('confirm')
 
     mocks.confirm.mockResolvedValueOnce(true)
     mocks.installLanguageServer.mockResolvedValue({ id: 'run-9' })
@@ -143,6 +162,23 @@ describe('web language servers', () => {
     expect(useIdeLanguageServersStore.getState().installing.s1.html.runId).toBe('run-9')
     // L'installazione parte in background: console Run in primo piano e attività nella status bar.
     expect(mocks.beginToolInstall).toHaveBeenCalledWith('s1', 'install-web-language-servers', expect.stringContaining('language servers'))
+  })
+
+  it('notices an install that ends before its run id is known', async () => {
+    mocks.previewServerInstall.mockResolvedValue({ task: 'install-web-language-servers', label: 'Installing language servers…', languages: ['html'] })
+    useIdeLanguageServersStore.setState({ servers: { s1: { html: { state: 'missing' } } } })
+    mocks.state.documents = []
+    mocks.installLanguageServer.mockImplementation(async () => {
+      for (const listener of [...mocks.listeners]) listener({ version: 1, type: 'run.finished', sessionId: 's1', sequence: 3, timestamp: '', payload: { id: 'run-9', status: 'exited', exitCode: 0 } })
+      return { id: 'run-9' }
+    })
+    const before = mocks.listeners.size
+    await useIdeLanguageServersStore.getState().install('s1', 'html')
+    expect(mocks.endToolInstall).toHaveBeenCalledExactlyOnceWith('s1', 'install-web-language-servers', true)
+    expect(useIdeLanguageServersStore.getState().installing.s1).toEqual({})
+    expect(entry('html').state).toBe('stopped')
+    // Only the store's own subscription may stay.
+    expect(mocks.listeners.size).toBeLessThanOrEqual(Math.max(before, 1))
   })
 
   it('starts missing servers again once the install succeeds', async () => {
@@ -178,5 +214,14 @@ describe('web language servers', () => {
     useIdeLanguageServersStore.setState({ installing: { s1: { html: RUN } } })
     useIdeLanguageServersStore.getState().handleEvent({ version: 1, type: 'run.finished', sessionId: 's1', sequence: 6, timestamp: '', payload: { id: 'run-9', status: 'failed', exitCode: 1 } })
     expect(mocks.endToolInstall).toHaveBeenCalledWith('s1', 'install-web-language-servers', false)
+  })
+
+  it('starts a missing server when its tool was installed from elsewhere', async () => {
+    useIdeLanguageServersStore.setState({ servers: { s1: { blood: { state: 'missing', installable: true } } } })
+    mocks.state.documents = [{ document: { sessionId: 's1', language: 'blood', readOnly: false, external: false } }]
+    mocks.languageServers.mockResolvedValue([{ language: 'blood', available: true }])
+    mocks.startLanguageServer.mockResolvedValue({ language: 'blood', state: 'ready' })
+    useIdeLanguageServersStore.getState().toolInstalled('s1', ['blood'])
+    await vi.waitFor(() => expect(isServerReady('s1', 'blood')).toBe(true))
   })
 })

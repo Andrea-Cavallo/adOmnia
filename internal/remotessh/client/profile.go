@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,7 +27,15 @@ type Profile struct {
 	User         string `json:"user,omitempty"`
 	Port         int    `json:"port,omitempty"`
 	IdentityFile string `json:"identityFile,omitempty"`
+	Group        string `json:"group,omitempty"`
+	// Tags and Color (#rrggbb) only help to find the host.
+	Tags  []string `json:"tags,omitempty"`
+	Color string   `json:"color,omitempty"`
+	// TerminalOnly makes SSH Studio ask the server for nothing but terminals.
+	TerminalOnly bool `json:"terminalOnly,omitempty"`
 }
+
+var colorPattern = regexp.MustCompile(`^(#[0-9a-fA-F]{6})?$`)
 
 // Validate refuses anything ssh could read as an option or a second argument.
 func (p Profile) Validate() error {
@@ -49,6 +58,9 @@ func (p Profile) Validate() error {
 	}
 	if strings.IndexFunc(p.IdentityFile, unicode.IsControl) >= 0 || strings.HasPrefix(p.IdentityFile, "-") {
 		return &Error{Code: CodeInvalidProfile, Message: "The identity file path is not valid."}
+	}
+	if !colorPattern.MatchString(p.Color) {
+		return &Error{Code: CodeInvalidProfile, Message: "The color must be like #22b8a8."}
 	}
 	return nil
 }
@@ -137,6 +149,12 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	if p.ID == "" && i >= 0 {
 		p.ID = profiles[i].ID
 		p.Name = cmp.Or(p.Name, profiles[i].Name)
+		p.Group = cmp.Or(p.Group, profiles[i].Group)
+		p.Color = cmp.Or(p.Color, profiles[i].Color)
+		if p.Tags == nil {
+			p.Tags = profiles[i].Tags
+		}
+		p.TerminalOnly = p.TerminalOnly || profiles[i].TerminalOnly
 	}
 	p.ID = cmp.Or(p.ID, newID())
 	p.Name = cmp.Or(p.Name, p.Label())
@@ -148,12 +166,15 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	return p, s.write("profiles.json", profiles)
 }
 
-// DeleteProfile removes a profile; its recents stay until they age out.
+// DeleteProfile removes a profile and its saved password; its recents stay until they age out.
 func (s *Store) DeleteProfile(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var profiles []Profile
 	if err := s.read("profiles.json", &profiles); err != nil {
+		return err
+	}
+	if err := s.setPasswordLocked(id, nil); err != nil {
 		return err
 	}
 	return s.write("profiles.json", slices.DeleteFunc(profiles, func(x Profile) bool { return x.ID == id }))

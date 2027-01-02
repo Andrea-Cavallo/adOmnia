@@ -28,7 +28,11 @@ var locationMethods = map[string]string{
 	"typeDefinition": "textDocument/typeDefinition",
 	"implementation": "textDocument/implementation",
 	"references":     "textDocument/references",
+	plainReferences:  "textDocument/references",
 }
+
+// plainReferences are references without their usage, for who only counts or lists them: classifying costs requests.
+const plainReferences = "plainReferences"
 
 func withRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, defaultRequestTimeout)
@@ -46,6 +50,14 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 	}
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
+	state, _ := m.forDocument(sessionID, documentID)
+	if fallback := state.completionFallback(process); fallback != nil {
+		items := fallback(ctx, lsp.CompletionRequest{Path: document.path, Text: document.text, Position: lspPosition(line, column), OpenTexts: m.openTexts(state)})
+		if err := ctx.Err(); err != nil {
+			return CompletionResult{}, err
+		}
+		return completionResult(document.version, lsp.CompletionList{Items: items}), nil
+	}
 	var raw jsonv1.RawMessage
 	if err := process.conn.CallLatest(ctx, document.uri, "textDocument/completion", positionParams(document, line, column), &raw); err != nil {
 		return CompletionResult{}, err
@@ -56,7 +68,35 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 	} else if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &list)
 	}
-	result := CompletionResult{Version: document.version, Incomplete: list.IsIncomplete, Items: make([]CompletionEntry, 0, min(len(list.Items), maxCompletionItems))}
+	return completionResult(document.version, list), nil
+}
+
+// completionFallback is the adapter's own completion, nil when the server offers one: the server wins.
+func (s *lspSession) completionFallback(process *serverProcess) func(context.Context, lsp.CompletionRequest) []lsp.CompletionItem {
+	if s == nil || providerEnabled(process.capabilities.CompletionProvider) {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.options.CompletionFallback
+}
+
+// openTexts returns the open documents of the language of state in its session, by path: a language with
+// one server per unit keeps them in several states.
+func (m *LSPManager) openTexts(state *lspSession) map[string]string {
+	texts := map[string]string{}
+	for _, unit := range m.statesOf(state.id, state.language) {
+		unit.mu.Lock()
+		for _, document := range unit.documents {
+			texts[document.path] = document.text
+		}
+		unit.mu.Unlock()
+	}
+	return texts
+}
+
+func completionResult(version int, list lsp.CompletionList) CompletionResult {
+	result := CompletionResult{Version: version, Incomplete: list.IsIncomplete, Items: make([]CompletionEntry, 0, min(len(list.Items), maxCompletionItems))}
 	for _, item := range list.Items {
 		if len(result.Items) == maxCompletionItems {
 			result.Incomplete = true
@@ -64,7 +104,7 @@ func (m *LSPManager) Completion(ctx context.Context, sessionID SessionID, docume
 		}
 		result.Items = append(result.Items, completionEntry(item))
 	}
-	return result, nil
+	return result
 }
 
 func completionEntry(item lsp.CompletionItem) CompletionEntry {
@@ -151,20 +191,22 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := withRequestTimeout(ctx)
+	state, _ := m.forDocument(sessionID, documentID)
+	position := lspPosition(line, column)
+	requestCtx, cancel := withRequestTimeout(ctx)
 	defer cancel()
-	params := map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}, "position": lspPosition(line, column)}
-	if kind == "references" {
-		params["context"] = map[string]bool{"includeDeclaration": true}
+	params := locationParams(kind, document, position)
+	var locations []lsp.Location
+	if fallback := state.referencesFallback(process); method == locationMethods["references"] && fallback != nil {
+		locations, err = state.fallbackReferences(ctx, m.referencesRequest(state, document, position), fallback)
+	} else {
+		locations, err = process.locations(requestCtx, method, params)
 	}
-	var raw jsonv1.RawMessage
-	if err := process.conn.Call(ctx, method, params, &raw); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	locations := decodeLocations(raw)
-	state, _ := m.forDocument(sessionID, documentID)
 	if fallback := state.options.DefinitionFallback; len(locations) == 0 && kind == "definition" && fallback != nil {
-		locations = fallback(ctx, document.text, lspPosition(line, column))
+		locations = fallback(ctx, document.text, position)
 	}
 	if len(locations) > maxLocationResults {
 		locations = locations[:maxLocationResults]
@@ -172,6 +214,10 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	result := m.editorLocations(state, locations)
 	if kind == "references" {
 		classifyUsages(m.languages, result, func(location EditorLocation) string { return m.documentText(state, location.URI, location.Path) })
+		if state.options.ClassifyUsagesByHighlight {
+			edited := func() bool { return state.documentVersion(documentID) != document.version }
+			classifyUsagesByHighlight(requestCtx, referencesRequest{process.conn, params, edited}, result)
+		}
 	}
 	return result, nil
 }
@@ -259,7 +305,9 @@ func (m *LSPManager) DocumentSymbols(ctx context.Context, sessionID SessionID, d
 	ctx, cancel := withRequestTimeout(ctx)
 	defer cancel()
 	var symbols []lsp.DocumentSymbol
-	if err := process.conn.CallLatest(ctx, document.uri, "textDocument/documentSymbol", map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}}, &symbols); err != nil {
+	// Not CallLatest: Structure, Code Vision and the gutter markers ask for the same file at the same
+	// time, and each needs its answer. A newer request does not replace the one of another feature.
+	if err := process.conn.Call(ctx, "textDocument/documentSymbol", map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}}, &symbols); err != nil {
 		return nil, 0, err
 	}
 	return symbolNodes(symbols), document.version, nil

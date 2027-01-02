@@ -28,6 +28,7 @@ import * as OASLint from "./oaslint.js";
 import * as PiAgent from "./piagent.js";
 import * as PluginManager from "./pluginmanager.js";
 import * as RemoteSSH from "./remotessh.js";
+import * as SSHStudio from "./sshstudio.js";
 import * as SecretsService from "./secretsservice.js";
 import * as SecurityIntel from "./securityintel.js";
 import * as TemplateStore from "./templatestore.js";
@@ -61,6 +62,7 @@ export {
     PiAgent,
     PluginManager,
     RemoteSSH,
+    SSHStudio,
     SecretsService,
     SecurityIntel,
     TemplateStore,

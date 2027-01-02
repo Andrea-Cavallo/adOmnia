@@ -52,6 +52,8 @@ type DebugSessionInfo struct {
 	ThreadID   int            `json:"threadId,omitzero"`
 	Error      string         `json:"error,omitempty"`
 	StartedAt  time.Time      `json:"startedAt"`
+	// PID is the debugged program, when the adapter names it and it runs on this computer; 0 otherwise.
+	PID int `json:"pid,omitzero"`
 }
 
 // DebugOutput è una riga della console di debug (stdout/stderr del programma o messaggi di debug adapter).

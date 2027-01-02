@@ -84,22 +84,25 @@ function languageServerReady(sessionId: string): boolean {
   return useCodeStudioLspStore.getState().status[sessionId]?.state === 'ready'
 }
 
-/** Sincronizza il buffer e verifica che gopls sia pronto prima di una richiesta semantica. */
+/** The server of this file, gopls or another, can answer. */
+export async function documentServerReady({ document }: GoIDEEditorDocument): Promise<boolean> {
+  const extension = extensionLanguageForPath(document.relativePath)
+  if (extension) return !!extension.server && (await ExtensionLanguageStatus(document.sessionId, extension.id).catch(() => null))?.state === 'ready'
+  const language = serverLanguageForEditor(document.language)
+  return language ? isServerReady(document.sessionId, language) : languageServerReady(document.sessionId)
+}
+
+/** Sincronizza il buffer e verifica che il server del file sia pronto prima di una richiesta semantica. */
 export async function prepareDocument(model: Monaco.editor.ITextModel): Promise<PreparedDocument | null> {
   const document = documentForModel(model)
-  if (!document) return null
-  const extension = extensionLanguageForPath(document.document.relativePath)
-  if (extension) {
-    if (!extension.server || (await ExtensionLanguageStatus(document.document.sessionId,extension.id).catch(() => null))?.state !== 'ready') return null
-  } else if (serverLanguageForEditor(document.document.language)) {
-    if (!isServerReady(document.document.sessionId, serverLanguageForEditor(document.document.language)!)) return null
-  } else if (!languageServerReady(document.document.sessionId)) return null
+  if (!document || document.generated) return null
+  if (!await documentServerReady(document)) return null
   await flushCodeStudioDocument(document.document.id)
   return { document, sessionId: document.document.sessionId, documentId: document.document.id }
 }
 
 /** Lega una CancellablePromise al token Monaco e scarta risposte fallite o annullate. */
-async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
+export async function cancellable<T>(request: CancellablePromise<T>, token: Monaco.CancellationToken): Promise<T | null> {
   const subscription = token.onCancellationRequested(() => request.cancel())
   try {
     const result = await request

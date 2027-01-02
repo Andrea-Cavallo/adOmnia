@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <strong>Los agentes escriben el código. adOmnia es donde lo pruebas, lo verificas y lo entiendes.</strong><br>
-  Un Multi-IDE de escritorio local-first: APIs, pruebas de carga, Kafka, bases de datos, diagramas, Live Preview y Code Studio en una sola ventana. Sin cuenta, sin nube, sin telemetría.
+  <strong>Tu agente escribe el código. adOmnia demuestra que funciona.</strong><br>
+  Abre una carpeta, haz clic en una ruta y te detienes en su handler. Una app de escritorio local para ejecutar, llamar y depurar el código que tu agente acaba de escribir. APIs, bases de datos, Kafka y pruebas de carga a un clic. Sin cuenta, sin nube, sin telemetría.
 </p>
 
 <p align="center">
@@ -88,6 +88,8 @@ Code Studio es el IDE de Go integrado en adOmnia, pensado para el trabajo diario
 | **Arrancar todo** | *Run → Start Workspace* detecta archivos Compose y paquetes `main` e inicia todo el entorno local como una sola ejecución compuesta. |
 | **Remoto y nube** | Las configuraciones de ejecución apuntan a distribuciones WSL, hosts SSH o contenedores en marcha. Kubernetes Studio cubre pods, deployments, services, config maps y secrets (solo nombres de claves), con Delve y pprof redirigidos desde un pod. |
 | **Toolchain** | Usa el SDK de Go del proyecto, `GOPROXY`, `GOPRIVATE`, `CGO_ENABLED`, `GOOS`/`GOARCH` y build tags por proyecto; cambiar de SDK reinicia gopls; sin descargas silenciosas de toolchains. |
+
+**No solo Go.** Java, Python, TypeScript/JavaScript, Rust, C/C++, C#, F#, PHP, Swift y Blood (breakpoints en macOS y Linux) se ejecutan, prueban y depuran en las mismas vistas. Hay 46 lenguajes con LSP.
 
 **Modelo de confianza.** Un proyecto recién abierto se puede explorar y editar, pero ninguna herramienta de Go, compilación ni proceso se ejecuta sobre él hasta que lo marques como confiable. Consulta la [guía de Code Studio](docs/CODE-STUDIO.md).
 

@@ -106,6 +106,11 @@ export class Capabilities {
     "promptImages": boolean;
     "readTextFile": boolean;
 
+    /**
+     * Steering: a message can join the turn that is running.
+     */
+    "steering": boolean;
+
     /** Creates a new Capabilities instance. */
     constructor($$source: Partial<Capabilities> = {}) {
         if (!("protocolVersion" in $$source)) {
@@ -125,6 +130,9 @@ export class Capabilities {
         }
         if (!("readTextFile" in $$source)) {
             this["readTextFile"] = false;
+        }
+        if (!("steering" in $$source)) {
+            this["steering"] = false;
         }
 
         Object.assign(this, $$source);
@@ -199,6 +207,50 @@ export class ControlValue {
     }
 }
 
+/**
+ * HistoryMessage è un messaggio dello storico replayato da session/resume:
+ * rispecchia AgentChatMessage del frontend (un turno utente o la risposta
+ * dell'agent con ragionamento e tool).
+ */
+export class HistoryMessage {
+    "id": string;
+
+    /**
+     * user | assistant
+     */
+    "role": string;
+    "content": string;
+    "thought"?: string;
+    "tools"?: ToolUpdate[];
+
+    /** Creates a new HistoryMessage instance. */
+    constructor($$source: Partial<HistoryMessage> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("role" in $$source)) {
+            this["role"] = "";
+        }
+        if (!("content" in $$source)) {
+            this["content"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HistoryMessage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HistoryMessage {
+        const $$createField4_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tools" in $$parsedSource) {
+            $$parsedSource["tools"] = $$createField4_0($$parsedSource["tools"]);
+        }
+        return new HistoryMessage($$parsedSource as Partial<HistoryMessage>);
+    }
+}
+
 export class ImageAttachment {
     "name": string;
     "mimeType": string;
@@ -255,8 +307,8 @@ export class MCPServer {
      */
     static createFrom($$source: any = {}): MCPServer {
         const $$createField2_0 = $$createType4;
-        const $$createField3_0 = $$createType7;
-        const $$createField5_0 = $$createType7;
+        const $$createField3_0 = $$createType9;
+        const $$createField5_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("args" in $$parsedSource) {
             $$parsedSource["args"] = $$createField2_0($$parsedSource["args"]);
@@ -298,7 +350,7 @@ export class PromptRequest {
      * Creates a new PromptRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): PromptRequest {
-        const $$createField4_0 = $$createType9;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("images" in $$parsedSource) {
             $$parsedSource["images"] = $$createField4_0($$parsedSource["images"]);
@@ -449,8 +501,8 @@ export class SessionControls {
      * Creates a new SessionControls instance from a string or object.
      */
     static createFrom($$source: any = {}): SessionControls {
-        const $$createField1_0 = $$createType11;
-        const $$createField2_0 = $$createType13;
+        const $$createField1_0 = $$createType13;
+        const $$createField2_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("controls" in $$parsedSource) {
             $$parsedSource["controls"] = $$createField1_0($$parsedSource["controls"]);
@@ -459,6 +511,33 @@ export class SessionControls {
             $$parsedSource["commands"] = $$createField2_0($$parsedSource["commands"]);
         }
         return new SessionControls($$parsedSource as Partial<SessionControls>);
+    }
+}
+
+/**
+ * SessionSummary è una sessione salvata dell'agente come la restituisce
+ * session/list: id, titolo e ultimo uso. Il filtro per cwd è lato agente.
+ */
+export class SessionSummary {
+    "sessionId": string;
+    "title"?: string;
+    "updatedAt"?: string;
+
+    /** Creates a new SessionSummary instance. */
+    constructor($$source: Partial<SessionSummary> = {}) {
+        if (!("sessionId" in $$source)) {
+            this["sessionId"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SessionSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): SessionSummary {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SessionSummary($$parsedSource as Partial<SessionSummary>);
     }
 }
 
@@ -533,8 +612,8 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField3_0 = $$createType7;
-        const $$createField6_0 = $$createType7;
+        const $$createField3_0 = $$createType9;
+        const $$createField6_0 = $$createType9;
         const $$createField7_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("permissionRules" in $$parsedSource) {
@@ -618,12 +697,49 @@ export class Status {
      * Creates a new Status instance from a string or object.
      */
     static createFrom($$source: any = {}): Status {
-        const $$createField7_0 = $$createType14;
+        const $$createField7_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("capabilities" in $$parsedSource) {
             $$parsedSource["capabilities"] = $$createField7_0($$parsedSource["capabilities"]);
         }
         return new Status($$parsedSource as Partial<Status>);
+    }
+}
+
+/**
+ * ToolUpdate è un tool call osservato durante il turno.
+ */
+export class ToolUpdate {
+    "toolCallId": string;
+    "name": string;
+
+    /**
+     * pending | in_progress | completed | failed | cancelled
+     */
+    "status": string;
+    "rawOutput"?: string;
+
+    /** Creates a new ToolUpdate instance. */
+    constructor($$source: Partial<ToolUpdate> = {}) {
+        if (!("toolCallId" in $$source)) {
+            this["toolCallId"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ToolUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ToolUpdate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ToolUpdate($$parsedSource as Partial<ToolUpdate>);
     }
 }
 
@@ -635,11 +751,13 @@ const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
 const $$createType5 = ControlValue.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $Create.Map($Create.Any, $Create.Any);
-const $$createType8 = ImageAttachment.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = SessionControl.createFrom;
+const $$createType7 = ToolUpdate.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $Create.Map($Create.Any, $Create.Any);
+const $$createType10 = ImageAttachment.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = Command.createFrom;
+const $$createType12 = SessionControl.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = Capabilities.createFrom;
+const $$createType14 = Command.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = Capabilities.createFrom;

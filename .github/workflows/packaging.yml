@@ -11,7 +11,7 @@ on:
     secrets:
       PACKAGING_PAT:
         required: false
-      SCOOP_BUCKET_REPO:
+      WINGET_TOKEN:
         required: false
   workflow_dispatch:
     inputs:
@@ -24,10 +24,9 @@ permissions:
 
 jobs:
   package-managers:
-    name: Scoop + Homebrew
+    name: Homebrew
     runs-on: ubuntu-latest
     env:
-      SCOOP_BUCKET_REPO: ${{ secrets.SCOOP_BUCKET_REPO }}
       HOMEBREW_TAP_REPO: Andrea-Cavallo/homebrew-tap
       PACKAGING_PAT: ${{ secrets.PACKAGING_PAT }}
     steps:
@@ -53,46 +52,25 @@ jobs:
           gh release download "${{ steps.ver.outputs.tag }}" \
             --repo Andrea-Cavallo/adOmnia \
             --dir dist \
-            --pattern 'adomnia-*'
+            --pattern 'adomnia-*-macos-universal.dmg'
           ls -lh dist
 
       - name: Compute checksums
         id: sha
         run: |
           V="${{ steps.ver.outputs.version }}"
-          W="$(sha256sum "dist/adomnia-${V}-windows-amd64.exe" | cut -d' ' -f1)"
           M="$(sha256sum "dist/adomnia-${V}-macos-universal.dmg" | cut -d' ' -f1)"
-          {
-            echo "win=$W"
-            echo "macos=$M"
-          } >> "$GITHUB_OUTPUT"
+          echo "macos=$M" >> "$GITHUB_OUTPUT"
 
       - name: Render manifests
         run: |
           V="${{ steps.ver.outputs.version }}"
-          W="${{ steps.sha.outputs.win }}"
           M="${{ steps.sha.outputs.macos }}"
-
-          sed -e "s/__VERSION__/$V/g" -e "s/__SHA256_WINDOWS__/sha256:$W/g" \
-            packaging/scoop/adomnia.json > scoop-adomnia.json
 
           sed -e "s/__VERSION__/$V/g" -e "s/__SHA256_MACOS__/$M/g" \
             packaging/homebrew/Casks/adomnia.rb > Casks-adomnia.rb
 
-          echo "--- scoop-adomnia.json ---"; cat scoop-adomnia.json
           echo "--- Casks-adomnia.rb ---"; cat Casks-adomnia.rb
-
-      - name: Publish Scoop bucket
-        if: ${{ env.SCOOP_BUCKET_REPO != '' && env.PACKAGING_PAT != '' }}
-        run: |
-          git clone "https://x-access-token:${{ secrets.PACKAGING_PAT }}@github.com/${{ secrets.SCOOP_BUCKET_REPO }}.git" scoop-bucket
-          cp scoop-adomnia.json scoop-bucket/adomnia.json
-          cd scoop-bucket
-          git config user.name  "adOmnia CI"
-          git config user.email "ci@adomnia.local"
-          git add adomnia.json
-          git commit -m "adomnia: bump to ${{ steps.ver.outputs.version }}" || echo "no changes to commit"
-          git push
 
       - name: Publish Homebrew tap
         if: ${{ env.HOMEBREW_TAP_REPO != '' && env.PACKAGING_PAT != '' }}
@@ -111,3 +89,60 @@ jobs:
         if: ${{ env.PACKAGING_PAT == '' }}
         run: |
           echo "::notice::Manifests rendered but not published. Set the PACKAGING_PAT repository secret (write access to the tap) to enable auto-publish (see packaging/README.md)."
+
+  # The Scoop bucket (Andrea-Cavallo/scoop-bucket) bumps itself from SHA256SUMS.txt every six hours.
+  # WinGet needs a pull request to microsoft/winget-pkgs from the fork, with a classic token
+  # (public_repo scope) in WINGET_TOKEN: the manifests of the last merged version, bumped.
+  winget:
+    name: WinGet
+    runs-on: ubuntu-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Open the winget-pkgs pull request
+        if: ${{ env.WINGET_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          id=AndreaCavallo.adOmnia
+          dir=manifests/a/AndreaCavallo/adOmnia
+          fork=Andrea-Cavallo/winget-pkgs
+          branch="$id-$version"
+          if gh api "repos/microsoft/winget-pkgs/contents/$dir/$version" >/dev/null 2>&1; then
+            echo "$version is already in winget-pkgs."
+            exit 0
+          fi
+          if gh api "repos/$fork/branches/$branch" >/dev/null 2>&1; then
+            echo "::notice::Branch $branch already exists on the fork: its pull request is open or was closed."
+            exit 0
+          fi
+          previous="$(gh api "repos/microsoft/winget-pkgs/contents/$dir" --jq '[.[] | select(.type == "dir") | .name] | sort_by(split(".") | map(tonumber)) | last')"
+          gh release download "$TAG" --repo Andrea-Cavallo/adOmnia --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
+          setup="adomnia-${version}-windows-amd64-setup.exe"
+          sha="$(awk -v f="$setup" '$2 == f { print toupper($1) }' "$RUNNER_TEMP/SHA256SUMS.txt")"
+          if [[ -z "$sha" ]]; then
+            echo "::error::No checksum for $setup in $TAG."
+            exit 1
+          fi
+          released="$(gh release view "$TAG" --repo Andrea-Cavallo/adOmnia --json publishedAt --jq '.publishedAt[:10]')"
+          gh repo sync "$fork" --branch master
+          base="$(gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq .object.sha)"
+          gh api "repos/$fork/git/refs" -f ref="refs/heads/$branch" -f sha="$base" >/dev/null
+          for suffix in "" .installer .locale.en-US; do
+            file="$id$suffix.yaml"
+            gh api "repos/microsoft/winget-pkgs/contents/$dir/$previous/$file" --jq .content | base64 -d \
+              | sed -e "s/${previous//./\\.}/$version/g" -e "s/InstallerSha256: .*/InstallerSha256: $sha/" -e "s/ReleaseDate: .*/ReleaseDate: $released/" \
+              > "$RUNNER_TEMP/$file"
+            gh api -X PUT "repos/$fork/contents/$dir/$version/$file" -f message="New version: $id version $version" \
+              -f branch="$branch" -f content="$(base64 -w0 "$RUNNER_TEMP/$file")" >/dev/null
+          done
+          body="New version: $id version $version. Same per-user NSIS installer from the official GitHub release as $previous; only version, URL, SHA-256 and release date change."
+          gh pr create --repo microsoft/winget-pkgs --base master --head "Andrea-Cavallo:$branch" \
+            --title "New version: $id version $version" --body "$body"
+
+      - name: Notice when WinGet publishing is not configured
+        if: ${{ env.WINGET_TOKEN == '' }}
+        run: echo "::notice::WinGet pull request not opened. Set WINGET_TOKEN (classic token, public_repo scope) to open it on every release (see packaging/README.md)."

@@ -29,9 +29,12 @@ export type ModuleAction =
   | { kind: 'event'; name: string }
   /** An event re-sent every frame until the mounted panel marks detail.handled (entity handoffs). */
   | { kind: 'dispatch'; eventName: string; detail: Record<string, unknown> }
+  /** A section of Settings; the request survives the lazy mount of the panel. */
+  | { kind: 'settings-section'; section: string }
   /** A source location in Code Studio. */
   | { kind: 'open-location'; file: string; line: number; sessionId?: string }
   /** API → Code Studio: show the handler of a request in the shared split. */
+  | { kind: 'ssh-project'; profileId: string }
   | { kind: 'api-code-request'; requestTabId: string; method: string; url: string; vars?: Record<string, string> }
   /** Code Studio → API: show the endpoint of a handler in the shared split. */
   | { kind: 'api-code-handler'; sessionId: string; file: string; line: number; routeId?: string; fallback?: { method: string; path: string; label?: string } }
@@ -108,6 +111,11 @@ function revealHere(rail: RailItem, placement: Placement): void {
   useAppStore.getState().setActiveRail(rail)
 }
 
+function requestSettingsSection(section: string): void {
+  try { sessionStorage.setItem('adomnia.settings.requested-section', section) } catch { /* navigation only */ }
+  window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('adomnia:open-settings-section', { detail: section })))
+}
+
 function runLocally(rail: RailItem, action: ModuleAction | null, show: boolean, onTimeout?: () => void, placement: Placement = 'replace'): void {
   const alreadyShown = detachedPanelOfThisWindow() === rail || useAppStore.getState().activeRail === rail
   if (show) revealHere(rail, placement)
@@ -118,6 +126,7 @@ function runLocally(rail: RailItem, action: ModuleAction | null, show: boolean, 
     case 'import-collections': action.collections.forEach((collection) => useCollectionsStore.getState().importCollection(collection)); break
     case 'handoff': handOff(action.key, action.value); remount(); break
     case 'tool-file': useAppStore.getState().queueFileImport(action.file); remount(); break
+    case 'settings-section': requestSettingsSection(action.section); break
     case 'event': document.dispatchEvent(new CustomEvent(action.name)); break
     case 'dispatch': deliverWhenMounted(rail, action.eventName, action.detail, onTimeout); break
     // Code Studio stays out of the startup bundle: loaded only when a link really opens code.
@@ -135,6 +144,7 @@ function runLocally(rail: RailItem, action: ModuleAction | null, show: boolean, 
       }
       await useCodeStudioStore.getState().openLocation(action.file, action.line, 1)
     }); break
+    case 'ssh-project': void import('@/stores/codeStudioRemoteSSH').then((module) => module.openSavedHost(action.profileId)); break
     // The API ↔ code link is lazy too: the workspace shell never pays for it.
     case 'api-code-request': void import('@/lib/api-code-link/actions').then((module) => module.openRequestInCodeStudio(action)); break
     case 'api-code-handler': void import('@/lib/api-code-link/actions').then((module) => module.openHandlerInApiWorkspace(action)); break
@@ -170,6 +180,11 @@ export function routeToModule(rail: RailItem, action: ModuleAction | null, { rev
 /** Shows a module, optionally with an action, wherever it lives. */
 export function showModule(rail: RailItem, action: ModuleAction | null = null, onTimeout?: () => void, placement?: Placement): void {
   routeToModule(rail, action, { onTimeout, placement })
+}
+
+/** Opens Settings on one section, in the window where Settings lives. */
+export function openSettingsSection(section: string): void {
+  showModule('settings', { kind: 'settings-section', section })
 }
 
 let listening = false

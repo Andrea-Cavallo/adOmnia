@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { heavyFeatureEnabled, isLowResource, watchBattery } from './codeStudioResourceMode'
 
-const prefs = { semanticHighlighting: true, inlayHints: true, typeHints: false, stickyScroll: true, lintOnSave: true, codeVision: true }
+const prefs = { semanticHighlighting: true, inlayHints: true, typeHints: false, stickyScroll: true, lintOnSave: true, codeVision: true, explainCard: true }
 
 describe('codeStudioResourceMode', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -14,6 +14,8 @@ describe('codeStudioResourceMode', () => {
     expect(heavyFeatureEnabled({ preferences: { ...prefs, resourceMode: 'normal' }, onBattery: true }, 'inlayHints')).toBe(true)
     expect(heavyFeatureEnabled({ preferences: { ...prefs, resourceMode: 'auto' }, onBattery: true }, 'inlayHints')).toBe(false)
     expect(heavyFeatureEnabled({ preferences: { ...prefs, resourceMode: 'normal' }, onBattery: false }, 'typeHints')).toBe(false)
+    expect(heavyFeatureEnabled({ preferences: { ...prefs, resourceMode: 'normal' }, onBattery: false }, 'explainCard')).toBe(true)
+    expect(heavyFeatureEnabled({ preferences: { ...prefs, resourceMode: 'low' }, onBattery: false }, 'explainCard')).toBe(false)
   })
 
   it('follows charging changes and is a no-op without the Battery API', async () => {

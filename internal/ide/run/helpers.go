@@ -77,7 +77,8 @@ func validateRunTarget(root, workingDirectory, target string) error {
 
 var ValidateTarget = validateRunTarget
 
-func displayCommand(executable string, arguments []string) string {
+// DisplayCommand is the command line shown to the user: an argument with a space is quoted.
+func DisplayCommand(executable string, arguments []string) string {
 	parts := []string{executable}
 	for _, argument := range arguments {
 		if strings.ContainsAny(argument, " \t\"") {

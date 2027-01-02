@@ -103,6 +103,12 @@ func (g *GoIDE) QuickDefinition(ctx context.Context, sessionID, documentID strin
 	return settleCancelled(ctx, value, err)
 }
 
+// ExpandMacro returns what the macro call at the position expands to.
+func (g *GoIDE) ExpandMacro(ctx context.Context, sessionID, documentID string, line, column int) (codestudio.MacroExpansion, error) {
+	value, err := g.service.ExpandMacro(ctx, sessionID, documentID, line, column)
+	return settleCancelled(ctx, value, err)
+}
+
 // Hover restituisce la documentazione del simbolo sotto il cursore.
 func (g *GoIDE) Hover(ctx context.Context, sessionID, documentID string, line, column int) (codestudio.HoverResult, error) {
 	value, err := g.service.Hover(ctx, sessionID, documentID, line, column)
@@ -251,6 +257,14 @@ func (g *GoIDE) StartAutomaticLanguageServer(sessionID string, settings codestud
 func (g *GoIDE) RestartAutomaticLanguageServer(sessionID string, settings codestudio.LanguageServerSettings) (codestudio.LanguageServerStatus, error) {
 	return g.service.RestartLanguageServer(sessionID, settings)
 }
+
+// UsedDefinitions resolves the symbols at the given positions of a project file, open or not. Fake Run reads with it
+// the types and values a function uses.
+func (g *GoIDE) UsedDefinitions(ctx context.Context, sessionID, relativePath string, positions []codestudio.EditorRange) ([]codestudio.QuickDefinitionResult, error) {
+	value, err := g.service.UsedDefinitions(ctx, sessionID, relativePath, positions)
+	return settleCancelled(ctx, value, err)
+}
+
 func (g *GoIDE) HierarchyPreview(sessionID, token string) (codestudio.QuickDefinitionResult, error) {
 	return g.service.HierarchyPreview(sessionID, token)
 }

@@ -12,9 +12,10 @@ describe('Hub phrases', () => {
     }
   })
 
-  it('drives the Hub hero instead of a fixed headline', () => {
+  it('drives the Hub hero once something was opened; the first run shows the slogan', () => {
     expect(welcomePanelSource).toContain('useState(loadHubPhrase)')
-    expect(welcomePanelSource).toContain('{phrase.title}')
-    expect(welcomePanelSource).toContain('{phrase.subtitle}')
+    expect(welcomePanelSource).toContain("firstRun ? HUB_SLOGAN[italian ? 'it' : 'en'] : phrase")
+    expect(welcomePanelSource).toContain('{headline.title}')
+    expect(welcomePanelSource).toContain('{headline.subtitle}')
   })
 })

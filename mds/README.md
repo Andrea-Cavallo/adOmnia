@@ -12,6 +12,7 @@ For install, workflows, and how-tos, start at [docs/README.md](../docs/README.md
 | [DATABASE-STUDIO-ENGINES.md](DATABASE-STUDIO-ENGINES.md) | Database engine registry and the 1.0.37 engines. The user guide is [docs/DATABASE-CONNECTIONS.md](../docs/DATABASE-CONNECTIONS.md). |
 | [MONGODB-EXPLORER.md](MONGODB-EXPLORER.md) | MongoDB Explorer gap analysis and delivered work. |
 | [DEBUG-SCENARIO.md](DEBUG-SCENARIO.md) | One-click Debug Request scenarios. Linked from [docs/LIVE-SESSION.md](../docs/LIVE-SESSION.md). |
+| [ADOPTION-PLAN.md](ADOPTION-PLAN.md) | Adoption plan (in Italian): the "your agent writes the code, adOmnia proves it works" wedge, phases and their status. |
 | [APACHE-CAMEL.md](APACHE-CAMEL.md) | Apache Camel in Code Studio: status and plan. |
 | [SMART-SPLIT-WORKSPACE.md](SMART-SPLIT-WORKSPACE.md) | Smart Split product goal and layout pieces. |
 | [CODE-STUDIO-TEMPLATES-UNDO.md](CODE-STUDIO-TEMPLATES-UNDO.md) | Live templates, Surround With, and workspace Undo. |

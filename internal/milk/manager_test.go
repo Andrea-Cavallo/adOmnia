@@ -29,11 +29,13 @@ func TestNegotiatedProtocolMustMatchRequestedVersion(t *testing.T) {
 }
 
 func TestPermissionWithoutMatchingOptionIsCancelled(t *testing.T) {
-	allow, deny := permissionOptionIDs(nil)
-	if allow != "" || deny != "" {
-		t.Fatalf("expected no invented option ids, got %q %q", allow, deny)
+	if allow := binaryOptionID(nil, true); allow != "" {
+		t.Fatalf("expected no invented option id, got %q", allow)
 	}
-	outcome := permissionResponse(deny)["outcome"].(map[string]any)
+	if deny := binaryOptionID(nil, false); deny != "" {
+		t.Fatalf("expected no invented option id, got %q", deny)
+	}
+	outcome := permissionResponse("")["outcome"].(map[string]any)
 	if outcome["outcome"] != "cancelled" {
 		t.Fatalf("expected cancelled, got %v", outcome)
 	}

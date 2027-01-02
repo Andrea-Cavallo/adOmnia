@@ -1,6 +1,6 @@
 import type { EnvVariable, HttpMethod } from '@/lib/types'
 
-const ROUTE_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY']
+export const ROUTE_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'TRACE', 'QUERY']
 
 export function httpMethodForRoute(method: string): HttpMethod {
   const upper = method.toUpperCase() as HttpMethod

@@ -1,10 +1,13 @@
 import { effectiveAltBindings, effectiveBinding, isRemapped, useCodeStudioKeymap, type CodeStudioKeymapLayers } from './codeStudioKeymap'
+import type { QuickLook } from '@/components/themes/useQuickLook'
+import type { ServerState } from '@/stores/ideLanguageServers'
 import type { CodeStudioWhenContext } from '@/lib/code-studio/when'
 import { IDE_LANGUAGES, languageRequirement, type IdeRegisteredLanguage } from '@/components/ide/languages'
 import { GO_LANGUAGE_COMMANDS, type GoLanguageCommandId } from '@/components/ide/languages/go/commands'
 import { WEB_LANGUAGE_COMMANDS, type WebLanguageCommandId } from '@/components/ide/languages/web/commands'
 import { JAVA_LANGUAGE_COMMANDS, type JavaLanguageCommandId } from '@/components/ide/languages/java/commands'
 import { PYTHON_LANGUAGE_COMMANDS, type PythonLanguageCommandId } from '@/components/ide/languages/python/commands'
+import { BLOOD_LANGUAGE_COMMANDS, type BloodLanguageCommandId } from '@/components/ide/languages/blood/commands'
 import { RUST_LANGUAGE_COMMANDS, type RustLanguageCommandId } from '@/components/ide/languages/rust/commands'
 import { DECLARED_LANGUAGE_COMMANDS, type DeclaredLanguageCommandId } from '@/components/ide/languages/declared/commands'
 
@@ -14,6 +17,7 @@ export type CodeStudioCommandId =
   | JavaLanguageCommandId
   | PythonLanguageCommandId
   | RustLanguageCommandId
+  | BloodLanguageCommandId
   | DeclaredLanguageCommandId
   | 'file.openProject' | 'file.newProject' | 'file.clone' | 'file.save' | 'file.saveAll' | 'file.closeEditor' | 'file.closeProject' | 'file.settings'
   | 'window.openInNewWindow' | 'window.moveBack'
@@ -25,8 +29,9 @@ export type CodeStudioCommandId =
   | 'edit.duplicateLine' | 'edit.deleteLine' | 'edit.nextOccurrence' | 'edit.allOccurrences' | 'edit.moveLineUp' | 'edit.moveLineDown' | 'edit.columnSelection'
   | 'file.localHistory' | 'view.todo'
   | 'view.splitRight' | 'view.splitDown' | 'view.unsplit' | 'view.terminal'
-  | 'view.zoomIn' | 'view.zoomOut' | 'view.zoomReset' | 'view.zenMode' | 'view.stickyScroll' | 'view.fontLigatures' | 'view.previewTab' | 'view.multilineTabs' | 'view.lowResourceMode' | 'view.lowResourceOnBattery' | 'view.vimMode' | 'view.emacsMode'
-  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact'
+  | 'view.zoomIn' | 'view.zoomOut' | 'view.zoomReset' | 'view.zenMode' | 'view.stickyScroll' | 'view.explainCard' | 'view.fontLigatures' | 'view.previewTab' | 'view.multilineTabs' | 'view.lowResourceMode' | 'view.lowResourceOnBattery' | 'view.vimMode' | 'view.emacsMode'
+  | 'view.themeDark' | 'view.themeAnthracite' | 'view.themeWhite' | 'view.themeMore'
+  | 'view.quickOpen' | 'view.maximize' | 'view.maximizeEditor' | 'view.toggleProject' | 'view.toggleStructure' | 'view.toggleBottom' | 'view.toggleIgnored' | 'view.problems' | 'view.contextInspector' | 'view.profile' | 'view.trace' | 'view.sonar' | 'view.vulnerabilities' | 'view.fuzz' | 'view.errorHandling' | 'view.architecture' | 'view.interfaces' | 'view.routes' | 'view.goroutines' | 'view.documentation' | 'view.config' | 'view.runtimeLens' | 'view.apiWorkspaceSplit' | 'code.changeImpact' | 'code.fakeRun'
   | 'nav.declaration' | 'nav.typeDeclaration' | 'nav.implementation' | 'nav.usages' | 'nav.fileStructure' | 'nav.symbol' | 'nav.findInFiles'
   | 'nav.recentLocations' | 'nav.lastEdit' | 'nav.gotoTest' | 'code.generate' | 'nav.callHierarchy' | 'nav.typeHierarchy' | 'nav.nextProblem' | 'nav.previousProblem'
   | 'nav.superMethod' | 'nav.back' | 'nav.forward' | 'nav.toggleBookmark' | 'nav.bookmarks'
@@ -44,7 +49,7 @@ export type CodeStudioCommandId =
   | 'tools.services' | 'tools.httpRequest' | 'tools.openInApiWorkspace' | 'tools.plugins' | 'tools.extensions' | 'tools.aiHub' | 'tools.copilot' | 'tools.copilotChat' | 'tools.milkChat' | 'tools.claudeChat' | 'tools.reviewAgentChanges' | 'tools.copilotCompletions' | 'tools.dependencyGraph' | 'tools.adrLinks' | 'tools.runtimeEnrichment'
   | 'help.shortcuts'
 
-export type CodeStudioMenuId = 'file' | 'edit' | 'view' | 'navigate' | 'code' | 'go' | 'java' | 'python' | 'rust' | 'run' | 'tools' | 'git' | 'help'
+export type CodeStudioMenuId = 'file' | 'edit' | 'view' | 'navigate' | 'code' | 'go' | 'java' | 'python' | 'rust' | 'blood' | 'run' | 'tools' | 'git' | 'help'
 
 export interface CodeStudioKeyBinding {
   key: string
@@ -135,10 +140,15 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'edit.allOccurrences', menu: 'edit', label: 'Select All Occurrences', group: 'Multi-Caret', binding: { key: 'j', mod: true, alt: true, shift: true }, editorOwned: true },
   { id: 'edit.columnSelection', menu: 'edit', label: 'Column Selection Mode', group: 'Multi-Caret', binding: { key: 'Insert', alt: true, shift: true }, editorOwned: true },
   { id: 'view.quickOpen', menu: 'view', label: 'Go to File…', group: 'Focus', binding: { key: 'p', mod: true } },
+  { id: 'view.themeDark', menu: 'view', label: 'Dark', group: 'Theme', separatorBefore: true },
+  { id: 'view.themeAnthracite', menu: 'view', label: 'Anthracite', group: 'Theme' },
+  { id: 'view.themeWhite', menu: 'view', label: 'White', group: 'Theme' },
+  { id: 'view.themeMore', menu: 'view', label: 'More Themes…', group: 'Theme' },
   { id: 'view.zoomIn', menu: 'view', label: 'Zoom In', group: 'Zoom', binding: { key: '=', mod: true }, separatorBefore: true },
   { id: 'view.zoomOut', menu: 'view', label: 'Zoom Out', group: 'Zoom', binding: { key: '-', mod: true } },
   { id: 'view.zoomReset', menu: 'view', label: 'Reset Zoom', group: 'Zoom', binding: { key: '0', mod: true } },
   { id: 'view.stickyScroll', menu: 'view', label: 'Sticky Scopes', group: 'Appearance', separatorBefore: true },
+  { id: 'view.explainCard', menu: 'view', label: 'Explanation Card', group: 'Appearance' },
   { id: 'view.fontLigatures', menu: 'view', label: 'Font Ligatures', group: 'Appearance' },
   { id: 'view.previewTab', menu: 'view', label: 'Preview Tab (single click in Project)', group: 'Appearance' },
   { id: 'view.multilineTabs', menu: 'view', label: 'Multi-Row Editor Tabs', group: 'Appearance' },
@@ -165,6 +175,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'view.architecture', menu: 'view', label: 'Architecture Explorer', group: 'Analysis' },
   { id: 'view.config', menu: 'view', label: 'Config & Environment', group: 'Analysis' },
   { id: 'view.runtimeLens', menu: 'view', label: 'Toggle Runtime Lens (OpenTelemetry)', group: 'Analysis' },
+  { id: 'view.routes', menu: 'view', label: 'Routes', group: 'Analysis' },
   { id: 'view.interfaces', menu: 'view', label: 'Interface Explorer', group: 'Analysis' },
   { id: 'view.goroutines', menu: 'view', label: 'Goroutines', group: 'Analysis', requires: { language: 'go' } },
   { id: 'view.documentation', menu: 'view', label: 'Documentation', group: 'Tool Windows' },
@@ -210,6 +221,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   { id: 'code.extractConstant', menu: 'code', label: 'Extract Constant', group: 'Refactor', binding: { key: 'c', mod: true, alt: true }, editorOwned: true },
   { id: 'code.extractFunction', menu: 'code', label: 'Extract Function/Method', group: 'Refactor', binding: { key: 'm', mod: true, alt: true }, editorOwned: true },
   { id: 'code.changeImpact', menu: 'code', label: 'Analyze Change Impact', group: 'Analysis', separatorBefore: true },
+  { id: 'code.fakeRun', menu: 'code', label: 'Fake Run: Simulate Function', group: 'Analysis' },
   { id: 'code.inline', menu: 'code', label: 'Inline', group: 'Refactor', binding: { key: 'n', mod: true, alt: true }, editorOwned: true },
   { id: 'code.moveToNewFile', menu: 'code', label: 'Move to New File', group: 'Refactor', binding: { key: 'F6' }, editorOwned: true },
   { id: 'code.moveSymbol', menu: 'code', label: 'Move Symbol to Package…', group: 'Refactor', editorOwned: true },
@@ -308,6 +320,7 @@ export const CODE_STUDIO_COMMANDS: ReadonlyArray<CodeStudioCommand> = [
   ...JAVA_LANGUAGE_COMMANDS,
   ...PYTHON_LANGUAGE_COMMANDS,
   ...RUST_LANGUAGE_COMMANDS,
+  ...BLOOD_LANGUAGE_COMMANDS,
   ...DECLARED_LANGUAGE_COMMANDS,
 ]
 
@@ -377,6 +390,11 @@ export function commandShortcut(command: CodeStudioCommand): string {
   return command.id === 'nav.searchEverywhere' ? formatBinding(command.binding) : formatBinding(effectiveBinding(command))
 }
 
+/** The looks of View → Theme: the same three as the status bar. */
+export const THEME_LOOKS: ReadonlyMap<CodeStudioCommandId, QuickLook> = new Map([
+  ['view.themeDark', 'dark'], ['view.themeAnthracite', 'anthracite'], ['view.themeWhite', 'light'],
+])
+
 export interface CodeStudioCommandContext {
   workspaceUndo?: boolean
   workspaceRedo?: boolean
@@ -386,7 +404,10 @@ export interface CodeStudioCommandContext {
   documentCount: number
   hasClosedDocuments: boolean
   split: boolean
+  /** State of gopls. */
   lspState: 'stopped' | 'starting' | 'ready' | 'crashed' | 'unavailable'
+  /** State of the server that adOmnia manages for the open file; absent when the file has none, as in Go. */
+  editorServerState?: ServerState
   goplsAvailable: boolean
   formatOnSave: boolean
   importsOnSave: boolean
@@ -423,7 +444,11 @@ export interface CodeStudioCommandContext {
   canGoForward: boolean
   bookmarkCount: number
   /** Preferenze dell'editor mostrate con spunta nei menu. */
-  editorPrefs?: { resourceMode?: 'normal' | 'low' | 'auto'; editorMode?: 'default' | 'vim' | 'emacs'; previewTab?: boolean; multilineTabs?: boolean; stickyScroll: boolean; fontLigatures: boolean; typeHints: boolean; autoSave: boolean; trimTrailingWhitespace: boolean }
+  editorPrefs?: { resourceMode?: 'normal' | 'low' | 'auto'; editorMode?: 'default' | 'vim' | 'emacs'; previewTab?: boolean; multilineTabs?: boolean; stickyScroll: boolean; explainCard: boolean; bloodEffect?: boolean; fontLigatures: boolean; typeHints: boolean; autoSave: boolean; trimTrailingWhitespace: boolean }
+  /** The quick look of the app, the one the status bar shows pressed. */
+  look?: QuickLook
+  /** Low-Resource Mode is on and pauses the optional work, the blood effect included. */
+  lowResources?: boolean
   zen?: boolean
   /** Finestra Code Studio separata: mostra un solo progetto e non ha rail né pannelli adOmnia. */
   detached?: boolean
@@ -449,9 +474,18 @@ const NOT_TRUSTED = 'Trust this project to run project tools'
 const GOPLS_MISSING = 'Install gopls first (Go → Install gopls…)'
 const LSP_NOT_READY = 'Waiting for the language server'
 
+/** Read adOmnia's own history and findings: no server is asked. */
+const SERVERLESS_NAVIGATION = new Set<CodeStudioCommandId>(['nav.recentLocations', 'nav.lastEdit', 'nav.nextProblem', 'nav.previousProblem'])
+
+function serverAvailability(state: CodeStudioCommandContext['lspState'] | ServerState): true | string {
+  if (state === 'ready') return true
+  if (state === 'missing') return 'The language server of this file is not installed'
+  return state === 'crashed' ? 'The language server has stopped with an error: restart it from the status bar' : LSP_NOT_READY
+}
+
 function semanticAvailability(context: CodeStudioCommandContext): true | string {
   if (!context.hasEditor) return 'Open a file first'
-  return context.lspState === 'ready' ? true : LSP_NOT_READY
+  return serverAvailability(context.editorServerState ?? context.lspState)
 }
 
 function runAvailability(context: CodeStudioCommandContext): true | string {
@@ -498,6 +532,8 @@ export const REMOTE_UNAVAILABLE = 'Not available in Remote SSH sessions: this wo
 export const REMOTE_NO_DEBUGGER = 'The debugger of this language does not run on a Remote SSH server'
 /** Live Preview serves the files and opens the ports of this computer. */
 export const REMOTE_NO_PREVIEW = 'Not available in Remote SSH sessions: Live Preview serves files of this computer. Run the dev server and forward its port from the Ports panel'
+/** Fake Run sends the code to an AI provider, like the other AI features. */
+export const REMOTE_NO_AI = 'Not available in Remote SSH sessions: the code of the server is not sent to an AI'
 /** Privacy (P5.4): the versions of a file would be a copy of the server's source on this computer. */
 const REMOTE_NO_LOCAL_COPY = 'Not available in Remote SSH sessions: adOmnia keeps no copy of the files of a server on this computer'
 
@@ -505,6 +541,7 @@ function remoteAvailability(id: CodeStudioCommandId, remoteSession: boolean, aut
   if (id.startsWith('remote.') && id !== 'remote.connect' && id !== 'remote.openFolder') return remoteSession ? true : 'Open a remote folder first'
   if (!remoteSession) return null
   if (id === 'file.localHistory') return REMOTE_NO_LOCAL_COPY
+  if (id === 'code.fakeRun') return REMOTE_NO_AI
   if (REMOTE_BLOCKED.has(id)) return REMOTE_UNAVAILABLE
   if (id.startsWith('preview.')) return REMOTE_NO_PREVIEW
   if (id.startsWith('vcs.') && !authorized) return 'Trust this remote folder to use Git on the server'
@@ -521,6 +558,8 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'view.zenMode') return context.detached ? 'Available in the main window' : true
   if (id === 'file.openProject' || id === 'file.newProject' || id === 'file.clone' || id === 'help.shortcuts') return true
   if (id === 'remote.connect' || id === 'remote.openFolder') return true
+  if (id === 'view.themeMore' || THEME_LOOKS.has(id)) return true
+  if (id === 'blood.effect') return context.lowResources ? 'Low-Resource Mode hides the effect (View → Low-Resource Mode)' : true
   // Files, actions and panels need no language server (Shift Shift already opens it without one).
   if (id === 'nav.searchEverywhere') return context.hasSession ? true : NO_PROJECT
   const remote = remoteAvailability(id, !!context.remoteSession, context.authorized)
@@ -532,6 +571,8 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'run.run' && context.webOnly) return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installLanguageServers') return context.authorized ? true : NOT_TRUSTED
   if (id === 'tools.installer') return true
+  // Il pannello spiega che il progetto va reso fidato, e offre di farlo: il language server non partirebbe da solo.
+  if (id === 'code.fakeRun' && !context.authorized) return true
   if (id.startsWith('preview.') || id === 'web.installTools') {
     if (id !== 'preview.show' && !id.startsWith('preview.place') && !context.authorized) return NOT_TRUSTED
     return id === 'preview.openFile' && !context.hasEditor ? 'Open an HTML file first' : true
@@ -547,6 +588,8 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
   if (id === 'rust.installDebugger') return context.authorized ? true : 'Trust this project to install the Rust debugger'
   if (id === 'php.installDebugger' || id === 'cpp.installDebugger' || id === 'dotnet.installDebugger') return context.authorized ? true : 'Trust this project to install its debugger'
   if (id === 'web.installDebugger') return context.authorized ? true : 'Trust this project to install the JavaScript debugger'
+  if (id.startsWith('blood.')) return context.authorized ? true : NOT_TRUSTED
+  if (id === 'rust.addDependency' || id === 'rust.removeDependency' || id === 'rust.updateDependencies' || id === 'rust.doc' || id === 'rust.fixClippy') return context.authorized ? true : NOT_TRUSTED
   if (id === 'rust.selectToolchain' || id === 'rust.dependencyTree') return true
   if (id === 'python.attach' || id === 'rust.attach') return context.authorized ? true : 'Trust this project to attach the debugger'
   if (id === 'code.importLiveTemplates' || id === 'code.exportLiveTemplates') return true
@@ -560,6 +603,9 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'nav.toggleBookmark': return context.hasEditor ? true : 'Open a file first'
     case 'nav.bookmarks': return context.bookmarkCount > 0 ? true : 'No bookmarks yet (F11 adds one)'
   }
+  if (SERVERLESS_NAVIGATION.has(id)) return context.hasEditor ? true : 'Open a file first'
+  // The impact is computed by gopls. Formatting also works without the server of the file, e.g. in TOML.
+  if (id === 'code.changeImpact' || (id === 'code.reformat' && context.lspState === 'ready')) return semanticAvailability({ ...context, editorServerState: undefined })
   if (id.startsWith('nav.') && id !== 'nav.symbol' && id !== 'nav.findInFiles') return semanticAvailability(context)
   if (id === 'code.quality') return true
   if (id === 'code.lint' || id === 'code.lintConfig' || id === 'code.lintChanged' || id === 'code.lintBaseline' || id === 'code.lintBaselineClear') {
@@ -650,7 +696,7 @@ export function commandAvailability(id: CodeStudioCommandId, context: CodeStudio
     case 'debug.pause': return context.debugState === 'running' ? true : 'The program is not running under the debugger'
     case 'debug.restart': return context.debugState === 'none' || context.debugState === 'starting' ? 'No restartable debug session is active' : true
     case 'debug.stop': return context.debugState === 'none' ? 'No debug session is active' : true
-    case 'nav.symbol': return context.lspState === 'ready' ? true : LSP_NOT_READY
+    case 'nav.symbol': return context.editorServerState === 'ready' ? true : serverAvailability(context.lspState)
     case 'go.lspStart':
       if (!context.authorized) return NOT_TRUSTED
       if (!context.goplsAvailable) return GOPLS_MISSING
@@ -672,7 +718,12 @@ export function commandChecked(id: CodeStudioCommandId, context: CodeStudioComma
   switch (id) {
     case 'view.maximize': return context.maximized
     case 'view.zenMode': return !!context.zen
+    case 'view.themeDark':
+    case 'view.themeAnthracite':
+    case 'view.themeWhite': return THEME_LOOKS.get(id) === context.look
     case 'view.stickyScroll': return !!context.editorPrefs?.stickyScroll
+    case 'view.explainCard': return !!context.editorPrefs?.explainCard
+    case 'blood.effect': return !!context.editorPrefs?.bloodEffect
     case 'view.previewTab': return !!context.editorPrefs?.previewTab
     case 'view.multilineTabs': return !!context.editorPrefs?.multilineTabs
     case 'view.lowResourceMode': return context.editorPrefs?.resourceMode === 'low'

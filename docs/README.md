@@ -20,6 +20,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | Guide | What it covers |
 | --- | --- |
 | [Code Studio](CODE-STUDIO.md) | Open, trust, edit, run, test, and debug a project |
+| [SSH Studio](SSH-STUDIO.md) | Terminals, files and tunnels of a server on one SSH connection |
 | [Remote SSH](REMOTE-SSH.md) | Work on a folder that lives on a Linux server: connect, verify the host key, trust it, update and remove the helper |
 | [Live sessions](LIVE-SESSION.md) | Connect a request to code, logs, SQL, and messages |
 | [Performance Lab](PERFORMANCE-LAB.md) | Load-test an API: presets, virtual users, SLOs, baselines, pprof |
@@ -32,6 +33,7 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [MCP server](MCP.md) | Connect Claude, Cursor, VS Code, Codex, and other agents |
 | [Agent IDE control](AGENT-IDE-CONTROL.md) | Let an agent drive Code Studio and review its edits |
 | [Vault and local credentials](VAULT.md) | How secrets are stored, unlocked, and locked |
+| [SOAP, WS-Security and mTLS](ENTERPRISE.md) | From WSDL to a signed call, client certificates, honest comparison with SoapUI, Postman and Bruno |
 | [PSD2 / Berlin Group](PSD2.md) | QWAC/QSEAL certificates and signed banking requests |
 | [Language capability matrix](LANGUAGE-CAPABILITY-MATRIX.md) | What each Code Studio language can run, test, and debug |
 | [Eclipse RCP / PDE](RCP-PDE.md) | Target platforms, bundles, p2, and export |
@@ -52,6 +54,8 @@ adOmnia is a local-first desktop Multi-IDE: one window for **testing, verifying,
 | [Modular workspace](architecture/modular-workspace.md) | Detachable tool windows and layout |
 | [JSON marshaling](JSON-V2.md) | `encoding/json/v2` and the remaining v1 seams |
 | [Quality toolchain](QUALITY.md) | Lint, vulnerability, and security scans for this repo |
+| [Managing dependencies](DEPENDENCIES.md) | How project dependencies are selected, obtained, and tracked |
+| [Governance and maintainers](GOVERNANCE.md) | Project members, their responsibilities, and access |
 | [Product soul](SOUL.md) | Why adOmnia exists and how it should feel |
 | [Branding](BRANDING.md) | App mark, icons, and generated artwork |
 | [Desktop acceptance](ACCEPTANCE-DESKTOP.md) | Manual checks that decide a desktop release |

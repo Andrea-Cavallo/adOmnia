@@ -63,8 +63,8 @@ export function codeStudioTerminalTheme(theme: 'light' | 'dark', customAccent?: 
   const base = selected?.id === 'adomnia-dark' ? darkTheme : theme === 'light' ? lightTheme : darkTheme
   const tokens = accentTokens(customAccent ?? '', selected?.id === 'adomnia-dark' ? 'dark' : theme)
   const themed = tokens.accent ? { ...base, cursor: tokens.accent, selectionBackground: tokens['accent-glow'] } : { ...base }
-  // The terminal is an island, so in dark mode it takes the live surface instead of a fixed fill.
-  const island = theme === 'dark' ? cssColorToken('--color-surface-1') : undefined
+  // The terminal is an island: unless a theme of the other mode is chosen it takes the live surface, not a fixed fill.
+  const island = theme === 'dark' || !selected ? cssColorToken('--color-surface-1') : undefined
   return island ? { ...themed, background: island, cursorAccent: island } : themed
 }
 
@@ -91,3 +91,9 @@ export const TERMINAL_THEMES: TerminalThemePreset[] = [
   preset('nord', 'Nord', '#2E3440', '#D8DEE9', '#D8DEE9', '#88C0D0', ['#3B4252','#BF616A','#A3BE8C','#EBCB8B','#81A1C1','#B48EAD','#88C0D0','#E5E9F0','#4C566A','#BF616A','#A3BE8C','#EBCB8B','#81A1C1','#B48EAD','#8FBCBB','#ECEFF4']),
   { id: 'adomnia-light', name: 'adOmnia Light', colors: lightTheme as TerminalThemePreset['colors'], link: '#087D9B' },
 ]
+
+/** Color of a source link: the one of the chosen theme, or of the adOmnia theme the app is in. */
+export function terminalLinkColor(theme: 'light' | 'dark', presetId: string): string {
+  const shown = TERMINAL_THEMES.find((item) => item.id === presetId) ?? TERMINAL_THEMES.find((item) => item.id === `adomnia-${theme}`)
+  return shown?.link ?? '#7DD3FC'
+}

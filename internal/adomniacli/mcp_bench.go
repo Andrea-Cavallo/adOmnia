@@ -358,7 +358,7 @@ func writeStressSection(sb *strings.Builder, sr stressCLIResult) {
 
 // markdownCell keeps a free-form message inside one table cell.
 func markdownCell(value string) string {
-	replacer := strings.NewReplacer("|", "\\|", "\r", " ", "\n", " ")
+	replacer := strings.NewReplacer("\\", "\\\\", "|", "\\|", "\r", " ", "\n", " ")
 	return strings.TrimSpace(replacer.Replace(value))
 }
 

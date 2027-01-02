@@ -1,17 +1,21 @@
-import { confirm } from '@/lib/confirmDialog'
-import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
+import { confirm, type ConfirmOptions } from '@/lib/confirmDialog'
+import { watchRunEnds } from '@/lib/code-studio/runEnds'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
 
 interface InstallPlanPreview { title: string; command: string; note: string; task: string; label: string }
 
-export interface VisibleInstall {
+export interface VisibleInstall extends Pick<ConfirmOptions, 'variant' | 'initialFocus'> {
   preview: () => Promise<InstallPlanPreview>
   install: () => Promise<{ id: string }>
   confirmLabel: string
   done: string
   /** Called after a successful install, e.g. to reload what the tool unlocks. */
   onDone?: () => void
+  /** Shows why the command did not start; without it a toast does. */
+  onRefused?: (message: string) => void
+  /** Called when the command ran and failed, with the id of its run. */
+  onFailed?: (runId: string) => void
 }
 
 /**
@@ -21,21 +25,25 @@ export interface VisibleInstall {
 export async function runVisibleInstall(sessionId: string, target: VisibleInstall): Promise<void> {
   try {
     const plan = await target.preview()
-    const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}\n\n${plan.note}`, confirmLabel: target.confirmLabel })
+    const approved = await confirm({ title: plan.title, message: `Command: ${plan.command}\n\n${plan.note}`, confirmLabel: target.confirmLabel, variant: target.variant, initialFocus: target.initialFocus })
     if (!approved) return
-    const execution = await target.install()
-    beginToolInstall(sessionId, plan.task, plan.label)
-    const stop = subscribeGoIDEEvents((event) => {
-      const finished = event.type === 'run.finished' ? (event.payload as { id?: string; exitCode?: number | null; status?: string }) : null
-      if (!finished || finished.id !== execution.id) return
-      stop()
-      const succeeded = finished.exitCode === 0 || finished.status === 'exited'
-      endToolInstall(sessionId, plan.task, succeeded)
-      if (!succeeded) return
-      studioToast(target.done, 'success')
-      target.onDone?.()
-    })
+    const ends = watchRunEnds()
+    try {
+      const execution = await target.install()
+      beginToolInstall(sessionId, plan.task, plan.label)
+      ends.when(execution.id, (succeeded) => {
+        endToolInstall(sessionId, plan.task, succeeded)
+        if (!succeeded) return target.onFailed?.(execution.id)
+        studioToast(target.done, 'success')
+        target.onDone?.()
+      })
+    } catch (reason) {
+      ends.stop()
+      throw reason
+    }
   } catch (reason) {
-    studioToast(reason instanceof Error ? reason.message : String(reason), 'info')
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (target.onRefused) target.onRefused(message)
+    else studioToast(message, 'info')
   }
 }

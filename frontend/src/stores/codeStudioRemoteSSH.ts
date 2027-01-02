@@ -279,6 +279,14 @@ export const useRemoteSSHStore = create<RemoteSSHState>((set, get) => ({
   },
 }))
 
+/** Connects to a saved host to choose a folder, as from the connect dialog. */
+export async function openSavedHost(profileId: string): Promise<void> {
+  await useRemoteSSHStore.getState().show()
+  const { profiles, connect } = useRemoteSSHStore.getState()
+  const profile = profiles.find((item) => item.id === profileId)
+  if (profile) await connect(profile)
+}
+
 let subscribed = false
 /** Lifecycle events from internal/remotessh/client (remote-ssh:state). Idempotent. */
 export function subscribeRemoteSSHEvents(): void {

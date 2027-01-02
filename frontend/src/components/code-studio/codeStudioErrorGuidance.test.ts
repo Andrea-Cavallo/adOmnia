@@ -6,6 +6,11 @@ vi.mock('@/lib/code-studio-api', async (original) => ({ ...(await original<objec
 const runVisibleInstall = vi.fn()
 vi.mock('./codeStudioVisibleInstall', () => ({ runVisibleInstall }))
 
+const toolInstalled = vi.fn()
+vi.mock('@/stores/ideLanguageServers', () => ({ useIdeLanguageServersStore: { getState: () => ({ toolInstalled }) } }))
+const servers = { previewServerInstall: vi.fn(), installLanguageServer: vi.fn() }
+vi.mock('@/lib/ide-servers-api', () => servers)
+
 const { errorActions, missingTool, offerMissingTool } = await import('./codeStudioErrorGuidance')
 const { useCodeStudioStore } = await import('@/stores/codeStudio')
 
@@ -41,6 +46,24 @@ describe('missing system tools', () => {
     runVisibleInstall.mock.calls[0][1].onDone()
     expect(retry).toHaveBeenCalledTimes(1)
     expect(useCodeStudioStore.getState().error).toBeNull()
+  })
+
+  it('installs Blood with its own installer, starts its server and runs again', async () => {
+    for (const text of ['blood is not on PATH: install it to run the tests', 'blood not found in PATH']) expect(missingTool(text)).toBe('blood')
+    expect(missingTool('mytool not found in PATH')).toBeNull()
+    const failed = 'blood not found in PATH'
+    const retry = vi.fn().mockResolvedValue(undefined)
+    useCodeStudioStore.setState({ activeSessionId: 's', error: failed, failedRun: { message: failed, retry } })
+    expect(errorActions(failed, 's').map((action) => action.label)).toEqual(['Install Blood…'])
+    offerMissingTool('s', failed)
+    const install = runVisibleInstall.mock.calls[0][1]
+    await install.preview()
+    await install.install()
+    expect(servers.previewServerInstall).toHaveBeenCalledWith('s', 'blood')
+    expect(servers.installLanguageServer).toHaveBeenCalledWith('s', 'blood')
+    install.onDone()
+    expect(toolInstalled).toHaveBeenCalledWith('s', ['blood'])
+    expect(retry).toHaveBeenCalledTimes(1)
   })
 
   it('opens nothing for an error that is not a failed Play', () => {

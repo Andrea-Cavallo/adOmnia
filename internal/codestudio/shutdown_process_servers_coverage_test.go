@@ -198,7 +198,7 @@ func TestServersCoverageErrorsAndPerUnitSpec(t *testing.T) {
 	}
 
 	// runInstallPlan propagates Prepare failures and process start errors.
-	if _, err := service.runInstallPlan(session, ServerInstallPreview{Prepare: func() error { return os.ErrPermission }}); err == nil || !strings.Contains(err.Error(), "prepare the tools folder") {
+	if _, err := service.runInstallPlan(session, ServerInstallPreview{Prepare: func() error { return os.ErrPermission }}); err == nil || !strings.Contains(err.Error(), "prepare the command") {
 		t.Fatalf("runInstallPlan prepare = %v", err)
 	}
 	if _, err := service.runInstallPlan(session, ServerInstallPreview{Executable: filepath.Join(root, "missing-tool"), Directory: root, Command: "missing"}); err == nil {

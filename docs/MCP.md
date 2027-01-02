@@ -75,7 +75,7 @@ args = ["mcp", "--write"]
 | Mock server | `mock_start`, `mock_status`, `mock_hits`, `mock_clear_hits`, `mock_stop` |
 | Load tests | `loadtest_prepare`, `loadtest_presets`, `loadtest_list`, `stress_run`, `collection_benchmark`, `performance_report`, `app_startup_time` |
 | Kafka / Broker Studio | `kafka_test_connection`, `kafka_topics`, `kafka_create_topics`, `kafka_produce`, `kafka_browse`, `kafka_load_test`, `broker_prepare`, `broker_save` |
-| Build | `project_build_plan`, `project_build` |
+| Build and dependencies | `project_build_plan`, `project_build`, `project_scan_dependencies` (known vulnerabilities in go.mod, pom.xml, Gradle, Cargo.toml and Python manifests, with a Markdown report; starts no process, only package names and versions leave the machine) |
 | Workspace files | `workspace_overview`, `workspace_list_files`, `workspace_find_files`, `workspace_read_file`, `workspace_write_file` |
 | Code flows | `flow_discover`, `flow_trace`, `flow_explain`, `flow_find_paths`, `flow_impact`, `flow_runtime` |
 | Diagrams | `diagram_create`, `diagram_from_markdown`, `diagram_shapes`, `diagram_find_entity`, `diagram_workspace_overview` |
@@ -98,6 +98,80 @@ PEM paths may be relative to the MCP workspace; they are stored as absolute path
 ### Load tests you watch live
 
 `stress_run` runs in the open adOmnia app when there is one: a Performance Lab tab opens and shows the run live (VUs, RPS, p95, errors). **Stop** in the app stops it for the agent too, and the result lands in the history. The agent receives the same result it gets without the app. With the app closed, or with `"inApp": false`, the test runs inside the MCP process.
+
+## Verify what your agent wrote
+
+Your agent writes the code; adOmnia checks that it works. Five steps with Claude Code:
+
+1. **Install adOmnia** (`winget install AndreaCavallo.adOmnia`, `brew install --cask andrea-cavallo/tap/adomnia`, or the [release page](https://github.com/Andrea-Cavallo/adOmnia/releases/latest)) and open it once.
+2. **Connect it**: **Settings → Agents (MCP)** → **Set up MCP**, or by hand:
+
+   ```bash
+   claude mcp add adomnia --scope user -- "C:\Tools\adOmnia\adomnia.exe" mcp --write
+   ```
+
+3. **Open the project** in adOmnia's Code Studio and trust the folder, so the agent can start tests and the debugger you watch.
+4. **Ask the agent to verify**, in its own words or with one of the prompts below.
+5. **Read the result** in the agent's reply and in the app: the collection run, the test run, the debugger stopped in the handler, the review of its changes.
+
+Prompts that work well:
+
+> Verify with adOmnia that the endpoint you just wrote works: list the routes of this project, create a collection with a `dev` environment where `baseUrl=http://localhost:8080`, run it and fix what fails.
+
+> Start the service under the adOmnia debugger, send `POST /orders`, and tell me the value of `order` when it stops in the handler.
+
+> Scan this project's dependencies with adOmnia and update the ones with a known fix.
+
+> Before you edit anything, call `ide_review_begin`; when you are done call `ide_review_end`, so I can review your diff in adOmnia.
+
+> Run the collection with adOmnia with `report: true` and `project` set to this folder, and put the Markdown report in the pull request description.
+
+### A report for the pull request
+
+`collection_run` with `"report": true` returns, next to the results, a Markdown report: every request with its status, time and failure message, and a closing **Verified with adOmnia** line. Add `"project": "<folder>"` and the report also lists the project's vulnerable dependencies (the same scan as `project_scan_dependencies`, as a short table). Query strings are dropped from the URLs, since tokens hide there.
+
+The same report, without the agent:
+
+- CI or terminal: `adomnia run <collection-folder> --reporter markdown --out verification.md`.
+- In the app: **Copy for PR** in the response bar copies the request, status, time and every assertion and script test.
+
+The tools behind them: `project_list_routes`, `collection_create_from_code`, `collection_run`, `ide_debug_start` and `ide_debug`, `ide_test_start`, `project_scan_dependencies`, `ide_review_begin` / `ide_review_end`.
+
+### GitHub Copilot
+
+- **VS Code (agent mode):** **Set up MCP** writes the entry, or add it to `.vscode/mcp.json` under `"servers"` (see above). Open Copilot Chat in **Agent** mode and check that the adOmnia tools are enabled in the tools picker.
+- **Copilot CLI:** add to `~/.copilot/mcp-config.json`:
+
+  ```json
+  {
+    "mcpServers": {
+      "adomnia": {
+        "type": "local",
+        "command": "C:\\Tools\\adOmnia\\adomnia.exe",
+        "args": ["mcp", "--write"],
+        "tools": ["*"]
+      }
+    }
+  }
+  ```
+
+### OpenCode
+
+**Set up MCP** writes the entry, or merge this into `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "mcp": {
+    "adomnia": {
+      "type": "local",
+      "command": ["C:\\Tools\\adOmnia\\adomnia.exe", "mcp", "--write"],
+      "enabled": true
+    }
+  }
+}
+```
+
+OpenCode started from **Workspace → Agents** is connected automatically.
 
 ## Safety
 

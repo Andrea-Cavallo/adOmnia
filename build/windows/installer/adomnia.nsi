@@ -1,14 +1,17 @@
 ; adOmnia Windows installer (NSIS 3, Unicode).
 ;
+; All black, like the app: every page, control and the title bar are painted by DarkPage
+; below, whatever the Windows theme. The side panel and header bitmaps (the white adOmnia
+; mark on black) come from scripts/generate-installer-assets.ps1 and are committed.
+;
 ; Per-user install: no administrator rights, no UAC prompt. The application goes to
 ; %LOCALAPPDATA%\Programs\adOmnia, the same folder scripts/install.ps1 uses, so the
 ; in-app updater can replace adomnia.exe in place without elevation.
 ;
 ; Build (from the repository root, after `wails3 task windows:build`):
 ;   makensis /DVERSION=1.2.3 /DVI_VERSION=1.2.3.0 build\windows\installer\adomnia.nsi
-; Optional: /DAPP_EXE=<path to adomnia.exe> /DOUTFILE=<path to setup.exe>
-;           /DADOMNIA_SHIM=<path to the WSL/Git Bash launcher>
-;           /DADOMNIA_CMD=<path to the cmd/PowerShell launcher>
+; Optional: /DAPP_EXE=<path> /DOUTFILE=<path>
+;           /DADOMNIA_SHIM=<path> /DADOMNIA_CMD=<path>
 ;
 ; Silent install / upgrade: adomnia-setup.exe /S [/D=C:\path]   (/D must be last)
 ; Silent uninstall:        "%LOCALAPPDATA%\Programs\adOmnia\uninstall.exe" /S
@@ -39,8 +42,6 @@ ManifestSupportedOS all
 !ifndef OUTFILE
   !define OUTFILE "..\..\..\dist\adomnia-${VERSION}-windows-amd64-setup.exe"
 !endif
-; Command launchers (repo: build\windows\launchers) installed in $INSTDIR\bin
-; (the bin\code pattern of VS Code).
 !ifndef ADOMNIA_SHIM
   !define ADOMNIA_SHIM "..\launchers\adomnia"
 !endif
@@ -53,12 +54,12 @@ ManifestSupportedOS all
 !define PUBLISHER "Andrea Cavallo"
 !define HOMEPAGE "https://github.com/Andrea-Cavallo/adOmnia"
 !define RELEASES_PAGE "https://github.com/Andrea-Cavallo/adOmnia/releases"
-; The updater reads this key to recognise an installed copy and keeps DisplayVersion current.
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\adOmnia"
-; Staged copy the in-app updater may leave next to the executable after a failed swap.
 !define UPDATER_STAGED ".adomnia.exe.update"
 !define WEBVIEW2_CLIENT "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW2_DOWNLOAD "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+
+!define ASSETS_DIR "assets"
 
 Name "${APP_NAME}"
 OutFile "${OUTFILE}"
@@ -66,7 +67,8 @@ InstallDir "$LOCALAPPDATA\Programs\adOmnia"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "${APP_NAME} ${VERSION}"
+BrandingText " "
+SetFont "Segoe UI" 9
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
@@ -82,26 +84,57 @@ VIAddVersionKey "LegalCopyright" "MIT License, ${PUBLISHER}"
 !define MUI_ICON "..\icon.ico"
 !define MUI_UNICON "..\icon.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Install ${APP_NAME} ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Local-first API and development toolbox.$\r$\n$\r$\n${APP_NAME} installs for your Windows account only: no administrator rights are needed, and updates install from inside the app.$\r$\n$\r$\nYour workspaces, collections and settings stay on this computer and are kept on upgrade."
-!define MUI_COMPONENTSPAGE_NODESC
+
+!include "dark-theme.nsh"
+
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${ASSETS_DIR}\welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${ASSETS_DIR}\welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${ASSETS_DIR}\header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${ASSETS_DIR}\header.bmp"
+
+; ── Copy: technical, monospace voice, no marketing fluff ────────────────────
+!define MUI_WELCOMEPAGE_TITLE "adOmnia ${VERSION}"
+!define MUI_WELCOMEPAGE_TEXT "Your agent writes the code. adOmnia proves it works.$\r$\n$\r$\nCode Studio, APIs, databases, Kafka, load testing and diagrams in one native window.$\r$\n$\r$\nNo account, no cloud: your data stays on this machine. Installs for you only, without administrator rights.$\r$\n$\r$\nOpen source, MIT license."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Select the components to install."
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "Components"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Choose the install folder. Per-user, no admin rights."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Install folder"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUB "Installation complete"
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "adOmnia ${VERSION} has been installed."
+!define MUI_FINISHPAGE_TITLE "Installation complete"
+!define MUI_FINISHPAGE_TEXT "adOmnia ${VERSION} is ready.$\r$\n$\r$\nLaunch it from the Start menu, the desktop shortcut, or the adomnia command."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE_NAME}"
-!define MUI_FINISHPAGE_RUN_TEXT "Launch ${APP_NAME}"
+!define MUI_FINISHPAGE_RUN_TEXT "Launch adOmnia"
 !define MUI_FINISHPAGE_LINK "Release notes"
 !define MUI_FINISHPAGE_LINK_LOCATION "${RELEASES_PAGE}/tag/v${VERSION}"
+!define MUI_UNCONFIRMPAGE_TEXT_TOP "Remove adOmnia from this computer?"
+!define MUI_UNCONFIRMPAGE_TEXT_LOCATION "Installed at:"
+!define MUI_COMPONENTSPAGE_NODESC
 
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "..\..\..\LICENSE"
-!insertmacro MUI_PAGE_COMPONENTS
-!insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
+; ── Pages ───────────────────────────────────────────────────────────────────
+; MIT asks for no click-through, so there is no license page: the welcome page names it.
+!insertmacro DarkPage WELCOME
+!insertmacro DarkPage COMPONENTS
+!insertmacro DarkPage DIRECTORY
+!insertmacro DarkPage INSTFILES
+!insertmacro DarkPage FINISH
 
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_COMPONENTS
-!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro DarkUnPage CONFIRM
+!insertmacro DarkUnPage COMPONENTS
+!insertmacro DarkUnPage INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
+
+; ── Init ────────────────────────────────────────────────────────────────────
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "${APP_NAME} requires 64-bit Windows 10 or later."
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+FunctionEnd
 
 ; Waits until adomnia.exe in $INSTDIR can be opened for writing, so an upgrade never
 ; half-replaces a running application. Silent runs fail instead of prompting.
@@ -125,14 +158,6 @@ FunctionEnd
 !macroend
 !insertmacro WaitForAppClosed ""
 !insertmacro WaitForAppClosed "un."
-
-Function .onInit
-  ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "${APP_NAME} requires 64-bit Windows 10 or later."
-    SetErrorLevel 1
-    Quit
-  ${EndIf}
-FunctionEnd
 
 ; WebView2 ships with Windows 11 and current Windows 10. Its absence is reported once,
 ; with a link to Microsoft's installer; adOmnia cannot start without it.

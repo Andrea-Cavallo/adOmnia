@@ -1,17 +1,22 @@
 import { useSettingsStore } from '@/stores/settings'
-import { DEFAULT_TERMINAL_APPEARANCE, terminalAppearance, type TerminalAppearance } from '@/lib/code-studio/terminalAppearance'
-import { TERMINAL_THEMES } from './codeStudioTerminalTheme'
+import { DEFAULT_TERMINAL_APPEARANCE, MATCH_APP_TERMINAL, terminalAppearance, type TerminalAppearance } from '@/lib/code-studio/terminalAppearance'
+import { codeStudioTerminalTheme, terminalLinkColor, TERMINAL_THEMES, type TerminalThemePreset } from './codeStudioTerminalTheme'
 import { CodeStudioButton, CodeStudioField, CodeStudioModal } from './CodeStudioModal'
 
 export function CodeStudioTerminalAppearance({ onClose }: { onClose: () => void }) {
   const saved = useSettingsStore((state) => state.settings.appearance.terminal)
   const options = terminalAppearance(saved)
+  const appTheme = useSettingsStore((state) => state.settings.appearance.theme)
+  const matchApp: TerminalThemePreset = {
+    id: MATCH_APP_TERMINAL, name: 'Match App', link: terminalLinkColor(appTheme, MATCH_APP_TERMINAL),
+    colors: codeStudioTerminalTheme(appTheme, undefined, MATCH_APP_TERMINAL) as TerminalThemePreset['colors'],
+  }
   const update = (patch: Partial<TerminalAppearance>) => useSettingsStore.getState().updateAppearance({ terminal: { ...options, ...patch } })
   return <CodeStudioModal open onClose={onClose} title="Terminal appearance" subtitle="Live preview on every shell. Saved locally; sessions keep running." size="lg" divided
     className="gs-terminal-appearance" footerStart="Applies to terminal windows only."
     footer={<><CodeStudioButton onClick={() => update(DEFAULT_TERMINAL_APPEARANCE)}>Reset</CodeStudioButton><CodeStudioButton onClick={onClose}>Done</CodeStudioButton></>}>
     <div className="terminal-theme-grid" role="group" aria-label="Terminal theme">
-      {TERMINAL_THEMES.map((preset) => <button key={preset.id} type="button" aria-pressed={options.preset === preset.id} onClick={() => update({ preset: preset.id })}
+      {[matchApp, ...TERMINAL_THEMES].map((preset) => <button key={preset.id} type="button" aria-pressed={options.preset === preset.id} onClick={() => update({ preset: preset.id })}
         className="terminal-theme-card" style={{ background: preset.colors.background, color: preset.colors.foreground }}>
         <span className="terminal-theme-sample" aria-hidden="true"><span style={{ color: preset.colors.green }}>$</span> go test ./...<br /><span style={{ color: preset.link }}>ok</span> <span style={{ color: preset.colors.brightBlack }}>workspace</span><span style={{ color: preset.colors.cursor }}> ▏</span></span>
         <span className="terminal-theme-name">{preset.name}<span aria-hidden="true">{options.preset === preset.id ? '●' : '○'}</span></span>

@@ -9,6 +9,7 @@ import { nextLanguageServerProgress } from '@/lib/code-studio/lspProgress'
 import { isStaleLinterError } from '@/lib/code-studio/staleLinter'
 import { safeSetItem } from '@/lib/safeLocalStorage'
 import type { CancellablePromise } from '@wailsio/runtime'
+import { ideLanguage } from '@/components/ide/languages'
 import { GO_LANGUAGE_ID } from '@/lib/code-studio/goLanguage'
 import { projectHasGo } from '@/lib/code-studio/goProject'
 import { subscribeGoIDEEvents, type GoIDEEvent, type GoIDEExecution } from '@/lib/code-studio-api'
@@ -42,7 +43,7 @@ import { useCodeStudioStore } from './codeStudio'
 
 const SETTINGS_KEY = 'adomnia.codestudio.lsp.v1'
 
-export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview' | 'ports'
+export type GoIDEToolWindow = 'run' | 'problems' | 'references' | 'find' | 'terminal' | 'tests' | 'debug' | 'todo' | 'context' | 'profile' | 'trace' | 'sonar' | 'vulns' | 'fuzz' | 'errors' | 'architecture' | 'interfaces' | 'goroutines' | 'docs' | 'config' | 'impact' | 'git' | 'go' | 'preview' | 'ports' | 'routes' | 'fakerun'
 
 export interface GoIDEHierarchyView {
   sessionId: string
@@ -63,6 +64,10 @@ export interface GoIDEEditorPreferences {
   typeHints: boolean
   /** Code Vision sopra le dichiarazioni: numero di usi e ultimo autore Git. */
   codeVision: boolean
+  /** Scheda accanto alla funzione al cursore: cosa fa, chi la chiama. */
+  explainCard: boolean
+  /** Il sangue sull'IDE mentre gira un programma Blood. */
+  bloodEffect: boolean
   /** Intestazioni di funzioni e blocchi fissate in alto mentre si scorre. */
   stickyScroll: boolean
   inlineDiagnostics: boolean
@@ -123,6 +128,8 @@ export interface GoIDELintState {
   linterReports?: Record<string, GoIDEDiagnosticsReport>
   /** Diagnostici dell'ultima build/run del linguaggio (es. cargo): si sostituiscono a ogni esecuzione. */
   buildReports?: Record<string, GoIDEDiagnosticsReport>
+  /** Findings of the project linters, by language: each run replaces only those of its language. */
+  languageReports?: Record<string, Record<string, GoIDEDiagnosticsReport>>
 }
 
 export interface GoIDEReferencesView {
@@ -163,6 +170,8 @@ interface GoIDELspState {
   pendingChange: GoIDEWorkspaceChange | null
   /** Eseguita se l'anteprima viene chiusa senza applicare (es. per annullare un'inserzione preparatoria). */
   pendingChangeOnCancel: (() => void) | null
+  /** For a change that is written whole to the saved files instead of through the editor. Ignored for any other change. */
+  pendingChangeApply: { change: GoIDEWorkspaceChange; apply: () => Promise<void>; notes: readonly string[] } | null
   caretPopup: GoIDECaretPopup | null
   /** Call Hierarchy / Type Hierarchy aperta (una alla volta). */
   hierarchy: GoIDEHierarchyView | null
@@ -189,6 +198,7 @@ interface GoIDELspState {
   installLinter: (sessionId: string, kind: GoIDELinterKind) => Promise<GoIDEExecution | null>
   runLint: (sessionId: string, changedOnly?: boolean) => Promise<void>
   cancelLint: (sessionId: string) => void
+  setLanguageLintReports: (sessionId: string, language: string, reports: readonly GoIDEDiagnosticsReport[]) => void
   /** Dimentica lo stato (diagnostica, lint, build) di una sessione chiusa. */
   clearSession: (sessionId: string) => void
   updateSettings: (sessionId: string | null, patch: Partial<GoIDELanguageServerSettings>) => Promise<void>
@@ -218,10 +228,19 @@ const DEFAULT_SETTINGS: GoIDELanguageServerSettings = { gofumpt: false, staticch
 const DEFAULT_PREFERENCES: GoIDEEditorPreferences = {
   formatOnSave: true, organizeImportsOnSave: true, lintOnSave: false, semanticHighlighting: true, inlayHints: true,
   inlineDiagnostics: true, inlineDiagnosticWarnings: true, inlineDiagnosticInfo: true,
-  typeHints: false, codeVision: true, stickyScroll: true, fontLigatures: false, fontSize: EDITOR_FONT_SIZE.default,
+  typeHints: false, codeVision: true, explainCard: true, bloodEffect: true, stickyScroll: true, fontLigatures: false, fontSize: EDITOR_FONT_SIZE.default,
   autoSave: false, autoSaveDelayMs: 0, trimTrailingWhitespace: false, previewTab: false, multilineTabs: false, resourceMode: 'normal', editorMode: 'default',
 }
 const EMPTY_LINT: GoIDELintState = { running: false, result: null, error: null, reports: {} }
+
+type LintSources = Pick<GoIDELintState, 'linterReports' | 'buildReports' | 'languageReports'>
+
+/** Replaces one source of findings and merges them all again into the single view. */
+function withReports(current: LintSources | undefined, patch: LintSources): LintSources & Pick<GoIDELintState, 'reports'> {
+  const sources = { linterReports: current?.linterReports, buildReports: current?.buildReports, languageReports: current?.languageReports, ...patch }
+  const reports = [sources.buildReports, ...Object.values(sources.languageReports ?? {})].reduce<GoIDELintState['reports']>((merged, next) => mergedReports(merged, next), sources.linterReports ?? {})
+  return { ...sources, reports }
+}
 const runningLints = new Map<string, CancellablePromise<GoIDELintResult>>()
 
 function loadPersisted(): PersistedSettings {
@@ -282,6 +301,7 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
   message: null,
   pendingChange: null,
   pendingChangeOnCancel: null,
+  pendingChangeApply: null,
   caretPopup: null,
   hierarchy: null,
   generateMenu: null,
@@ -443,7 +463,7 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
       const result = await request
       if (runningLints.get(sessionId) !== request) return
       const reports = Object.fromEntries(result.reports.map((report) => [report.uri, report as unknown as GoIDEDiagnosticsReport]))
-      update({ running: false, result, linterReports: reports, reports: mergedReports(reports, get().lint[sessionId]?.buildReports) })
+      update({ running: false, result, ...withReports(get().lint[sessionId], { linterReports: reports }) })
     } catch (error) {
       if (runningLints.get(sessionId) !== request) return
       const message = errorMessage(error)
@@ -462,6 +482,13 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
     void running.cancel()
     set((state) => ({ lint: { ...state.lint, [sessionId]: { ...(state.lint[sessionId] ?? EMPTY_LINT), running: false } } }))
   },
+
+  setLanguageLintReports: (sessionId, language, reports) => set((state) => {
+    const current = state.lint[sessionId] ?? EMPTY_LINT
+    const own = Object.fromEntries(reports.map((report) => [report.uri, report]))
+    const patch = ideLanguage(language)?.lintsLikeBuild ? { buildReports: own } : { languageReports: { ...current.languageReports, [language]: own } }
+    return { lint: { ...state.lint, [sessionId]: { ...current, ...withReports(current, patch) } } }
+  }),
 
   updateSettings: async (sessionId, patch) => {
     const settings = { ...get().settings, ...patch }
@@ -527,7 +554,7 @@ export const useCodeStudioLspStore = create<GoIDELspState>((set, get) => ({
       const buildReports = Object.fromEntries((payload?.reports ?? []).map((report) => [report.uri, report]))
       set((state) => {
         const current = state.lint[sessionId] ?? EMPTY_LINT
-        return { lint: { ...state.lint, [sessionId]: { ...current, buildReports, reports: mergedReports(current.linterReports, buildReports) } } }
+        return { lint: { ...state.lint, [sessionId]: { ...current, ...withReports(current, { buildReports }) } } }
       })
       return
     }

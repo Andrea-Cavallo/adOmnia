@@ -97,14 +97,21 @@ export function retarget(url: string, vars: Record<string, string>, baseUrl: str
   }
 }
 
+/** Waits until the service listens (and answers its health path, when set) and returns it with its port. */
+export async function waitForService(session: LiveSession): Promise<LiveSession> {
+  await waitLiveReady(session.id, useDevSessionStore.getState().prefs.healthPaths[session.service] ?? '', READY_TIMEOUT_MS)
+  return useDevSessionStore.getState().sessions[session.id] ?? session
+}
+
 /**
  * The service running under Delve: the live debug session, or the project (re)started with its Debug
  * configuration after the developer confirms stopping a plain run. Shared by Debug Request and the
- * WebSocket "Debug handler".
+ * WebSocket "Debug handler". projectSessionId is the project to start, when the caller knows it; once signal is
+ * aborted, accepting the restart does nothing.
  */
-export async function ensureDebugSession(session: LiveSession | null, service: string | null, progress: (message: string) => void = () => undefined): Promise<LiveSession> {
+export async function ensureDebugSession(session: LiveSession | null, service: string | null, progress: (message: string) => void = () => undefined, projectSessionId?: string, signal?: AbortSignal): Promise<LiveSession> {
   if (session?.kind === 'debug' && !session.endedAt) return session
-  const goSessionId = session?.goSessionId ?? await findGoSession(service)
+  const goSessionId = session?.goSessionId ?? projectSessionId ?? await findGoSession(service)
   if (!goSessionId) {
     throw new DebugRequestError(service
       ? `Open the ${service} project in Code Studio to debug it.`
@@ -116,7 +123,7 @@ export async function ensureDebugSession(session: LiveSession | null, service: s
       message: `${session.service} is running without Delve. adOmnia will stop it and start the active Debug configuration.`,
       confirmLabel: 'Restart with debugger',
     })
-    if (!restart) throw new DebugRequestError('Debug cancelled.')
+    if (!restart || signal?.aborted) throw new DebugRequestError('Debug cancelled.')
     await stopLiveSession(session.id)
   }
   const since = new Date(Date.now() - 1000).toISOString()
@@ -140,8 +147,7 @@ export async function prepareDebugRequest(tabId: string, request: RequestItem, e
 
   if (!session || session.kind !== 'debug') session = await ensureDebugSession(session, service, (message) => progress('debugger', message))
   progress('ready', session.port ? `Waiting for ${session.service} on :${session.port}…` : `Waiting for ${session.service} to open its port…`)
-  await waitLiveReady(session.id, useDevSessionStore.getState().prefs.healthPaths[session.service] ?? '', READY_TIMEOUT_MS)
-  const ready = useDevSessionStore.getState().sessions[session.id] ?? session
+  const ready = await waitForService(session)
   const base = baseUrlFor(ready)
   const matches = sessionForRequest(useDevSessionStore.getState(), request.url, substVars(request.url, vars))?.id === ready.id
   progress('sending', `Sending to ${ready.service}…`)

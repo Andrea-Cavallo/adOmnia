@@ -3,6 +3,7 @@ import { CodeStudioFindInFiles } from './CodeStudioFindInFiles'
 import { CodeStudioCommitDialog } from './CodeStudioCommitDialog'
 import { Suspense, lazy, useMemo, useState } from 'react'
 import { Minus } from 'lucide-react'
+import { bottomHeightFor } from '@/lib/codeStudioLayout'
 import { studioToolLayout } from './studioToolLayout'
 import { ResizeHandle, type ResizeHandleInteraction } from '@/components/ui/ResizeHandle'
 import { CodeStudioEditorEmpty } from './CodeStudioEditorEmpty'
@@ -12,6 +13,7 @@ import { CodeStudioRunPanel } from './CodeStudioRunPanel'
 import { CodeStudioDebugPanel } from './CodeStudioDebugPanel'
 import { CodeStudioToolWindowMenu, CodeStudioRightStripe } from './CodeStudioToolStripes'
 import { CodeStudioToolDrawer } from './CodeStudioToolDrawer'
+import { librarySourcePath } from '@/stores/codeStudioGeneratedText'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import type { CodeStudioRunTargetHandler } from './codeStudioRunTargets'
@@ -78,7 +80,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
     { id: 'functions', key: 'functions', position: functionDock.side as ToolPlacement, open: !!callView && !zen, width: functionDock.width },
   ]
   const debugPanes = debugging ? panes.map(pane => ({ ...pane, open: false })) : panes
-  const { focused, left, centerColumns, gridStyle, styleFor } = studioToolLayout(debugPanes, zen || debugging ? null : maximized, bottomHeight)
+  const { focused, left, centerColumns, gridStyle, styleFor } = studioToolLayout(debugPanes, zen || debugging ? null : maximized, bottomHeightFor(view, bottomHeight))
   const functionExplorerVisible = styleFor('functions').display !== 'none'
   const reviewing = reviewSession === session.id && projectOpen && !zen && !debugging && !focused
   const editor = active
@@ -99,7 +101,7 @@ export function CodeStudioWorkspace({ session, projectWidth, structureWidth, bot
               sconfinare nel gap senza essere tagliata da overflow: hidden. */}
           <div className="relative" style={styleFor('project')}>
             <div className="code-studio-island absolute inset-0">
-              <div className="h-full" hidden={reviewing}><CodeStudioProjectTree onReview={() => { useStudioTools.setState({ maximized: null }); setReviewSession(session.id) }} session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={active?.document.external ? active.document.path : null} onCommand={onCommand} onBookmarks={onBookmarks} /></div>
+              <div className="h-full" hidden={reviewing}><CodeStudioProjectTree onReview={() => { useStudioTools.setState({ maximized: null }); setReviewSession(session.id) }} session={session} activePath={active?.document.external ? null : active?.document.relativePath ?? null} activeExternalPath={librarySourcePath(active)} onCommand={onCommand} onBookmarks={onBookmarks} /></div>
               {reviewSession === session.id && <div className="h-full" hidden={!reviewing}>
                 <CodeStudioCommitDialog key={session.id} sessionId={session.id} open onClose={() => setReviewSession(null)}
                   onResolveConflicts={() => onCommand('vcs.resolveConflicts')}

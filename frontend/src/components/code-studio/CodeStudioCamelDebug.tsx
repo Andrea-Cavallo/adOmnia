@@ -45,6 +45,7 @@ export function CodeStudioCamelDebug() {
     preview: () => GoIDEBindings.PreviewCamelDebuggerInstall(sessionId),
     install: () => GoIDEBindings.InstallCamelDebugger(sessionId, true),
     confirmLabel: 'Install debugger',
+    initialFocus: 'confirm',
     done: 'Camel route debugger installed.',
     onDone: () => load(sessionId),
   })

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
-import { showModule } from '@/lib/moduleRouting'
+import { openSettingsSection, showModule } from '@/lib/moduleRouting'
 import { ArrowRight, FlaskConical, History, Loader2, Network, Play, Search, Settings, Terminal } from 'lucide-react'
 import { graphSearchReady, type GraphNode } from '@/lib/code-studio/workspaceGraph'
 import { requestImpactOf } from './CodeStudioImpactPanel'
@@ -18,7 +18,7 @@ import { navigateToLocation } from './codeStudioLanguageFeatures'
 import { matchScore, rankCandidates, recencyBoost } from './codeStudioSearchRanking'
 import { testRequestForTarget } from './codeStudioQuickActions'
 import { pinnedFirst } from '@/lib/code-studio/codeStudioRunHistory'
-import { SETTINGS_INDEX, bindingSearchText, readRecentCommands, testTargetFromSymbol, type CodeStudioSettingEntry } from './codeStudioSearchExtras'
+import { SETTINGS_INDEX, bindingSearchText, readRecentCommands, testTargetFromSymbol } from './codeStudioSearchExtras'
 import { CodeStudioPalette } from './CodeStudioModal'
 import { useIDEExtensionsStore } from '@/stores/ideExtensions'
 import { runIDEContribution } from './codeStudioExtensions'
@@ -77,13 +77,6 @@ function actionRow(command: CodeStudioCommand, availability: true | string, run:
     hint: commandShortcut(command), disabled: availability === true ? undefined : availability,
     icon: <Terminal size={12} className="text-text-3" aria-hidden="true" />, run: () => run(command.id),
   }
-}
-
-function openSettingsSection(entry: CodeStudioSettingEntry): void {
-  // Come la mascotte dell'Hub: la sezione richiesta sopravvive al montaggio lazy del pannello Settings.
-  try { sessionStorage.setItem('adomnia.settings.requested-section', entry.section) } catch { /* solo navigazione */ }
-  showModule('settings')
-  window.requestAnimationFrame(() => document.dispatchEvent(new CustomEvent('adomnia:open-settings-section', { detail: entry.section })))
 }
 
 function panelRow(feature: FeatureDef, open: (feature: FeatureDef) => void): ResultRow {
@@ -204,7 +197,7 @@ export function CodeStudioSearchEverywhere({ open, sessionId, availability, onCo
       ...extensions.filter(c => c.kind === 'command' && (!query.trim() || matchScore(query,c.title+' '+c.pluginName) !== null)).slice(0,ACTION_LIMIT).map(c => ({key:`plugin:${c.pluginId}:${c.id}`,section:'Actions' as const,title:c.title,detail:c.pluginName,icon:<Terminal size={12} />,disabled:session?.project.authorization === 'tooling-permitted' ? undefined : 'Trust the project before running extensions',run:close(() => void runIDEContribution(c))})),
       ...settings.map((entry) => ({
         key: `setting:${entry.label}`, section: 'Settings' as const, title: entry.label, detail: `Settings · ${entry.section}`,
-        icon: <Settings size={12} className="text-text-3" aria-hidden="true" />, run: close(() => openSettingsSection(entry)),
+        icon: <Settings size={12} className="text-text-3" aria-hidden="true" />, run: close(() => openSettingsSection(entry.section)),
       })),
       ...panels.map((feature) => panelRow(feature, (target) => close(() => showModule(target.id))())),
     ]

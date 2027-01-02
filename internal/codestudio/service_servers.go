@@ -2,6 +2,7 @@ package codestudio
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
@@ -106,6 +107,7 @@ func (s *Service) StartProvidedLanguageServer(sessionID, languageID string) (Lan
 	spec := lsp.ServerSpec{Language: languageID}
 	if factory := s.perUnitSpec(languageID, session.Project.RealPath); factory != nil {
 		spec.PerUnitSpec = factory
+		spec = s.lowResources.apply(session, provider, spec)
 	} else {
 		spec, err = provider.ServerSpec(session.Project.RealPath, s.toolsRoot)
 		if err != nil {
@@ -139,6 +141,7 @@ func (s *Service) StopProvidedLanguageServer(sessionID, languageID string) error
 		return err
 	}
 	s.lsp.Stop(SessionID(sessionID), languageID)
+	s.lowResources.stopped(lowResourceKey{SessionID(sessionID), languageID})
 	return nil
 }
 
@@ -185,15 +188,65 @@ func (s *Service) InstallProvidedLanguageServer(sessionID, languageID string, co
 // installRunKind è il tipo delle esecuzioni che installano un tool.
 const installRunKind = "install"
 
+// runExited è lo stato di un'esecuzione riuscita.
+const runExited = "exited"
+
 // runInstallPlan esegue un'installazione già confermata, nella console Run e senza shell dell'utente.
 func (s *Service) runInstallPlan(session Session, plan ServerInstallPreview) (Execution, error) {
+	return s.runPlan(session, plan, CommandSpec{Environment: environmentWith(plan.Environment)})
+}
+
+// runPlan runs a confirmed plan in the Run console. spec gives the environment, and what follows the output and
+// the end of the command; its OnExit runs before another command can use the folder of the plan.
+func (s *Service) runPlan(session Session, plan ServerInstallPreview, spec CommandSpec) (Execution, error) {
+	release, err := s.reserveToolFolder(plan.Folder)
+	if err != nil {
+		return Execution{}, err
+	}
 	if plan.Prepare != nil {
 		if err := plan.Prepare(); err != nil {
-			return Execution{}, fmt.Errorf("could not prepare the tools folder: %w", err)
+			release()
+			return Execution{}, fmt.Errorf("could not prepare the command: %w", err)
 		}
 	}
-	return s.processes.Start(CommandSpec{
-		SessionID: session.ID, Kind: installRunKind, Executable: plan.Executable, Arguments: plan.Arguments,
-		WorkingDirectory: plan.Directory, Environment: environmentWith(nil), DisplayCommand: plan.Command,
-	})
+	exited, follow := make(chan struct{}), spec.OnExit
+	spec.SessionID, spec.Kind, spec.DisplayCommand = session.ID, installRunKind, plan.Command
+	spec.Executable, spec.Arguments, spec.WorkingDirectory = plan.Executable, plan.Arguments, plan.Directory
+	spec.OnExit = func(finished Execution) {
+		if follow != nil {
+			follow(finished)
+		}
+		release()
+		close(exited)
+	}
+	execution, err := s.processes.Start(spec)
+	if err != nil {
+		release()
+		return Execution{}, err
+	}
+	if plan.Timeout > 0 {
+		go s.stopAfter(execution, plan.Timeout, exited)
+	}
+	return execution, nil
+}
+
+// reserveToolFolder refuses a second command that writes a folder until release is called.
+func (s *Service) reserveToolFolder(folder string) (release func(), err error) {
+	if folder == "" {
+		return func() {}, nil
+	}
+	if _, busy := s.installing.LoadOrStore(folder, struct{}{}); busy {
+		return nil, fmt.Errorf("another install or change of these files is running: wait until it ends")
+	}
+	return func() { s.installing.Delete(folder) }, nil
+}
+
+// stopAfter stops a run that is still active after limit, and says so in its console.
+func (s *Service) stopAfter(execution Execution, limit time.Duration, exited <-chan struct{}) {
+	select {
+	case <-exited:
+	case <-time.After(limit):
+		s.processes.Notice(execution, fmt.Sprintf("stopped: the command did not finish in %s", limit))
+		_ = s.processes.Stop(execution.ID) // best effort: the user still has the Stop button
+	}
 }

@@ -209,6 +209,12 @@
 .milk-permission-detail { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--color-text-2); overflow-wrap: anywhere; }
 .milk-permission-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
+/* A question is not a warning: same card, accent color. */
+.milk-question { display: flex; flex-direction: column; gap: 12px; border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
+.milk-question .milk-permission-actions { margin-top: 0; }
+.milk-question-option { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--color-text-1); cursor: pointer; overflow-wrap: anywhere; }
+.milk-question-option input { margin-top: 2px; flex-shrink: 0; accent-color: var(--color-accent); }
+
 /* Empty and setup states */
 .milk-empty { display: flex; flex-direction: column; align-items: center; margin-top: 28px; padding: 0 8px; text-align: center; }
 .milk-empty h2 { margin: 12px 0 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }

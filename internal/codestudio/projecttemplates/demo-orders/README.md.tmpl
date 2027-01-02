@@ -1,0 +1,13 @@
+# __NAME__
+
+A small orders API (`__MODULE__`) to try adOmnia in two minutes. It uses `net/http` only.
+
+1. Open the **Routes** tool window in Code Studio.
+2. Click a route, for example `POST /orders`.
+3. adOmnia starts the service under Delve, sends the request and stops in the handler.
+
+```sh
+go run ./cmd/server          # listens on 127.0.0.1:8080 (override with ADDR)
+curl localhost:8080/orders
+go test ./...
+```

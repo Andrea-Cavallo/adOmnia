@@ -258,6 +258,38 @@ func (s *Service) QuickDefinition(ctx context.Context, sessionID, documentID str
 	return s.lsp.QuickDefinition(ctx, SessionID(sessionID), DocumentID(documentID), line, column)
 }
 
+// ExpandMacro returns what the macro call at the position expands to; the error says why when nothing does.
+func (s *Service) ExpandMacro(ctx context.Context, sessionID, documentID string, line, column int) (MacroExpansion, error) {
+	return s.lsp.ExpandMacro(ctx, SessionID(sessionID), DocumentID(documentID), line, column)
+}
+
+// UsedDefinitions resolves the symbols at the given positions of a project file, open or not. Source comes back
+// only for declarations inside the project: of the others only the location is known.
+func (s *Service) UsedDefinitions(ctx context.Context, sessionID, relativePath string, positions []EditorRange) ([]QuickDefinitionResult, error) {
+	session, err := s.session(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	path, err := s.documents.ResolveProjectPath(session.Project, relativePath)
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.lsp.DefinitionsIn(ctx, session.ID, path, positions)
+	if err != nil {
+		return nil, err
+	}
+	for index, result := range results {
+		if result.Code == "" {
+			continue
+		}
+		source, err := filepath.EvalSymlinks(result.Location.Path)
+		if err != nil || relativeWithin(session.Project.RealPath, source) == "" {
+			results[index] = QuickDefinitionResult{Location: result.Location}
+		}
+	}
+	return results, nil
+}
+
 // requireGoUnit stops the gopls actions on a project of other languages, which would be told that gopls is
 // missing: their servers start through StartProvidedLanguageServer. A folder with no project file is let through.
 func (s *Service) requireGoUnit(sessionID string) error {

@@ -26,6 +26,8 @@ export function inlineDiagnosticDecorations(
         isWholeLine: true,
         className: `code-studio-diagnostic-line-${kind}`,
         hoverMessage: group.map(marker => ({ value: `${marker.source ? `${marker.source}: ` : ''}${marker.message}`, isTrusted: false, supportHtml: false })),
+        // L'intervallo è vuoto: senza, Monaco non disegna il testo aggiunto.
+        showIfCollapsed: true,
         after: {
           content: `  ${summary}${group.length > 1 ? ` (+${group.length - 1})` : ''}`,
           inlineClassName: `code-studio-diagnostic-text code-studio-diagnostic-text-${kind}`,

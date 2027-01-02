@@ -112,6 +112,7 @@ export function CodeStudioCopilotChat({ session, document }: CodeStudioCopilotCh
   const [includeWorkspace, setIncludeWorkspace] = useToolView(session.id, 'copilot', 'includeWorkspace', true)
   const [includeRules, setIncludeRules] = useToolView(session.id, 'copilot', 'includeRules', true)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const draftRef = useRef<HTMLTextAreaElement>(null)
   const busy = !!thread?.busyToken
   const ready = status?.state === 'ready'
   const selectedModel = thread?.model || chatModels.find((model) => model.isChatDefault)?.id || chatModels[0]?.id || ''
@@ -135,6 +136,8 @@ export function CodeStudioCopilotChat({ session, document }: CodeStudioCopilotCh
     ]
     const message = draft
     setDraft('')
+    // The Send button is replaced while Copilot answers: keep the focus in the composer.
+    requestAnimationFrame(() => draftRef.current?.focus())
     void useCopilotStore.getState().sendChat(root, message, {
       documentId: document?.document.id,
       selection,
@@ -193,7 +196,8 @@ export function CodeStudioCopilotChat({ session, document }: CodeStudioCopilotCh
           <p>Only enabled context is attached. Project exclusions and secret filtering apply.</p>
         </ChatContext>
         <div className="studio-chat-input">
-          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send() } }} disabled={!ready || busy} aria-label="Message Copilot" rows={3} placeholder={ready ? 'Ask Copilot…' : 'Set up Copilot to chat'} className="block w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-4 text-text-1 outline-none placeholder:text-text-4 disabled:opacity-50" />
+          {/* Enabled while busy on purpose: the browser takes the focus away from a disabled field. */}
+          <textarea ref={draftRef} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send() } }} disabled={!ready} aria-label="Message Copilot" rows={3} placeholder={ready ? (busy ? 'Copilot is answering…' : 'Ask Copilot…') : 'Set up Copilot to chat'} className="block w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-4 text-text-1 outline-none placeholder:text-text-4 disabled:opacity-50" />
           <div className="flex h-8 items-center px-2 text-[11px] text-text-4"><span>Enter send · Shift+Enter newline</span><span className="flex-1" />{busy ? <button type="button" onClick={() => void useCopilotStore.getState().stopChat(root)} className="flex h-6 items-center gap-1 rounded-md bg-danger/10 px-2 text-danger hover:bg-danger/20"><Square size={9} fill="currentColor" />Stop</button> : <button type="button" onClick={send} disabled={!ready || !draft.trim()} className="code-studio-icon-button h-6 w-6 disabled:opacity-35" title="Send" aria-label="Send"><Send size={12} /></button>}</div>
         </div>
       </div>

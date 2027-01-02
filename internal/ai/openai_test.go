@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -29,10 +30,31 @@ func TestOpenAIProviderUsesCompatibleTokenLimitField(t *testing.T) {
 			}))
 			defer server.Close()
 
-			provider := newOpenAIProvider("key", tc.model, server.URL)
+			provider := newOpenAIProvider(ProviderOpenAI, "key", tc.model, server.URL)
 			if _, err := provider.Complete(context.Background(), CompletionRequest{UserPrompt: "ping", MaxTokens: 12}); err != nil {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestErrorsNameTheConfiguredProvider(t *testing.T) {
+	answer := `{"error":{"message":"model not loaded"}}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer server.Close()
+	for _, name := range []Provider{ProviderOpenAI, ProviderDeepSeek, ProviderHuggingFace, ProviderOpenAICompatible, ProviderOllama} {
+		provider, err := buildProvider(Config{Provider: name, Model: "m", APIKey: "k", BaseURL: server.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for body, want := range map[string]string{`{"error":{"message":"model not loaded"}}`: " API: model not loaded", "<html>": " decode: "} {
+			answer = body
+			_, err = provider.Complete(context.Background(), CompletionRequest{UserPrompt: "ping"})
+			if err == nil || !strings.HasPrefix(err.Error(), string(name)+want) {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
 	}
 }

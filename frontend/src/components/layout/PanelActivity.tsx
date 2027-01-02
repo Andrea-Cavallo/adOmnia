@@ -22,3 +22,11 @@ export function usePanelActiveRef(): { readonly current: boolean } {
 /** Visibility is independent of keyboard ownership in split view. */
 export const PanelVisibleContext = createContext(true)
 export function usePanelVisible(): boolean { return useContext(PanelVisibleContext) }
+
+/** Ref form of usePanelVisible, for event listeners. */
+export function usePanelVisibleRef(): { readonly current: boolean } {
+  const visible = usePanelVisible()
+  const ref = useRef(visible)
+  ref.current = visible
+  return ref
+}

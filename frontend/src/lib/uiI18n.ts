@@ -1,6 +1,7 @@
 import { languageCatalog, useTranslationLanguage } from './lazyTranslations'
 import { useCallback } from 'react'
 import type { Lang } from '@/lib/i18n'
+import type { ITALIAN_SSH_MESSAGES } from './translations/ui.it.ssh'
 
 /**
  * Source-language UI messages for the stable application shell and API workflow.
@@ -9,6 +10,9 @@ import type { Lang } from '@/lib/i18n'
  * small while still making missing Italian entries a compile-time error.
  */
 export const ITALIAN_UI_MESSAGES = {
+  "SSH Studio": "SSH Studio",
+  'Copy a Markdown verification report (status, time, checks) to paste into a pull request': 'Copia un report di verifica in Markdown (stato, tempo, controlli) da incollare in una pull request',
+  'Copy for PR': 'Copia per la PR',
   "Good morning.": "Buongiorno.",
   "How-To Guide (Shift+?)": "Guida How-To (Shift+?)",
   "Help": "Guida",
@@ -139,7 +143,7 @@ export const ITALIAN_UI_MESSAGES = {
   'AI assistants': 'Assistenti AI',
   'Copilot, milk, Claude Code': 'Copilot, milk, Claude Code',
   'Optional analyses': 'Analisi opzionali',
-  'staticcheck and vulnerability diagnostics': 'staticcheck e diagnostica vulnerabilità',
+  'staticcheck and vulnerability diagnostics; for Rust, procedural macros and Cargo diagnostics on save (Check and Clippy still run on demand)': 'staticcheck e diagnostica vulnerabilità; per Rust, macro procedurali e diagnostica Cargo al salvataggio (Check e Clippy restano avviabili a richiesta)',
   'Completion': 'Completamento',
   'Suggestions and parameter hints': 'Suggerimenti e parametri',
   'Navigation': 'Navigazione',
@@ -1162,7 +1166,7 @@ export const ITALIAN_UI_MESSAGES = {
   'Ctrl+Enter to send': 'Ctrl+Invio per inviare',
 } as const
 
-export type UiMessage = keyof typeof ITALIAN_UI_MESSAGES
+export type UiMessage = keyof typeof ITALIAN_UI_MESSAGES | keyof typeof ITALIAN_SSH_MESSAGES
 export type UiValues = Record<string, string | number>
 
 export const ITALIAN_NAVIGATION_MESSAGES: Record<string, string> = {
@@ -1207,6 +1211,7 @@ export const ITALIAN_NAVIGATION_MESSAGES: Record<string, string> = {
   'Mock Server': 'Server mock',
   'Proxy Interceptor': 'Intercettore proxy',
   'Docker Lab': 'Laboratorio Docker',
+  'SSH Studio': 'SSH Studio',
   'Kubernetes': 'Kubernetes',
   'Remote': 'Remoto',
   'Clusters': 'Cluster',
@@ -1257,6 +1262,11 @@ export const UI_MESSAGES_BY_LANGUAGE: Partial<Record<Lang, MessageDictionary>> =
   get zh() { return languageCatalog('zh')?.ui },
   get ja() { return languageCatalog('ja')?.ui },
   get ru() { return languageCatalog('ru')?.ui },
+}
+
+/** Italian messages of a panel that loads on demand: they stay out of the startup bundle. */
+export function registerItalianMessages(messages: Partial<Record<UiMessage, string>>): void {
+  UI_MESSAGES_BY_LANGUAGE.it = { ...UI_MESSAGES_BY_LANGUAGE.it, ...messages } as MessageDictionary
 }
 
 export const NAVIGATION_MESSAGES_BY_LANGUAGE: Partial<Record<Lang, MessageDictionary>> = {

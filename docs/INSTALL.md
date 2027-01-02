@@ -197,7 +197,13 @@ Some distributions may require WebKitGTK/GTK runtime packages installed by the s
 
 ## Package managers
 
-Package-manager templates are maintained in [`packaging/`](../packaging/README.md). The Homebrew tap is published and the Flatpak bundle is attached to stable releases. Scoop and Snap commands apply only after their bucket or store entry is published; until then use GitHub Releases.
+Package-manager templates are maintained in [`packaging/`](../packaging/README.md). WinGet, Scoop and the Homebrew tap follow every stable release (WinGet a day or two later, after a moderator merges the update); the Flatpak bundle is attached to the release. The Snap command applies only after the store entry is published.
+
+### WinGet (Windows)
+
+```powershell
+winget install AndreaCavallo.adOmnia
+```
 
 ### Scoop (Windows)
 

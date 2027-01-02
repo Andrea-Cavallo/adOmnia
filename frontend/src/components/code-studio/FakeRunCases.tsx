@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { ContextMenu, type ContextMenuItem } from '@/components/ui/ContextMenu'
+import { createAIRedactor } from '@/lib/aiRedaction'
+import { readCases, removeCase, saveCase } from '@/lib/code-studio/fakeRunCases'
+import { redactHttp, redactInputs, redactKnown, redactText } from '@/lib/code-studio/fakeRunRedact'
+import type { FakeRunCase } from '@/lib/code-studio/fakeRunTypes'
+import type { FakeRunState } from '@/stores/codeStudioFakeRun'
+import { loadCase } from './fakeRunLoadedCase'
+
+/** I casi si salvano in chiaro: dice se tra i valori c'è qualcosa che l'AI non vedrebbe. */
+export function looksSecret({ description, inputs, http, secrets }: Pick<FakeRunState, 'description' | 'inputs' | 'http' | 'secrets'>): boolean {
+  const redactor = createAIRedactor()
+  const redact = redactKnown(redactor.redact, secrets)
+  redactText(redact, description)
+  if (http) redactHttp(redact, http)
+  else redactInputs(redact, inputs)
+  return redactor.count() > 0
+}
+
+const REMOVE = 'remove:'
+
+const lostValues = (count: number) => (count === 0 ? '' : ` ${count} ${count === 1 ? 'value no longer matches' : 'values no longer match'} the parameters.`)
+
+function menuItems(cases: FakeRunCase[]): ContextMenuItem[] {
+  const newestFirst = [...cases].reverse()
+  return [
+    ...newestFirst.map(({ id, name, description }) => ({ id, label: name, description: description && description !== name ? description : undefined })),
+    { id: 'remove', label: 'Delete a saved case', separatorBefore: true, submenu: newestFirst.map(({ id, name }) => ({ id: REMOVE + id, label: name, danger: true })) },
+  ]
+}
+
+/** "Save case" e il menu dei casi salvati per questa funzione. say scrive l'esito sotto i pulsanti. */
+export function FakeRunCases({ run, keepFocus, say }: { run: FakeRunState; keepFocus: () => void; say: (message: string) => void }) {
+  const { functionKey, description, inputs, http, target } = run
+  const [version, setVersion] = useState(0)
+  // version: l'elenco vive in localStorage e si rilegge dopo ogni modifica.
+  const cases = useMemo(() => readCases(functionKey), [functionKey, version])
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [name, setName] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const saveRef = useRef<HTMLButtonElement>(null)
+  const naming = name !== null
+  useEffect(() => { if (naming) nameRef.current?.select() }, [naming])
+
+  const close = () => { setName(null); saveRef.current?.focus() }
+  const wanted = name?.trim() ?? ''
+  const same = cases.find((item) => item.name === wanted)
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    if (!wanted) return
+    const saved = saveCase(functionKey, { id: same?.id ?? crypto.randomUUID(), name: wanted, description, inputs: http ? null : inputs, http })
+    say(saved ? `Saved "${wanted}".` : `Not saved: "${wanted}" could not be written to the local storage. It may be full.`)
+    setVersion(version + 1)
+    if (saved) close()
+  }
+  const choose = (id: string) => {
+    setMenu(null)
+    if (id.startsWith(REMOVE)) {
+      removeCase(functionKey, id.slice(REMOVE.length))
+      say('Saved case deleted.')
+      return setVersion(version + 1)
+    }
+    const chosen = cases.find((item) => item.id === id)
+    // Caricarlo può togliere il risultato e con lui il pulsante del menu: il focus resta nel pannello.
+    keepFocus()
+    if (chosen) say(`Loaded "${chosen.name}".${lostValues(loadCase(run, chosen))}`)
+  }
+  const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); close() } }
+
+  return <>
+    <button ref={saveRef} type="button" className="cs-card-action" aria-expanded={naming} title="Keeps these inputs on this computer, for this function" onClick={() => { say(''); setName(naming ? null : description.trim().slice(0, 60) || `${target.name} ${cases.length + 1}`) }}>Save case</button>
+    {cases.length > 0 && <button type="button" className="cs-card-action fake-run-menu" aria-haspopup="menu" aria-expanded={menu !== null} onClick={(event) => {
+      const rect = event.currentTarget.getBoundingClientRect()
+      setMenu({ x: rect.left, y: rect.bottom + 4 })
+    }}>Saved cases ({cases.length})<ChevronDown size={12} aria-hidden="true" /></button>}
+    {menu && <ContextMenu appearance="studio" x={menu.x} y={menu.y} items={menuItems(cases)} onSelect={choose} onClose={() => setMenu(null)} />}
+    {naming && <form className="fake-run-save" aria-label="Save case" onSubmit={save} onKeyDown={onKeyDown}>
+      <input ref={nameRef} className="fake-run-field" aria-label="Case name" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+      <button type="submit" className="cs-card-action" disabled={!wanted}>{same ? 'Replace' : 'Save'}</button>
+      <button type="button" className="cs-card-action" onClick={close}>Cancel</button>
+      {looksSecret(run) && <p role="note" className="fake-run-warning">Some values look like secrets. Saved cases are stored as plain text on this computer.</p>}
+    </form>}
+  </>
+}

@@ -92,7 +92,25 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('nav.findInFiles', remote)).toBe(true)
     for (const id of ['nav.declaration', 'nav.usages', 'code.completion', 'code.reformat', 'code.organizeImports', 'code.quickFix', 'go.lspRestart', 'go.lspInstall', 'code.rename', 'code.changeSignature', 'code.moveSymbol', 'code.moveToNewFile', 'code.implementInterface', 'code.generate'] as const) expect(commandAvailability(id, remote), id).toBe(true)
     expect(commandAvailability('nav.declaration', { ...remote, lspState: 'stopped' })).toMatch(/language server/)
+    // A Blood or Rust file has its own server: gopls says nothing about it.
+    expect(commandAvailability('nav.usages', { ...ready, lspState: 'stopped', editorServerState: 'ready' })).toBe(true)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'starting' })).toMatch(/Waiting/)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'missing' })).toMatch(/not installed/)
+    expect(commandAvailability('nav.usages', { ...ready, editorServerState: 'crashed' })).toMatch(/stopped with an error/)
+    // A README in a Go project whose own server is not installed: what needs no server of that file still works.
+    for (const id of ['nav.recentLocations', 'nav.lastEdit', 'nav.nextProblem', 'nav.previousProblem', 'code.changeImpact', 'code.reformat'] as const) {
+      expect(commandAvailability(id, { ...ready, editorServerState: 'missing' }), id).toBe(true)
+      expect(commandAvailability(id, { ...ready, hasEditor: false }), id).toMatch(/Open a file/)
+    }
+    // Every ready server is asked for the symbols, not only gopls.
+    expect(commandAvailability('nav.symbol', { ...ready, lspState: 'stopped', editorServerState: 'ready' })).toBe(true)
+    expect(commandAvailability('nav.symbol', { ...ready, lspState: 'stopped' })).toMatch(/Waiting/)
     for (const id of ['code.changeImpact', 'code.lint', 'go.installGolangci'] as const) expect(commandAvailability(id, remote), id).toMatch(/Remote SSH/)
+    expect(commandAvailability('code.fakeRun', remote)).toMatch(/not sent to an AI/)
+    expect(commandAvailability('code.fakeRun', ready)).toBe(true)
+    // Not trusted: the panel opens and offers to trust the project. Trusted: the server is on its way.
+    expect(commandAvailability('code.fakeRun', { ...ready, authorized: false, lspState: 'stopped' })).toBe(true)
+    expect(commandAvailability('code.fakeRun', { ...ready, lspState: 'starting' })).toMatch(/Waiting/)
     expect(commandAvailability('go.trust', { ...remote, authorized: false })).toBe(true)
     for (const id of ['java.debugMain', 'java.runTest', 'java.mvnTest', 'java.selectJdk', 'python.selectInterpreter', 'python.installDebugpy', 'rust.installDebugger', 'rust.selectToolchain', 'web.installTools', 'web.installDebugger'] as const) {
       expect(commandAvailability(id, remote), id).toBe(true)
@@ -133,6 +151,35 @@ describe('Code Studio command availability', () => {
     expect(commandAvailability('code.inlayHints', ready)).toMatch(/does not provide/)
     expect(commandChecked('code.semanticHighlighting', ready)).toBe(true)
     expect(commandChecked('code.inlayHints', ready)).toBe(false)
+  })
+
+  it('shows the explanation card switch after Sticky Scopes', () => {
+    const appearance = CODE_STUDIO_COMMANDS.filter((command) => command.menu === 'view' && command.group === 'Appearance').map(({ label }) => label)
+    expect(appearance.slice(0, 2)).toEqual(['Sticky Scopes', 'Explanation Card'])
+    const prefs = { stickyScroll: false, fontLigatures: false, typeHints: false, autoSave: false, trimTrailingWhitespace: false }
+    expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: true } })).toBe(true)
+    expect(commandChecked('view.explainCard', { ...ready, editorPrefs: { ...prefs, explainCard: false } })).toBe(false)
+  })
+
+  it('offers the quick looks and More Themes in View, also without a project or in a detached window', () => {
+    const themes = CODE_STUDIO_COMMANDS.filter((command) => command.group === 'Theme')
+    expect(themes.map(({ id, menu, label }) => [id, menu, label])).toEqual([
+      ['view.themeDark', 'view', 'Dark'], ['view.themeAnthracite', 'view', 'Anthracite'], ['view.themeWhite', 'view', 'White'], ['view.themeMore', 'view', 'More Themes…'],
+    ])
+    for (const { id } of themes) expect(commandAvailability(id, { ...ready, hasSession: false, hasEditor: false, detached: true })).toBe(true)
+    const checked = (look: CodeStudioCommandContext['look']) => themes.filter(({ id }) => commandChecked(id, { ...ready, look })).map(({ id }) => id)
+    expect(checked('dark')).toEqual(['view.themeDark'])
+    expect(checked('anthracite')).toEqual(['view.themeAnthracite'])
+    expect(checked('light')).toEqual(['view.themeWhite'])
+  })
+
+  it('offers the blood effect as a checkable item of the Blood menu and explains when low resources hides it', () => {
+    expect(CODE_STUDIO_COMMANDS.find((command) => command.id === 'blood.effect')).toMatchObject({ menu: 'blood', label: 'Blood Effect While Running', group: 'Appearance', requires: { language: 'blood' } })
+    const prefs = { stickyScroll: false, explainCard: false, fontLigatures: false, typeHints: false, autoSave: false, trimTrailingWhitespace: false }
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: true } })).toBe(true)
+    expect(commandChecked('blood.effect', { ...ready, editorPrefs: { ...prefs, bloodEffect: false } })).toBe(false)
+    expect(commandAvailability('blood.effect', { ...ready, hasSession: false, languages: undefined })).toBe(true)
+    expect(commandAvailability('blood.effect', { ...ready, languages: undefined, lowResources: true })).toBe('Low-Resource Mode hides the effect (View → Low-Resource Mode)')
   })
 
   it('enables stepping only while paused and gives F8 back to the editor otherwise', () => {

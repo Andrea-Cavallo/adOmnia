@@ -11,6 +11,7 @@ or by hand (see "Update a manifest by hand" below).
 
 | Channel | Manifest | Repo the file must live in | Store account needed |
 |---|---|---|---|
+| WinGet (Windows) | `winget/AndreaCavallo.adOmnia.yaml` | `microsoft/winget-pkgs` (pull request from the fork) | no |
 | Scoop (Windows) | `scoop/adomnia.json` | `Andrea-Cavallo/scoop-bucket` (bucket) | no |
 | Homebrew (macOS) | `homebrew/Casks/adomnia.rb` | `Andrea-Cavallo/homebrew-tap` (tap) | no |
 | Homebrew (Linuxbrew) | `homebrew/Formula/adomnia.rb` | same tap | no |
@@ -34,18 +35,28 @@ The placeholders map to per-asset SHA-256 checksums:
 
 ## Scoop
 
-1. Create the bucket repo `Andrea-Cavallo/scoop-bucket` and put `adomnia.json`
-   at the root (a bucket is just a git repo of manifests).
-2. Fill `__VERSION__` and set `"hash": "sha256:<hex>"`.
-3. Users install with:
+The bucket is [`Andrea-Cavallo/scoop-bucket`](https://github.com/Andrea-Cavallo/scoop-bucket):
 
-   ```powershell
-   scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket
-   scoop install adomnia
-   ```
+```powershell
+scoop bucket add adomnia https://github.com/Andrea-Cavallo/scoop-bucket
+scoop install adomnia
+```
 
-   The `checkver`/`autoupdate` blocks let `scoop update adomnia` and
-   `bin/checkver.ps1 -u` bump the manifest automatically.
+It updates itself: its `Update` workflow checks the latest stable release every six hours and bumps
+version, URL and hash from `SHA256SUMS.txt`, with the bucket's own `GITHUB_TOKEN`. `scoop/adomnia.json`
+here is the template it started from; change both when the manifest changes shape.
+
+## WinGet
+
+`AndreaCavallo.adOmnia` is in [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs/tree/master/manifests/a/AndreaCavallo/adOmnia):
+
+```powershell
+winget install AndreaCavallo.adOmnia
+```
+
+Every stable release opens the pull request for the new version (see Automation): the manifests of the
+last merged version with version, URL, SHA-256 and release date bumped. A moderator merges it, usually
+within a day or two.
 
 ## Homebrew
 
@@ -127,11 +138,14 @@ and replace `__VERSION__`, `__SHA256_WINDOWS__` (`sha256:<hex>` for Scoop),
 ## Automation
 
 `.github/workflows/packaging.yml` is called by the release build once the files are up
-(or by hand: `gh workflow run packaging.yml -f tag=v1.2.3`): it
-downloads the three assets, computes their checksums, renders the Scoop and
-Homebrew manifests from these templates, and pushes them to the configured
-bucket/tap repos. Set the repository secret `PACKAGING_PAT` (a fine-grained token
-with Contents read/write on `homebrew-tap`) to enable it; `SCOOP_BUCKET_REPO` also
-publishes the Scoop bucket. Snap and Flatpak are not auto-published: Snap
-needs `snapcraft upload` from a machine logged into the store, and Flatpak/Flathub
-needs a source build and review.
+(or by hand: `gh workflow run packaging.yml -f tag=v1.2.3`):
+
+- **Homebrew:** renders the cask with the DMG checksum and pushes it to the tap. Needs the repository
+  secret `PACKAGING_PAT` (fine-grained, Contents read/write on `homebrew-tap`).
+- **WinGet:** opens the winget-pkgs pull request from the `Andrea-Cavallo/winget-pkgs` fork. Needs the
+  repository secret `WINGET_TOKEN`, a classic token with the `public_repo` scope (fine-grained tokens
+  cannot open pull requests on another owner's repository). Without it the job only leaves a notice.
+
+Scoop needs nothing here: the bucket updates itself. Snap and Flatpak are not auto-published: Snap
+needs `snapcraft upload` from a machine logged into the store, and Flatpak/Flathub needs a source build
+and review.

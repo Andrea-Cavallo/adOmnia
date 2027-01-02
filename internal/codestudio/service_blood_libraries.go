@@ -5,10 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared"
+	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared/blood"
 )
-
-const bloodLanguage = "blood"
 
 // BloodLibraries is External Libraries of a Blood project: the packages of package.lock with their source in
 // the package cache, and the std signatures shipped with the toolchain. It only reads files.
@@ -17,10 +15,10 @@ func (s *Service) BloodLibraries(sessionID string) (LanguageLibraries, error) {
 	if err != nil {
 		return LanguageLibraries{}, err
 	}
-	result := LanguageLibraries{Language: bloodLanguage, Libraries: []LanguageLibrary{}, Warnings: []string{}}
+	result := LanguageLibraries{Language: blood.ID, Libraries: []LanguageLibrary{}, Warnings: []string{}}
 	seen := map[string]bool{}
-	for _, unit := range languageUnits(session.Project, bloodLanguage) {
-		for _, item := range declared.BloodPackages(unit.Root) {
+	for _, unit := range languageUnits(session.Project, blood.ID) {
+		for _, item := range blood.Packages(unit.Root) {
 			key := item.Name + "\x00" + item.Directory
 			if seen[key] {
 				continue
@@ -48,11 +46,11 @@ func (s *Service) BloodLibrarySource(sessionID, name, module string) (Dependency
 	if err != nil {
 		return DependencySource{}, err
 	}
-	for _, unit := range languageUnits(session.Project, bloodLanguage) {
+	for _, unit := range languageUnits(session.Project, blood.ID) {
 		if module != "" && projectRelativePath(session.Project, unit.Root) != module {
 			continue
 		}
-		for _, item := range declared.BloodPackages(unit.Root) {
+		for _, item := range blood.Packages(unit.Root) {
 			if item.Name != name {
 				continue
 			}
@@ -69,8 +67,8 @@ func (s *Service) BloodLibrarySource(sessionID, name, module string) (Dependency
 // bloodExternalRoots are the packages this project locks, not the whole cache.
 func (s *Service) bloodExternalRoots(session Session) []string {
 	var roots []string
-	for _, unit := range languageUnits(session.Project, bloodLanguage) {
-		for _, item := range declared.BloodPackages(unit.Root) {
+	for _, unit := range languageUnits(session.Project, blood.ID) {
+		for _, item := range blood.Packages(unit.Root) {
 			if item.Directory != "" {
 				roots = append(roots, item.Directory)
 			}

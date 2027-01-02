@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { AlertCircle, AlertTriangle, ChevronDown, ChevronRight, Download, Info, Loader2, Search, Sparkles } from 'lucide-react'
 import type { GoIDEDiagnostic, GoIDEDiagnosticsReport } from '@/lib/code-studio-lsp-api'
 import { CodeStudioFileIcon } from './CodeStudioFileIcon'
+import { CodeStudioLanguageLintStatus } from './CodeStudioLanguageLintStatus'
+import { useLanguageLintStore } from './codeStudioLanguageLint'
 import { mergedReports, useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { navigateToLocation } from './codeStudioLanguageFeatures'
@@ -48,12 +50,23 @@ function buildProblemMatches(problem: CodeStudioBuildProblem, query: string): bo
   return buildProblemMatchesQuery(problem, query)
 }
 
-export function CodeStudioProblems({ sessionId, buildProblems, onOpenBuildProblem }: CodeStudioProblemsProps) {
+export function CodeStudioProblems(props: CodeStudioProblemsProps) {
+  return (
+    <>
+      <CodeStudioLanguageLintStatus sessionId={props.sessionId} />
+      <ProblemTree {...props} />
+    </>
+  )
+}
+
+function ProblemTree({ sessionId, buildProblems, onOpenBuildProblem }: CodeStudioProblemsProps) {
   const extensionReports = useIDEExtensionsStore(state => state.reports[sessionId] ?? EMPTY_REPORTS)
   const reports = useCodeStudioLspStore((state) => state.diagnostics[sessionId] ?? EMPTY_REPORTS)
   const lintReports = useCodeStudioLspStore((state) => state.lint[sessionId]?.reports ?? EMPTY_REPORTS)
   const project = useCodeStudioStore(state => state.sessions.find(session => session.id === sessionId)?.project)
   const sorted = useMemo(() => sortReports([...Object.values(mergedReports(reports, lintReports)),...Object.values(extensionReports).filter(report => report.diagnostics.length)]), [lintReports, reports,extensionReports])
+  // Their row says that the lint is running or has failed: "No problems" below it would be wrong.
+  const unknown = useLanguageLintStore((state) => Object.values(state.status[sessionId] ?? {}).some((status) => status.running || status.error))
   const aiAvailable = useSettingsStore((state) => isAICompanionAvailable(state.settings.ai))
   const [resolving, setResolving] = useState(false)
   const [query, setQuery] = useState('')
@@ -93,7 +106,8 @@ export function CodeStudioProblems({ sessionId, buildProblems, onOpenBuildProble
   })
 
   if (sorted.length === 0 && buildProblems.length === 0) {
-    return <p className="p-3 text-[12px] text-text-4">No problems. gopls diagnostics, linter findings and build errors appear here.</p>
+    if (unknown) return null
+    return <p className="p-3 text-[12px] text-text-4">No problems. Language server diagnostics, linter findings and build errors appear here.</p>
   }
   const total = visible.reduce((sum, report) => sum + report.diagnostics.length, 0) + visibleBuild.length
   return (
