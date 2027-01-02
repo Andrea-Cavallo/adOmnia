@@ -45,7 +45,7 @@ func (adapter) Lint(ctx context.Context, root string) (lint.Result, error) {
 }
 
 // PreviewFix runs `blood lint --fix` on a private copy of the project.
-func (adapter) PreviewFix(ctx context.Context, root string) (map[string]string, error) {
+func (adapter) PreviewFix(ctx context.Context, root string) ([]lint.FixedFile, error) {
 	scope, err := newLintScope(root)
 	if err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,6 +56,7 @@ func TestPreviewReturnsWhatTheFixChangedAndKeepsTheProject(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "my project")
 	changed := write(t, root, "src/a b.txt", "one\r\n")
 	same := write(t, root, "src/same.txt", "same\n")
+	first := write(t, root, "first.txt", "1")
 	write(t, root, ".git/config", "git")
 	write(t, root, "out/big", "output")
 	changes, err := Preview(t.Context(), root, skipOutput, func(_ context.Context, directory string) error {
@@ -65,9 +67,11 @@ func TestPreviewReturnsWhatTheFixChangedAndKeepsTheProject(t *testing.T) {
 		}
 		write(t, directory, "cache/new.txt", "made by the tool")
 		write(t, directory, "src/a b.txt", "two\r\n")
+		write(t, directory, "first.txt", "2")
 		return nil
 	})
-	if err != nil || len(changes) != 1 || changes[changed] != "two\r\n" {
+	want := []FixedFile{{Path: first, Original: "1", Fixed: "2"}, {Path: changed, Original: "one\r\n", Fixed: "two\r\n"}}
+	if err != nil || !slices.Equal(changes, want) {
 		t.Fatalf("changes = %v, %v", changes, err)
 	}
 	if read(t, changed) != "one\r\n" || read(t, same) != "same\n" {

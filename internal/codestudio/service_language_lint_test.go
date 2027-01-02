@@ -47,21 +47,13 @@ func TestLintLanguageProjectKeepsTheFindingsOfTheOtherProjects(t *testing.T) {
 		writeFixtureFile(t, root, name+"/src/main.blood", bloodMainText)
 	}
 	writeFixtureFile(t, root, "apps/broken/broken", "")
-	service := NewService(&memoryStore{}, nil)
-	t.Cleanup(service.Shutdown)
-	session, err := service.OpenProject(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.SetToolAuthorization(string(session.ID), true); err != nil {
-		t.Fatal(err)
-	}
-	result, err := service.LintLanguageProject(t.Context(), string(session.ID), blood.ID)
+	service, id := openTrustedFolder(t, root)
+	result, err := service.LintLanguageProject(t.Context(), id, blood.ID)
 	if err != nil || result.IssueCount != 1 || !strings.Contains(result.Error, "apps/broken: src/main.blood:1:1: unknown name y") {
 		t.Fatalf("result = %+v, %v", result, err)
 	}
 	// A fix that covers only a part of the projects is not offered.
-	if _, err := service.PreviewLanguageLintFix(t.Context(), string(session.ID), blood.ID); err == nil || !strings.Contains(err.Error(), "unknown name y") {
+	if _, err := service.PreviewLanguageLintFix(t.Context(), id, blood.ID); err == nil || !strings.Contains(err.Error(), "unknown name y") {
 		t.Fatalf("preview = %v", err)
 	}
 }
@@ -192,6 +184,42 @@ func TestLanguageLintFixWaitsForUnsavedFiles(t *testing.T) {
 	if _, err := service.ApplyLanguageLintFix(id, blood.ID, preview.ID, true); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAnEditSavedWhileAnotherProjectIsFixedIsNotOverwritten(t *testing.T) {
+	root := t.TempDir()
+	first := filepath.Join(root, "apps", "a", "src", "main.blood")
+	// The fix of the second project runs while the user saves a file of the first one.
+	fakeBloodOnPath(t, "if [ -e second ]; then printf 'module typed\\n' > '"+first+"'; fi; "+fakeBloodFix)
+	for _, name := range []string{"apps/a", "apps/b"} {
+		writeFixtureFile(t, root, name+"/package.blood", bloodTestManifest)
+		writeFixtureFile(t, root, name+"/src/main.blood", bloodMainText)
+	}
+	writeFixtureFile(t, root, "apps/b/second", "")
+	service, id := openTrustedFolder(t, root)
+	preview, err := service.PreviewLanguageLintFix(t.Context(), id, blood.ID)
+	if err != nil || len(preview.Change.Files) != 2 || preview.Change.Files[0].OriginalContent != bloodMainText {
+		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+	if _, err := service.ApplyLanguageLintFix(id, blood.ID, preview.ID, true); err == nil || !strings.Contains(err.Error(), "changed after the preview") {
+		t.Fatalf("apply = %v", err)
+	}
+	assertFile(t, first, "module typed\n")
+	assertFile(t, filepath.Join(root, "apps", "b", "src", "main.blood"), bloodMainText)
+}
+
+func openTrustedFolder(t *testing.T, root string) (*Service, string) {
+	t.Helper()
+	service := NewService(&memoryStore{}, nil)
+	t.Cleanup(service.Shutdown)
+	session, err := service.OpenProject(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetToolAuthorization(string(session.ID), true); err != nil {
+		t.Fatal(err)
+	}
+	return service, string(session.ID)
 }
 
 func TestLanguageLintFixWithNothingToChange(t *testing.T) {

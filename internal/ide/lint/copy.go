@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/project"
@@ -35,16 +37,16 @@ type projectCopy struct {
 	files           map[string][sha256.Size]byte
 }
 
-// Preview runs fix in a private copy of the project in root and returns the files it changed, with their new
-// content, by their path in the project. The project is never written, and the copy is removed at the end.
-func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error) (changes map[string]string, err error) {
+// Preview runs fix in a private copy of the project in root and returns the files it changed, ordered by
+// path, with the content they were copied with. The project is never written, and the copy is removed at the end.
+func Preview(ctx context.Context, root string, skip SkipDirectory, fix func(ctx context.Context, directory string) error) (files []FixedFile, err error) {
 	directory, err := os.MkdirTemp("", "adomnia-lint-") // only this user can open it
 	if err != nil {
 		return nil, fmt.Errorf("could not create a private folder for the preview: %w", err)
 	}
 	defer func() {
 		if removeError := os.RemoveAll(directory); removeError != nil {
-			changes, err = nil, errors.Join(err, fmt.Errorf("could not remove the preview folder: %w", removeError))
+			files, err = nil, errors.Join(err, fmt.Errorf("could not remove the preview folder: %w", removeError))
 		}
 	}()
 	copied, err := copyTree(ctx, root, directory, copyRules{skip: skip, limit: maxCopyBytes})
@@ -133,9 +135,10 @@ func copyLink(root, source, target string) error {
 }
 
 // changes compares the copy with what was copied. New files are output of the tool and are left out.
-func (c projectCopy) changes() (map[string]string, error) {
-	changes := map[string]string{}
-	for relative, before := range c.files {
+func (c projectCopy) changes() ([]FixedFile, error) {
+	changes := []FixedFile{}
+	for _, relative := range slices.Sorted(maps.Keys(c.files)) {
+		before := c.files[relative]
 		content, err := os.ReadFile(filepath.Join(c.directory, relative))
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("the fixes delete %s: apply them outside the editor", filepath.ToSlash(relative))
@@ -150,10 +153,11 @@ func (c projectCopy) changes() (map[string]string, error) {
 			return nil, fmt.Errorf("the fixed %s is not text", filepath.ToSlash(relative))
 		}
 		path := filepath.Join(c.root, relative)
-		if current, err := os.ReadFile(path); err != nil || sha256.Sum256(current) != before {
+		original, err := os.ReadFile(path)
+		if err != nil || sha256.Sum256(original) != before {
 			return nil, fmt.Errorf("%s changed while the fixes were prepared: try again", filepath.ToSlash(relative))
 		}
-		changes[path] = string(content)
+		changes = append(changes, FixedFile{Path: path, Original: string(original), Fixed: string(content)})
 	}
 	return changes, nil
 }

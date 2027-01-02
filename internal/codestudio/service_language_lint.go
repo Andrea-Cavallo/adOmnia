@@ -215,7 +215,7 @@ func (j languageLintJob) report(relative string, findings []lint.Finding) Diagno
 
 // previewFix is all or nothing: a fix never covers only some of the projects.
 func (j languageLintJob) previewFix(ctx context.Context) (lint.Fix, error) {
-	changes := map[string]string{}
+	byPath := map[string]lint.FixedFile{}
 	for _, root := range j.roots {
 		fixed, err := j.linter.PreviewFix(ctx, root)
 		if ctx.Err() != nil {
@@ -224,17 +224,22 @@ func (j languageLintJob) previewFix(ctx context.Context) (lint.Fix, error) {
 		if err != nil {
 			return lint.Fix{}, j.inProject(root, err)
 		}
-		for path, content := range fixed {
-			if relativeWithin(j.session.Project.RealPath, path) == "" {
-				return lint.Fix{}, fmt.Errorf("the fixes also change %s, outside the opened folder: open its project to fix it", path)
+		for _, file := range fixed {
+			if relativeWithin(j.session.Project.RealPath, file.Path) == "" {
+				return lint.Fix{}, fmt.Errorf("the fixes also change %s, outside the opened folder: open its project to fix it", file.Path)
 			}
-			if other, both := changes[path]; both && other != content {
-				return lint.Fix{}, fmt.Errorf("two projects fix %s in different ways: fix it by hand", path)
+			// Another original means that the file was saved between the two runs.
+			if other, both := byPath[file.Path]; both && other != file {
+				return lint.Fix{}, fmt.Errorf("two projects fix %s in different ways: try again, or fix it by hand", file.Path)
 			}
-			changes[path] = content
+			byPath[file.Path] = file
 		}
 	}
-	return lint.NewFix(changes)
+	fix := lint.Fix{Files: make([]lint.FixedFile, 0, len(byPath))}
+	for _, path := range slices.Sorted(maps.Keys(byPath)) {
+		fix.Files = append(fix.Files, byPath[path])
+	}
+	return fix, nil
 }
 
 func (j languageLintJob) fixPreview(id string, fix lint.Fix) LanguageLintFix {

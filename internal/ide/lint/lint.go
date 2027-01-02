@@ -30,8 +30,8 @@ type Result struct{ Findings []Finding }
 // ProjectLinter is the optional capability of a language whose tool lints, and fixes, a whole project.
 type ProjectLinter interface {
 	Lint(ctx context.Context, root string) (Result, error)
-	// PreviewFix returns new file contents by path and writes nothing.
-	PreviewFix(ctx context.Context, root string) (map[string]string, error)
+	// PreviewFix returns the files the fixes change, and writes nothing.
+	PreviewFix(ctx context.Context, root string) ([]FixedFile, error)
 }
 
 // RootsGrouper is for linters where one run covers several units, such as the members of a workspace.
