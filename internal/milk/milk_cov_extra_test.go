@@ -626,14 +626,20 @@ func TestMilkCovExtraConnAndHandler(t *testing.T) {
 	if got := summarizeRaw(jsonv1.RawMessage(`{"a":1}`)); got != `{"a":1}` {
 		t.Fatalf("summarizeRaw object = %q", got)
 	}
-	// Permission option ids prefer first of each kind.
-	allow, deny := permissionOptionIDs([]struct {
-		OptionID string `json:"optionId"`
-		Name     string `json:"name"`
-		Kind     string `json:"kind"`
-	}{{OptionID: "a1", Kind: "allow_once"}, {OptionID: "a2", Kind: "allow_always"}, {OptionID: "d1", Kind: "reject_once"}, {OptionID: "d2", Kind: "reject_always"}})
-	if allow != "a1" || deny != "d1" {
-		t.Fatalf("option ids = %q %q", allow, deny)
+	// Binary permission ids prefer the *_once variant, falling back to *_always.
+	options := []PermissionOption{{OptionID: "a1", Kind: "allow_once"}, {OptionID: "a2", Kind: "allow_always"}, {OptionID: "d1", Kind: "reject_once"}, {OptionID: "d2", Kind: "reject_always"}}
+	if allow := binaryOptionID(options, true); allow != "a1" {
+		t.Fatalf("allow id = %q", allow)
+	}
+	if deny := binaryOptionID(options, false); deny != "d1" {
+		t.Fatalf("deny id = %q", deny)
+	}
+	onlyAlways := []PermissionOption{{OptionID: "a2", Kind: "allow_always"}, {OptionID: "d2", Kind: "reject_always"}}
+	if allow := binaryOptionID(onlyAlways, true); allow != "a2" {
+		t.Fatalf("always fallback allow id = %q", allow)
+	}
+	if deny := binaryOptionID(onlyAlways, false); deny != "d2" {
+		t.Fatalf("always fallback deny id = %q", deny)
 	}
 	if got := permissionResponse("yes")["outcome"].(map[string]any)["outcome"]; got != "selected" {
 		t.Fatalf("permissionResponse = %v", got)

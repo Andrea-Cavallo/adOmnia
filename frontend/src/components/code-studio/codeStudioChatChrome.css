@@ -66,3 +66,11 @@
 .studio-chat-session-content label { display: flex; flex-direction: column; gap: 6px; max-width: none; font-size: 12px; }
 .studio-chat-session-content label > .sr-only { position: static; width: auto; height: auto; padding: 0; margin: 0; overflow: visible; clip: auto; white-space: normal; }
 .studio-chat-session-content select { width: 100%; min-height: 30px; }
+.studio-chat-history { position: relative; flex-shrink: 0; }
+.studio-chat-history > summary { display: flex; align-items: center; gap: 5px; padding: 4px; font-size: 11px; color: var(--color-text-2); cursor: pointer; list-style: none; border-radius: 5px; }
+.studio-chat-history > summary::-webkit-details-marker { display: none; }
+.studio-chat-history > summary:hover, .studio-chat-history[open] > summary { background: var(--color-surface-2); color: var(--color-text-1); }
+.studio-chat-history-content { position: absolute; top: 34px; right: 0; z-index: 30; width: 320px; max-width: 75vw; padding: 8px; border: 1px solid var(--color-border-2); border-radius: 8px; background: var(--color-surface-1); }
+.studio-chat-history-content .gs-list { max-height: 260px; }
+.studio-chat-history-content .gs-list-row { cursor: pointer; min-height: 36px; padding: 6px 10px; }
+.studio-chat-history-content .gs-list-row > button:first-child { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: var(--color-text-1); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

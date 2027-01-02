@@ -39,6 +39,10 @@ export function RespondPermission(id: string, allow: boolean): $CancellablePromi
     return $Call.ByID(1682568706, id, allow);
 }
 
+export function RespondPermissionChoice(id: string, optionID: string): $CancellablePromise<void> {
+    return $Call.ByID(721312433, id, optionID);
+}
+
 export function Restart(): $CancellablePromise<void> {
     return $Call.ByID(1531742043);
 }

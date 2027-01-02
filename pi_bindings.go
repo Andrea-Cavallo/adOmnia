@@ -43,6 +43,9 @@ func (p *PiAgent) Prompt(ctx context.Context, request milk.PromptRequest) (milk.
 func (p *PiAgent) ResetSession(root string)                { p.manager.ResetSession(root) }
 func (p *PiAgent) CancelPrompt(token string)               { p.manager.CancelPrompt(token) }
 func (p *PiAgent) RespondPermission(id string, allow bool) { p.manager.RespondPermission(id, allow) }
+func (p *PiAgent) RespondPermissionChoice(id, optionID string) {
+	p.manager.RespondPermissionChoice(id, optionID)
+}
 func (p *PiAgent) Install(ctx context.Context) (milk.Status, error) {
 	path, err := pi.Install(ctx, dataDir())
 	if err != nil {

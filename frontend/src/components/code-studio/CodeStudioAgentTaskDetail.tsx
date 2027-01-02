@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Download, Pencil, Play, Square } from 'lucide-react'
 import type { AgentTask } from '@/lib/agent-task-api'
+import { permissionChoices } from '@/lib/permissionChoices'
 import type { GoIDESession } from '@/lib/code-studio-api'
 import { prepareStudioChat } from '@/lib/code-studio/studioChatContext'
 import { downloadText } from '@/lib/fileUtils'
@@ -98,6 +99,11 @@ export function CodeStudioAgentTaskDetail({ session, document, task, onEdit }: P
       ? useClaudeCodeStore.getState().respondPermission(requestId, allow)
       : useMilkStore.getState().respondPermission(requestId, allow))
   }
+  const respondPermissionChoice = (requestId: string, optionId: string) => {
+    void (task.agent === 'pi' ? usePiAgentStore.getState().respondPermissionChoice(requestId, optionId) : task.agent === 'claude'
+      ? useClaudeCodeStore.getState().respondPermissionChoice(requestId, optionId)
+      : useMilkStore.getState().respondPermissionChoice(requestId, optionId))
+  }
 
   return <div className="agent-task-detail flex flex-col gap-3">
     <header className="flex items-start gap-2">
@@ -133,7 +139,9 @@ export function CodeStudioAgentTaskDetail({ session, document, task, onEdit }: P
       </div>}
     </section>
 
-    {permissions.map((permission) => <div key={permission.requestId} className="milk-permission" role="alertdialog" aria-label="Task tool permission"><p className="milk-permission-title">{permission.title || 'The agent requests tool access'}</p>{permission.description && <p className="milk-permission-detail">{permission.description}</p>}<div className="milk-permission-actions"><CodeStudioButton small variant="primary" onClick={() => respondPermission(permission.requestId, true)}>Allow</CodeStudioButton><CodeStudioButton small onClick={() => respondPermission(permission.requestId, false)}>Deny</CodeStudioButton></div></div>)}
+    {permissions.map((permission) => <div key={permission.requestId} className="milk-permission" role="alertdialog" aria-label="Task tool permission"><p className="milk-permission-title">{permission.title || 'The agent requests tool access'}</p>{permission.description && <p className="milk-permission-detail">{permission.description}</p>}<div className="milk-permission-actions">{permissionChoices(permission.options).map((choice) => (choice.optionId
+      ? <CodeStudioButton key={choice.optionId} small variant={choice.always || !choice.allow ? 'secondary' : 'primary'} onClick={() => respondPermissionChoice(permission.requestId, choice.optionId!)}>{choice.label}</CodeStudioButton>
+      : <CodeStudioButton key={choice.label} small variant={choice.allow ? 'primary' : 'secondary'} onClick={() => respondPermission(permission.requestId, choice.allow)}>{choice.label}</CodeStudioButton>))}</div></div>)}
 
     <CodeStudioAgentTaskVerifications task={task} ready={ready} />
     <CodeStudioAgentTaskPlan task={task} active={active} />

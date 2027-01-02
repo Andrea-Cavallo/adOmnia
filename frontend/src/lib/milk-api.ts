@@ -78,6 +78,13 @@ export interface MilkPermissionEvent {
   category?: string
 }
 
+/** A turn-unrelated toast the agent sends over _milk/notification (ADR-0048). */
+export interface MilkNotificationToast {
+  severity?: string
+  commandHint?: string
+  body: string
+}
+
 export const getMilkStatus = (): Promise<MilkStatus> => MilkBindings.Status()
 export const getMilkSettings = (): Promise<MilkSettings> => MilkBindings.Settings()
 export const saveMilkSettings = (settings: MilkSettings): Promise<MilkSettings> => MilkBindings.SaveSettings(settings)
@@ -100,6 +107,40 @@ export const saveProjectPermissionRules = async (root: string, rules: Record<str
 const clean = (rules: Record<string, string | undefined> | null | undefined): Record<string, string> =>
   Object.fromEntries(Object.entries(rules ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
 export const respondMilkPermission = (requestId: string, allow: boolean): Promise<void> => MilkBindings.RespondPermission(requestId, allow)
+/** Answers a permission request with the agent's exact option (also allow_always/reject_always). */
+export const respondMilkPermissionChoice = (requestId: string, optionId: string): Promise<void> => MilkBindings.RespondPermissionChoice(requestId, optionId)
+
+/** One saved conversation of a project, as session/list returns it. */
+export interface MilkSessionSummary {
+  sessionId: string
+  title?: string
+  /** RFC 3339 timestamp of the last turn. */
+  updatedAt?: string
+}
+
+/** One message of the history replayed on session/resume: mirrors the thread's chat messages. */
+export interface MilkHistoryMessage {
+  id: string
+  /** user | assistant (the wire type is a bare string). */
+  role: string
+  content: string
+  thought?: string
+  tools?: MilkToolUpdate[]
+}
+
+/** The replayed history of an adopted session (session/new without fresh). */
+export interface MilkHistoryEvent {
+  root: string
+  sessionId: string
+  messages: MilkHistoryMessage[]
+}
+
+/** The saved conversations of a project (session/list). */
+export const listMilkSessions = (root: string): Promise<MilkSessionSummary[]> => MilkBindings.ListSessions(root)
+/** Resumes a saved conversation (session/resume) and returns its replayed history. */
+export const resumeMilkSession = (root: string, sessionId: string): Promise<MilkHistoryMessage[]> => MilkBindings.ResumeSession(root, sessionId)
+/** Deletes a saved conversation (session/delete). */
+export const deleteMilkSession = (sessionId: string): Promise<void> => MilkBindings.DeleteSession(sessionId)
 
 export interface AgentEventHandlers {
   status: (status: MilkStatus) => void
@@ -109,6 +150,10 @@ export interface AgentEventHandlers {
   permissionResolved: (requestId: string) => void
   /** The agent advertised its slash commands for a project. */
   commands?: (event: MilkCommandEvent) => void
+  /** A turn-unrelated toast from the agent (_milk/notification). */
+  notification?: (event: MilkNotificationToast) => void
+  /** The replayed history of a conversation the agent adopted on session/new. */
+  history?: (event: MilkHistoryEvent) => void
 }
 
 /** Events of an ACP agent hosted by internal/milk: `<prefix>.status`, `<prefix>.chat`, … */
@@ -120,6 +165,8 @@ export function subscribeAgentEvents(prefix: string, handlers: AgentEventHandler
     Events.On(`${prefix}.permissionResolved`, (event) => handlers.permissionResolved((event.data as { requestId: string }).requestId)),
   ]
   if (handlers.commands) offs.push(Events.On(`${prefix}.commands`, (event) => handlers.commands!(event.data as MilkCommandEvent)))
+  if (handlers.notification) offs.push(Events.On(`${prefix}.notification`, (event) => handlers.notification!(event.data as MilkNotificationToast)))
+  if (handlers.history) offs.push(Events.On(`${prefix}.history`, (event) => handlers.history!(event.data as MilkHistoryEvent)))
   return () => offs.forEach((off) => off())
 }
 
