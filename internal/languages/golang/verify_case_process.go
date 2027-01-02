@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -37,7 +38,7 @@ type verifyExit struct {
 }
 
 // run waits for the program. When ctx ends or the limit passes it ends the whole tree while the root process is
-// still alive: its children can still be found from it, also on Windows, and its PID cannot belong to another.
+// still alive, because on Windows its children can only be found from it.
 func (v verifyProcess) run(ctx context.Context) (verifyExit, error) {
 	ctx, cancel := context.WithTimeout(ctx, v.limit)
 	defer cancel()
@@ -45,8 +46,13 @@ func (v verifyProcess) run(ctx context.Context) (verifyExit, error) {
 	command.Dir, command.Env = v.directory, v.environment
 	ideprocess.Configure(command, false)
 	var exit verifyExit
-	// exec calls Cancel only before the process is reaped, and Wait returns after Cancel does.
+	// exec runs Cancel in its own goroutine and Wait returns after it. The process may end, and Wait may reap it,
+	// just before Cancel starts: its PID can then belong to another program, so it is checked first. Only the
+	// instant between the check and the kill is left.
 	command.Cancel = func() error {
+		if errors.Is(command.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
+			return os.ErrProcessDone // it ended by itself: this is not a stop
+		}
 		exit.stopped = ctx.Err()
 		err := terminateVerifyTree(command)
 		if errors.Is(err, syscall.ESRCH) {

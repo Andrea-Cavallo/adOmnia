@@ -101,6 +101,53 @@ func TestVerificationNeverHandsAFunctionToTheCode(t *testing.T) {
 	}
 }
 
+func TestVerificationRefusesValuesThatStartPrograms(t *testing.T) {
+	source := `package main
+
+import (
+	run "os/exec"
+	"net/http"
+)
+
+type command = run.Cmd
+type commands []*run.Cmd
+type again command
+type wrapper struct{ *run.Cmd }
+type job struct {
+	Cmd  *run.Cmd
+	Name string
+}
+
+func start(v any) int { return 1 }
+
+func main() { _ = http.Header{} }
+`
+	root := verifyProject(t, map[string]string{
+		"main.go": source, "other.go": "package main\n\nimport \"os/exec\"\n\ntype elsewhere exec.Cmd\n",
+	})
+	preview := func(argument string) VerifyPreview {
+		t.Helper()
+		got, err := PreviewVerification(root, VerifyRequest{RelativePath: "main.go", Line: verifyLine(t, source, "func start"), Arguments: []string{argument}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, argument := range []string{
+		`run.Cmd{Path: "x"}`, `&run.Cmd{}`, `[]run.Cmd{{Path: "x"}}`, `map[string]*run.Cmd{"a": {Path: "x"}}`, `job{Cmd: &run.Cmd{}}`, `[]any{&run.Cmd{}}`,
+		`new(run.Cmd)`, `new([]run.Cmd)`, `command{Path: "x"}`, `commands{{Path: "x"}}`, `again{}`, `wrapper{}`, `[]wrapper{{}}`, `new(wrapper)`, `elsewhere{}`, `commands(nil)`,
+	} {
+		if got := preview(argument); !strings.Contains(got.Blocked, "can start a program") || got.Source != "" {
+			t.Errorf("%s: blocked = %q", argument, got.Blocked)
+		}
+	}
+	for _, argument := range []string{`job{Name: "x"}`, `http.Header{}`, `run.ErrNotFound`} {
+		if got := preview(argument); got.Blocked != "" {
+			t.Errorf("%s: blocked = %q", argument, got.Blocked)
+		}
+	}
+}
+
 func TestRunVerificationRefusesAnyChangeAfterTheConfirmation(t *testing.T) {
 	source := "package main\n\nfunc value(v int) int { return v }\n\nfunc main() {}\n"
 	base := VerifyRequest{RelativePath: "main.go", Line: 3, Arguments: []string{"1"}, Expected: []string{"1"}, Buffers: map[string]string{"main.go": source}}

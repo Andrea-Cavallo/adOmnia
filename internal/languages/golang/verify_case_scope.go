@@ -13,7 +13,9 @@ import (
 type packageScope struct {
 	types map[string]*ast.TypeSpec
 	// retyped are the types declared more than once: build tags decide which one the compiler sees.
-	retyped     map[string]bool
+	retyped map[string]bool
+	// parts are the types a declared type is made of: names of the package, or "" for one of os/exec.
+	parts       map[string][]string
 	constants   map[string]bool
 	variables   map[string]bool // true when the variable may be an error
 	functions   map[string]bool
@@ -26,7 +28,7 @@ type packageScope struct {
 // newPackageScope reads the declarations of every file compiled together with target.
 func newPackageScope(target *ast.File, files map[string]string) *packageScope {
 	scope := &packageScope{
-		types: map[string]*ast.TypeSpec{}, retyped: map[string]bool{}, constants: map[string]bool{},
+		types: map[string]*ast.TypeSpec{}, retyped: map[string]bool{}, parts: map[string][]string{}, constants: map[string]bool{},
 		variables: map[string]bool{}, functions: map[string]bool{}, imports: handlerImportNames(target),
 	}
 	for _, path := range sortedMapKeys(files) {
@@ -54,18 +56,19 @@ func (s *packageScope) add(file *ast.File, isTest bool, packageName string) {
 			}
 		case *ast.GenDecl:
 			if samePackage {
-				s.addSpecs(decl.Tok, decl.Specs)
+				s.addSpecs(decl.Tok, decl.Specs, handlerImportNames(file))
 			}
 		}
 	}
 }
 
-func (s *packageScope) addSpecs(kind token.Token, specs []ast.Spec) {
+func (s *packageScope) addSpecs(kind token.Token, specs []ast.Spec, imports map[string]string) {
 	for _, spec := range specs {
 		switch spec := spec.(type) {
 		case *ast.TypeSpec:
 			s.retyped[spec.Name.Name] = s.types[spec.Name.Name] != nil
 			s.types[spec.Name.Name] = spec
+			s.parts[spec.Name.Name] = append(s.parts[spec.Name.Name], typeParts(spec.Type, imports)...)
 		case *ast.ValueSpec:
 			for _, name := range spec.Names {
 				if kind == token.CONST {

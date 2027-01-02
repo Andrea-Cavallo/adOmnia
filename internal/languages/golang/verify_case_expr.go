@@ -2,6 +2,7 @@ package golang
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -229,6 +230,9 @@ func (s *packageScope) checkCall(call *ast.CallExpr) error {
 		if callee.Name == "new" && !s.declares("new") {
 			return s.checkNew(call)
 		}
+		if err := s.checkTypeName(callee); errors.Is(err, errStartsProgram) {
+			return err
+		}
 		allowed = s.isType(callee.Name) && len(call.Args) == 1
 	case *ast.ArrayType:
 		element, ok := callee.Elt.(*ast.Ident)
@@ -250,8 +254,8 @@ func (s *packageScope) checkNew(call *ast.CallExpr) error {
 	if len(call.Args) != 1 {
 		return refused(call)
 	}
-	if s.checkType(call.Args[0]) == nil {
-		return nil
+	if err := s.checkType(call.Args[0]); err == nil || errors.Is(err, errStartsProgram) {
+		return err
 	}
 	return s.checkValue(call.Args[0])
 }

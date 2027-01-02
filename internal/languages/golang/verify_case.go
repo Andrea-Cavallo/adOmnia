@@ -179,7 +179,7 @@ func (p *verifyPlan) checkValues(request VerifyRequest) error {
 		if variadic, ok := parameter.typ.(*ast.Ellipsis); ok && !p.scope.isSlice(value.text) {
 			return fmt.Errorf("%s is variadic: write one slice, for example []%s{%s}", parameter.label("parameter"), nodeText(variadic.Elt), value.text)
 		}
-		p.arguments = append(p.arguments, value)
+		p.arguments = append(p.arguments, p.scope.withType(value, parameter.typ))
 	}
 	return p.checkExpected(request.Expected)
 }
@@ -191,12 +191,12 @@ func (p *verifyPlan) checkExpected(expected []string) error {
 	if len(expected) > 0 && len(expected) != len(results) {
 		return fmt.Errorf("%s returns %d values, %d are expected", p.function.Name.Name, len(results), len(expected))
 	}
-	for _, text := range expected {
+	for index, text := range expected {
 		value, err := p.scope.checkExpression(text)
 		if err != nil {
 			value = verifyValue{simulated: strings.TrimSpace(text)}
 		}
-		p.expected = append(p.expected, value)
+		p.expected = append(p.expected, p.scope.withType(value, results[index].typ))
 	}
 	return nil
 }

@@ -71,6 +71,10 @@ func copyOf(o *order) *order { c := *o; return &c }
 
 func callback() func() { return main }
 
+func wide(v int64, more ...int64) int64 { return v }
+
+func odd(v struct{ N int }, w interface{ Len() int }) int { return v.N }
+
 func location(at time.Time) time.Time { return at }
 
 type pair [2]int
@@ -163,6 +167,8 @@ func TestRunVerification(t *testing.T) {
 		{"receiver that panics", "func (p pair) left", VerifyRequest{Receiver: "pair([]int{1})", ExpectedPanic: true}, VerifyNotComparable, "", "", "the given values panic"},
 		{"expectation that panics", "func location", VerifyRequest{Arguments: []string{"time.Time{}"}, Expected: []string{"time.Date(1, 1, 1, 1, 1, 1, 1, nil)"}}, VerifyNotComparable, "time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)", "", ""},
 		{"struct with a function", "func withHook", VerifyRequest{Expected: []string{"hooked{N: 1}"}}, VerifyNotComparable, "", "", ""},
+		{"values take the type of the parameter", "func wide", VerifyRequest{Arguments: []string{"1 << uint(3)", "[]int64{1 << uint(1)}"}, Expected: []string{"1 << uint(3)"}}, VerifyMatches, "8", "", ""},
+		{"types that the test cannot write", "func odd", VerifyRequest{Arguments: []string{`struct{ N int }{N: 1}`, "new(strings.Builder)"}, Expected: []string{"1"}}, VerifyMatches, "1", "", ""},
 		{"goexit", "func goexit", VerifyRequest{ExpectedPanic: true}, VerifyNotComparable, "", "", "exited before the function returned"},
 		{"expectation that does not compile", "func first", VerifyRequest{Arguments: []string{"[]int{7}"}, Expected: []string{`"seven"`}}, VerifyNotComparable, "7", "", ""},
 		{"expectation with its own import", "func first", VerifyRequest{Arguments: []string{"[]int{7}"}, Expected: []string{"time.UTC"}}, VerifyNotComparable, "7", "", ""},

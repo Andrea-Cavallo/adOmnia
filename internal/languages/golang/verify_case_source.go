@@ -124,17 +124,13 @@ func (p *verifyPlan) writeValues(code *strings.Builder, withExpected bool) {
 		code.WriteString(p.receiverDeclaration())
 	}
 	for index, argument := range p.arguments {
-		if argument.evaluated {
-			fmt.Fprintf(code, "adomniaVerifyArgument%d := %s\n", index, argument.text)
-		}
+		code.WriteString(argument.declare("adomniaVerifyArgument" + strconv.Itoa(index)))
 	}
 	if withExpected && slices.ContainsFunc(p.expected, func(value verifyValue) bool { return value.evaluated }) {
 		code.WriteString("adomniaVerifyRun.step(\"expected\")\n")
 		writeErrorChecks(code, p.expected)
 		for index, expected := range p.expected {
-			if expected.evaluated {
-				fmt.Fprintf(code, "adomniaVerifyExpected%d := %s\n", index, expected.text)
-			}
+			code.WriteString(expected.declare("adomniaVerifyExpected" + strconv.Itoa(index)))
 		}
 	}
 	code.WriteString("adomniaVerifyRun.step(\"called\")\n")

@@ -13,9 +13,22 @@ type verifyValue struct {
 	// simulated is the text as given, also for an expected value that was not accepted.
 	simulated string
 	imports   map[string]string
-	guards    []verifyGuard
+	// typeText is the type of the parameter or result, "" when the test cannot write it.
+	typeText string
+	guards   []verifyGuard
 	// evaluated is false for constants and nil, which have no type of their own and cannot panic.
 	evaluated bool
+}
+
+// declare writes the value as a variable, or nothing for a constant.
+func (v verifyValue) declare(name string) string {
+	switch {
+	case !v.evaluated:
+		return ""
+	case v.typeText == "":
+		return fmt.Sprintf("%s := %s\n", name, v.text)
+	}
+	return fmt.Sprintf("var %s %s = %s\n", name, v.typeText, v.text)
 }
 
 // verifyGuard makes the compiler prove what the syntax cannot tell: that name is a constant, a type or an
@@ -47,12 +60,13 @@ func (v *verifyValue) guardError(name string) {
 func (s *packageScope) checkType(expr ast.Expr) error {
 	switch expr := expr.(type) {
 	case *ast.Ident:
-		if s.isType(expr.Name) {
-			return nil
-		}
+		return s.checkTypeName(expr)
 	case *ast.SelectorExpr:
 		if err := s.checkQualified(expr); err != nil {
 			return err
+		}
+		if programPackages[s.importPath(expr.X.(*ast.Ident).Name)] {
+			return startsProgram(expr)
 		}
 		s.current.guardType(nodeText(expr)) // new(pkg.Name) also compiles with a variable or a function
 		return nil
