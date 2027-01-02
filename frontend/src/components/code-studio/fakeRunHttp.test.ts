@@ -54,6 +54,19 @@ describe('compareResponse', () => {
     expect(compare('{"a":1}', '<html>').outcome).toBe('different')
   })
 
+  it.each([
+    ['{"a":1,"a":2}', '{"a":2}'],
+    ['{"a":2}', String.raw`{"items":[{"a":1,"\u0061" : 2}]}`],
+    ['{"a":1,"a":2}', '{"a":1,"a":2}'],
+    ['{"a":1,"a":2}', 'not json'],
+  ])('cannot compare a JSON object that repeats a key: %s and %s', (simulated, real) => {
+    expect(compare(simulated, real)).toMatchObject({ outcome: 'not-comparable', note: expect.stringContaining('same key') })
+  })
+
+  it('does not take a string that looks like a key for one', () => {
+    expect(compare('{"a":"b\\":","c":["a:",":"]}', '{"a":"b\\":","c":["a:",":"]}').outcome).toBe('matches')
+  })
+
   it('handles empty bodies', () => {
     expect(compare('', '')).toMatchObject({ outcome: 'matches', rows: [{}, { simulated: '(empty)', real: '(empty)' }] })
     expect(compare('{"a":1}', '').outcome).toBe('different')

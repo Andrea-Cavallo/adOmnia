@@ -18,6 +18,7 @@ vi.mock('@/stores/codeStudio', async () => {
 
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { openFakeRun, useFakeRunStore } from '@/stores/codeStudioFakeRun'
+import { PanelVisibleContext } from '@/components/layout/PanelActivity'
 import { FakeRunResult } from './FakeRunResult'
 import { useFakeRunVerifyStore } from './fakeRunVerify'
 
@@ -87,6 +88,7 @@ describe('Verify for real', () => {
     expect(mocks.preview).not.toHaveBeenCalled()
     await click('Permit tools')
     expect(mocks.authorize).toHaveBeenCalledWith('s')
+    expect(mocks.keepFocus).toHaveBeenCalledOnce()
     await act(async () => authorize('tooling-permitted'))
     expect(button('Permit tools')).toBeUndefined()
   })
@@ -105,6 +107,20 @@ describe('Verify for real', () => {
     await click('Verify for real')
     await act(async () => root.render(null))
     await render()
+    expect(dialog()).toBeNull()
+  })
+
+  it('a test prepared while another section of the app is open is not shown', async () => {
+    let prepared!: (value: object) => void
+    mocks.preview.mockReturnValue(new Promise((resolve) => { prepared = resolve }))
+    await render()
+    await act(async () => root.render(<PanelVisibleContext value><Shown /></PanelVisibleContext>))
+    await click('Verify for real')
+    expect(mocks.preview).toHaveBeenCalledOnce()
+    await act(async () => root.render(<PanelVisibleContext value={false}><Shown /></PanelVisibleContext>))
+    await act(async () => prepared({ source, blocked: '', hasTestMain: false }))
+    expect(dialog()).toBeNull()
+    await act(async () => root.render(<PanelVisibleContext value><Shown /></PanelVisibleContext>))
     expect(dialog()).toBeNull()
   })
 

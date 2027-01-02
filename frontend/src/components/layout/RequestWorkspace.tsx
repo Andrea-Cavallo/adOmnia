@@ -224,7 +224,8 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }, [recordSaveOpen])
   const [pendingClose, setPendingClose] = useState<PendingClose | null>(null)
   const [mockFeedback, setMockFeedback] = useState<DropFeedback | null>(null)
-  const sendAbortRef = useRef<AbortController | null>(null)
+  // By tab: more than one can be waiting for its response.
+  const sendAbortRef = useRef(new Map<string, AbortController>())
   const [apiToolsOpen, setApiToolsOpen] = useState(() => {
     try { return localStorage.getItem('adomnia.apiToolsOpen') === '1' } catch { return false }
   })
@@ -358,7 +359,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     }
     setParamIssues([])
     const controller = new AbortController()
-    sendAbortRef.current = controller
+    sendAbortRef.current.set(activeTab.id, controller)
     setLoading(activeTab.id, true)
     const live = await prepareLiveSend(activeTab.id, override ?? activeTab.request, getResolvedVars(), liveSessionId)
     const activeEnvironment = environments.find((env) => env.id === activeEnvId) ?? null
@@ -370,7 +371,7 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
     }
     const response = result.response
     setResponse(activeTab.id, response)
-    sendAbortRef.current = null
+    sendAbortRef.current.delete(activeTab.id)
   }
 
   const isWebSocketTab = !!activeTab && !activeTab.tool && isWebSocketRequest(activeTab.request)
@@ -476,9 +477,10 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
   }
 
   const handleCancel = () => {
-    sendAbortRef.current?.abort()
+    if (!activeTab) return
+    sendAbortRef.current.get(activeTab.id)?.abort()
     // A request sent from elsewhere (Verify for real) has its own controller.
-    if (activeTab) document.dispatchEvent(new CustomEvent('adomnia:cancel-request', { detail: { tabId: activeTab.id } }))
+    document.dispatchEvent(new CustomEvent('adomnia:cancel-request', { detail: { tabId: activeTab.id } }))
   }
 
   useEffect(() => {

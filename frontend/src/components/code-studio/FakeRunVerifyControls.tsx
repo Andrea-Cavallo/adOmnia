@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { usePanelVisible } from '@/components/layout/PanelActivity'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useDevSessionStore } from '@/stores/devSession'
 import { requestProjectTools } from './codeStudioAuthorize'
@@ -42,12 +43,17 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
   const [permitting, setPermitting] = useState(false)
   // Un altro strumento al posto del pannello: la conferma non deve ricomparire da sola.
   useEffect(() => () => declineVerification(sessionId), [sessionId])
+  // Un'altra sezione dell'app al posto di Code Studio: nessuna conferma le si apre sopra, nemmeno una in arrivo.
+  const visible = usePanelVisible()
+  const phase = verification?.phase
+  useEffect(() => { if (!visible) declineVerification(sessionId) }, [visible, phase, sessionId])
   const permit = async () => {
+    keepFocus()
     setPermitting(true)
     await requestProjectTools(sessionId).finally(() => setPermitting(false))
   }
   const paused = usePaused(verification)
-  const progress = verification?.phase === 'requesting' ? verification.message : verification && WORKING[verification.phase]
+  const progress = verification?.phase === 'requesting' ? verification.message : verification?.phase === 'previewing' && run.http ? 'Checking the request…' : verification && WORKING[verification.phase]
   const working = paused ? 'Paused at a breakpoint. The comparison continues when the response arrives.' : progress
   const blocked = obstacle(run, authorized, verification)
   const problem = verification?.phase === 'stopping' ? verification.problem : null
@@ -57,7 +63,7 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
 
   const verify = () => {
     if (disabled) return
-    if (run.http) previewHttpVerification(sessionId)
+    if (run.http) void previewHttpVerification(sessionId)
     else void previewVerification(sessionId)
   }
 
@@ -68,7 +74,7 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
     {canStop && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); void stopVerification(sessionId) }}>Stop</button>}
     {/* aria-disabled: chiusa la conferma il focus torna qui, e si può leggere perché è spento. */}
     <button type="button" className="cs-card-action" aria-disabled={disabled} aria-describedby={reason ? reasonId : undefined} title={run.http ? 'Shows the request to your service. It is sent only after you confirm.' : 'Shows a test that runs this function with these values. It runs only after you confirm.'} onClick={verify}>Verify for real</button>
-    {verification?.phase === 'confirm' && <FakeRunVerifyDialog name={run.target.name} preview={verification.preview} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmVerification(sessionId)} />}
-    {verification?.phase === 'confirm-http' && <FakeRunHttpDialog plan={verification.plan} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmHttpVerification(sessionId)} />}
+    {visible && verification?.phase === 'confirm' && <FakeRunVerifyDialog name={run.target.name} preview={verification.preview} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmVerification(sessionId)} />}
+    {visible && verification?.phase === 'confirm-http' && <FakeRunHttpDialog plan={verification.plan} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmHttpVerification(sessionId)} />}
   </div>
 }

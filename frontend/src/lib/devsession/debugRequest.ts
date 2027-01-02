@@ -106,9 +106,10 @@ export async function waitForService(session: LiveSession): Promise<LiveSession>
 /**
  * The service running under Delve: the live debug session, or the project (re)started with its Debug
  * configuration after the developer confirms stopping a plain run. Shared by Debug Request and the
- * WebSocket "Debug handler". projectSessionId is the project to start, when the caller knows it.
+ * WebSocket "Debug handler". projectSessionId is the project to start, when the caller knows it; once signal is
+ * aborted, accepting the restart does nothing.
  */
-export async function ensureDebugSession(session: LiveSession | null, service: string | null, progress: (message: string) => void = () => undefined, projectSessionId?: string): Promise<LiveSession> {
+export async function ensureDebugSession(session: LiveSession | null, service: string | null, progress: (message: string) => void = () => undefined, projectSessionId?: string, signal?: AbortSignal): Promise<LiveSession> {
   if (session?.kind === 'debug' && !session.endedAt) return session
   const goSessionId = session?.goSessionId ?? projectSessionId ?? await findGoSession(service)
   if (!goSessionId) {
@@ -122,7 +123,7 @@ export async function ensureDebugSession(session: LiveSession | null, service: s
       message: `${session.service} is running without Delve. adOmnia will stop it and start the active Debug configuration.`,
       confirmLabel: 'Restart with debugger',
     })
-    if (!restart) throw new DebugRequestError('Debug cancelled.')
+    if (!restart || signal?.aborted) throw new DebugRequestError('Debug cancelled.')
     await stopLiveSession(session.id)
   }
   const since = new Date(Date.now() - 1000).toISOString()

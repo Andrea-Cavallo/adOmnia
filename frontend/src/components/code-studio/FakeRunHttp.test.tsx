@@ -28,6 +28,7 @@ import { useCodeStudioStore } from '@/stores/codeStudio'
 import { openFakeRun, setInputs, useFakeRunStore } from '@/stores/codeStudioFakeRun'
 import { useDevContextStore } from '@/stores/devcontext'
 import { useDevSessionStore } from '@/stores/devSession'
+import { PanelVisibleContext } from '@/components/layout/PanelActivity'
 import { CodeStudioFakeRunPanel } from './CodeStudioFakeRunPanel'
 import { readHeaders } from './FakeRunRequestFields'
 import { useDecidedMode } from './fakeRunRoutes'
@@ -137,13 +138,26 @@ describe('Fake Run of an HTTP handler', () => {
     }
 
     it('asks with the warning, the method and the final address', async () => {
-      await show({ phase: 'confirm-http', plan: { http, path: '/orders/7', base: 'http://localhost:8080', warning: null } })
+      await show({ phase: 'confirm-http', plan: { http: { ...http, path: '/orders/{{id}}' }, sent: http, secrets: {}, service: { service: 'shop', title: 'cmd/api' }, base: 'http://localhost:8080', warnings: ['Look here.'] } })
       const dialog = window.document.querySelector('[role=dialog]')!
       expect(dialog.textContent).toContain('This sends a real request to your service. It can change data.')
       expect(dialog.querySelector('pre')!.textContent).toBe('DELETE http://localhost:8080/orders/7\nX-A: b\n\ntext')
+      expect(dialog.textContent).toContain('Send DELETE /orders/7 for real?')
+      expect(dialog.textContent).toContain('Service: shop (cmd/api)')
+      expect(dialog.textContent).toContain('Look here.')
       expect(mocks.confirm).not.toHaveBeenCalled()
       await act(async () => button('Send')!.click())
       expect(mocks.confirm).toHaveBeenCalledExactlyOnceWith('s')
+    })
+
+    it('is not asked over another section of the app', async () => {
+      await show({ phase: 'refused', reason: 'x' })
+      const shown = (visible: boolean) => act(async () => root.render(<PanelVisibleContext value={visible}><CodeStudioFakeRunPanel sessionId="s" visible /></PanelVisibleContext>))
+      await shown(false)
+      await act(async () => useFakeRunVerifyStore.setState({ verifications: { s: { trace, inputs: run().inputs, attempt: Symbol('x'), phase: 'confirm-http', plan: { http, sent: http, secrets: {}, service: null, base: null, warnings: [] } } as never } }))
+      expect(window.document.querySelector('[role=dialog]')).toBeNull()
+      await shown(true)
+      expect(window.document.querySelector('[role=dialog]')).toBeNull()
     })
 
     it('says when it is paused at a breakpoint, and can be stopped', async () => {

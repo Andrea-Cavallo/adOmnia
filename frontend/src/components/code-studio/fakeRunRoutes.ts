@@ -5,7 +5,7 @@ import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
 import { relocateTarget } from '@/lib/code-studio/fakeRunSource'
 import type { HttpInput } from '@/lib/code-studio/fakeRunTypes'
 import type { DevEntity, DevSnapshot } from '@/lib/devcontext-api'
-import { findRoute, routeHandlerLocation } from '@/lib/devsession/routeMatch'
+import { findRoute, findRouteCandidates, routeHandlerLocation, type RouteCandidate } from '@/lib/devsession/routeMatch'
 import { httpMethodForRoute } from '@/lib/entities/routeRequest'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { setHttp, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
@@ -52,6 +52,23 @@ export function routeServing(routes: DevEntity[], { method, path }: HttpInput): 
 /** La route scelta: l'unica, oppure quella che riceve la richiesta; null quando la deve scegliere l'utente. */
 export function chosenRoute(routes: DevEntity[], http: HttpInput): DevEntity | null {
   return routes.length === 1 ? routes[0] : routeServing(routes, http)
+}
+
+/** Un altro handler del progetto che riceve questa richiesta al posto della funzione. certain: la sua route è più precisa. */
+export function otherHandler({ sessionId }: FakeRunState, own: DevEntity[], { method, path }: HttpInput): { handler: RouteCandidate; certain: boolean } | null {
+  const snapshot = useDevContextStore.getState().snapshots[sessionId]
+  if (!snapshot) return null
+  let found: RouteCandidate[]
+  try {
+    found = findRouteCandidates({ [sessionId]: snapshot }, method, `http://localhost${path}`)
+  } catch {
+    // Un percorso con una codifica "%" sbagliata.
+    return null
+  }
+  const mine = new Set(own.map(({ id }) => id))
+  const handler = found.find(({ route }) => !mine.has(route.id))
+  const score = found.find(({ route }) => mine.has(route.id))?.score ?? -1
+  return handler && handler.score >= score ? { handler, certain: handler.score > score } : null
 }
 
 const BLANK: HttpInput = { method: 'GET', path: '', headers: {}, body: '' }

@@ -20,9 +20,16 @@ type Json = null | boolean | string | NumberText | Json[] | Map<string, Json>
 class NumberText { constructor(readonly text: string) {} }
 
 const TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
+/** I due punti dopo una stringa ne fanno una chiave. */
+const STRING_OR_KEY = /"[^"\\]*(?:\\.[^"\\]*)*"(?:\s*:)?/g
+
+/** Un oggetto che ripete una chiave: quale valore conta dipende da chi legge. */
+class RepeatedKey extends Error {}
 
 /** undefined quando il testo non è JSON. */
 export function readJson(text: string): Json | undefined {
+  let keys = 0
+  let json: Json
   try {
     JSON.parse(text)
     // Una lettera davanti a ogni stringa e a ogni numero li distingue dopo la lettura.
@@ -30,13 +37,20 @@ export function readJson(text: string): Json | undefined {
     const convert = (value: unknown): Json => {
       if (typeof value === 'string') return value.startsWith('n') ? new NumberText(value.slice(1)) : value.slice(1)
       if (Array.isArray(value)) return value.map((item) => convert(item))
-      if (typeof value === 'object' && value !== null) return new Map(Object.entries(value).map(([key, item]) => [key.slice(1), convert(item)]))
+      if (typeof value === 'object' && value !== null) {
+        const entries = Object.entries(value)
+        keys += entries.length
+        return new Map(entries.map(([key, item]) => [key.slice(1), convert(item)]))
+      }
       return value as null | boolean
     }
-    return convert(JSON.parse(marked))
+    json = convert(JSON.parse(marked))
   } catch {
     return undefined
   }
+  const inText = text.match(STRING_OR_KEY)?.filter((token) => token.endsWith(':')).length ?? 0
+  if (inText !== keys) throw new RepeatedKey()
+  return json
 }
 
 /** Il valore di un numero scritto in qualunque modo: 1, 1.0 e 10e-1 sono uguali. */
@@ -119,9 +133,9 @@ export function compareResponse({ returns, panic }: Pick<FakeRunTrace, 'returns'
   let compared: Compared
   try {
     compared = compareBody(body, real, method)
-  } catch {
-    // Un JSON annidato oltre misura.
-    compared = notCompared(body, cut(real.body), 'The body could not be compared.')
+  } catch (error) {
+    // Altrimenti è un JSON annidato oltre misura.
+    compared = notCompared(body, cut(real.body), error instanceof RepeatedKey ? 'A JSON object has the same key twice: the body was not compared.' : 'The body could not be compared.')
   }
   const rows: Row[] = [{ label: 'Status', simulated: status || UNKNOWN, real: String(real.status), matches: known ? Number(status) === real.status : null }, ...compared.rows]
   const outcome = rows.some(({ matches }) => matches === false) ? 'different' : rows.some(({ matches }) => matches === null) ? 'not-comparable' : 'matches'

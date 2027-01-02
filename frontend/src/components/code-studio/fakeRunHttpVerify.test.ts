@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Il runtime Wails interroga il suo server già all'import: qui non c'è.
 vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
-const mocks = vi.hoisted(() => ({ ensure: vi.fn(), wait: vi.fn(), begin: vi.fn(), end: vi.fn(), execute: vi.fn(), events: new Set<(event: object) => void>() }))
+const mocks = vi.hoisted(() => ({ ensure: vi.fn(), wait: vi.fn(), begin: vi.fn(), end: vi.fn(), execute: vi.fn(), route: vi.fn(), events: new Set<(event: object) => void>() }))
 vi.mock('@/lib/devsession/debugRequest', () => ({ ensureDebugSession: mocks.ensure, waitForService: mocks.wait }))
 vi.mock('@/lib/devsession-api', () => ({ CORRELATION_HEADER: 'X-AdOmnia-Request-ID', beginLiveRequest: mocks.begin, endLiveRequest: mocks.end }))
 vi.mock('@/lib/executeRequest', () => ({ executeRequest: mocks.execute }))
+vi.mock('../../../bindings/github.com/Andrea-Cavallo/adOmnia/remotessh', () => ({ RequestRoute: mocks.route }))
 vi.mock('@/lib/code-studio-debug-api', () => ({}))
 vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: (listener: (event: object) => void) => { mocks.events.add(listener) } }))
 vi.mock('./fakeRunEngine', () => ({}))
@@ -24,6 +25,7 @@ import { openFakeRun, setHttp, useFakeRunStore } from '@/stores/codeStudioFakeRu
 import { useDevContextStore } from '@/stores/devcontext'
 import { useDevSessionStore } from '@/stores/devSession'
 import { useEnvironmentsStore } from '@/stores/environments'
+import { useHostsStore } from '@/stores/hosts'
 import { useTabsStore } from '@/stores/tabs'
 import { confirmHttpVerification, previewHttpVerification } from './fakeRunHttpVerify'
 import { declineVerification, stopVerification, useFakeRunVerifyStore } from './fakeRunVerify'
@@ -46,13 +48,13 @@ const showDone = (request: object = {}, changes: object = {}) => {
   setHttp('s', { ...http, ...request })
   useFakeRunStore.setState(({ runs }) => ({ runs: { s: { ...runs.s, phase: 'done', trace, sources: [{ path: 'orders.go', name: 'get', startLine: 1, code: BODY }], step: 0, error: null, stale: false, ...changes } as never } }))
 }
-const confirmUrl = () => { const now = state(); return now?.phase === 'confirm-http' ? `${now.plan.base}${now.plan.path}` : null }
+const confirmUrl = () => { const now = state(); return now?.phase === 'confirm-http' ? `${now.plan.base}${now.plan.sent.path}` : null }
 
 /** Fino alla richiesta inviata; restituisce come rispondere. */
 async function sent() {
   let respond!: (response: ResponseData) => void
   mocks.execute.mockImplementation(() => new Promise((resolve) => { respond = (response) => resolve({ response }) }))
-  previewHttpVerification('s')
+  await previewHttpVerification('s')
   const finished = confirmHttpVerification('s')
   await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalled())
   return async (response = answer()) => { respond(response); await finished }
@@ -60,6 +62,8 @@ async function sent() {
 const signal = (): AbortSignal => mocks.execute.mock.calls[0][2].signal
 
 beforeEach(() => {
+  mocks.route.mockResolvedValue('')
+  useHostsStore.setState({ profiles: [], activeProfileId: null })
   mocks.ensure.mockImplementation(async (found) => found ?? service())
   mocks.wait.mockImplementation(async (found) => found)
   mocks.begin.mockImplementation(async ({ tabId, sessionId }) => ({ id: 'run-1', sessionId, tabId, correlationId: 'c', state: 'sent', startedAt: '2027-01-02T10:01:00Z', hits: [] }))
@@ -81,7 +85,7 @@ afterEach(() => {
 
 describe('verify an HTTP handler', () => {
   it('shows the final request first, and starts or sends nothing until it is confirmed', async () => {
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     expect(confirmUrl()).toBe('http://localhost:8080/orders/42?full=1')
     declineVerification('s')
     await confirmHttpVerification('s')
@@ -96,7 +100,7 @@ describe('verify an HTTP handler', () => {
     const [request, , options] = mocks.execute.mock.calls[0]
     expect(request).toMatchObject({ method: 'POST', url: 'http://localhost:8080/orders/42?full=1', followRedirects: false, bodies: [{ raw: '{"n":1}' }] })
     expect(request.headers.slice(0, 1)).toMatchObject([{ key: 'Authorization', value: 'Bearer abc' }])
-    expect(options).toMatchObject({ headersAsWritten: true, record: false })
+    expect(options).toMatchObject({ asWritten: true, record: false })
     await respond()
     expect(state()).toMatchObject({ phase: 'done', verdict: { outcome: 'matches' } })
     expect(tabs()[0]).toMatchObject({ loading: false, response: { status: 200 } })
@@ -129,15 +133,15 @@ describe('verify an HTTP handler', () => {
 
   it('starts the service of this project when none is running, and says that its port is not known yet', async () => {
     setService()
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     expect(state()).toMatchObject({ phase: 'confirm-http', plan: { base: null } })
     mocks.execute.mockResolvedValue({ response: answer() })
     await confirmHttpVerification('s')
-    expect(mocks.ensure).toHaveBeenCalledWith(null, null, expect.any(Function), 's')
+    expect(mocks.ensure).toHaveBeenCalledWith(null, null, expect.any(Function), 's', expect.any(AbortSignal))
     expect(state()?.phase).toBe('refused')
     expect(mocks.execute).not.toHaveBeenCalled()
     // La sessione avviata adesso è nota.
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     mocks.ensure.mockImplementationOnce(async () => { setService(service({ port: 9000 })); return service({ port: 9000 }) })
     await confirmHttpVerification('s')
     expect(mocks.execute.mock.calls[0][0].url).toBe('http://localhost:9000/orders/42?full=1')
@@ -145,7 +149,7 @@ describe('verify an HTTP handler', () => {
   })
 
   it('does not send to an address that is not the confirmed one', async () => {
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     mocks.wait.mockResolvedValueOnce(service({ port: 9999 }))
     await confirmHttpVerification('s')
     expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('address of the service changed') })
@@ -159,9 +163,9 @@ describe('verify an HTTP handler', () => {
     ['more routes and none chosen', () => { setRoutes(route('GET', '/a'), route('GET', '/b')) }, 'Choose the route'],
     ['a path still to fill in', () => showDone({ path: '/orders/{id}' }), 'Replace {id}'],
     ['a variable with no value', () => showDone({ path: '/orders/{{nope}}' }), '{{nope}}'],
-  ])('refuses %s before asking', (_, arrange, reason) => {
+  ])('refuses %s before asking', async (_, arrange, reason) => {
     arrange()
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining(reason) })
   })
 
@@ -232,7 +236,7 @@ describe('verify an HTTP handler', () => {
   it('stopped while the service starts, sends nothing when it is ready', async () => {
     let ready!: (value: LiveSession) => void
     mocks.wait.mockReturnValueOnce(new Promise((resolve) => { ready = resolve }))
-    previewHttpVerification('s')
+    await previewHttpVerification('s')
     const finished = confirmHttpVerification('s')
     await vi.waitFor(() => expect(mocks.wait).toHaveBeenCalled())
     await stopVerification('s')
@@ -241,5 +245,166 @@ describe('verify an HTTP handler', () => {
     expect(state()).toMatchObject({ phase: 'refused', reason: 'Stopped. Nothing was compared.' })
     expect(mocks.begin).not.toHaveBeenCalled()
     expect(tabs()).toEqual([])
+  })
+
+  describe('goes only to this computer', () => {
+    const mapHost = (host: string, ip: string, enabled = true) => useHostsStore.setState({ profiles: [{ id: 'p', name: 'p', entries: [{ id: 'e', host, ip, enabled }] }], activeProfileId: 'p' } as never)
+
+    it.each([
+      ['requests go through an SSH server', () => mocks.route.mockResolvedValue('server-1'), 'SSH server'],
+      ['the hosts map moves localhost', () => mapHost(' LOCALHOST ', '10.0.0.9'), '10.0.0.9'],
+      ['the hosts map moves this port', () => mapHost('localhost:8080', '10.0.0.9'), '10.0.0.9'],
+      ['the route of the requests is unknown', () => mocks.route.mockRejectedValue(new Error('no answer')), 'no answer'],
+    ])('refuses when %s', async (_, arrange, reason) => {
+      arrange()
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining(reason) })
+    })
+
+    it('accepts a hosts entry that stays here, is off, or is for another port', async () => {
+      for (const arrange of [() => mapHost('localhost', '127.0.0.1'), () => mapHost('localhost', '10.0.0.9', false), () => mapHost('localhost:9', '10.0.0.9')]) {
+        arrange()
+        await previewHttpVerification('s')
+        expect(state()?.phase).toBe('confirm-http')
+        declineVerification('s')
+      }
+    })
+
+    it.each([
+      ['SSH server', () => mocks.route.mockResolvedValue('server-1')],
+      ['10.0.0.9', () => mapHost('localhost', '10.0.0.9')],
+    ])('checks again just before it sends: %s', async (reason, arrange) => {
+      await previewHttpVerification('s')
+      arrange()
+      await confirmHttpVerification('s')
+      expect(mocks.execute).not.toHaveBeenCalled()
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining(reason) })
+      expect(state()).not.toMatchObject({ reason: expect.stringContaining('already sent') })
+      expect(mocks.end).toHaveBeenCalledOnce()
+    })
+
+    it('does nothing when the panel was left while it was checking', async () => {
+      let answerRoute!: (id: string) => void
+      mocks.route.mockReturnValue(new Promise((resolve) => { answerRoute = resolve }))
+      const preview = previewHttpVerification('s')
+      expect(state()?.phase).toBe('previewing')
+      declineVerification('s')
+      answerRoute('')
+      await preview
+      expect(state()).toBeUndefined()
+    })
+  })
+
+  describe('variables', () => {
+    const vars = (values: Record<string, string>) => useEnvironmentsStore.setState({ getResolvedVars: () => values })
+    const used = { path: '/orders/{{id}}', headers: { 'X-{{team}}': '{{token}}' }, body: '{"name":"{{name}}","n":{{n}}}' }
+
+    it('are resolved once: what is shown is what is sent, and the verdict says what the simulation saw', async () => {
+      vars({ id: '42', team: 'A', token: 't0k', name: 'a "b"', n: '3' })
+      showDone(used)
+      const respond = await sent()
+      const shown = { path: '/orders/42', headers: { 'X-A': 't0k' }, body: '{"name":"a \\"b\\"","n":3}' }
+      const [request, sendVars] = mocks.execute.mock.calls[0]
+      expect(request).toMatchObject({ url: 'http://localhost:8080/orders/42', headers: expect.arrayContaining([expect.objectContaining({ key: 'X-A', value: 't0k' })]), bodies: [{ raw: shown.body }] })
+      expect(Object.keys(sendVars).filter((name) => !name.startsWith('service:'))).toEqual([])
+      expect(tabs()[0].request).toMatchObject({ headers: [{ key: 'X-{{team}}', value: '{{token}}' }], bodies: [{ raw: used.body }] })
+      await respond()
+      expect(state()).toMatchObject({ phase: 'done', verdict: { outcome: 'matches', note: expect.stringContaining('The simulation saw the names of the variables, not their values.') } })
+    })
+
+    it('shows the resolved values, and the name of one in the Vault', async () => {
+      vars({ id: '42', team: 'A', token: 'vault:abc', name: 'x', n: '3' })
+      showDone(used)
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { sent: { path: '/orders/42', headers: { 'X-A': '{{token}}' }, body: '{"name":"x","n":3}' }, secrets: { token: 'vault:abc' } } })
+    })
+
+    it.each([['a header', { headers: { 'X-A': '{{nope}}' } }], ['the body', { body: '{{nope}}' }]])('refuses an unknown one in %s', async (_, request) => {
+      showDone(request)
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('{{nope}}') })
+    })
+  })
+
+  describe('another handler of the project', () => {
+    const other = { ...route('POST', '/orders/export'), attrs: { method: 'POST', path: '/orders/export', declFile: 'export.go', declLine: '9', declName: 'exportOrders' } }
+
+    it('that serves the path is named, and nothing is sent', async () => {
+      setRoutes(route('POST', '/orders/{id}'), other)
+      showDone({ path: '/orders/export' })
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('exportOrders') })
+      showDone({ path: '/orders/42' })
+      await previewHttpVerification('s')
+      expect(state()?.phase).toBe('confirm-http')
+    })
+
+    it('is refused also when this function does not serve the path at all', async () => {
+      setRoutes(route('GET', '/orders/{id}'), other)
+      showDone({ path: '/orders/export' })
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('exportOrders') })
+    })
+
+    it('with the same route gives a warning: adOmnia cannot tell which one answers', async () => {
+      setRoutes(route('POST', '/orders/{id}'), { ...other, attrs: { ...other.attrs, path: '/orders/{key}' } })
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { warnings: [expect.stringContaining('exportOrders')] } })
+    })
+  })
+
+  describe('more services of the project', () => {
+    const owned = (file: string) => { const item = route('POST', '/orders/{id}'); return { ...item, sources: [{ adapter: 'x', file, line: 3 }] } }
+    const api = service({ id: 'api', title: 'cmd/api', port: 8081 })
+    const worker = service({ id: 'worker', title: 'cmd/worker', port: 8082, startedAt: '2027-01-02T11:00:00Z' })
+
+    it('uses the one that owns the route', async () => {
+      setService(api, worker)
+      setRoutes(owned('cmd/api/main.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'confirm-http', plan: { base: 'http://localhost:8081', service: { id: 'api' }, warnings: [] } })
+    })
+
+    it('reads the folder of a plain run too', async () => {
+      setService(service({ id: 'api', kind: 'run', title: 'go run -race ./cmd/api', projectRoot: 'C:\\shop', workingDirectory: 'C:\\shop\\backend', port: 8081 }), { ...worker, title: 'backend/cmd/worker' })
+      setRoutes(owned('backend/cmd/api/main.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { service: { id: 'api' }, base: null } })
+    })
+
+    it('says so when it cannot tell', async () => {
+      setService(api, worker)
+      setRoutes(owned('internal/http/routes.go'))
+      await previewHttpVerification('s')
+      expect(state()).toMatchObject({ plan: { service: { id: 'worker' }, warnings: [expect.stringContaining('Several services')] } })
+    })
+
+    it('does not send to a service that is not the confirmed one', async () => {
+      setService(api)
+      await previewHttpVerification('s')
+      setService(worker)
+      await confirmHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('Verify again') })
+      expect(mocks.ensure).not.toHaveBeenCalled()
+      setService(service({ id: 'api', kind: 'run', title: 'go run ./cmd/api' }))
+      await previewHttpVerification('s')
+      mocks.ensure.mockResolvedValueOnce(worker)
+      await confirmHttpVerification('s')
+      expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('cmd/worker') })
+      expect(mocks.execute).not.toHaveBeenCalled()
+    })
+  })
+
+  it('gives the restart question a signal: accepted after Stop, nothing starts', async () => {
+    let asked!: () => void
+    mocks.ensure.mockImplementationOnce(() => new Promise((_, reject) => { asked = () => reject(new Error('Debug cancelled.')) }))
+    await previewHttpVerification('s')
+    const finished = confirmHttpVerification('s')
+    await vi.waitFor(() => expect(mocks.ensure).toHaveBeenCalled())
+    await stopVerification('s')
+    expect(mocks.ensure.mock.calls[0][4].aborted).toBe(true)
+    asked()
+    await finished
+    expect(state()).toMatchObject({ phase: 'refused', reason: 'Stopped. Nothing was compared.' })
   })
 })

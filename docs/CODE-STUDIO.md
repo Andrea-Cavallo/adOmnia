@@ -1260,7 +1260,9 @@ A function that serves a known route can also be simulated as an HTTP request (*
 It compares the simulation with what really happens and says **Matches**, **Different** or **Cannot compare**, with the two values side by side. It asks for confirmation every time, and needs **Permit tools** for the project.
 
 - **Go functions.** adOmnia generates a test with the values shown, lets you read it, and runs it after you confirm. **This runs your code**: it can touch databases, files and the network, and it also runs the package `init` functions and `TestMain`. The test uses the unsaved text of the editor and lives in a temporary folder: adOmnia writes nothing in your project. The run is limited to 30 seconds (building the test has its own limit of 5 minutes) and **Stop** ends it.
-- **HTTP handlers** (also outside Go, where the route is recognised). After the confirmation adOmnia starts the service under the debugger, or reuses the one running, and sends **a real request** that can change data. The request opens in a new tab, so saved requests do not change. Save your files first: the service runs the saved code. Status and JSON body are compared field by field; headers are not compared. At a breakpoint, the comparison continues when the response arrives.
+- **HTTP handlers** (also outside Go, where the route is recognised). After the confirmation adOmnia starts the service under the debugger, or reuses the one running, and sends **a real request** that can change data. The request opens in a new tab, so saved requests do not change. Save your files first: the service runs the saved code. A service that runs without the debugger is restarted under it, after a second question. The confirmation names the service and shows the values of your environment variables (only the name for those in the Vault); the simulation saw the names.
+  The request is sent as it is written: no saved cookies, no automatic `Content-Type`, and redirects are not followed. It goes only to this computer, so adOmnia refuses it while requests go through an SSH server or the active hosts profile moves `localhost`, and also when another handler of the project serves the path.
+  Status and JSON body are compared field by field, any other body as exact text; headers are not compared. At a breakpoint, the comparison continues when the response arrives.
 
 ### What leaves the machine
 
@@ -1276,6 +1278,7 @@ Secrets are redacted before sending, but **redaction is best effort**. A secret 
 - Not available in folders opened with Remote SSH.
 - Processes that the function starts and leaves running after a normal return are not stopped.
 - Editing a Go file removes the verdict, but changes in `go.mod`, embedded files or dependencies do not.
+- The request tab opened by *Verify for real* is saved with your other tabs **in plain text**, with any secret you typed in the request.
 - Saved cases stay on this machine, **in plain text**, in localStorage under `adomnia.codestudio.fakeRunCases`: at most 200, the oldest are dropped first.
 
 ## Function Explorer and Symbol Origin Lens
