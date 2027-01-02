@@ -113,6 +113,8 @@ func (l *Language) UnitServerSpec(projectRoot, unitRoot, toolsRoot string) (lsp.
 		// build scripts while it starts: without these options it would start with its own defaults.
 		InitializationOptions: rustAnalyzerOptions(targetDir, ProjectLowResources(projectRoot)),
 		MacroExpansionMethod:  macroExpansionMethod, MacroExpansionRefusal: macroExpansionRefusal(projectRoot),
+
+		ClassifyUsagesByHighlight: l.ClassifiesUsagesByHighlight(),
 	}, nil
 }
 
@@ -178,3 +180,7 @@ func (*Language) InstallPlan(toolsRoot string) (lsp.InstallPlan, error) {
 	}
 	return rustAnalyzerStandaloneInstallPlan(toolsRoot)
 }
+
+// ClassifiesUsagesByHighlight implements language.HighlightUsages: rust-analyzer marks the reads and the writes of
+// fields and variables in its highlights, for any file of the project. Uses of functions and types have no kind.
+func (l *Language) ClassifiesUsagesByHighlight() bool { return true }

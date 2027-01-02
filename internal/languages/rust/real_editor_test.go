@@ -1,6 +1,8 @@
 package rust
 
 import (
+	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -115,6 +117,34 @@ func TestRealRustAnalyzerSaysProceduralMacrosAreOff(t *testing.T) {
 	if got, err := editor.expand(t, "two!(n)", "two"); err != nil || got.Name != "two!" {
 		t.Fatalf("macro_rules with procedural macros off: %s", describe(got, err))
 	}
+}
+
+// TestRealRustAnalyzerClassifiesUsages asks for the usages of a field used in two files, only one of them open.
+func TestRealRustAnalyzerClassifiesUsages(t *testing.T) {
+	editor := openRealEditor(t, map[string]string{
+		"Cargo.toml":   "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+		"src/lib.rs":   "mod other;\n\npub struct Person {\n    pub age: u32,\n}\n\npub fn birthday(p: &mut Person) -> u32 {\n    p.age += 1;\n    p.age\n}\n",
+		"src/other.rs": "use crate::Person;\n\npub fn reset(p: &mut Person) -> u32 {\n    let old = p.age;\n    p.age = 3;\n    old\n}\n",
+	})
+	want := map[string]string{
+		"pub age: u32,":    language.UsageDeclaration,
+		"p.age += 1;":      language.UsageWrite,
+		"p.age":            language.UsageRead,
+		"let old = p.age;": language.UsageRead,
+		"p.age = 3;":       language.UsageWrite,
+	}
+	row, column := editor.at(t, "pub age", "age")
+	eventually(t, "usages of the field", 3*time.Minute, func() (bool, string) {
+		locations, err := editor.manager.Locations(t.Context(), editor.session.ID, realEditorDocument, "references", row, column)
+		if err != nil {
+			return false, err.Error()
+		}
+		got := map[string]string{}
+		for _, location := range locations {
+			got[location.Preview] = location.Usage
+		}
+		return maps.Equal(got, want), fmt.Sprint(got)
+	})
 }
 
 func describe(expansion langserver.MacroExpansion, err error) string {

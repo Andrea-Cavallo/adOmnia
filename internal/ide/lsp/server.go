@@ -53,6 +53,9 @@ type ServerSpec struct {
 	// MacroExpansionRefusal explains an expansion the project settings switched off, as a sentence for the user,
 	// or "" when they did not. It gets the text the server answered, "" when it found no macro.
 	MacroExpansionRefusal func(expansion string) string
+	// ClassifyUsagesByHighlight says the server tells reads from writes in textDocument/documentHighlight, also
+	// for files that are not open: its references get their usage from there (language.HighlightUsages).
+	ClassifyUsagesByHighlight bool
 	// DefinitionFallback answers a definition the server returned empty (Blood: its standard library is not in
 	// files). It gets the current text and must return files the host can open.
 	DefinitionFallback func(ctx context.Context, text string, position Position) []Location

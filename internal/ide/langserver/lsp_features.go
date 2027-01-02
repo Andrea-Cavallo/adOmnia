@@ -172,6 +172,9 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	result := m.editorLocations(state, locations)
 	if kind == "references" {
 		classifyUsages(m.languages, result, func(location EditorLocation) string { return m.documentText(state, location.URI, location.Path) })
+		if state.options.ClassifyUsagesByHighlight {
+			classifyUsagesByHighlight(ctx, process.conn, params, result)
+		}
 	}
 	return result, nil
 }
