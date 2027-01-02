@@ -8,7 +8,7 @@ const FENCED_BLOCK = /(`{3,})[^\n`]*\n([\s\S]*?)\n[ \t]*\1/g
 
 /** Lunghezze massime dei testi mostrati: oltre, vengono tagliati con "…". */
 const MAX_TEXT = { name: 200, note: 1000, value: 2000, assumption: 500 }
-const MAX_LIST = { stack: 30, variables: 50, assumptions: 30, returns: 20, inputs: 50 }
+const MAX_LIST = { stack: 30, variables: 50, assumptions: 30, returns: 20, inputs: 50, headers: 50 }
 /** Ciò che si confronta o si esegue non si taglia mai: più lungo di così è rifiutato. */
 const MAX_WHOLE_TEXT = 100_000
 const MAX_PATH = 2000
@@ -26,6 +26,12 @@ const cut = (text: string, max: number): string =>
 /** Solo percorsi sul server locale: un URL completo manderebbe la richiesta di verifica altrove. */
 export function isLocalPath(path: string): boolean {
   return path.startsWith('/') && !path.startsWith('//') && !/[\\\p{Cc}]/u.test(path)
+}
+
+export function isHeaders(value: unknown): value is Record<string, string> {
+  if (!isRecord(value)) return false
+  const entries = Object.entries(value)
+  return entries.length <= MAX_LIST.headers && entries.every(([name, text]) => name.length <= MAX_TEXT.name && isWhole(text))
 }
 
 /** Le righe del codice inviato, senza quelle vuote in coda. */
@@ -111,8 +117,8 @@ export function parseInputs(answer: string): FakeRunInput[] | null {
 function toHttpInput({ method, path, headers = {}, body = '' }: Record<string, unknown>): HttpInput | null {
   if (!isText(method) || !/^[a-z]{1,20}$/i.test(method)) return null
   if (!isText(path) || path.length > MAX_PATH || !isLocalPath(path)) return null
-  if (!isRecord(headers) || !Object.values(headers).every((item) => isWhole(item)) || !isWhole(body)) return null
-  return { method: method.toUpperCase(), path, headers: headers as Record<string, string>, body }
+  if (!isHeaders(headers) || !isWhole(body)) return null
+  return { method: method.toUpperCase(), path, headers, body }
 }
 
 export function parseHttpInput(answer: string): HttpInput | null {

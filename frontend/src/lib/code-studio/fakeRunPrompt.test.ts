@@ -68,6 +68,16 @@ describe('buildTracePrompt', () => {
     expect(user).toContain('/orders')
   })
 
+  it('keeps a handler status and body out of the Go expression rule', () => {
+    const { system } = buildTracePrompt(context, { method: 'GET', path: '/', headers: {}, body: '' })
+    for (const text of ['exactly [status, body]', 'three-digit number', 'http.StatusOK', 'raw response text', 'Write every variable value as a Go expression']) {
+      expect(system).toContain(text)
+    }
+    expect(system).not.toContain('returned value as a Go expression')
+    expect(system).not.toContain('returned error')
+    expect(buildTracePrompt(context, inputs).system).toContain('variable value and returned value as a Go expression')
+  })
+
   it('omits the unread line when everything was read', () => {
     expect(buildTracePrompt({ ...context, unread: [] }, inputs).user).not.toContain('not sent')
   })

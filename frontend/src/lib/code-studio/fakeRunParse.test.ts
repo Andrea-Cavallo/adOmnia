@@ -216,6 +216,15 @@ describe('parseHttpInput', () => {
     expect(parseHttpInput(JSON.stringify({ ...request, body: long }))).toBeNull()
   })
 
+  it('limits the number of headers and the length of their names', () => {
+    const headers = (count: number, name = 'h') => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${name}${i}`, 'v']))
+    const parsed = (value: Record<string, string>) => parseHttpInput(JSON.stringify({ ...request, headers: value }))
+    expect(parsed(headers(50))).not.toBeNull()
+    expect(parsed(headers(51))).toBeNull()
+    expect(parsed({ ['n'.repeat(200)]: 'v' })).not.toBeNull()
+    expect(parsed({ ['n'.repeat(201)]: 'v' })).toBeNull()
+  })
+
   it('parses a request, with optional headers and body', () => {
     expect(parseHttpInput(JSON.stringify(request))).toEqual(request)
     expect(parseHttpInput('```json\n{"method":"get","path":"/"}\n```')).toEqual({ method: 'GET', path: '/', headers: {}, body: '' })

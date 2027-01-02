@@ -65,6 +65,13 @@ describe('fake run cases', () => {
     expect(readCases('f').map((c) => c.id)).toEqual(['/ok'])
   })
 
+  it('ignores a stored request with too many or too long headers', () => {
+    const http = (id: string, headers: Record<string, string>) => ['f', { ...value(id), inputs: null, http: { method: 'GET', path: '/', headers, body: '' } }]
+    const many = Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`h${i}`, 'v']))
+    values.set(FAKE_RUN_CASES_KEY, JSON.stringify([http('many', many), http('long', { ['n'.repeat(201)]: 'v' }), http('ok', { a: 'b' })]))
+    expect(readCases('f').map((c) => c.id)).toEqual(['ok'])
+  })
+
   it('does not throw when storage is unavailable', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('denied') }, setItem: () => { throw new Error('full') } })
     expect(() => saveCase('f', value('1'))).not.toThrow()

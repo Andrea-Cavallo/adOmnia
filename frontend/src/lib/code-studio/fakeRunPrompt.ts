@@ -53,11 +53,11 @@ export function buildInputsPrompt(context: FakeRunContext, description: string, 
 export function buildTracePrompt(context: FakeRunContext, inputs: FakeRunInput[] | HttpInput): { system: string; user: string } {
   const http = !Array.isArray(inputs)
   const returns = http
-    ? 'The target function is an HTTP handler: "returns" is [status, body], two strings, such as ["200", "{\\"ok\\":true}"].'
+    ? 'The target function is an HTTP handler: "returns" is exactly [status, body], two strings, such as ["200", "{\\"ok\\":true}"]. The status is a plain three-digit number, not a name such as http.StatusOK. The body is the raw response text, not a code expression.'
     : '"returns" has one string for every returned value, [] when the function returns nothing.'
-  const goValues = context.language === 'go'
-    ? ['Write every variable value and returned value as a Go expression. Write a returned error as errors.New("message") or nil.']
-    : []
+  const goRule = http
+    ? 'Write every variable value as a Go expression.'
+    : 'Write every variable value and returned value as a Go expression. Write a returned error as errors.New("message") or nil.'
   const system = [
     'You simulate the execution of one function from its source. Nothing is run.',
     'Follow the code line by line with the given inputs, entering the called functions whose code you received.',
@@ -65,7 +65,7 @@ export function buildTracePrompt(context: FakeRunContext, inputs: FakeRunInput[]
     '{"steps": [{"path": "...", "line": 1, "function": "...", "note": "...", "stack": [{"function": "...", "path": "...", "line": 1}], "variables": [{"name": "...", "value": "..."}]}], "returns": ["..."], "panic": null, "assumptions": ["..."]}',
     'Each step and each stack frame uses a path and a line number that appear in the code you received.',
     returns,
-    ...goValues,
+    ...(context.language === 'go' ? [goRule] : []),
     '"panic" is null, or the panic message when the function panics.',
     `Use at most ${MAX_TRACE_STEPS} steps: group the iterations of long loops and say so in "assumptions".`,
     'Write every note in plain language, in English.',
