@@ -19,7 +19,7 @@ export type CargoAction = 'add' | 'remove' | 'update' | 'doc'
 
 const ACTIONS: Record<CargoAction, { title: string; icon: LucideIcon; note: string }> = {
   add: { title: 'Add Dependency', icon: PackagePlus, note: 'cargo add uses the network to read the crates. It edits Cargo.toml and Cargo.lock.' },
-  remove: { title: 'Remove Dependency', icon: PackageMinus, note: 'The list is what Cargo.toml declares, without the dependencies of a single target platform.' },
+  remove: { title: 'Remove Dependency', icon: PackageMinus, note: 'The list is what the package declares, without the dependencies of a single target platform.' },
   update: { title: 'Update Dependencies', icon: RefreshCw, note: 'The check and the update use the network. Only Cargo.lock changes, for the whole Cargo workspace.' },
   doc: { title: 'Build Documentation', icon: BookOpen, note: 'cargo doc compiles the project: its build.rs files and procedural macros run.' },
 }
@@ -45,7 +45,7 @@ export function openCargoDialog(sessionId: string, action: CargoAction): void {
 }
 
 const words = (text: string) => text.split(/[\s,]+/).filter(Boolean)
-const crateLabel = (crate: RustCrate) => crate.package || (crate.module ? `${crate.module} (workspace)` : 'Whole workspace')
+const crateLabel = (crate: RustCrate) => crate.package || (crate.problem && crate.module) || (crate.module ? `${crate.module} (workspace)` : 'Whole workspace')
 
 /** The crate of the open file: the deepest folder that holds it. */
 function crateOf(crates: RustCrate[], path: string): RustCrate | undefined {
@@ -58,6 +58,12 @@ function cargoProblem(chunks: ConsoleChunk[]): string {
   const first = lines.findIndex((line) => line.startsWith('error'))
   return lines.slice(Math.max(first, 0)).join('\n').trim() || 'Cargo did not complete. The output is in the Run console.'
 }
+
+/** Why the last command of a package did not complete: a refusal, or a run whose output says it. */
+type CargoProblem = { message: string } | { runId: string }
+
+/** A command can end after the dialog has moved on: its problem belongs to the place where it started. */
+const placeOf = (sessionId: string | null, action: CargoAction, module = '') => JSON.stringify([sessionId, action, module])
 
 interface PaneProps {
   sessionId: string
@@ -72,49 +78,51 @@ export function CodeStudioCargoDependencies() {
   const [action, setAction] = useState<CargoAction>('add')
   const [chosen, setChosen] = useState<string | null>(null)
   const [openPath, setOpenPath] = useState('')
-  const [refusal, setRefusal] = useState('')
-  const [failedRun, setFailedRun] = useState('')
+  const [problems, setProblems] = useState<ReadonlyMap<string, CargoProblem>>(new Map())
   const [documented, setDocumented] = useState<ReadonlySet<string>>(new Set())
-  const failure = useCodeStudioStore((state) => failedRun ? state.consoleByRun[failedRun] ?? NO_CHUNKS : null)
   const unsaved = useCodeStudioStore(useShallow((state) => sessionId
     ? dirtyGoIDEDocuments(state, sessionId).filter(({ document }) => document.name === 'Cargo.toml' || document.name.endsWith('.rs'))
     : []))
-
-  const clearProblem = () => {
-    setRefusal('')
-    setFailedRun('')
-  }
 
   useEffect(() => {
     openRequest = (id, next) => {
       setAction(next)
       setChosen(null)
       setOpenPath(activeGoIDERelativePath(useCodeStudioStore.getState(), id))
-      setRefusal('')
-      setFailedRun('')
+      // A refusal is about values that the form does not show any more.
+      setProblems((current) => new Map([...current].filter(([, problem]) => 'runId' in problem)))
       open(id)
     }
     return () => { openRequest = null }
   }, [open])
 
   const { title, icon, note } = ACTIONS[action]
-  const choices = (crates ?? []).filter((crate) => crate.package !== '' || action === 'update' || action === 'doc')
-  const crate = choices.find((item) => item.module === chosen) ?? crateOf(choices, openPath) ?? choices[0]
+  const choices = (crates ?? []).filter((crate) => crate.package !== '' || !!crate.problem || action === 'update' || action === 'doc')
+  const crate = choices.find((item) => item.module === chosen) ?? crateOf(choices, openPath) ?? choices.find((item) => !item.problem) ?? choices[0]
+  const place = placeOf(sessionId, action, crate?.module)
+  const problem = problems.get(place)
+  const output = useCodeStudioStore((state) => problem && 'runId' in problem ? state.consoleByRun[problem.runId] ?? NO_CHUNKS : NO_CHUNKS)
+  const problemText = problem && ('runId' in problem ? cargoProblem(output) : problem.message)
 
   const run = (target: VisibleInstall) => {
     if (!sessionId) return
-    clearProblem()
-    void runVisibleInstall(sessionId, { ...target, onRefused: setRefusal, onFailed: setFailedRun })
+    const settle = (next?: CargoProblem) => setProblems((current) => {
+      const problemsNow = new Map(current)
+      if (next) problemsNow.set(place, next)
+      else problemsNow.delete(place)
+      return problemsNow
+    })
+    settle()
+    void runVisibleInstall(sessionId, { ...target, onRefused: (message) => settle({ message }), onFailed: (runId) => settle({ runId }) })
   }
-  const problem = refusal || (failure && cargoProblem(failure))
-  const pane: PaneProps | null = sessionId && crate ? { sessionId, crate, disabled: !!busy || unsaved.length > 0, run } : null
+  const pane: PaneProps | null = sessionId && crate && !crate.problem ? { sessionId, crate, disabled: !!busy || unsaved.length > 0, run } : null
   // A pane belongs to one project: the key drops its form and its results when the project changes.
   const key = `${sessionId}:${crate?.module}`
 
   return (
     <CodeStudioModal open={!!sessionId} onClose={close} title={title} subtitle={crate?.package || undefined} icon={icon} size="lg" divided flush top>
       {crate && choices.length > 1 && (
-        <ToolProjectSelect caption="Package" label="Cargo package" value={crate.module} options={choices.map((item) => ({ value: item.module, text: crateLabel(item) }))} onChange={(module) => { setChosen(module); clearProblem() }} />
+        <ToolProjectSelect caption="Package" label="Cargo package" value={crate.module} options={choices.map((item) => ({ value: item.module, text: crateLabel(item) }))} onChange={setChosen} />
       )}
       {busy && <ToolBusyRow label={busy.label} />}
       {unsaved.length > 0 && sessionId && (
@@ -124,18 +132,19 @@ export function CodeStudioCargoDependencies() {
           <CodeStudioButton small className="self-end" onClick={() => void useCodeStudioStore.getState().saveAllDocuments(sessionId)}>Save All</CodeStudioButton>
         </div>
       )}
-      {problem && (
+      {problemText && (
         <div className="border-b border-border-1 px-3 py-2">
-          <CodeStudioAlert><pre className="gs-mono max-h-48 overflow-auto whitespace-pre-wrap">{problem}</pre></CodeStudioAlert>
+          <CodeStudioAlert><pre className="gs-mono max-h-48 overflow-auto whitespace-pre-wrap">{problemText}</pre></CodeStudioAlert>
         </div>
       )}
       {!crates && !error && <ToolLoadingRow>Reading Cargo.toml…</ToolLoadingRow>}
       {error && <ToolErrorRow message={error} onRetry={reload} />}
+      {crate?.problem && <ToolErrorRow message={crate.problem} onRetry={reload} />}
       {crates && !crate && !error && <p className="px-3 py-3 text-[11px] text-text-3">No Cargo package in this project.</p>}
       {pane && action === 'add' && <AddPane key={key} {...pane} />}
       {pane && action === 'remove' && <RemovePane key={key} {...pane} />}
       {pane && action === 'update' && <UpdatePane key={key} {...pane} />}
-      {pane && action === 'doc' && <DocPane key={key} {...pane} ready={documented.has(pane.sessionId)} onReady={(id) => setDocumented((current) => new Set(current).add(id))} />}
+      {pane && action === 'doc' && <DocPane key={key} {...pane} ready={documented.has(key)} onReady={() => setDocumented((current) => new Set(current).add(key))} />}
       <p className="border-t border-border-1 px-3 py-2 text-[10.5px] text-text-4">{note}</p>
     </CodeStudioModal>
   )
@@ -158,7 +167,7 @@ function AddPane({ sessionId, crate, disabled, run }: PaneProps) {
       install: () => addRustDependency(sessionId, crate.module, change, true),
       confirmLabel: 'Add',
       done: `${wanted} is now a dependency of ${crate.package}.`,
-      onDone: () => setName(''),
+      onDone: () => setName((current) => current.trim() === wanted ? '' : current),
     })
   }
 
@@ -290,7 +299,7 @@ function UpdatePane({ sessionId, crate, disabled, run }: PaneProps) {
   )
 }
 
-function DocPane({ sessionId, crate, disabled, run, ready, onReady }: PaneProps & { ready: boolean; onReady: (sessionId: string) => void }) {
+function DocPane({ sessionId, crate, disabled, run, ready, onReady }: PaneProps & { ready: boolean; onReady: () => void }) {
   const [withDependencies, setWithDependencies] = useState(false)
   const [error, setError] = useState('')
   const build = () => run({
@@ -298,12 +307,12 @@ function DocPane({ sessionId, crate, disabled, run, ready, onReady }: PaneProps 
     install: () => runRustDoc(sessionId, crate.module, withDependencies, true),
     confirmLabel: 'Build',
     done: 'The documentation is ready: open it from Build Documentation.',
-    onDone: () => onReady(sessionId),
+    onDone: onReady,
   })
   const openPage = async () => {
     setError('')
     try {
-      openExternal(await getRustDocPage(sessionId))
+      openExternal(await getRustDocPage(sessionId, crate.module))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
     }

@@ -25,7 +25,7 @@ type Service struct {
 	unitRedetect sync.Map
 	// installing holds the folders a command is writing (InstallPlan.Folder → struct{}).
 	installing sync.Map
-	// rustDocs is the page of the last `cargo doc` of every session (SessionID → string).
+	// rustDocs is the page of the last `cargo doc` of every crate (rustDocKey → string).
 	rustDocs sync.Map
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.

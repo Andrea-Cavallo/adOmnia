@@ -2,7 +2,9 @@ package rust
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -16,7 +18,6 @@ import (
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/run"
-	"github.com/Andrea-Cavallo/adOmnia/internal/ide/toml"
 )
 
 // DependencyKind is the table of Cargo.toml that holds a dependency.
@@ -41,11 +42,18 @@ type DependencyChange struct {
 	Optional bool           `json:"optional"`
 }
 
+// Package is a package of a Cargo workspace.
+type Package struct {
+	Root, Name   string
+	Dependencies []PackageDependency
+}
+
 // PackageDependency is a dependency declared in the Cargo.toml of a package.
 type PackageDependency struct {
+	// Crate is the name in Cargo.toml: a renamed dependency has the new name.
 	Crate   string `json:"crate"`
 	Version string `json:"version,omitempty"`
-	// Source is "workspace", "path" or "git" for a dependency without a version.
+	// Source is "path" or "git" for a dependency without a version.
 	Source   string         `json:"source,omitempty"`
 	Kind     DependencyKind `json:"kind"`
 	Optional bool           `json:"optional,omitzero"`
@@ -66,6 +74,9 @@ type LockChange struct {
 	To     string `json:"to,omitempty"`
 	Action string `json:"action"`
 }
+
+// CargoNotQuiet makes cargo print the status lines that adOmnia reads, whatever the user has set.
+const CargoNotQuiet = "CARGO_TERM_QUIET=false"
 
 const (
 	cargoQueryTimeout  = 15 * time.Second
@@ -167,7 +178,7 @@ var (
 	// cargoStatus is a status line of cargo: a verb aligned to the right in 12 columns.
 	cargoStatus = regexp.MustCompile(`^ *([A-Z][a-z]+) (.+)$`)
 	// lockedVersion is `name v1.2.3`, with the source of a crate that is not in the registry, and the new version.
-	lockedVersion = regexp.MustCompile(`^(\S+) v(\S+)(?: \([^)]*\))?(?: -> v?(\S+))?(?: \(.*\))?$`)
+	lockedVersion = regexp.MustCompile(`^(\S+) v(\S+)(?: \(.*\))?(?: -> v?(\S+)(?: \(.*\))?)?$`)
 	lockingCount  = regexp.MustCompile(`^(\d+) packages? to `)
 	// updatedSource is `Updating` for an index or a git repository: it is not a change of the lockfile.
 	updatedSource = regexp.MustCompile("^(?:.+ index|git repository `.*`|git submodule `.*`)$")
@@ -238,42 +249,77 @@ func unexpectedUpdate(output string) error {
 	return fmt.Errorf("unexpected output of `cargo update --dry-run`: %q", process.CleanToolError([]byte(output), 0))
 }
 
-// PackageDependencies reads the name and the dependencies of the package in unitRoot, without running cargo. The
-// name is empty for a workspace without a package. Dependencies of a single target platform are not listed.
-func PackageDependencies(unitRoot string) (name string, dependencies []PackageDependency, err error) {
-	data, err := readLimited(filepath.Join(unitRoot, "Cargo.toml"), maxManifestBytes)
+// Packages asks cargo for the packages of the workspace, without the dependencies of a single target platform. It
+// reads the manifests only: no network, no file written, no code of the project. The caller has checked project trust.
+func (p CargoProject) Packages(ctx context.Context) ([]Package, error) {
+	output, _, err := p.query(cargoQueryTimeout).Run(ctx, "metadata", "--no-deps", "--offline", "--format-version", "1")
 	if err != nil {
-		return "", nil, fmt.Errorf("could not read the manifest: %w", err)
+		return nil, err
 	}
-	document := toml.Parse(data)
-	dependencies = []PackageDependency{}
-	for _, table := range []struct {
-		key  string
-		kind DependencyKind
-	}{{"dependencies", DependencyNormal}, {"dev-dependencies", DependencyDev}, {"build-dependencies", DependencyBuild}} {
-		declared := toml.Table(document, table.key)
-		for _, crate := range tableKeys(declared) {
-			dependencies = append(dependencies, packageDependency(declared, crate, table.kind))
-		}
-	}
-	return toml.String(document, "package", "name"), dependencies, nil
+	return parsePackages(output)
 }
 
-func packageDependency(declared map[string]any, crate string, kind DependencyKind) PackageDependency {
-	dependency := PackageDependency{Crate: crate, Kind: kind, Version: toml.String(declared, crate)}
-	details := toml.Table(declared, crate)
-	if details == nil {
-		return dependency
+// PackageAt finds the package in a folder.
+func PackageAt(packages []Package, root string) (Package, bool) {
+	index := slices.IndexFunc(packages, func(item Package) bool { return samePath(item.Root, root) })
+	if index < 0 {
+		return Package{}, false
 	}
-	dependency.Version = toml.String(details, "version")
-	dependency.Optional, _ = details["optional"].(bool)
-	for _, source := range []string{"workspace", "path", "git"} {
-		if _, found := details[source]; found && dependency.Version == "" {
-			dependency.Source = source
-			break
+	return packages[index], true
+}
+
+type metadataDependency struct {
+	Name     string `json:"name"`
+	Rename   string `json:"rename"`
+	Version  string `json:"req"`
+	Source   string `json:"source"`
+	Path     string `json:"path"`
+	Kind     string `json:"kind"`
+	Target   string `json:"target"`
+	Optional bool   `json:"optional"`
+}
+
+func parsePackages(output string) ([]Package, error) {
+	var metadata struct {
+		Packages []struct {
+			Name         string               `json:"name"`
+			Manifest     string               `json:"manifest_path"`
+			Dependencies []metadataDependency `json:"dependencies"`
+		} `json:"packages"`
+	}
+	if err := json.Unmarshal([]byte(output), &metadata); err != nil {
+		return nil, fmt.Errorf("unexpected output of `cargo metadata`: %w", err)
+	}
+	if metadata.Packages == nil {
+		return nil, fmt.Errorf("unexpected output of `cargo metadata`: it has no list of packages")
+	}
+	packages := []Package{}
+	for _, item := range metadata.Packages {
+		dependencies := []PackageDependency{}
+		for _, dependency := range item.Dependencies {
+			if dependency.Target == "" {
+				dependencies = append(dependencies, dependency.declared())
+			}
 		}
+		packages = append(packages, Package{Root: filepath.Dir(item.Manifest), Name: item.Name, Dependencies: dependencies})
 	}
-	return dependency
+	return packages, nil
+}
+
+func (d metadataDependency) declared() PackageDependency {
+	// Cargo writes the requirement 1.2 as ^1.2.
+	result := PackageDependency{
+		Crate: cmp.Or(d.Rename, d.Name), Version: strings.TrimPrefix(d.Version, "^"),
+		Kind: cmp.Or(DependencyKind(d.Kind), DependencyNormal), Optional: d.Optional,
+	}
+	switch {
+	case d.Version != "*":
+	case d.Path != "":
+		result.Version, result.Source = "", "path"
+	case strings.HasPrefix(d.Source, "git+"):
+		result.Version, result.Source = "", "git"
+	}
+	return result
 }
 
 // CargoProject is a package, or the root of a workspace without one, with the toolchain and the environment that
@@ -283,8 +329,10 @@ type CargoProject struct {
 	// Package is empty for a workspace without a package.
 	Package     string
 	Environment []string
-	cargo       string
-	boundary    string
+	// Workspace is the Cargo.toml at the root of the workspace: see Locate.
+	Workspace string
+	cargo     string
+	boundary  string
 }
 
 // NewCargoProject chooses the toolchain of the crate in unitRoot like Run does. It starts no process.
@@ -324,6 +372,9 @@ func (p CargoProject) RemovePlan(change DependencyChange) (lsp.InstallPlan, erro
 		return lsp.InstallPlan{}, err
 	}
 	plan.Task, plan.Title, plan.Label = removeDependencyTask, "Remove "+change.Crate+" from "+change.Package+"?", "Removing "+change.Crate
+	if !samePath(p.Workspace, filepath.Join(p.Root, "Cargo.toml")) {
+		plan.Note += " Cargo can also edit " + p.Workspace + ": it removes the entries of [workspace.dependencies] that no package uses."
+	}
 	return plan, nil
 }
 
@@ -333,7 +384,7 @@ func (p CargoProject) editPlan(change DependencyChange, arguments []string) (lsp
 	}
 	plan := p.plan(arguments)
 	plan.Timeout = cargoEditTimeout
-	plan.Note = "This edits " + filepath.Join(p.Root, "Cargo.toml") + " and Cargo.lock. Cargo uses the network to read the crates. If it fails, the files go back to what they were."
+	plan.Note = "This edits " + filepath.Join(p.Root, "Cargo.toml") + " and Cargo.lock. Cargo uses the network to read the crates. If it fails, the files go back to what they were, and Local File History keeps what they contained."
 	return plan, nil
 }
 
@@ -345,7 +396,7 @@ func (p CargoProject) UpdatePlan(crates []string) (lsp.InstallPlan, error) {
 	}
 	plan := p.plan(arguments)
 	plan.Task, plan.Title, plan.Label, plan.Timeout = updateDependenciesTask, "Update the dependencies?", "Updating dependencies", cargoEditTimeout
-	plan.Note = "This edits Cargo.lock, which all the packages of the Cargo workspace share. Cargo.toml does not change. Cargo uses the network to read the crates."
+	plan.Note = "This edits " + lockfileOf(p.Workspace) + ", which all the packages of the workspace " + filepath.Dir(p.Workspace) + " share. Cargo.toml does not change. Cargo uses the network to read the crates."
 	return plan, nil
 }
 
@@ -363,16 +414,12 @@ func (p CargoProject) UpdatePreview(ctx context.Context, crates []string) ([]Loc
 	if err != nil {
 		return nil, err
 	}
-	workspace, err := p.WorkspaceManifest(ctx)
-	if err != nil {
-		return nil, err
-	}
 	// Without a lockfile cargo 1.97 writes one even with --dry-run.
-	if lock := lockfileOf(workspace); !hasFile(lock) {
+	if lock := lockfileOf(p.Workspace); !hasFile(lock) {
 		return nil, fmt.Errorf("there is no %s yet: build the project, then check for updates", lock)
 	}
 	query := p.query(cargoUpdateTimeout)
-	query.Environment = append(query.Environment, "CARGO_TERM_QUIET=false", "CARGO_TERM_COLOR=never")
+	query.Environment = append(query.Environment, CargoNotQuiet, "CARGO_TERM_COLOR=never")
 	_, output, err := query.Run(ctx, arguments...)
 	if err != nil {
 		return nil, err
@@ -380,18 +427,18 @@ func (p CargoProject) UpdatePreview(ctx context.Context, crates []string) ([]Loc
 	return ParseUpdatePreview(output)
 }
 
-// WorkspaceManifest asks cargo which Cargo.toml is the root of the workspace of the package: a package outside
-// every workspace is its own root. The caller has checked project trust.
-func (p CargoProject) WorkspaceManifest(ctx context.Context) (string, error) {
+// Locate asks cargo which Cargo.toml is the root of the workspace of the package: a package outside every workspace
+// is its own root. The plans and the commands need it. The caller has checked project trust.
+func (p CargoProject) Locate(ctx context.Context) (CargoProject, error) {
 	output, _, err := p.query(cargoQueryTimeout).Run(ctx, "locate-project", "--workspace", "--message-format", "plain")
 	if err != nil {
-		return "", err
+		return CargoProject{}, err
 	}
-	manifest := strings.TrimSpace(output)
-	if !filepath.IsAbs(manifest) || !hasFile(manifest) {
-		return "", fmt.Errorf("unexpected output of `cargo locate-project`: %q", process.CleanToolError([]byte(output), 0))
+	p.Workspace = strings.TrimSpace(output)
+	if !filepath.IsAbs(p.Workspace) || !hasFile(p.Workspace) {
+		return CargoProject{}, fmt.Errorf("unexpected output of `cargo locate-project`: %q", process.CleanToolError([]byte(output), 0))
 	}
-	return manifest, nil
+	return p, nil
 }
 
 func (p CargoProject) query(timeout time.Duration) process.Query {
@@ -414,48 +461,69 @@ type savedFile struct {
 	path    string
 	content []byte
 	mode    os.FileMode
+	// missing is a file that was not there, such as the first Cargo.lock.
+	missing bool
 }
 
 // GuardManifests reads the files that a command on the package can edit.
-func (p CargoProject) GuardManifests(workspaceManifest string) (ManifestGuard, error) {
-	return guardManifests(workspaceManifest, p.Root)
-}
-
-func guardManifests(workspaceManifest, unitRoot string) (ManifestGuard, error) {
-	guard := ManifestGuard{Files: []string{filepath.Join(unitRoot, "Cargo.toml"), lockfileOf(workspaceManifest)}}
-	if !samePath(workspaceManifest, guard.Files[0]) {
-		guard.Files = append(guard.Files, workspaceManifest)
+func (p CargoProject) GuardManifests() (ManifestGuard, error) {
+	guard := ManifestGuard{Files: []string{filepath.Join(p.Root, "Cargo.toml"), lockfileOf(p.Workspace)}}
+	if !samePath(p.Workspace, guard.Files[0]) {
+		guard.Files = append(guard.Files, p.Workspace)
 	}
 	for _, path := range guard.Files {
-		info, err := os.Stat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			continue // the first command of a project creates Cargo.lock
-		}
+		file, err := readSavedFile(path)
 		if err != nil {
 			return ManifestGuard{}, err
 		}
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return ManifestGuard{}, err
-		}
-		guard.saved = append(guard.saved, savedFile{path: path, content: content, mode: info.Mode().Perm()})
+		guard.saved = append(guard.saved, file)
 	}
 	return guard, nil
 }
 
-// Restore writes back the files that changed, and returns them.
-func (g ManifestGuard) Restore() ([]string, error) {
+func readSavedFile(path string) (savedFile, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return savedFile{path: path, missing: true}, nil
+	}
+	if err != nil {
+		return savedFile{}, err
+	}
+	content, err := os.ReadFile(path)
+	return savedFile{path: path, content: content, mode: info.Mode().Perm()}, err
+}
+
+// Restore puts back the files that changed, and returns them. The change can also be a save of the user made while
+// the command ran: keep stores the present content first, and a file that it cannot store is left as it is.
+func (g ManifestGuard) Restore(keep func(path string, current []byte) error) ([]string, error) {
 	var restored []string
 	var failures []error
 	for _, file := range g.saved {
-		if current, err := os.ReadFile(file.path); err == nil && bytes.Equal(current, file.content) {
-			continue
+		changed, err := file.restore(keep)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s was left as it is (%w): check it, and undo by hand what Cargo changed", file.path, err))
+		} else if changed {
+			restored = append(restored, file.path)
 		}
-		if err := fileio.AtomicWriteFile(file.path, file.content, file.mode); err != nil {
-			failures = append(failures, fmt.Errorf("could not restore %s: %w", file.path, err))
-			continue
-		}
-		restored = append(restored, file.path)
 	}
 	return restored, errors.Join(failures...)
+}
+
+func (file savedFile) restore(keep func(path string, current []byte) error) (changed bool, err error) {
+	current, err := readSavedFile(file.path)
+	if err != nil {
+		return false, err
+	}
+	if current.missing == file.missing && bytes.Equal(current.content, file.content) {
+		return false, nil
+	}
+	if !current.missing {
+		if err := keep(file.path, current.content); err != nil {
+			return false, fmt.Errorf("no copy of it could be kept: %w", err)
+		}
+	}
+	if file.missing {
+		return true, os.Remove(file.path)
+	}
+	return true, fileio.AtomicWriteFile(file.path, file.content, file.mode)
 }

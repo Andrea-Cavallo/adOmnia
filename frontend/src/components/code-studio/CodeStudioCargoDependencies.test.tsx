@@ -108,6 +108,50 @@ describe('CodeStudioCargoDependencies', () => {
     expect(document.querySelector('[role="alert"]')!.textContent).toContain('error: the crate `nope` could not be found')
   })
 
+  it('shows a problem only in the project, action and package it belongs to', async () => {
+    await open('add')
+    await type('Crate', 'nope')
+    await click('Add…')
+    const { onFailed, onRefused } = last()
+    await act(async () => openCargoDialog('s2', 'add'))
+    act(() => {
+      useCodeStudioStore.setState({ consoleByRun: { r1: [{ sequence: 1, stream: 'stderr', text: 'error: not in the registry\n' }] } })
+      onFailed?.('r1')
+    })
+    expect(text()).not.toContain('not in the registry')
+    await open('remove')
+    expect(text()).not.toContain('not in the registry')
+    await open('add')
+    expect(text()).toContain('not in the registry')
+    await choose('Cargo package', 'crates/lib')
+    expect(text()).not.toContain('not in the registry')
+    act(() => onRefused?.('refused for app'))
+    expect(text()).not.toContain('refused for app')
+  })
+
+  it('keeps a name typed while the previous crate is added', async () => {
+    await open('add')
+    await type('Crate', 'serde')
+    await click('Add…')
+    await type('Crate', 'tokio')
+    act(() => last().onDone?.())
+    expect(control<HTMLInputElement>('Crate').value).toBe('tokio')
+    await click('Add…')
+    act(() => last().onDone?.())
+    expect(control<HTMLInputElement>('Crate').value).toBe('')
+  })
+
+  it('shows why Cargo cannot read a package instead of an empty list', async () => {
+    api.getRustDependencies.mockResolvedValue([{ module: 'app', package: '', problem: 'error: unclosed array', dependencies: [] }, crates[2]])
+    await open('remove')
+    expect(text()).toContain('lib declares no dependencies')
+    await choose('Cargo package', 'app')
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('unclosed array')
+    expect(text()).not.toContain('declares no dependencies')
+    await click('Try again')
+    expect(api.getRustDependencies).toHaveBeenCalledTimes(2)
+  })
+
   it('asks to save Cargo.toml and Rust files first, and does nothing', async () => {
     useCodeStudioStore.setState({ documents: [openDocument('README.md', true), openDocument('app/Cargo.toml', true), openDocument('app/src/main.rs', true)] })
     await open('remove')
@@ -187,8 +231,13 @@ describe('CodeStudioCargoDependencies', () => {
     act(() => last().onDone?.())
     await click('Close')
     await open('doc')
+    expect(button('Open in Browser')).toBeUndefined()
+    await choose('Cargo package', 'app')
     await click('Open in Browser')
     expect(api.openExternal).toHaveBeenCalledWith('http://127.0.0.1:4000/app/index.html')
+    expect(api.getRustDocPage).toHaveBeenCalledWith('s1', 'app')
+    await choose('Cargo package', 'crates/lib')
+    expect(button('Open in Browser')).toBeUndefined()
   })
 
   it('shows loading, a read error with a retry, and a project without packages', async () => {

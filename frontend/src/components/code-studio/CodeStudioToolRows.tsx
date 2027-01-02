@@ -34,7 +34,7 @@ export function ToolLoadingRow({ children }: { children: ReactNode }) {
 export function ToolErrorRow({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div role="alert" className={`${ROW} py-3 text-danger`}>
-      <span className="flex-1">{message}</span>
+      <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{message}</span>
       <CodeStudioButton small onClick={onRetry}>Try again</CodeStudioButton>
     </div>
   )

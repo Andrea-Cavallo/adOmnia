@@ -149,11 +149,14 @@ export class LockChange {
  * PackageDependency is a dependency declared in the Cargo.toml of a package.
  */
 export class PackageDependency {
+    /**
+     * Crate is the name in Cargo.toml: a renamed dependency has the new name.
+     */
     "crate": string;
     "version"?: string;
 
     /**
-     * Source is "workspace", "path" or "git" for a dependency without a version.
+     * Source is "path" or "git" for a dependency without a version.
      */
     "source"?: string;
     "kind": DependencyKind;

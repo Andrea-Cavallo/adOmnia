@@ -36,7 +36,7 @@ func (p CargoProject) DocPlan(withDependencies bool) (lsp.InstallPlan, error) {
 	plan := p.plan(arguments)
 	plan.Task, plan.Timeout = docTask, docTimeout
 	plan.Title, plan.Label = "Build the documentation of "+name+"?", "Building documentation"
-	plan.Note = "Cargo compiles the project, so its build.rs files and procedural macros run. It downloads the dependencies that are missing. The pages go in the target folder."
+	plan.Note = "Cargo compiles the project in the workspace " + filepath.Dir(p.Workspace) + ", so its build.rs files and procedural macros run. It downloads the dependencies that are missing. The pages go in the target folder."
 	return plan, nil
 }
 

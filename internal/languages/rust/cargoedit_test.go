@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -82,6 +83,7 @@ const updatePreviewOutput = `    Updating git repository ` + "`https://github.co
      Locking 4 packages to latest compatible versions
     Removing cfg-if v1.0.5
     Updating gitdep v0.1.0 (https://github.com/acme/gitdep#9fc566e5) -> #4e45f881
+    Updating local v0.1.0 (file:///work/a (copy) b/local#9fc566e5) -> #1e45f881
     Updating hashbrown v0.14.5 -> v0.17.2
  Downgrading itoa v1.0.19 -> v1.0.2 (available: v1.0.19)
       Adding syn v3.0.15
@@ -95,6 +97,7 @@ func TestParseUpdatePreview(t *testing.T) {
 	want := []LockChange{
 		{Crate: "cfg-if", From: "1.0.5", Action: LockRemove},
 		{Crate: "gitdep", From: "0.1.0", To: "#4e45f881", Action: LockUpdate},
+		{Crate: "local", From: "0.1.0", To: "#1e45f881", Action: LockUpdate},
 		{Crate: "hashbrown", From: "0.14.5", To: "0.17.2", Action: LockUpdate},
 		{Crate: "itoa", From: "1.0.19", To: "1.0.2", Action: LockDowngrade},
 		{Crate: "syn", To: "3.0.15", Action: LockAdd},
@@ -127,35 +130,29 @@ func TestParseUpdatePreviewRejectsUnexpectedOutput(t *testing.T) {
 	}
 }
 
-func TestPackageDependencies(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, root, "Cargo.toml", `[package]
-name = "app"
-[workspace.dependencies]
-unused = "9"
-[dependencies]
-serde = { version = "1", features = ["derive"], optional = true }
-log.workspace = true
-[dependencies.shared]
-path = "../shared"
-[dev-dependencies]
-insta = "1.40"
-[build-dependencies]
-cc = { git = "https://example.com/cc" }
-`)
-	name, got, err := PackageDependencies(root)
+// metadataOutput is a reduced real output of `cargo metadata --no-deps` (cargo 1.97.0).
+const metadataOutput = `{"packages":[{"name":"app","manifest_path":"/work/app/Cargo.toml","dependencies":[
+{"name":"lib","source":null,"req":"*","kind":null,"rename":null,"optional":false,"target":null,"path":"/work/lib"},
+{"name":"serde","source":"registry+https://x","req":"^1","kind":null,"rename":"ren","optional":true,"target":null},
+{"name":"insta","source":"registry+https://x","req":">=1, <2","kind":"dev","rename":null,"optional":false,"target":null},
+{"name":"cc","source":"git+https://example.com/cc","req":"*","kind":"build","rename":null,"optional":false,"target":null},
+{"name":"libc","source":"registry+https://x","req":"^0.2","kind":null,"rename":null,"optional":false,"target":"cfg(unix)"}]}]}`
+
+func TestParsePackages(t *testing.T) {
+	got, err := parsePackages(metadataOutput)
 	want := []PackageDependency{
-		{Crate: "log", Source: "workspace", Kind: DependencyNormal},
-		{Crate: "serde", Version: "1", Kind: DependencyNormal, Optional: true},
-		{Crate: "shared", Source: "path", Kind: DependencyNormal},
-		{Crate: "insta", Version: "1.40", Kind: DependencyDev},
+		{Crate: "lib", Source: "path", Kind: DependencyNormal},
+		{Crate: "ren", Version: "1", Kind: DependencyNormal, Optional: true},
+		{Crate: "insta", Version: ">=1, <2", Kind: DependencyDev},
 		{Crate: "cc", Source: "git", Kind: DependencyBuild},
 	}
-	if err != nil || name != "app" || !slices.Equal(got, want) {
-		t.Errorf("dependencies = %q %+v, %v", name, got, err)
+	if err != nil || len(got) != 1 || got[0].Name != "app" || got[0].Root != filepath.FromSlash("/work/app") || !slices.Equal(got[0].Dependencies, want) {
+		t.Errorf("packages = %+v, %v", got, err)
 	}
-	if _, _, err := PackageDependencies(filepath.Join(root, "missing")); err == nil {
-		t.Error("an unreadable manifest gave an empty list")
+	for _, output := range []string{"", "{}", "warning"} {
+		if got, err := parsePackages(output); err == nil {
+			t.Errorf("%q = %+v, want an error", output, got)
+		}
 	}
 }
 
@@ -173,6 +170,7 @@ func fakeCargoProject(t *testing.T) CargoProject {
 	if err != nil {
 		t.Fatal(err)
 	}
+	project.Workspace = writeFile(t, root, "Cargo.toml", "[workspace]\nmembers = [\"crates/app\"]\n")
 	if project.cargo != cargo {
 		t.Fatalf("cargo = %q, want the one chosen for the project", project.cargo)
 	}
@@ -194,27 +192,53 @@ func TestCargoPlansRunInTheMemberWithTheProjectToolchain(t *testing.T) {
 	if !strings.Contains(plan.Note, "network") || !strings.Contains(plan.Note, filepath.Join(project.Root, "Cargo.toml")) {
 		t.Errorf("note = %q", plan.Note)
 	}
+	if strings.Contains(plan.Note, project.Workspace) {
+		t.Errorf("add says that it edits the root manifest: %q", plan.Note)
+	}
+	removal, err := project.RemovePlan(DependencyChange{Package: "app", Crate: "log"})
+	if err != nil || !strings.Contains(removal.Note, project.Workspace) || !strings.Contains(removal.Note, "[workspace.dependencies]") {
+		t.Errorf("removal = %q, %v", removal.Note, err)
+	}
+	if update, err := project.UpdatePlan(nil); err != nil || !strings.Contains(update.Note, filepath.Dir(project.Workspace)) {
+		t.Errorf("update = %q, %v", update.Note, err)
+	}
 	if _, err := project.RemovePlan(DependencyChange{Package: "other", Crate: "log"}); err == nil || !strings.Contains(err.Error(), "other") {
 		t.Errorf("another package = %v", err)
 	}
 }
 
-func TestManifestGuardRestoresOnlyWhatChanged(t *testing.T) {
-	root := t.TempDir()
-	workspace := writeFile(t, root, "Cargo.toml", "[workspace]\n")
-	member := writeFile(t, root, "app/Cargo.toml", "before")
-	guard, err := guardManifests(workspace, filepath.Join(root, "app"))
+func TestManifestGuardKeepsACopyOfWhatItReplaces(t *testing.T) {
+	project := fakeCargoProject(t)
+	manifest, lock := filepath.Join(project.Root, "Cargo.toml"), lockfileOf(project.Workspace)
+	before := readText(t, manifest)
+	guard, err := project.GuardManifests()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restored, err := guard.Restore(); err != nil || len(restored) != 0 {
+	kept := map[string]string{}
+	keep := func(path string, current []byte) error { kept[path] = string(current); return nil }
+	if restored, err := guard.Restore(keep); err != nil || len(restored)+len(kept) != 0 {
 		t.Fatalf("nothing changed = %q, %v", restored, err)
 	}
-	writeFile(t, root, "app/Cargo.toml", "after")
-	if restored, err := guard.Restore(); err != nil || !slices.Equal(restored, []string{member}) {
+	writeFile(t, filepath.Dir(manifest), "Cargo.toml", "after")
+	writeFile(t, filepath.Dir(lock), "Cargo.lock", "new")
+	refuse := func(string, []byte) error { return errors.New("no room") }
+	if restored, err := guard.Restore(refuse); err == nil || len(restored) != 0 || !strings.Contains(err.Error(), manifest) || readText(t, manifest) != "after" || !hasFile(lock) {
+		t.Fatalf("without a copy = %q, %v", restored, err)
+	}
+	if restored, err := guard.Restore(keep); err != nil || !slices.Equal(restored, []string{manifest, lock}) {
 		t.Fatalf("restored = %q, %v", restored, err)
 	}
-	if got, _ := os.ReadFile(member); string(got) != "before" {
-		t.Errorf("manifest = %q", got)
+	if readText(t, manifest) != before || hasFile(lock) || kept[manifest] != "after" || kept[lock] != "new" {
+		t.Errorf("manifest = %q, kept = %q", readText(t, manifest), kept)
 	}
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
 }

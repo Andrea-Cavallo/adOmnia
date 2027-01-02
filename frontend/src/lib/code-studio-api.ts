@@ -993,7 +993,7 @@ export async function getRustDependencyTree(sessionId: string): Promise<CargoTre
 
 export type { RustCrate, RustDependencyChange, RustUpdatePreview }
 
-/** Crates of the workspace with the dependencies their Cargo.toml declares. */
+/** Crates of the workspace with the dependencies they declare, read by Cargo without the network. */
 export async function getRustDependencies(sessionId: string): Promise<RustCrate[]> {
   return GoIDEBindings.RustDependencies(sessionId)
 }
@@ -1038,9 +1038,9 @@ export async function runRustDoc(sessionId: string, module: string, withDependen
   return GoIDEBindings.RunRustDoc(sessionId, module, withDependencies, confirmed)
 }
 
-/** Local web address of the last documentation built in this session. */
-export async function getRustDocPage(sessionId: string): Promise<string> {
-  return GoIDEBindings.RustDocPage(sessionId)
+/** Local web address of the last documentation built for the crate in `module`. */
+export async function getRustDocPage(sessionId: string, module: string): Promise<string> {
+  return GoIDEBindings.RustDocPage(sessionId, module)
 }
 
 /** Ambiente Rust del progetto: variabili, `.cargo/config.toml`, cache di rust-analyzer, Low resources (RS-2). */

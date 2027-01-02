@@ -3033,10 +3033,10 @@ export function RustDependencyTree(sessionID: string): $CancellablePromise<rust$
 }
 
 /**
- * RustDocPage serves the last documentation built and returns its local web address.
+ * RustDocPage serves the last documentation built for the crate in module and returns its local web address.
  */
-export function RustDocPage(sessionID: string): $CancellablePromise<string> {
-    return $Call.ByID(237022837, sessionID);
+export function RustDocPage(sessionID: string, $module: string): $CancellablePromise<string> {
+    return $Call.ByID(237022837, sessionID, $module);
 }
 
 /**

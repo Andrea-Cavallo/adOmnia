@@ -5258,6 +5258,11 @@ export class RustCrate {
      * Package is empty for the root of a Cargo workspace without a package.
      */
     "package": string;
+
+    /**
+     * Problem is Cargo's own error when it cannot read the crate.
+     */
+    "problem"?: string;
     "dependencies": rust$0.PackageDependency[];
 
     /** Creates a new RustCrate instance. */
@@ -5279,10 +5284,10 @@ export class RustCrate {
      * Creates a new RustCrate instance from a string or object.
      */
     static createFrom($$source: any = {}): RustCrate {
-        const $$createField2_0 = $$createType119;
+        const $$createField3_0 = $$createType119;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("dependencies" in $$parsedSource) {
-            $$parsedSource["dependencies"] = $$createField2_0($$parsedSource["dependencies"]);
+            $$parsedSource["dependencies"] = $$createField3_0($$parsedSource["dependencies"]);
         }
         return new RustCrate($$parsedSource as Partial<RustCrate>);
     }

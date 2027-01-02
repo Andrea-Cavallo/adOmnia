@@ -47,7 +47,23 @@ func realCargoProject(t *testing.T, root, member string) CargoProject {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if project, err = project.Locate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	return project
+}
+
+func TestRealCargoListsPackagesAndExplainsAMalformedManifest(t *testing.T) {
+	root, _ := realCargoWorkspace(t)
+	project := realCargoProject(t, root, "app")
+	packages, err := project.Packages(t.Context())
+	if err != nil || len(packages) != 2 || packages[1].Name != "lib" || len(packages[1].Dependencies) != 1 || packages[1].Dependencies[0].Source != "git" {
+		t.Fatalf("packages = %+v, %v", packages, err)
+	}
+	writeFile(t, root, "app/Cargo.toml", "[package]\nname = \"app\"\n[dependencies\n")
+	if packages, err = project.Packages(t.Context()); err == nil || !strings.Contains(err.Error(), "Cargo.toml:3") {
+		t.Errorf("malformed = %+v, %v", packages, err)
+	}
 }
 
 func TestRealCargoUpdatePreviewWritesNothing(t *testing.T) {
@@ -88,8 +104,7 @@ func TestRealCargoUpdatePreviewWritesNothing(t *testing.T) {
 
 func TestRealCargoFindsTheWorkspaceOfAMember(t *testing.T) {
 	root, _ := realCargoWorkspace(t)
-	got, err := realCargoProject(t, root, "lib").WorkspaceManifest(t.Context())
-	if err != nil || !samePath(got, filepath.Join(root, "Cargo.toml")) {
-		t.Errorf("workspace = %q, %v", got, err)
+	if got := realCargoProject(t, root, "lib").Workspace; !samePath(got, filepath.Join(root, "Cargo.toml")) {
+		t.Errorf("workspace = %q", got)
 	}
 }

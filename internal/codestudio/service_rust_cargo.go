@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/preview"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/rust"
@@ -15,7 +17,9 @@ type RustCrate struct {
 	// Module is the folder of the crate, relative to the workspace ("" for its root).
 	Module string `json:"module"`
 	// Package is empty for the root of a Cargo workspace without a package.
-	Package      string                   `json:"package"`
+	Package string `json:"package"`
+	// Problem is Cargo's own error when it cannot read the crate.
+	Problem      string                   `json:"problem,omitempty"`
 	Dependencies []rust.PackageDependency `json:"dependencies"`
 }
 
@@ -26,26 +30,49 @@ type RustUpdatePreview struct {
 	Changes []rust.LockChange `json:"changes"`
 }
 
-// RustDependencies lists the crates of the workspace and what they declare, without running Cargo.
-func (s *Service) RustDependencies(sessionID string) ([]RustCrate, error) {
-	session, err := s.session(sessionID)
+// RustDependencies asks Cargo for the crates of the workspace and what they declare. It uses no network and runs no
+// code of the project. A crate that Cargo cannot read has its Problem, and does not hide the others.
+func (s *Service) RustDependencies(ctx context.Context, sessionID string) ([]RustCrate, error) {
+	session, err := s.trustedSession(sessionID, "reading its dependencies")
 	if err != nil {
 		return nil, err
 	}
+	var known []rust.Package
 	crates := []RustCrate{}
 	for _, unit := range languageUnits(session.Project, rust.ID) {
-		name, dependencies, err := rust.PackageDependencies(unit.Root)
-		if err != nil {
-			return nil, err
+		crate := RustCrate{Module: projectRelativePath(session.Project, unit.Root), Dependencies: []rust.PackageDependency{}}
+		item, found := rust.PackageAt(known, unit.Root)
+		if !found {
+			// One answer covers the whole workspace; only a crate outside it asks again.
+			packages, err := s.cargoPackages(ctx, session, unit.Root)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if err != nil {
+				crate.Problem = err.Error()
+			}
+			known = append(known, packages...)
+			item, found = rust.PackageAt(known, unit.Root)
 		}
-		crates = append(crates, RustCrate{Module: projectRelativePath(session.Project, unit.Root), Package: name, Dependencies: dependencies})
+		if found {
+			crate.Package, crate.Dependencies = item.Name, item.Dependencies
+		}
+		crates = append(crates, crate)
 	}
 	return crates, nil
 }
 
+func (s *Service) cargoPackages(ctx context.Context, session Session, unitRoot string) ([]rust.Package, error) {
+	project, err := s.newCargoProject(session, unitRoot)
+	if err != nil {
+		return nil, err
+	}
+	return project.Packages(ctx)
+}
+
 // PreviewRustDependencyAdd says what adding a dependency to the crate in module would run, without running it.
 func (s *Service) PreviewRustDependencyAdd(sessionID, module string, change rust.DependencyChange) (ServerInstallPreview, error) {
-	project, err := s.cargoProject(sessionID, module)
+	_, project, err := s.cargoProject(context.Background(), sessionID, module)
 	if err != nil {
 		return ServerInstallPreview{}, err
 	}
@@ -61,7 +88,7 @@ func (s *Service) AddRustDependency(sessionID, module string, change rust.Depend
 
 // PreviewRustDependencyRemove says what removing a dependency from the crate in module would run.
 func (s *Service) PreviewRustDependencyRemove(sessionID, module string, change rust.DependencyChange) (ServerInstallPreview, error) {
-	project, err := s.cargoProject(sessionID, module)
+	_, project, err := s.cargoProject(context.Background(), sessionID, module)
 	if err != nil {
 		return ServerInstallPreview{}, err
 	}
@@ -78,10 +105,7 @@ func (s *Service) RemoveRustDependency(sessionID, module string, change rust.Dep
 // PreviewRustDependencyUpdate asks Cargo which versions an update would change. It uses the network and writes
 // nothing; cancelling ctx stops it.
 func (s *Service) PreviewRustDependencyUpdate(ctx context.Context, sessionID, module string, crates []string) (RustUpdatePreview, error) {
-	if _, err := s.trustedSession(sessionID, "checking for updates"); err != nil {
-		return RustUpdatePreview{}, err
-	}
-	project, err := s.cargoProject(sessionID, module)
+	_, project, err := s.cargoProject(ctx, sessionID, module)
 	if err != nil {
 		return RustUpdatePreview{}, err
 	}
@@ -105,7 +129,7 @@ func (s *Service) UpdateRustDependencies(sessionID, module string, crates []stri
 
 // PreviewRustDoc says what building the documentation of the crate in module would run.
 func (s *Service) PreviewRustDoc(sessionID, module string, withDependencies bool) (ServerInstallPreview, error) {
-	project, err := s.cargoProject(sessionID, module)
+	_, project, err := s.cargoProject(context.Background(), sessionID, module)
 	if err != nil {
 		return ServerInstallPreview{}, err
 	}
@@ -124,23 +148,39 @@ func (s *Service) RunRustDoc(sessionID, module string, withDependencies, confirm
 	}
 	output := &rust.DocOutput{}
 	return s.runPlan(session, plan, CommandSpec{
-		Environment: project.Environment, ConsoleLine: project.ConsoleLine(), OutputTap: output.Tap,
+		Environment: append(slices.Clone(project.Environment), rust.CargoNotQuiet), ConsoleLine: project.ConsoleLine(), OutputTap: output.Tap,
 		OnExit: func(finished Execution) {
 			if finished.Status == runExited {
-				s.rustDocs.Store(session.ID, output.Index())
+				s.rustDocs.Store(rustDocKey{session.ID, module}, output.Index())
 			}
 		},
 	})
 }
 
-// RustDocPage serves the last documentation built in this session on the loopback interface, like a static Live
+// rustDocKey is a crate whose documentation was built.
+type rustDocKey struct {
+	session SessionID
+	module  string
+}
+
+// forgetRustDocs drops the documentation of a session that closes.
+func (s *Service) forgetRustDocs(id SessionID) {
+	s.rustDocs.Range(func(key, _ any) bool {
+		if key.(rustDocKey).session == id {
+			s.rustDocs.Delete(key)
+		}
+		return true
+	})
+}
+
+// RustDocPage serves the last documentation built for the crate in module on the loopback interface, like a static Live
 // Preview, and returns the address of its page: the browser is opened only on web addresses.
-func (s *Service) RustDocPage(sessionID string) (string, error) {
+func (s *Service) RustDocPage(sessionID, module string) (string, error) {
 	session, err := s.trustedSession(sessionID, "opening its documentation")
 	if err != nil {
 		return "", err
 	}
-	index, built := s.rustDocs.Load(session.ID)
+	index, built := s.rustDocs.Load(rustDocKey{session.ID, module})
 	if !built {
 		return "", fmt.Errorf("build the documentation first")
 	}
@@ -158,35 +198,40 @@ func (s *Service) RustDocPage(sessionID string) (string, error) {
 	return strings.TrimRight(site.URL, "/") + "/" + page, nil
 }
 
-// cargoProject is the crate in module, with the toolchain and the environment that Run uses for it.
-func (s *Service) cargoProject(sessionID, module string) (rust.CargoProject, error) {
-	session, err := s.session(sessionID)
+// cargoProject is the crate in module of a trusted project, with its Cargo workspace.
+func (s *Service) cargoProject(ctx context.Context, sessionID, module string) (Session, rust.CargoProject, error) {
+	session, err := s.trustedSession(sessionID, "running Cargo")
 	if err != nil {
-		return rust.CargoProject{}, err
+		return Session{}, rust.CargoProject{}, err
 	}
 	for _, unit := range languageUnits(session.Project, rust.ID) {
 		if projectRelativePath(session.Project, unit.Root) != module {
 			continue
 		}
-		environment, err := s.executionEnvironment(session.ID, rust.ID, s.withSharedEnvironment(nil))
+		project, err := s.newCargoProject(session, unit.Root)
 		if err != nil {
-			return rust.CargoProject{}, err
+			return Session{}, rust.CargoProject{}, err
 		}
-		return rust.NewCargoProject(session.Project.RealPath, unit.Root, environment)
+		project, err = project.Locate(ctx)
+		return session, project, err
 	}
-	return rust.CargoProject{}, fmt.Errorf("no Cargo project in %q", module)
+	return Session{}, rust.CargoProject{}, fmt.Errorf("no Cargo project in %q", module)
+}
+
+// newCargoProject gives a crate the toolchain and the environment that Run uses for it.
+func (s *Service) newCargoProject(session Session, unitRoot string) (rust.CargoProject, error) {
+	environment, err := s.executionEnvironment(session.ID, rust.ID, s.withSharedEnvironment(nil))
+	if err != nil {
+		return rust.CargoProject{}, err
+	}
+	return rust.NewCargoProject(session.Project.RealPath, unitRoot, environment)
 }
 
 func (s *Service) confirmedCargoProject(sessionID, module string, confirmed bool) (Session, rust.CargoProject, error) {
 	if !confirmed {
 		return Session{}, rust.CargoProject{}, fmt.Errorf("explicit confirmation required before running Cargo")
 	}
-	session, err := s.trustedSession(sessionID, "running Cargo")
-	if err != nil {
-		return Session{}, rust.CargoProject{}, err
-	}
-	project, err := s.cargoProject(sessionID, module)
-	return session, project, err
+	return s.cargoProject(context.Background(), sessionID, module)
 }
 
 // runCargoEdit runs a command that edits the manifests or the lockfile. One runs at a time in a Cargo workspace,
@@ -200,14 +245,10 @@ func (s *Service) runCargoEdit(sessionID, module string, confirmed bool, planOf 
 	if err != nil {
 		return Execution{}, err
 	}
-	workspace, err := project.WorkspaceManifest(context.Background())
-	if err != nil {
-		return Execution{}, err
-	}
 	var guard rust.ManifestGuard
-	plan.Folder = workspace
+	plan.Folder = project.Workspace
 	plan.Prepare = func() error {
-		guard, err = project.GuardManifests(workspace)
+		guard, err = project.GuardManifests()
 		return err
 	}
 	return s.runPlan(session, plan, CommandSpec{
@@ -218,9 +259,9 @@ func (s *Service) runCargoEdit(sessionID, module string, confirmed bool, planOf 
 
 func (s *Service) finishCargoEdit(session Session, finished Execution, guard rust.ManifestGuard) {
 	if finished.Status != runExited {
-		restored, err := guard.Restore()
+		restored, err := guard.Restore(func(path string, current []byte) error { return s.keepBeforeCargoRestore(session, path, current) })
 		if len(restored) > 0 {
-			s.processes.Notice(finished, "the command did not complete: restored "+strings.Join(restored, ", "))
+			s.processes.Notice(finished, "the command did not complete: restored "+strings.Join(restored, ", ")+". Local File History keeps what was there before.")
 		}
 		if err != nil {
 			s.processes.Notice(finished, err.Error())
@@ -237,4 +278,13 @@ func (s *Service) finishCargoEdit(session Session, finished Execution, guard rus
 	if len(batch.Changes) > 0 {
 		s.filesChanged(session.ID, batch)
 	}
+}
+
+// keepBeforeCargoRestore stores a file in the Local History before the restore replaces it.
+func (s *Service) keepBeforeCargoRestore(session Session, path string, current []byte) error {
+	relative, content := projectRelativePath(session.Project, path), string(current)
+	if !utf8.Valid(current) || !keepsInHistory(relative, content) {
+		return fmt.Errorf("the Local File History cannot hold it")
+	}
+	return s.history.Record(session.ID, relative, content, "Before Cargo restore")
 }

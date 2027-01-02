@@ -81,8 +81,8 @@ func (g *GoIDE) InstallRust(sessionID string, confirmed bool) (codestudio.Execut
 }
 
 // RustDependencies lists the crates of the workspace and the dependencies they declare.
-func (g *GoIDE) RustDependencies(sessionID string) ([]codestudio.RustCrate, error) {
-	return g.service.RustDependencies(sessionID)
+func (g *GoIDE) RustDependencies(ctx context.Context, sessionID string) ([]codestudio.RustCrate, error) {
+	return g.service.RustDependencies(ctx, sessionID)
 }
 
 // PreviewRustDependencyAdd shows the `cargo add` command for the crate in module.
@@ -125,7 +125,7 @@ func (g *GoIDE) RunRustDoc(sessionID, module string, withDependencies, confirmed
 	return g.service.RunRustDoc(sessionID, module, withDependencies, confirmed)
 }
 
-// RustDocPage serves the last documentation built and returns its local web address.
-func (g *GoIDE) RustDocPage(sessionID string) (string, error) {
-	return g.service.RustDocPage(sessionID)
+// RustDocPage serves the last documentation built for the crate in module and returns its local web address.
+func (g *GoIDE) RustDocPage(sessionID, module string) (string, error) {
+	return g.service.RustDocPage(sessionID, module)
 }

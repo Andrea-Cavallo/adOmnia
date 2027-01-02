@@ -9,7 +9,7 @@ import (
 func TestDocPlanSaysThatItRunsProjectCode(t *testing.T) {
 	project := fakeCargoProject(t)
 	plan, err := project.DocPlan(false)
-	if err != nil || plan.Command != "cargo doc --no-deps --package app" || !strings.Contains(plan.Note, "build.rs") || !strings.Contains(plan.Note, "procedural macros") {
+	if err != nil || plan.Command != "cargo doc --no-deps --package app" || !strings.Contains(plan.Note, "build.rs") || !strings.Contains(plan.Note, "procedural macros") || !strings.Contains(plan.Note, filepath.Dir(project.Workspace)) {
 		t.Fatalf("plan = %+v, %v", plan, err)
 	}
 	if plan, err = project.DocPlan(true); err != nil || plan.Command != "cargo doc --package app" {

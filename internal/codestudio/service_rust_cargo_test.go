@@ -46,14 +46,29 @@ func openWatchedCargoWorkspace(t *testing.T, trusted bool, sink func(EventEnvelo
 	return service, session
 }
 
-// fakeCargoOnPath answers the question about the workspace, then runs body.
+// fakeCargoQueries answers the questions of adOmnia about a workspace like Cargo, in the folder of a crate.
+const fakeCargoQueries = `#!/bin/sh
+here=$(pwd)
+case "$1" in
+locate-project)
+	while ! grep -qs '\[workspace\]' "$here/Cargo.toml"; do here=$(dirname "$here"); done
+	echo "$here/Cargo.toml"; exit ;;
+metadata)
+	if grep -q unclosed Cargo.toml; then echo 'error: unclosed array' >&2; exit 101; fi
+	package=
+	if grep -q '\[package\]' Cargo.toml; then package="{\"name\":\"$(basename "$here")\",\"manifest_path\":\"$here/Cargo.toml\",\"dependencies\":[]}"; fi
+	echo "{\"packages\":[$package]}"; exit ;;
+esac
+`
+
+// fakeCargoOnPath answers the questions about the workspace, then runs body.
 func fakeCargoOnPath(t *testing.T, body string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake command is a shell script")
 	}
 	bin := t.TempDir()
-	script := "#!/bin/sh\nif [ \"$1\" = locate-project ]; then d=$(pwd); while [ ! -f \"$d/Cargo.toml\" ] || ! grep -q workspace \"$d/Cargo.toml\"; do d=$(dirname \"$d\"); done; echo \"$d/Cargo.toml\"; exit; fi\n" + body + "\n"
+	script := fakeCargoQueries + body + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "cargo"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +98,11 @@ func TestCargoCommandsNeedTrustAndConfirmation(t *testing.T) {
 	}
 	untrusted, session := openCargoWorkspace(t, false)
 	checks := commands(untrusted, string(session.ID), true)
+	checks["remove preview"] = func() error {
+		_, err := untrusted.PreviewRustDependencyRemove(string(session.ID), "app", change)
+		return err
+	}
+	checks["list"] = func() error { _, err := untrusted.RustDependencies(t.Context(), string(session.ID)); return err }
 	checks["update preview"] = func() error {
 		_, err := untrusted.PreviewRustDependencyUpdate(t.Context(), string(session.ID), "app", nil)
 		return err
@@ -196,25 +216,106 @@ func waitForFile(t *testing.T, path string) {
 	t.Fatalf("%s did not appear", path)
 }
 
-func TestRustDependenciesListsEveryCrate(t *testing.T) {
-	service, session := openCargoWorkspace(t, false)
-	writeFixtureFile(t, session.Project.RealPath, "app/Cargo.toml", cargoTestApp+"\n[dev-dependencies]\ninsta = \"1\"\n")
-	got, err := service.RustDependencies(string(session.ID))
-	if err != nil || len(got) != 3 {
-		t.Fatalf("crates = %+v, %v", got, err)
-	}
-	if got[0].Module != "" || got[0].Package != "" || got[1].Module != "app" || got[1].Package != "app" || got[2].Module != "crates/lib" {
-		t.Errorf("crates = %+v", got)
-	}
-	if want := (rust.PackageDependency{Crate: "insta", Version: "1", Kind: rust.DependencyDev}); len(got[1].Dependencies) != 1 || got[1].Dependencies[0] != want {
-		t.Errorf("dependencies = %+v", got[1].Dependencies)
+func TestFailedCargoEditKeepsWhatTheUserSavedMeanwhile(t *testing.T) {
+	const saved = cargoTestApp + "# mine\n"
+	change := rust.DependencyChange{Package: "app", Crate: "serde"}
+	for name, test := range map[string]struct {
+		store      Store
+		want, says string
+	}{
+		"kept in the history": {store: &memoryStore{}, want: cargoTestApp, says: "Local File History"},
+		"no copy possible":    {store: brokenStore{}, want: saved, says: "by hand"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeCargoOnPath(t, "echo broken >>Cargo.toml; touch written; while [ ! -f go ]; do sleep 0.02; done; exit 101")
+			var mu sync.Mutex
+			var notices strings.Builder
+			service, session := openWatchedCargoWorkspace(t, true, func(event EventEnvelope) {
+				mu.Lock()
+				defer mu.Unlock()
+				if output, ok := event.Payload.(ProcessOutput); ok {
+					notices.WriteString(output.Text)
+				}
+			})
+			if err := service.ConfigureHistoryStore(test.store); err != nil {
+				t.Fatal(err)
+			}
+			started, err := service.AddRustDependency(string(session.ID), "app", change, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := session.Project.RealPath
+			waitForFile(t, filepath.Join(root, "app", "written"))
+			writeFixtureFile(t, root, "app/Cargo.toml", saved)
+			writeFixtureFile(t, root, "app/go", "")
+			waitRun(t, service, started)
+			if got := readProjectFile(t, session, "app/Cargo.toml"); got != test.want {
+				t.Errorf("manifest = %q", got)
+			}
+			said := func() bool { // events are published by another goroutine
+				mu.Lock()
+				defer mu.Unlock()
+				return strings.Contains(notices.String(), test.says)
+			}
+			for deadline := time.Now().Add(10 * time.Second); !said(); time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("the console does not say %q", test.says)
+				}
+			}
+			if test.want == saved {
+				return
+			}
+			revisions, err := service.ListLocalHistory(string(session.ID), "app/Cargo.toml")
+			if err != nil || len(revisions) != 1 || revisions[0].Label != "Before Cargo restore" {
+				t.Fatalf("history = %+v, %v", revisions, err)
+			}
+			if content, err := service.LocalHistoryContent(string(session.ID), "app/Cargo.toml", revisions[0].ID); err != nil || content != saved {
+				t.Errorf("copy = %q, %v", content, err)
+			}
+		})
 	}
 }
 
-func TestRustDocPageNeedsABuild(t *testing.T) {
+// brokenStore cannot save.
+type brokenStore struct{}
+
+func (brokenStore) Load() ([]byte, error) { return nil, nil }
+func (brokenStore) Save([]byte) error     { return os.ErrPermission }
+
+func TestRustDependenciesExplainsAMalformedCrate(t *testing.T) {
+	fakeCargoOnPath(t, "")
 	service, session := openCargoWorkspace(t, true)
-	if _, err := service.RustDocPage(string(session.ID)); err == nil || !strings.Contains(err.Error(), "build the documentation") {
-		t.Errorf("page = %v", err)
+	writeFixtureFile(t, session.Project.RealPath, "app/Cargo.toml", cargoTestApp+"unclosed = [\n")
+	got, err := service.RustDependencies(t.Context(), string(session.ID))
+	if err != nil || len(got) != 3 {
+		t.Fatalf("crates = %+v, %v", got, err)
+	}
+	if got[0].Module != "" || got[0].Package != "" || got[0].Problem != "" || got[2].Module != "crates/lib" || got[2].Package != "lib" {
+		t.Errorf("crates = %+v", got)
+	}
+	if got[1].Module != "app" || got[1].Problem != "error: unclosed array" {
+		t.Errorf("malformed crate = %+v", got[1])
+	}
+}
+
+func TestRustDocPageBelongsToItsCrate(t *testing.T) {
+	fakeCargoOnPath(t, `page="$(dirname "$PWD")/target/doc/app/index.html"; mkdir -p "$(dirname "$page")"; echo "$CARGO_TERM_QUIET" >"$page"; echo "   Generated $page" >&2`)
+	t.Setenv("CARGO_TERM_QUIET", "true")
+	service, session := openCargoWorkspace(t, true)
+	id := string(session.ID)
+	started, err := service.RunRustDoc(id, "app", false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitRun(t, service, started)
+	if page, err := service.RustDocPage(id, "app"); err != nil || !strings.HasSuffix(page, "/app/index.html") {
+		t.Errorf("page = %q, %v", page, err)
+	}
+	if got := readProjectFile(t, session, "target/doc/app/index.html"); got != "false\n" {
+		t.Errorf("CARGO_TERM_QUIET = %q: cargo would not report the page", got)
+	}
+	if page, err := service.RustDocPage(id, "crates/lib"); err == nil || !strings.Contains(err.Error(), "build the documentation") {
+		t.Errorf("page of another crate = %q, %v", page, err)
 	}
 }
 
@@ -246,7 +347,7 @@ func TestRealCargoAddAndRemoveAPathCrate(t *testing.T) {
 	if !strings.Contains(manifest, "[build-dependencies]") || !strings.Contains(manifest, `path = "../crates/lib"`) {
 		t.Errorf("manifest = %s", manifest)
 	}
-	crates, err := service.RustDependencies(id)
+	crates, err := service.RustDependencies(t.Context(), id)
 	if err != nil || len(crates[1].Dependencies) != 1 || !crates[1].Dependencies[0].Optional {
 		t.Errorf("dependencies = %+v, %v", crates, err)
 	}
@@ -299,7 +400,7 @@ func TestRealCargoDocOpensThroughTheLocalServer(t *testing.T) {
 	if !service.processes.WaitStopped(started.ID, 2*time.Minute) {
 		t.Fatal("cargo doc did not finish")
 	}
-	page, err := service.RustDocPage(id)
+	page, err := service.RustDocPage(id, "crates/lib")
 	if err != nil || !strings.HasPrefix(page, "http://127.0.0.1:") || !strings.HasSuffix(page, "/lib/index.html") {
 		t.Fatalf("page = %q, %v", page, err)
 	}
