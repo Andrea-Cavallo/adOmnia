@@ -119,6 +119,7 @@ export const DuplicatePath: typeof Local.DuplicatePath = (...args) => routeGoIDE
 export const DuplicateRunConfiguration: typeof Local.DuplicateRunConfiguration = (...args) => routeGoIDE('DuplicateRunConfiguration', Local.DuplicateRunConfiguration, args)
 export const EventContractDrift: typeof Local.EventContractDrift = (...args) => routeGoIDE('EventContractDrift', Local.EventContractDrift, args)
 export const ExpandHierarchy: typeof Local.ExpandHierarchy = (...args) => routeGoIDE('ExpandHierarchy', Local.ExpandHierarchy, args)
+export const ExpandMacro: typeof Local.ExpandMacro = (...args) => routeGoIDE('ExpandMacro', Local.ExpandMacro, args)
 export const ExportJavaOsgiBundles: typeof Local.ExportJavaOsgiBundles = (...args) => routeGoIDE('ExportJavaOsgiBundles', Local.ExportJavaOsgiBundles, args)
 export const ExtensionLanguageStatus: typeof Local.ExtensionLanguageStatus = (...args) => routeGoIDE('ExtensionLanguageStatus', Local.ExtensionLanguageStatus, args)
 export const FetchSonarIssues: typeof Local.FetchSonarIssues = (...args) => routeGoIDE('FetchSonarIssues', Local.FetchSonarIssues, args)

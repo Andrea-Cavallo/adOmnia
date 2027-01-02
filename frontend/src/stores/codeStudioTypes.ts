@@ -37,6 +37,8 @@ export interface GoIDEEditorDocument extends GoIDEOpenDocument {
   externalState: GoIDEDocumentDiskState | null
   /** Text of a save that failed without a verified outcome: compared with the disk before any resend. */
   unconfirmedSave?: string
+  /** A text with no file behind it (openGeneratedText): neither the backend nor the language server knows it. */
+  generated?: boolean
 }
 
 export interface GoIDEConsoleChunk {

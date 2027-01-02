@@ -34,6 +34,7 @@ type (
 	LanguageServerState    = langserver.LanguageServerState
 	LanguageServerStatus   = langserver.LanguageServerStatus
 	LSPManager             = langserver.LSPManager
+	MacroExpansion         = langserver.MacroExpansion
 	QuickDefinitionResult  = langserver.QuickDefinitionResult
 	RecursiveCall          = langserver.RecursiveCall
 	RecursiveCallsResult   = langserver.RecursiveCallsResult

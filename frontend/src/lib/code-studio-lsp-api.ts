@@ -31,7 +31,7 @@ import type {
   RecursiveCallsResult,
   QuickDefinitionResult, HierarchyItem } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 // Types nested only inside other results are generated in the package that declares them.
-import type { EditorTextEdit, FileChange, LanguageServerFeatures, SymbolNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver/models'
+import type { EditorTextEdit, FileChange, LanguageServerFeatures, MacroExpansion, SymbolNode } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver/models'
 
 export type GoIDELanguageServerStatus = LanguageServerStatus
 export type GoIDELanguageServerFeatures = LanguageServerFeatures
@@ -269,6 +269,11 @@ export function requestRecursiveCalls(sessionId: string, documentId: string): Ca
 
 export function requestQuickDefinition(sessionId: string, documentId: string, line: number, column: number): CancellablePromise<QuickDefinitionResult> {
   return GoIDEBindings.QuickDefinition(sessionId, documentId, line, column)
+}
+
+/** What the macro at the position expands to. Fails with a message for the user when there is no macro there. */
+export function requestExpandMacro(sessionId: string, documentId: string, line: number, column: number): CancellablePromise<MacroExpansion> {
+  return GoIDEBindings.ExpandMacro(sessionId, documentId, line, column)
 }
 
 /** Le dichiarazioni dei simboli alle posizioni indicate di un file, anche chiuso; il sorgente c'è solo per quelle del progetto. */

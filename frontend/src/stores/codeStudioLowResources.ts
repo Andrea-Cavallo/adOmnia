@@ -50,14 +50,19 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
   }
   /**
    * RS-9.5: l'opzione "Low resources" di rust-analyzer — proc-macro e build script (la parte più
-   * pesante del server) spengono e riaccendono senza riavviarlo, per ogni sessione Rust del
-   * progetto. Il resto dell'editor, la Run e il debug restano attivi.
+   * pesante del server) per ogni sessione Rust del progetto. Il resto dell'editor, la Run e il debug
+   * restano attivi. rust-analyzer loads procedural macros only while it starts, so a running server restarts.
    */
   const rustAnalyses = (enabled: boolean) => {
     const sessions = useCodeStudioStore.getState().sessions.filter(session => (session.project.units ?? []).some(unit => unit.language === 'rust'))
     return settleResourceStops(sessions.map(session => ({
       label: `${session.project.name}: rust-analyzer`,
-      stop: async () => { await setRustLowResources(session.id, enabled) },
+      stop: async () => {
+        await setRustLowResources(session.id, enabled)
+        const servers = useIdeLanguageServersStore.getState()
+        const state = servers.servers[session.id]?.rust?.state
+        if (state === 'ready' || state === 'starting') await servers.restart(session.id, 'rust')
+      },
     })))
   }
   const restartAnalyses = async (legacy = false) => {

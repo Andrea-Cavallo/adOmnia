@@ -28,7 +28,7 @@ export function useCodeStudioSymbolServer(sessionId: string, editorLanguage: str
 /** Mantiene aggiornati i simboli del documento attivo nello store: una sola richiesta per Structure e breadcrumb. */
 export function useCodeStudioDocumentSymbols(document: GoIDEEditorDocument | null): void {
   const sessionId = document?.document.sessionId ?? ''
-  const documentId = document?.document.id ?? null
+  const documentId = document && !document.generated ? document.document.id : null
   // I simboli arrivano dal language server: ci sono per ogni linguaggio che ne ha uno (Go, Java, web),
   // non solo per Go. Stesso elenco dei provider LSP generici di codeStudioLanguageFeatures.
   const server = useCodeStudioSymbolServer(sessionId, document?.document.language ?? '')

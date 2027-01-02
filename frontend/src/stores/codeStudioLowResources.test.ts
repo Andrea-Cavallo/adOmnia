@@ -12,14 +12,14 @@ const mocks = vi.hoisted(() => {
     status: { s1: { state: 'ready' } }, activity: {}, userStopped: {},
     updatePreferences: vi.fn(), updateSettings: vi.fn(), cancelLint: vi.fn(), restart: vi.fn(), ensureStarted: vi.fn(),
   }
-  return { agents, lsp, app: { sessions: [{ id: 's1', project: { name: 'demo' } }], executions: [{ id: 'running', status: 'running' }] }, setApp: vi.fn(), toast: vi.fn(), setRustLowResources: vi.fn() }
+  return { agents, lsp, app: { sessions: [{ id: 's1', project: { name: 'demo' } }], executions: [{ id: 'running', status: 'running' }] }, setApp: vi.fn(), toast: vi.fn(), setRustLowResources: vi.fn(), servers: {} as Record<string, Record<string, { state: string }>>, restartServer: vi.fn() }
 })
 vi.mock('./copilot', () => ({ useCopilotStore: mocks.agents[0] }))
 vi.mock('./milk', () => ({ useMilkStore: mocks.agents[1] }))
 vi.mock('./claudeCode', () => ({ useClaudeCodeStore: mocks.agents[2] }))
 vi.mock('./codeStudio', () => ({ useCodeStudioStore: { getState: () => mocks.app, setState: mocks.setApp } }))
 vi.mock('./codeStudioLsp', () => ({ useCodeStudioLspStore: { getState: () => mocks.lsp, setState: vi.fn() } }))
-vi.mock('./ideLanguageServers', () => ({ useIdeLanguageServersStore: { getState: () => ({ servers: {} }) } }))
+vi.mock('./ideLanguageServers', () => ({ useIdeLanguageServersStore: { getState: () => ({ servers: mocks.servers, restart: mocks.restartServer }) } }))
 vi.mock('./codeStudioToast', () => ({ studioToast: mocks.toast }))
 vi.mock('@/lib/code-studio-api', () => ({ setRustLowResources: mocks.setRustLowResources }))
 import { useCodeStudioLowResources } from './codeStudioLowResources'
@@ -98,6 +98,16 @@ describe('reversible low resources', () => {
     expect(mocks.setRustLowResources).toHaveBeenCalledWith('s1', true)
     await useCodeStudioLowResources.getState().deactivate()
     expect(mocks.setRustLowResources).toHaveBeenCalledWith('s1', false)
+  })
+  it('restarts a running rust-analyzer, which loads procedural macros only while it starts', async () => {
+    mocks.app.sessions = [{ id: 's1', project: { name: 'demo', units: [{ language: 'rust' }] } }, { id: 's2', project: { name: 'closed', units: [{ language: 'rust' }] } }] as never
+    mocks.servers.s1 = { rust: { state: 'ready' } }
+    mocks.servers.s2 = { rust: { state: 'stopped' } }
+    await useCodeStudioLowResources.getState().activate()
+    expect(mocks.restartServer.mock.calls).toEqual([['s1', 'rust']])
+    expect(mocks.setRustLowResources.mock.invocationCallOrder[0]).toBeLessThan(mocks.restartServer.mock.invocationCallOrder[0])
+    await useCodeStudioLowResources.getState().deactivate()
+    expect(mocks.restartServer).toHaveBeenCalledTimes(2)
   })
   it('persists only recovery flags, so restoration survives a module reload', async () => {
     await useCodeStudioLowResources.getState().activate()

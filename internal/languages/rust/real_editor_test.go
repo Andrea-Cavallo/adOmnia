@@ -1,0 +1,125 @@
+package rust
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/language"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lsp"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/workspace"
+)
+
+// realEditor is a crate open in the IDE's own language server manager with the real rust-analyzer behind it.
+type realEditor struct {
+	manager *langserver.LSPManager
+	session workspace.Session
+	root    string
+	source  string // the text of src/lib.rs, the open document
+}
+
+const realEditorDocument workspace.DocumentID = "lib"
+
+func openRealEditor(t *testing.T, files map[string]string) *realEditor {
+	t.Helper()
+	requireRealCargo(t)
+	if !New().LocateServer("", "").Available {
+		skipMissingTool(t, "rust-analyzer is not installed (rustup component add rust-analyzer)")
+	}
+	root := t.TempDir()
+	for name, content := range files {
+		writeFile(t, root, name, content)
+	}
+	registry := language.NewRegistry()
+	if err := registry.Register(New()); err != nil {
+		t.Fatal(err)
+	}
+	editor := &realEditor{manager: langserver.NewLSPManager(registry), root: root, source: files["src/lib.rs"]}
+	t.Cleanup(editor.manager.Shutdown)
+	units, err := New().DetectUnits(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor.session = workspace.Session{ID: "real", Project: workspace.Project{Name: "demo", RootPath: root, RealPath: root, Authorization: workspace.AuthorizationPermitted, Units: units}}
+	path := filepath.Join(root, "src", "lib.rs")
+	editor.manager.TrackDocument(editor.session, workspace.Document{ID: realEditorDocument, SessionID: editor.session.ID, URI: lsp.FileURI(path), Path: path}, editor.source, false)
+	spec := lsp.ServerSpec{Language: ID, PerUnitSpec: func(unitRoot string) (lsp.ServerSpec, error) {
+		return New().UnitServerSpec(root, unitRoot, "")
+	}}
+	if _, err := editor.manager.Start(editor.session, spec); err != nil {
+		t.Fatal(err)
+	}
+	return editor
+}
+
+// at is the 1-based position just inside symbol, on the first line of src/lib.rs that contains line.
+func (e *realEditor) at(t *testing.T, line, symbol string) (int, int) {
+	t.Helper()
+	for index, text := range strings.Split(e.source, "\n") {
+		if start := strings.Index(text, line); start >= 0 {
+			return index + 1, start + strings.Index(line, symbol) + 2
+		}
+	}
+	t.Fatalf("%q is not in the source", line)
+	return 0, 0
+}
+
+func (e *realEditor) expand(t *testing.T, line, symbol string) (langserver.MacroExpansion, error) {
+	t.Helper()
+	row, column := e.at(t, line, symbol)
+	return e.manager.ExpandMacro(t.Context(), e.session.ID, realEditorDocument, row, column)
+}
+
+func macroCrate() map[string]string {
+	return map[string]string{
+		"Cargo.toml":     "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nmac = { path = \"mac\" }\n\n[workspace]\nmembers = [\"mac\"]\n",
+		"mac/Cargo.toml": "[package]\nname = \"mac\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\nproc-macro = true\n",
+		"mac/src/lib.rs": "use proc_macro::TokenStream;\n\n#[proc_macro]\npub fn hello(_: TokenStream) -> TokenStream {\n    \"fn hi() -> u32 { 7 }\".parse().unwrap()\n}\n",
+		"src/lib.rs":     "macro_rules! two {\n    ($n:expr) => {\n        $n + $n\n    };\n}\n\nmac::hello!();\n\npub fn double(n: u32) -> u32 {\n    two!(n) + hi() - hi()\n}\n",
+	}
+}
+
+// TestRealRustAnalyzerExpandsMacros checks Expand Macro with the real server: a macro_rules macro, a procedural
+// one and a position that is no macro.
+func TestRealRustAnalyzerExpandsMacros(t *testing.T) {
+	editor := openRealEditor(t, macroCrate())
+	eventually(t, "expansion of a macro_rules macro", 3*time.Minute, func() (bool, string) {
+		got, err := editor.expand(t, "two!(n)", "two")
+		return err == nil && got.Name == "two!" && strings.TrimSpace(got.Expansion) == "n + n", describe(got, err)
+	})
+	eventually(t, "expansion of a procedural macro", time.Minute, func() (bool, string) {
+		got, err := editor.expand(t, "mac::hello!", "hello")
+		return err == nil && got.Name == "hello!" && strings.Contains(got.Expansion, "fn hi() -> u32"), describe(got, err)
+	})
+	eventually(t, "message outside a macro", time.Minute, func() (bool, string) {
+		got, err := editor.expand(t, "fn double", "double")
+		return err != nil && err.Error() == "Place the cursor on a macro call.", describe(got, err)
+	})
+}
+
+// A server that starts in Low-Resource Mode has no procedural macros: the user is told so, and macro_rules macros
+// still expand.
+func TestRealRustAnalyzerSaysProceduralMacrosAreOff(t *testing.T) {
+	files := macroCrate()
+	files[ProjectRustSettingsFile] = `{"lowResources": true}`
+	editor := openRealEditor(t, files)
+	if !ProjectLowResources(editor.root) {
+		t.Fatal("the fixture must turn Low-Resource Mode on")
+	}
+	eventually(t, "message with procedural macros off", 3*time.Minute, func() (bool, string) {
+		got, err := editor.expand(t, "mac::hello!", "hello")
+		return err != nil && err.Error() == proceduralMacrosOff, describe(got, err)
+	})
+	if got, err := editor.expand(t, "two!(n)", "two"); err != nil || got.Name != "two!" {
+		t.Fatalf("macro_rules with procedural macros off: %s", describe(got, err))
+	}
+}
+
+func describe(expansion langserver.MacroExpansion, err error) string {
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	return expansion.Name + " => " + expansion.Expansion
+}

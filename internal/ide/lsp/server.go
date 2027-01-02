@@ -47,6 +47,12 @@ type ServerSpec struct {
 	// ChangeSignatureCommand is the workspace/executeCommand that rewrites a signature and its callers
 	// (gopls: "gopls.change_signature"); empty when the server has none.
 	ChangeSignatureCommand string
+	// MacroExpansionMethod is the custom request that, given a text document position, answers
+	// {"name", "expansion"} for the macro call there or null; empty when the server has none.
+	MacroExpansionMethod string
+	// MacroExpansionRefusal explains an expansion the project settings switched off, as a sentence for the user,
+	// or "" when they did not. It gets the text the server answered, "" when it found no macro.
+	MacroExpansionRefusal func(expansion string) string
 	// DefinitionFallback answers a definition the server returned empty (Blood: its standard library is not in
 	// files). It gets the current text and must return files the host can open.
 	DefinitionFallback func(ctx context.Context, text string, position Position) []Location
