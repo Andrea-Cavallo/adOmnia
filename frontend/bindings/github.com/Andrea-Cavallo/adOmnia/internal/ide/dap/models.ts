@@ -196,6 +196,11 @@ export class DebugSessionInfo {
     "error"?: string;
     "startedAt": string;
 
+    /**
+     * PID is the debugged program, when the adapter names it and it runs on this computer; 0 otherwise.
+     */
+    "pid"?: number;
+
     /** Creates a new DebugSessionInfo instance. */
     constructor($$source: Partial<DebugSessionInfo> = {}) {
         if (!("id" in $$source)) {

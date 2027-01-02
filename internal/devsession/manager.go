@@ -185,7 +185,10 @@ func (m *Manager) startSession(goSessionID, kind, resourceID, title, dir string,
 	}
 	m.mu.Unlock()
 	m.publish(events)
-	go m.detectPort(session.ID)
+	// The process of a debug session is not known yet: see DebugProcess.
+	if kind != "debug" {
+		go m.detectPort(session.ID)
+	}
 }
 
 // endSession marks a session stopped and fails its in-flight requests.
@@ -334,6 +337,27 @@ func (m *Manager) DebugState(goSessionID, debugID, state, title, reason string, 
 		m.mu.Lock()
 		delete(m.debugGen, id)
 		m.mu.Unlock()
+	}
+}
+
+// DebugProcess gives a debug session the process of its program, once the debug adapter names it: the port is
+// looked for among the sockets of that process only.
+func (m *Manager) DebugProcess(debugID string, pid int) {
+	if pid <= 0 {
+		return
+	}
+	id := sessionKey("debug", debugID)
+	m.mu.Lock()
+	session, ok := m.sessions[id]
+	if !ok || session.EndedAt != nil {
+		m.mu.Unlock()
+		return
+	}
+	first := session.PID == 0
+	session.PID = pid
+	m.mu.Unlock()
+	if first {
+		go m.detectPort(id)
 	}
 }
 

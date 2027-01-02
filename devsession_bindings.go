@@ -109,6 +109,7 @@ func (d *DevSession) handleGoIDEEvent(event codestudio.EventEnvelope) {
 	case "debug.state":
 		if info, ok := event.Payload.(codestudio.DebugSessionInfo); ok {
 			d.manager.DebugState(goSession, string(info.ID), info.State, info.Title, info.StopReason, info.ThreadID, info.Error)
+			d.manager.DebugProcess(string(info.ID), info.PID)
 			if info.State == codestudio.DebugTerminated {
 				d.tools.StopAll("debug:" + string(info.ID))
 			}

@@ -80,7 +80,7 @@ type liveResult struct {
 
 // newLiveManager wires an IDE service and a live-session manager the way the app does: debug events
 // of the IDE feed the manager, and the manager steps and stops through the IDE.
-func newLiveManager(t *testing.T, root string, events *liveEvents) (*devsession.Manager, *Service) {
+func newLiveManager(t *testing.T, root string, events *liveEvents, listPorts func() ([]devsession.Port, error)) (*devsession.Manager, *Service) {
 	t.Helper()
 	var manager *devsession.Manager
 	ide := NewService(&memoryStore{}, func(event EventEnvelope) {
@@ -90,6 +90,7 @@ func newLiveManager(t *testing.T, root string, events *liveEvents) (*devsession.
 		switch payload := event.Payload.(type) {
 		case DebugSessionInfo:
 			manager.DebugState(string(event.SessionID), string(payload.ID), payload.State, payload.Title, payload.StopReason, payload.ThreadID, payload.Error)
+			manager.DebugProcess(string(payload.ID), payload.PID)
 		case DebugOutput:
 			manager.DebugOutput(string(payload.DebugID), payload.Category, payload.Text)
 		}
@@ -104,6 +105,7 @@ func newLiveManager(t *testing.T, root string, events *liveEvents) (*devsession.
 			}
 			return out, err
 		},
+		ListPorts: listPorts,
 		Step:      ide.DebugStep,
 		StopDebug: ide.StopDebug,
 		Project:   func(string) (string, string) { return "users-service", root },
@@ -207,7 +209,7 @@ func TestLiveSessionDebugRequestEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := &liveEvents{}
-	manager, ide := newLiveManager(t, root, events)
+	manager, ide := newLiveManager(t, root, events, nil)
 	liveID, port := startLiveDebug(t, ide, manager, root, delve)
 
 	// The port comes from the service's own "listening on" line.
@@ -245,4 +247,29 @@ func TestLiveSessionDebugRequestEndToEnd(t *testing.T) {
 		t.Fatalf("run not completed: %+v %v", completed, err)
 	}
 	expectLogTiedToRun(t, manager, liveID, run.ID)
+}
+
+// A service that never prints its port is found by the listening socket of the process under Delve.
+func TestSilentDebuggedServiceIsFoundByItsSocket(t *testing.T) {
+	delve := findDelveForTest(t)
+	if _, err := devsession.ListLocalPorts(); err != nil {
+		t.Skipf("listening sockets cannot be listed here: %v", err)
+	}
+	root := t.TempDir()
+	silent := strings.Replace(liveServiceSource, "log.Printf(\"listening on %s\", addr)", "", 1)
+	for name, content := range map[string]string{"go.mod": "module users-service\n\ngo 1.22\n", "main.go": silent} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager, ide := newLiveManager(t, root, &liveEvents{}, devsession.ListLocalPorts)
+	liveID, port := startLiveDebug(t, ide, manager, root, delve)
+	ready, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	if err := manager.WaitReady(ready, liveID); err != nil {
+		t.Fatalf("service not ready: %v (%+v)", err, manager.Snapshot().Sessions)
+	}
+	if got := manager.Snapshot().Sessions[0]; got.Port != port || got.PortSource != "listening" {
+		t.Fatalf("port not found by the socket of the process: %+v, want %d", got, port)
+	}
 }

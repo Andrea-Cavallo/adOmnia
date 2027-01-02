@@ -18,6 +18,8 @@ import (
 
 // A second adapter uses different startup arguments, readiness text and adapterID.
 // It runs from the test executable, so these tests do not need Go or Delve on PATH.
+const fakeProgramPID = 4242
+
 func TestDAPAdapterProcess(t *testing.T) {
 	mode := os.Getenv("ADOMNIA_DAP_HELPER")
 	if mode == "" {
@@ -121,6 +123,7 @@ func TestDAPAdapterProcess(t *testing.T) {
 			send(map[string]any{"seq": 300, "type": "event", "event": "stopped", "body": map[string]any{"reason": request.Command, "threadId": 1}})
 		}
 		if request.Command == "launch" {
+			send(map[string]any{"seq": 199, "type": "event", "event": "process", "body": map[string]any{"name": "fake-program", "systemProcessId": fakeProgramPID}})
 			send(map[string]any{"seq": 200, "type": "event", "event": "initialized"})
 		}
 		if request.Command == "disconnect" {

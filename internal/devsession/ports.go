@@ -44,6 +44,7 @@ func (m *Manager) detectPort(id string) {
 			return
 		}
 		kind, resourceID, pid := session.Kind, session.ResourceID, session.PID
+		_, remote := m.tunnel(session, 0)
 		m.mu.Unlock()
 		if kind == "run" && m.hooks.RunPort != nil {
 			if port := m.hooks.RunPort(resourceID); port > 0 {
@@ -51,7 +52,8 @@ func (m *Manager) detectPort(id string) {
 				return
 			}
 		}
-		if m.hooks.ListPorts != nil {
+		// The process ids of a server say nothing about the sockets of this computer.
+		if m.hooks.ListPorts != nil && !remote {
 			if port := m.newListeningPort(pid); port > 0 {
 				m.setDetectedPort(id, port, "listening")
 				return
@@ -203,7 +205,7 @@ func (m *Manager) WaitReadyAt(ctx context.Context, id, healthPath string) error 
 		select {
 		case <-ctx.Done():
 			if port == 0 {
-				return fmt.Errorf("the service did not open a port: set it by hand from the debug bar")
+				return fmt.Errorf("the service did not open a port in time. Check its output, or set the port by hand in the debug bar of API Workspace, then try again")
 			}
 			if healthPath != "" {
 				return fmt.Errorf("%s on port %d did not answer yet", healthPath, port)
