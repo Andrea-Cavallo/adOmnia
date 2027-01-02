@@ -62,22 +62,11 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 	if err != nil {
 		return SearchStreamInfo{}, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	s.searchesMu.Lock()
-	if s.searches == nil {
-		s.searches = map[string]searchJob{}
-	}
-	s.searches[id] = searchJob{sessionID: session.ID, cancel: cancel}
-	s.searchesMu.Unlock()
+	ctx, done := s.trackJob(context.Background(), session.ID, id)
 	root := session.Project.RealPath
 	sessionID := session.ID
 	go func() {
-		defer func() {
-			cancel()
-			s.searchesMu.Lock()
-			delete(s.searches, id)
-			s.searchesMu.Unlock()
-		}()
+		defer done()
 		started := time.Now()
 		total, scanned, truncated := 0, 0, false
 		if hasRipgrep {
@@ -126,7 +115,24 @@ func (s *Service) StartProjectSearch(query SearchQuery) (SearchStreamInfo, error
 	return SearchStreamInfo{ID: id, Engine: engine}, nil
 }
 
-// searchJob is a running search and the session that owns it.
+// trackJob returns a context that also ends when the session closes or adOmnia quits. done ends the job.
+func (s *Service) trackJob(ctx context.Context, sessionID SessionID, id string) (tracked context.Context, done func()) {
+	tracked, cancel := context.WithCancel(ctx)
+	s.searchesMu.Lock()
+	defer s.searchesMu.Unlock()
+	if s.searches == nil {
+		s.searches = map[string]searchJob{}
+	}
+	s.searches[id] = searchJob{sessionID: sessionID, cancel: cancel}
+	return tracked, func() {
+		cancel()
+		s.searchesMu.Lock()
+		defer s.searchesMu.Unlock()
+		delete(s.searches, id)
+	}
+}
+
+// searchJob is a running search, or lint, and the session that owns it.
 type searchJob struct {
 	sessionID SessionID
 	cancel    context.CancelFunc

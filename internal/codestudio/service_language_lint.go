@@ -36,6 +36,8 @@ type LanguageLintFix struct {
 
 // LintLanguageProject lints the saved files of every project of a language. ctx stops it.
 func (s *Service) LintLanguageProject(ctx context.Context, sessionID, languageID string) (LanguageLintResult, error) {
+	ctx, done := s.trackJob(ctx, SessionID(sessionID), newID("lint"))
+	defer done()
 	job, err := s.languageLintJob(sessionID, languageID)
 	if err != nil {
 		return LanguageLintResult{}, err
@@ -45,6 +47,8 @@ func (s *Service) LintLanguageProject(ctx context.Context, sessionID, languageID
 
 // PreviewLanguageLintFix prepares the automatic fixes of every project of a language. ctx stops it.
 func (s *Service) PreviewLanguageLintFix(ctx context.Context, sessionID, languageID string) (LanguageLintFix, error) {
+	ctx, done := s.trackJob(ctx, SessionID(sessionID), newID("lint"))
+	defer done()
 	job, err := s.languageLintJob(sessionID, languageID)
 	if err != nil {
 		return LanguageLintFix{}, err
@@ -73,6 +77,8 @@ type LanguageLintCommand struct {
 // LanguageLintFixCommands returns what PreviewLanguageLintFix runs, to confirm it first. It is empty for a tool that
 // does not run code of the project. A project that cannot start is left out: the preview says why.
 func (s *Service) LanguageLintFixCommands(ctx context.Context, sessionID, languageID string) ([]LanguageLintCommand, error) {
+	ctx, done := s.trackJob(ctx, SessionID(sessionID), newID("lint"))
+	defer done()
 	job, err := s.languageLintJob(sessionID, languageID)
 	if err != nil {
 		return nil, err

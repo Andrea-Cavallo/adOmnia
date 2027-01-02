@@ -84,7 +84,7 @@ type Service struct {
 	lintFixes     languageLintFixes
 	sonar         sonarRegistry
 	watcher       *WatchManager
-	// searches are the streaming Find in Files jobs (search_stream.go).
+	// searches are the streaming Find in Files jobs and the lints of a project (search_stream.go).
 	searchesMu sync.Mutex
 	searches   map[string]searchJob
 	// previews è il Live Server: server statici e dev server dei progetti web, uno per anteprima e sessione.
