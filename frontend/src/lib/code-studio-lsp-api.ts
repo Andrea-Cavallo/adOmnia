@@ -24,6 +24,7 @@ import type {
   WorkspaceSymbol,
   Execution,
   LanguageLintFix,
+  LanguageLintFixed,
   LanguageLintResult,
   LintResult,
   LinterInfo,
@@ -176,8 +177,13 @@ export function previewLanguageLintFix(sessionId: string, language: string): Can
 }
 
 /** Writes the fixes of a preview the user confirmed; refused when one of its files changed since. */
-export function applyLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<string[]> {
+export function applyLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<LanguageLintFixed> {
   return GoIDEBindings.ApplyLanguageLintFix(sessionId, language, previewId, true)
+}
+
+/** Drops a preview that was closed without applying it. */
+export function discardLanguageLintFix(sessionId: string, language: string, previewId: string): Promise<void> {
+  return GoIDEBindings.DiscardLanguageLintFix(sessionId, language, previewId)
 }
 
 // Richieste semantiche: restituiscono la CancellablePromise del binding, così cancel() annulla il ctx Go e gopls.

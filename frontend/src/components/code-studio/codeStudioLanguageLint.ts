@@ -1,7 +1,8 @@
 import type { CancellablePromise } from '@wailsio/runtime'
 import { create } from 'zustand'
 import { ideLanguage, ideLanguageForEditor } from '@/components/ide/languages'
-import { applyLanguageLintFix, lintLanguageProject, previewLanguageLintFix, type GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
+import { applyLanguageLintFix, discardLanguageLintFix, lintLanguageProject, previewLanguageLintFix, type GoIDEWorkspaceChange } from '@/lib/code-studio-lsp-api'
+import { logBackgroundError } from '@/lib/code-studio/backgroundError'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { studioToast } from '@/stores/codeStudioToast'
@@ -110,9 +111,20 @@ function refuseUnsaved(sessionId: string, language: string): boolean {
   return true
 }
 
+function discardFix(sessionId: string, language: string, previewId: string): void {
+  void discardLanguageLintFix(sessionId, language, previewId).catch(logBackgroundError('discard the lint fixes'))
+}
+
+/** Another preview has its own cancel action, which replacing it would lose. */
+function refuseOpenPreview(sessionId: string, language: string): boolean {
+  if (!useCodeStudioLspStore.getState().pendingChange) return false
+  fail(sessionId, language, 'Apply or close the open preview first, then ask for the fixes again.')
+  return true
+}
+
 /** Prepares the automatic fixes and shows them. They are written only when the user confirms the preview. */
 export async function previewLintFix(sessionId: string, language: string): Promise<void> {
-  if (refuseUnsaved(sessionId, language)) return
+  if (refuseOpenPreview(sessionId, language) || refuseUnsaved(sessionId, language)) return
   const preview = await track(sessionId, language, 'fix', () => previewLanguageLintFix(sessionId, language))
   if (!preview) return
   setStatus(sessionId, language, {})
@@ -120,21 +132,33 @@ export async function previewLintFix(sessionId: string, language: string): Promi
     studioToast(`No lint problems that ${languageName(language)} can fix`, 'info')
     return
   }
+  const discard = () => discardFix(sessionId, language, preview.id)
+  if (refuseOpenPreview(sessionId, language)) {
+    discard()
+    return
+  }
   const change: GoIDEWorkspaceChange = {
     ...preview.change, sessionId,
     files: preview.change.files.map((file) => ({ ...file, edits: lineEditsFor(file.originalContent ?? '', file.newContent).edits })),
   }
   const apply = () => applyFix(sessionId, language, preview.id, change)
-  useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeOnCancel: null, pendingChangeApply: { change, apply } })
+  useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeOnCancel: discard, pendingChangeApply: { change, apply } })
 }
 
 async function applyFix(sessionId: string, language: string, previewId: string, change: GoIDEWorkspaceChange): Promise<void> {
-  if (refuseUnsaved(sessionId, language)) return
+  if (refuseUnsaved(sessionId, language)) {
+    discardFix(sessionId, language, previewId)
+    return
+  }
+  let fixed
   try {
-    await applyLanguageLintFix(sessionId, language, previewId)
+    fixed = await applyLanguageLintFix(sessionId, language, previewId)
   } catch (error) {
     fail(sessionId, language, error instanceof Error ? error.message : String(error))
     return
+  }
+  if (fixed.withoutHistory.length > 0) {
+    useCodeStudioLspStore.setState({ message: `The fixes are written, but Local History does not have the previous version of ${fixed.withoutHistory.join(', ')}.` })
   }
   const changes = change.files.map((file) => ({ path: file.path, relativePath: file.relativePath, kind: MODIFIED } as const))
   await useCodeStudioStore.getState().handleFilesChanged(sessionId, { changes, overflow: false, limited: false })

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lint"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/declared/blood"
 )
 
@@ -134,7 +135,7 @@ func TestLanguageLintFixIsPreviewedThenApplied(t *testing.T) {
 	}
 	assertFile(t, path, bloodMainText)
 	changed, err := service.ApplyLanguageLintFix(id, blood.ID, preview.ID, true)
-	if err != nil || len(changed) != 1 || changed[0] != bloodMainFile {
+	if err != nil || len(changed.Files) != 1 || changed.Files[0] != bloodMainFile || len(changed.WithoutHistory) != 0 {
 		t.Fatalf("changed = %v, %v", changed, err)
 	}
 	assertFile(t, path, "module fixed\n")
@@ -228,6 +229,53 @@ func TestLanguageLintFixWithNothingToChange(t *testing.T) {
 	preview, err := service.PreviewLanguageLintFix(t.Context(), string(session.ID), blood.ID)
 	if err != nil || preview.ID != "" || len(preview.Change.Files) != 0 || preview.Change.Files == nil {
 		t.Fatalf("preview = %+v, %v", preview, err)
+	}
+}
+
+func TestLanguageLintFixSaysWhenHistoryKeepsNothing(t *testing.T) {
+	service, id, path, _ := previewBloodFix(t)
+	large := strings.Repeat("// long\n", maxHistoryRevisionBytes/8+1)
+	if err := os.WriteFile(path, []byte(large), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := service.PreviewLanguageLintFix(t.Context(), id, blood.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := service.ApplyLanguageLintFix(id, blood.ID, preview.ID, true)
+	if err != nil || len(applied.Files) != 1 || len(applied.WithoutHistory) != 1 || applied.WithoutHistory[0] != bloodMainFile {
+		t.Fatalf("applied = %+v, %v", applied, err)
+	}
+}
+
+func TestADiscardedLintFixCannotBeApplied(t *testing.T) {
+	service, id, path, preview := previewBloodFix(t)
+	service.DiscardLanguageLintFix(id, blood.ID, "another")
+	if len(service.lintFixes.pending) != 1 {
+		t.Fatal("another preview was dropped")
+	}
+	service.DiscardLanguageLintFix(id, blood.ID, preview.ID)
+	if len(service.lintFixes.pending) != 0 {
+		t.Fatal("the preview stayed in memory")
+	}
+	if _, err := service.ApplyLanguageLintFix(id, blood.ID, preview.ID, true); err == nil {
+		t.Fatal("applied")
+	}
+	assertFile(t, path, bloodMainText)
+}
+
+func TestALintFixOfAClosedProjectIsNotKept(t *testing.T) {
+	service, id, _, _ := previewBloodFix(t)
+	session, err := service.session(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.CloseSession(id); err != nil {
+		t.Fatal(err)
+	}
+	fix := lint.Fix{Files: []lint.FixedFile{{Path: "a", Original: "1", Fixed: "2"}}}
+	if _, err := service.rememberLintFix(t.Context(), lintFixKey{session.ID, blood.ID}, fix); err == nil || len(service.lintFixes.pending) != 0 {
+		t.Fatalf("kept for a closed project: %v", err)
 	}
 }
 

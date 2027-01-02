@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, root, name, content string) string {
@@ -65,11 +66,12 @@ func TestPreviewReturnsWhatTheFixChangedAndKeepsTheProject(t *testing.T) {
 				t.Errorf("%s was copied", name)
 			}
 		}
-		write(t, directory, "cache/new.txt", "made by the tool")
+		write(t, directory, "out/new.txt", "made by the tool")
+		write(t, directory, "sub/tool.lock", "made by the tool")
 		write(t, directory, "src/a b.txt", "two\r\n")
 		write(t, directory, "first.txt", "2")
 		return nil
-	})
+	}, "tool.lock")
 	want := []FixedFile{{Path: first, Original: "1", Fixed: "2"}, {Path: changed, Original: "one\r\n", Fixed: "two\r\n"}}
 	if err != nil || !slices.Equal(changes, want) {
 		t.Fatalf("changes = %v, %v", changes, err)
@@ -103,6 +105,10 @@ func TestPreviewRefusesAnswersItCannotShow(t *testing.T) {
 		want string
 	}{
 		"deleted file": {func(_ *testing.T, _, directory string) error { return os.Remove(filepath.Join(directory, "a.txt")) }, "delete a.txt"},
+		"created file": {func(t *testing.T, _, directory string) error {
+			write(t, directory, "new/b.txt", "new")
+			return nil
+		}, "create new/b.txt"},
 		"binary result": {func(t *testing.T, _, directory string) error {
 			write(t, directory, "a.txt", "\xff\xfe\x00")
 			return nil
@@ -121,6 +127,25 @@ func TestPreviewRefusesAnswersItCannotShow(t *testing.T) {
 				t.Fatalf("error = %v", err)
 			}
 		})
+	}
+}
+
+func TestPreviewRemovesOnlyOldCopiesOfACrashedRun(t *testing.T) {
+	temporary := privateTemp(t)
+	old := time.Now().Add(-25 * time.Hour)
+	for name, modified := range map[string]time.Time{copyPrefix + "old": old, copyPrefix + "running": time.Now(), "other": old} {
+		path := write(t, temporary, name+"/a.txt", "a")
+		if err := os.Chtimes(filepath.Dir(path), modified, modified); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Preview(t.Context(), t.TempDir(), skipOutput, func(context.Context, string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for name, kept := range map[string]bool{copyPrefix + "old": false, copyPrefix + "running": true, "other": true} {
+		if _, err := os.Stat(filepath.Join(temporary, name)); (err == nil) != kept {
+			t.Errorf("%s: kept = %v, want %v", name, err == nil, kept)
+		}
 	}
 }
 

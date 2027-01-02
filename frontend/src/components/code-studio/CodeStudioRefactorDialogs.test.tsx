@@ -39,6 +39,12 @@ describe('CodeStudioChangePreviewDialog', () => {
     expect(useCodeStudioLspStore.getState()).toMatchObject({ pendingChange: null, pendingChangeApply: null })
   })
 
+  it('says when a file changes only its line endings', async () => {
+    const endings = { ...change, files: [{ ...file('a.blood'), originalContent: 'one\r\n', newContent: 'one\n', edits: [] }] }
+    await act(async () => useCodeStudioLspStore.setState({ pendingChange: endings, pendingChangeApply: { change: endings, apply: async () => undefined } }))
+    expect(document.body.textContent).toContain('Line endings change from CRLF to LF.')
+  })
+
   it('writes nothing when it is cancelled', async () => {
     const apply = vi.fn(async () => undefined)
     await act(async () => useCodeStudioLspStore.setState({ pendingChange: change, pendingChangeApply: { change, apply } }))

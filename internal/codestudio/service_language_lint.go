@@ -54,38 +54,75 @@ func (s *Service) PreviewLanguageLintFix(ctx context.Context, sessionID, languag
 	if err != nil {
 		return LanguageLintFix{}, err
 	}
-	return job.fixPreview(s.lintFixes.remember(job.key(), fix), fix), nil
+	id, err := s.rememberLintFix(ctx, job.key(), fix)
+	if err != nil {
+		return LanguageLintFix{}, err
+	}
+	return job.fixPreview(id, fix), nil
 }
 
-// ApplyLanguageLintFix writes the fixes of a preview, and returns the files it changed. It writes nothing when
-// one of them changed since.
-func (s *Service) ApplyLanguageLintFix(sessionID, languageID, previewID string, confirmed bool) ([]string, error) {
+// DiscardLanguageLintFix drops a preview the user closed.
+func (s *Service) DiscardLanguageLintFix(sessionID, languageID, previewID string) {
+	s.lintFixes.take(lintFixKey{SessionID(sessionID), languageID}, previewID)
+}
+
+// LanguageLintFixed is what ApplyLanguageLintFix did. Paths are relative to the project.
+type LanguageLintFixed struct {
+	Files []string `json:"files"`
+	// WithoutHistory are the changed files whose previous version is not in Local History.
+	WithoutHistory []string `json:"withoutHistory"`
+}
+
+// ApplyLanguageLintFix writes the fixes of a preview. It writes nothing when one of the files changed since.
+func (s *Service) ApplyLanguageLintFix(sessionID, languageID, previewID string, confirmed bool) (LanguageLintFixed, error) {
 	if !confirmed {
-		return nil, fmt.Errorf("explicit confirmation required before fixing the project")
+		return LanguageLintFixed{}, fmt.Errorf("explicit confirmation required before fixing the project")
 	}
 	session, err := s.trustedSession(sessionID, "fixing its files")
 	if err != nil {
-		return nil, err
+		return LanguageLintFixed{}, err
 	}
 	if err := s.refuseUnsaved(session.ID, languageID); err != nil {
-		return nil, err
+		return LanguageLintFixed{}, err
 	}
 	fix, ok := s.lintFixes.take(lintFixKey{session.ID, languageID}, previewID)
 	if !ok {
-		return nil, fmt.Errorf("this preview is no longer valid: preview the fixes again")
+		return LanguageLintFixed{}, fmt.Errorf("this preview is no longer valid: preview the fixes again")
 	}
-	if err := fix.Apply(); err != nil {
-		return nil, err
+	return s.writeLintFix(session, fix)
+}
+
+func (s *Service) writeLintFix(session Session, fix lint.Fix) (LanguageLintFixed, error) {
+	if err := fix.Check(); err != nil {
+		return LanguageLintFixed{}, err
 	}
-	changed := make([]string, 0, len(fix.Files))
+	fixed := LanguageLintFixed{Files: make([]string, 0, len(fix.Files)), WithoutHistory: []string{}}
 	for _, file := range fix.Files {
 		relative := relativeWithin(session.Project.RealPath, file.Path)
-		// The history is best effort: the fixes are already written.
-		_ = s.history.Record(session.ID, relative, file.Original, "Before lint fixes")
-		_ = s.history.Record(session.ID, relative, file.Fixed, "Lint fixes")
-		changed = append(changed, relative)
+		fixed.Files = append(fixed.Files, relative)
+		if !keepsHistoryOf(relative, file.Original) || s.history.Record(session.ID, relative, file.Original, "Before lint fixes") != nil {
+			fixed.WithoutHistory = append(fixed.WithoutHistory, relative)
+		}
 	}
-	return changed, nil
+	if err := fix.Apply(); err != nil {
+		return LanguageLintFixed{}, err
+	}
+	for index, file := range fix.Files {
+		// Best effort: this version is on disk.
+		_ = s.history.Record(session.ID, fixed.Files[index], file.Fixed, "Lint fixes")
+	}
+	return fixed, nil
+}
+
+// rememberLintFix keeps a preview, unless it was stopped or its project closed meanwhile.
+func (s *Service) rememberLintFix(ctx context.Context, key lintFixKey, fix lint.Fix) (string, error) {
+	id := s.lintFixes.remember(key, fix)
+	_, closed := s.session(string(key.session))
+	if err := cmp.Or(ctx.Err(), closed); err != nil {
+		s.lintFixes.take(key, id)
+		return "", err
+	}
+	return id, nil
 }
 
 // refuseUnsaved fails when a file of the language has unsaved changes: the tool reads and fixes saved files.

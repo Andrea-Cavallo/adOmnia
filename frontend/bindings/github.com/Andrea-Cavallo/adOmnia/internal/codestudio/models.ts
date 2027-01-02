@@ -3475,6 +3475,46 @@ export class LanguageLintFix {
 }
 
 /**
+ * LanguageLintFixed is what ApplyLanguageLintFix did. Paths are relative to the project.
+ */
+export class LanguageLintFixed {
+    "files": string[];
+
+    /**
+     * WithoutHistory are the changed files whose previous version is not in Local History.
+     */
+    "withoutHistory": string[];
+
+    /** Creates a new LanguageLintFixed instance. */
+    constructor($$source: Partial<LanguageLintFixed> = {}) {
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("withoutHistory" in $$source)) {
+            this["withoutHistory"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LanguageLintFixed instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LanguageLintFixed {
+        const $$createField0_0 = $$createType4;
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
+        }
+        if ("withoutHistory" in $$parsedSource) {
+            $$parsedSource["withoutHistory"] = $$createField1_0($$parsedSource["withoutHistory"]);
+        }
+        return new LanguageLintFixed($$parsedSource as Partial<LanguageLintFixed>);
+    }
+}
+
+/**
  * LanguageLintResult is what the linter of one language found in the whole project.
  */
 export class LanguageLintResult {
