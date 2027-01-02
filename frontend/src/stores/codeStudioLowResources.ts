@@ -69,15 +69,18 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
    * RS-9.5: the "Low resources" option of rust-analyzer: no procedural macros, build scripts or Cargo check on save.
    * rust-analyzer decides on them only while it starts, so a server restarts, and only when it runs with the other
    * value. The backend keeps the value with the session: the project's files never change.
+   * notSet lists the sessions that still have the old value; notStarted the ones that have the new one without a server.
    */
-  const rustAnalyses = (pause: boolean) => {
+  const rustAnalyses = async (pause: boolean) => {
     rustPaused = pause
-    return settleResourceStops(rustSessions().map(session => ({
-      label: `${session.project.name}: rust-analyzer`,
-      stop: async () => {
-        if (await setRustLowResources(session.id, pause)) await restartRustServer(session.id)
-      },
-    })))
+    const toRestart: { label: string; stop: () => Promise<void> }[] = []
+    const notSet = await settleResourceStops(rustSessions().map(session => {
+      const label = `${session.project.name}: rust-analyzer`
+      return { label, stop: async () => {
+        if (await setRustLowResources(session.id, pause)) toRestart.push({ label, stop: () => restartRustServer(session.id) })
+      } }
+    }))
+    return { notSet, notStarted: await settleResourceStops(toRestart) }
   }
   const restartAnalyses = async (legacy = false) => {
     const lsp = useCodeStudioLspStore.getState()
@@ -122,9 +125,10 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
         if (store.getState().settings?.enabled !== enabled && !await store.getState().setEnabled(enabled)) throw new Error(store.getState().error ?? 'Could not restore assistant')
       } })))
       const analyses = legacy || analysisChanged ? await restartAnalyses(legacy) : []
-      const rust = resumeRust ? await rustAnalyses(false) : []
-      const failed = report([...agents, ...analyses, ...rust])
-      if (agents.length || analyses.length) return // Keep the snapshot for Retry.
+      const rust = resumeRust ? await rustAnalyses(false) : { notSet: [], notStarted: [] }
+      const toRetry = [...agents, ...analyses, ...rust.notSet]
+      const failed = report([...toRetry, ...rust.notStarted])
+      if (toRetry.length) return // Keep the snapshot for Retry.
       localStorage.removeItem(SNAPSHOT_KEY)
       set({ restore: null })
       // A rust-analyzer that cannot start takes the normal value at its next start: there is nothing left to restore.
@@ -141,7 +145,7 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
         await release(undefined, false)
         await get().activate()
         // The mode could not come back: rust-analyzer must not stay paused on its own.
-        if (!get().restore) report(await rustAnalyses(false))
+        if (!get().restore) report(Object.values(await rustAnalyses(false)).flat())
       }
     },
     activate: async () => {
@@ -177,7 +181,7 @@ export const useCodeStudioLowResources = create<LowResourcesState>((set, get) =>
         const analyses = pauseAnalyses && (restore.staticcheck || restore.vulncheck) ? await restartAnalyses() : []
         const rust = await rustAnalyses(pauseAnalyses)
         const rustNote = pauseAnalyses && rustSessions().length ? ' Rust: Cargo diagnostics on save are paused; Check and Clippy still run on demand.' : ''
-        if (!report([...stops, ...analyses, ...rust])) studioToast(`Low resources enabled. ${paused.length ? 'Paused: ' + paused.join(', ') + '.' : 'Nothing is paused.'} Everything else, Run and Debug remain available.${rustNote}`)
+        if (!report([...stops, ...analyses, ...rust.notSet, ...rust.notStarted])) studioToast(`Low resources enabled. ${paused.length ? 'Paused: ' + paused.join(', ') + '.' : 'Nothing is paused.'} Everything else, Run and Debug remain available.${rustNote}`)
       } catch (error) { report([String(error)]) } finally { set({ busy: false }) }
     },
     deactivate: (mode) => release(mode),

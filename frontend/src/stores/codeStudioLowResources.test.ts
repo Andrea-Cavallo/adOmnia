@@ -167,6 +167,15 @@ describe('reversible low resources', () => {
     expect(mocks.agents[0].getState().settings.enabled).toBe(true)
     expect(mocks.toast.mock.lastCall?.[0]).not.toContain('Normal resources restored')
   })
+  it('keeps Retry restore when a project could not be told that the mode ended', async () => {
+    openRust('s1')
+    await useCodeStudioLowResources.getState().activate()
+    mocks.setRustLowResources.mockRejectedValueOnce(new Error('disconnected'))
+    await useCodeStudioLowResources.getState().deactivate()
+    expect(useCodeStudioLowResources.getState().restore).not.toBeNull()
+    await useCodeStudioLowResources.getState().deactivate()
+    expect(useCodeStudioLowResources.getState().restore).toBeNull()
+  })
   it('gives the current option to projects opened after the change, before their server starts', async () => {
     await useCodeStudioLowResources.getState().activate()
     await mocks.beforeRustStart?.('opened-later')
