@@ -1,7 +1,6 @@
 package lint
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -64,31 +63,9 @@ func (c Command) Run(ctx context.Context) (Output, error) {
 	return Output{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), ExitCode: command.ProcessState.ExitCode()}, nil
 }
 
-func (c Command) buffer() *CappedBuffer {
+func (c Command) buffer() *process.CappedBuffer {
 	if c.outputLimit > 0 {
-		return NewCappedBuffer(c.outputLimit)
+		return process.NewCappedBuffer(c.outputLimit)
 	}
-	return NewCappedBuffer(maxCommandOutput)
+	return process.NewCappedBuffer(maxCommandOutput)
 }
-
-// CappedBuffer keeps the first bytes of an output and remembers that it dropped some: half a report must not
-// be read as a whole one. The buffer is not embedded, or its ReadFrom would bypass the limit.
-type CappedBuffer struct {
-	content    bytes.Buffer
-	limit      int
-	overflowed bool
-}
-
-func NewCappedBuffer(limit int) *CappedBuffer { return &CappedBuffer{limit: limit} }
-
-func (b *CappedBuffer) Write(data []byte) (int, error) {
-	kept := data[:min(len(data), b.limit-b.content.Len())]
-	b.overflowed = b.overflowed || len(kept) < len(data)
-	b.content.Write(kept)
-	return len(data), nil
-}
-
-func (b *CappedBuffer) Bytes() []byte { return b.content.Bytes() }
-
-// Overflowed is true when the output was longer than the limit.
-func (b *CappedBuffer) Overflowed() bool { return b.overflowed }

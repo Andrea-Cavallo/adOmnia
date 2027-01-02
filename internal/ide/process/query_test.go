@@ -38,3 +38,16 @@ func TestQueryStopsTheWholeTree(t *testing.T) {
 		t.Errorf("timeout = %v after %s", err, time.Since(started))
 	}
 }
+
+func TestQueryRefusesTooMuchOutput(t *testing.T) {
+	query := shellQuery(t, 10*time.Second)
+	query.outputLimit = 4
+	for name, script := range map[string]string{"stdout": "echo 12345", "stderr": "echo 12345 >&2", "failed": "echo 12345; exit 1"} {
+		if stdout, stderr, err := query.Run(t.Context(), "-c", script); err == nil || err.Error() != "sh printed too much output to read" || stdout+stderr != "" {
+			t.Errorf("%s = %q, %q, %v", name, stdout, stderr, err)
+		}
+	}
+	if stdout, _, err := query.Run(t.Context(), "-c", "echo 123"); err != nil || stdout != "123\n" {
+		t.Errorf("at the limit = %q, %v", stdout, err)
+	}
+}

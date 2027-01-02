@@ -20,7 +20,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/langserver"
-	"github.com/Andrea-Cavallo/adOmnia/internal/ide/lint"
+	"github.com/Andrea-Cavallo/adOmnia/internal/ide/process"
 	"github.com/Andrea-Cavallo/adOmnia/internal/ide/sdk"
 	"github.com/Andrea-Cavallo/adOmnia/internal/languages/golang"
 	"github.com/Andrea-Cavallo/adOmnia/internal/procutil"
@@ -362,7 +362,7 @@ func runLinter(ctx context.Context, info LinterInfo, root string, environment []
 	if info.Kind == LinterCustom {
 		errorLimit = maxLintOutput
 	}
-	stdout, stderr := lint.NewCappedBuffer(maxLintOutput), lint.NewCappedBuffer(errorLimit)
+	stdout, stderr := process.NewCappedBuffer(maxLintOutput), process.NewCappedBuffer(errorLimit)
 	command.Stdout, command.Stderr = stdout, stderr
 	err := command.Run()
 	if ctx.Err() != nil {
