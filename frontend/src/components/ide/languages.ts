@@ -31,6 +31,8 @@ export interface IdeLanguageContribution {
   icon: BrandIconSlug
   /** ID Monaco dei file serviti dal language server: i provider LSP generici si registrano su questi. */
   editorLanguages: readonly string[]
+  /** Project files that the tools of this language read, by exact name, when their editor language is a shared one (e.g. Cargo.toml). */
+  manifests?: readonly string[]
   /** Funzioni, metodi e tipi riconosciuti senza server: colorano il file mentre il server carica il progetto. */
   syntacticTokens?: (source: string) => import('@/lib/code-studio/goSyntacticTokens').SyntacticToken[]
   /** Nome del language server mostrato nella status bar (es. "gopls"). */

@@ -11,6 +11,8 @@ import { lineEditsFor } from './codeStudioAIFix'
 /** What the Problems panel says about the linter of one language. */
 export interface LanguageLintStatus {
   running: 'lint' | 'fix' | null
+  /** When the running command started, in milliseconds of the system clock. */
+  startedAt: number | null
   error: string | null
   notice: string | null
 }
@@ -20,7 +22,7 @@ interface LanguageLintState {
   status: Record<string, Record<string, LanguageLintStatus>>
 }
 
-const IDLE: LanguageLintStatus = { running: null, error: null, notice: null }
+const IDLE: LanguageLintStatus = { running: null, startedAt: null, error: null, notice: null }
 const MODIFIED = 2
 
 export const useLanguageLintStore = create<LanguageLintState>(() => ({ status: {} }))
@@ -59,7 +61,7 @@ async function track<T>(sessionId: string, language: string, running: 'lint' | '
   const key = requestKey(sessionId, language)
   const request = start()
   requests.set(key, request)
-  setStatus(sessionId, language, { running })
+  setStatus(sessionId, language, { running, startedAt: Date.now() })
   useCodeStudioLspStore.getState().showToolWindow('problems')
   const unsubscribe = useCodeStudioStore.subscribe((state) => {
     if (state.sessions.some((session) => session.id === sessionId)) return
@@ -78,10 +80,15 @@ async function track<T>(sessionId: string, language: string, running: 'lint' | '
   }
 }
 
+function isReadBy(language: string, document: { language: string; relativePath: string }): boolean {
+  if (ideLanguageForEditor(document.language)?.id === language) return true
+  return !!ideLanguage(language)?.manifests?.includes(document.relativePath.split('/').pop() ?? '')
+}
+
 /** The files of the language with changes that the tool does not see. */
 function unsavedFiles(sessionId: string, language: string): string[] {
   return useCodeStudioStore.getState().documents
-    .filter((item) => item.dirty && item.document.sessionId === sessionId && ideLanguageForEditor(item.document.language)?.id === language)
+    .filter((item) => item.dirty && item.document.sessionId === sessionId && isReadBy(language, item.document))
     .map((item) => item.document.relativePath)
 }
 
@@ -122,9 +129,13 @@ function refuseOpenPreview(sessionId: string, language: string): boolean {
   return true
 }
 
-/** Prepares the automatic fixes and shows them. They are written only when the user confirms the preview. */
-export async function previewLintFix(sessionId: string, language: string): Promise<void> {
+/**
+ * Prepares the automatic fixes and shows them. They are written only when the user confirms the preview.
+ * mayRun asks first, for a tool that runs code of the project.
+ */
+export async function previewLintFix(sessionId: string, language: string, mayRun?: () => Promise<boolean>): Promise<void> {
   if (refuseOpenPreview(sessionId, language) || refuseUnsaved(sessionId, language)) return
+  if (mayRun && !(await mayRun())) return
   const preview = await track(sessionId, language, 'fix', () => previewLanguageLintFix(sessionId, language))
   if (!preview) return
   setStatus(sessionId, language, {})

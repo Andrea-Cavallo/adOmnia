@@ -1,9 +1,24 @@
+import { useEffect, useState } from 'react'
 import { AlertCircle, Info, Loader2, Square, X } from 'lucide-react'
 import { ideLanguage } from '@/components/ide/languages'
 import { cancelLanguageLint, dismissLanguageLintStatus, useLanguageLintStore, type LanguageLintStatus } from './codeStudioLanguageLint'
 
 const NONE: Record<string, LanguageLintStatus> = {}
 const BUTTON = 'flex h-6 shrink-0 items-center gap-1.5 rounded border border-border-1 px-2 font-medium text-text-2 hover:bg-surface-3'
+
+const TICK_MS = 1000
+const MINUTE = 60
+
+/** How long the command has been running, as 0:07. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(since)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), TICK_MS)
+    return () => window.clearInterval(timer)
+  }, [])
+  const seconds = Math.max(0, Math.trunc((now - since) / TICK_MS))
+  return <span aria-label="Elapsed time" aria-live="off" className="shrink-0 tabular-nums text-text-3">{Math.trunc(seconds / MINUTE)}:{String(seconds % MINUTE).padStart(2, '0')}</span>
+}
 
 /** What the project linters are doing, above the problems: progress with Stop, or why they could not finish. */
 export function CodeStudioLanguageLintStatus({ sessionId }: { sessionId: string }) {
@@ -15,6 +30,7 @@ export function CodeStudioLanguageLintStatus({ sessionId }: { sessionId: string 
         <div key={language} role="status" className="flex min-h-8 items-center gap-2 border-b border-border-1 px-2 py-1 text-[12px] text-text-2">
           <Loader2 size={12} aria-hidden="true" className="shrink-0 animate-spin text-accent" />
           <span className="min-w-0 flex-1">{status.running === 'lint' ? `Linting the ${name} code…` : `Preparing the ${name} lint fixes…`}</span>
+          {!!status.startedAt && <Elapsed key={status.startedAt} since={status.startedAt} />}
           <button type="button" onClick={() => cancelLanguageLint(sessionId, language)} className={BUTTON}><Square size={10} aria-hidden="true" /> Stop</button>
         </div>
       )

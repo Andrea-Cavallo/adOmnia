@@ -1,9 +1,11 @@
 import { confirm } from '@/lib/confirmDialog'
 import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { installRustDebugger, previewRustDebuggerInstall } from '@/lib/code-studio-debug-api'
+import { RUST_LANGUAGE_ID } from '@/components/ide/languages/rust'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { studioToast } from '@/stores/codeStudioToast'
 import type { CodeStudioCommandId } from './codeStudioCommands'
+import { previewLintFix } from './codeStudioLanguageLint'
 import { openRustEnvironmentDialog } from './CodeStudioRustEnvironment'
 import { openRustToolchainDialog } from './CodeStudioRustToolchain'
 import { openRustDependencyTree } from './CodeStudioRustTree'
@@ -31,6 +33,16 @@ async function installDebugger(sessionId: string): Promise<void> {
   }
 }
 
+/** Clippy compiles the project: the user agrees to run its code, then sees the fixes before they are written. */
+function confirmClippyFix(): Promise<boolean> {
+  return confirm({
+    title: 'Prepare the Clippy fixes?',
+    message: 'Cargo compiles a private copy of the project, so its build.rs files and procedural macros run. It downloads the dependencies that are missing, and a first build can take minutes. The copy is deleted at the end. Your files change only if you accept the preview.',
+    details: [{ label: 'Command', value: 'cargo clippy --fix --allow-no-vcs --workspace --all-targets', mono: true }],
+    confirmLabel: 'Prepare fixes',
+  })
+}
+
 /** Comandi del menu Rust. Restituisce false se il comando non appartiene a questo linguaggio. */
 export function runRustCommand(id: CodeStudioCommandId, sessionId: string | null): boolean {
   if (!id.startsWith('rust.')) return false
@@ -38,5 +50,6 @@ export function runRustCommand(id: CodeStudioCommandId, sessionId: string | null
   if (sessionId && id === 'rust.selectToolchain') openRustToolchainDialog(sessionId)
   if (sessionId && id === 'rust.environment') openRustEnvironmentDialog(sessionId)
   if (sessionId && id === 'rust.dependencyTree') openRustDependencyTree(sessionId)
+  if (sessionId && id === 'rust.fixClippy') void previewLintFix(sessionId, RUST_LANGUAGE_ID, confirmClippyFix)
   return true
 }

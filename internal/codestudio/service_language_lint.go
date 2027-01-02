@@ -159,9 +159,12 @@ func (s *Service) languageLintJob(sessionID, languageID string) (languageLintJob
 		return languageLintJob{}, err
 	}
 	adapter, known := s.workspace.languages.Get(languageID)
-	linter, lints := adapter.(lint.ProjectLinter)
-	if !known || !lints {
+	if !known {
 		return languageLintJob{}, fmt.Errorf("no project linter for %q", languageID)
+	}
+	linter, err := s.projectLinter(session, adapter)
+	if err != nil {
+		return languageLintJob{}, err
 	}
 	job := languageLintJob{session: session, language: adapter, linter: linter}
 	for _, unit := range languageUnits(session.Project, languageID) {
@@ -174,6 +177,21 @@ func (s *Service) languageLintJob(sessionID, languageID string) (languageLintJob
 		job.roots = grouper.LintRoots(session.Project.RealPath, job.roots)
 	}
 	return job, nil
+}
+
+func (s *Service) projectLinter(session Session, adapter language.Language) (lint.ProjectLinter, error) {
+	if linter, lints := adapter.(lint.ProjectLinter); lints {
+		return linter, nil
+	}
+	provider, provides := adapter.(lint.LinterProvider)
+	if !provides {
+		return nil, fmt.Errorf("no project linter for %q", adapter.ID())
+	}
+	environment, err := s.executionEnvironment(session.ID, adapter.ID(), s.withSharedEnvironment(nil))
+	if err != nil {
+		return nil, err
+	}
+	return provider.ProjectLinter(session.Project.RealPath, environment), nil
 }
 
 func (j languageLintJob) key() lintFixKey { return lintFixKey{j.session.ID, j.language.ID()} }

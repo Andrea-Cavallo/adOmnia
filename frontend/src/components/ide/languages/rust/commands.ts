@@ -1,7 +1,7 @@
 import type { CodeStudioCommand } from '@/components/code-studio/codeStudioCommands'
 import { RUST_LANGUAGE_ID } from '.'
 
-export type RustLanguageCommandId = 'rust.installDebugger' | 'rust.selectToolchain' | 'rust.dependencyTree' | 'rust.environment' | 'rust.attach'
+export type RustLanguageCommandId = 'rust.installDebugger' | 'rust.selectToolchain' | 'rust.dependencyTree' | 'rust.environment' | 'rust.attach' | 'rust.fixClippy'
 
 /** Work on a Remote SSH server too: see `CodeStudioCommand.remote`. */
 const REMOTE = new Set<string>(['rust.selectToolchain', 'rust.environment', 'rust.installDebugger', 'rust.dependencyTree'])
@@ -13,5 +13,6 @@ export const RUST_LANGUAGE_COMMANDS: ReadonlyArray<CodeStudioCommand> = ([
   { id: 'rust.environment', menu: 'rust', label: 'Rust Environment…', group: 'Toolchains' },
   { id: 'rust.installDebugger', menu: 'rust', label: 'Install CodeLLDB (debugger)…', group: 'Debugging' },
   { id: 'rust.dependencyTree', menu: 'rust', label: 'Cargo.lock Dependency Tree…', group: 'Dependencies' },
+  { id: 'rust.fixClippy', menu: 'rust', label: 'Fix Clippy Problems…', group: 'Lint & Quality' },
   { id: 'rust.attach', menu: 'rust', label: 'Attach to Rust Process…', group: 'Debugging', separatorBefore: true },
 ] satisfies ReadonlyArray<Omit<CodeStudioCommand, 'requires'>>).map((command) => ({ ...command, requires, remote: REMOTE.has(command.id) }))

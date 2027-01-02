@@ -352,6 +352,7 @@ export const CODE_STUDIO_COMMAND_ICONS: Partial<Record<CodeStudioCommandId, Code
   'blood.lintFix': icon(Wand2),
   'blood.selectToolchain': icon(Cog),
   'rust.selectToolchain': icon(Cog),
+  'rust.fixClippy': icon(Wand2),
   'rust.environment': icon(SlidersHorizontal),
   'rust.installDebugger': icon(Download),
   'rust.dependencyTree': icon(ListTree),
