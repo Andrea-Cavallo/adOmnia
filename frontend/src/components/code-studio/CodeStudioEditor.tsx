@@ -18,6 +18,7 @@ import { copiesForKey } from './codeStudioSharedCopies'
 import { useCodeStudioTestsStore, visibleCoverage } from '@/stores/codeStudioTests'
 import { isGeneratedGoFile } from './codeStudioExtraLanguages'
 import { coverageForDocument } from './codeStudioCoverage'
+import { useErrorToast } from './codeStudioErrorToast'
 import { CodeStudioMarkdownDocument, isMarkdownDocument } from './CodeStudioMarkdownView'
 import { CodeStudioImageView, isImageDocument } from './CodeStudioImageView'
 import { CodeStudioLargeFileView } from './CodeStudioLargeFileView'
@@ -43,6 +44,8 @@ interface CodeStudioEditorProps {
 }
 
 export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, onRunTarget }: CodeStudioEditorProps) {
+  // niente clear qui: saveError alimenta la riconciliazione del salvataggio; lo stato resta visibile nel tab (data-save-state).
+  useErrorToast(active?.saveError ?? null)
   const projectName = useCodeStudioStore(state => state.sessions.find(item => item.id === active?.document.sessionId)?.project.name)
   const actions = useMemo(() => !active || active.document.readOnly || isLargeDocument(active.buffer) ? [] : packageLenses(active.document.relativePath, active.buffer),
     [active?.document.readOnly, active?.document.relativePath, active?.buffer])
@@ -162,7 +165,6 @@ export function CodeStudioEditor({ documents, active, onCursor, onRequestClose, 
           <AlertTriangle size={12} className="text-warning" aria-hidden="true" /> Generated file (Code generated … DO NOT EDIT). Change the generator or its input and run go generate instead of editing it.
         </div>
       )}
-      {active.saveError && <div className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-[10px] text-danger">{active.saveError}</div>}
       <div data-code-studio-editor-host className={`relative min-h-0 flex-1 ${previewTabShown ? 'hidden' : ''}`}>
         {compare && active.externalState ? (
           <DiffEditor

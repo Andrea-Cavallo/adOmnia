@@ -10,6 +10,7 @@ import {
 import { CodeStudioFlameGraph } from './CodeStudioFlameGraph'
 import { CodeStudioCallGraph } from './CodeStudioCallGraph'
 import { VizBar, VizLegend, VizSegmented } from './CodeStudioVizKit'
+import { useErrorToast } from './codeStudioErrorToast'
 import { CodeStudioPerfExport } from './CodeStudioPerfExport'
 import { CodeStudioCreateProfile } from './CodeStudioCreateProfile'
 import { CodeStudioCaptureLiveProfile } from './CodeStudioCaptureLiveProfile'
@@ -104,6 +105,7 @@ export function CodeStudioProfilePanel({ session }: CodeStudioProfilePanelProps)
   const [reportLoading, setReportLoading] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [tab, setTab] = useState<ProfileTab>('top')
   const [mode, setMode] = useState<TopMode>('cum')
   const [sampleIndex, setSampleIndex] = useState(0)
@@ -247,7 +249,6 @@ export function CodeStudioProfilePanel({ session }: CodeStudioProfilePanelProps)
         )}
       </div>
 
-      {error && <p className="border-b border-danger/30 bg-danger/10 px-3 py-1 text-[11.5px] text-danger">{error}</p>}
 
       {!report && !reportLoading && (
         <div className="go-profile-empty flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-text-4">

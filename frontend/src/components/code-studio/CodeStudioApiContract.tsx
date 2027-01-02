@@ -5,6 +5,7 @@ import type { APIContractReport, EventContractReport } from '../../../bindings/g
 import type { Issue } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/apicontract/models'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { withContentKeys } from '@/lib/contentKeys'
+import { useErrorToast } from './codeStudioErrorToast'
 
 const KIND_LABEL: Record<string, string> = {
   undocumented: 'Served but not documented', unimplemented: 'Documented but not implemented', 'type-mismatch': 'Field type differs',
@@ -45,6 +46,7 @@ export function CodeStudioApiContract({ sessionId }: { sessionId: string }) {
   const [running, setRunning] = useState(false)
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [base, setBase] = useState('main')
   const [diff, setDiff] = useState<Issue[] | null>(null)
   const [comparing, setComparing] = useState(false)
@@ -97,7 +99,6 @@ export function CodeStudioApiContract({ sessionId }: { sessionId: string }) {
           <button type="button" onClick={() => void compare()} disabled={comparing || !base.trim()} className="flex h-6 items-center gap-1 rounded px-1.5 text-accent hover:bg-accent/10 disabled:opacity-50">{comparing && <Loader2 size={11} className="animate-spin" />}Diff</button>
         </span>
       </div>
-      {error && <p className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-danger">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {diff && (
           <section aria-label="API diff" className="mb-3 rounded-md border border-border-1 p-2">

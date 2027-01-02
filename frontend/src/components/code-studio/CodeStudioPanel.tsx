@@ -53,7 +53,7 @@ import { ideLanguageForEditor } from '@/components/ide/languages'
 import { CodeStudioWorkspaceSwitcher } from './CodeStudioWorkspaceSwitcher'
 import { currentActiveDocument, currentSessionDocuments, selectPanelState } from './codeStudioPanelState'
 import { scheduleLintOnSave, withRaceDetector } from './codeStudioPanelRun'
-import { ErrorBanner, ZenExit } from './CodeStudioBanners'
+import { ZenExit } from './CodeStudioBanners'
 
 // Font sans della UI di Code Studio, locale via @fontsource: il codice resta sul font mono dell'utente.
 import '@fontsource/inter/400.css'
@@ -173,7 +173,6 @@ import {
 import * as DevContextBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/devcontext'
 import { ListLocalPorts } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/devsession'
 import { CodeStudioWorkspaceBar } from './CodeStudioWorkspaceBar'
-import { CodeStudioToasts } from './CodeStudioToasts'
 import { CodeStudioSnapshots, useSnapshotsDrawer } from './CodeStudioSnapshots'
 import { CodeStudioStartupAnalyzer, useStartupDrawer } from './CodeStudioStartupAnalyzer'
 import { openWorkspaceApi, openWorkspaceLogs } from '@/lib/devsession/workspaceFlow'
@@ -191,6 +190,7 @@ import { runDeclaredDebuggerCommand } from './codeStudioDeclaredDebuggerCommands
 import { runWebCommand } from './codeStudioWebCommands'
 import { confirm } from '@/lib/confirmDialog'
 import { errorActions, offerMissingTool } from './codeStudioErrorGuidance'
+import { useErrorToast } from './codeStudioErrorToast'
 import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
@@ -199,6 +199,7 @@ import { serverEntry, serverLanguageForEditor, useIdeLanguageServersStore } from
 import { useQuickLook } from '@/components/themes/useQuickLook'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
+import { useStudioToastStore } from '@/stores/codeStudioToast'
 import { usePanelVisible, usePanelActiveRef } from '@/components/layout/PanelActivity'
 import type { GoDebugStartDetail } from '@/lib/devsession/debugRequest'
 import { CodeStudioRunTargetPicker } from './CodeStudioRunTargetPicker'
@@ -1101,15 +1102,27 @@ export function CodeStudioPanel() {
   const menuBar = <div role="toolbar" aria-label="Code Studio toolbar" {...titlebar.props} className={`flex h-12 shrink-0 items-center gap-1 pl-2 ${titlebar.active ? 'code-studio-titlebar' : 'pr-2'}`}>{mainMenu}<span className="flex-1" /><CodeStudioWorkspaceSwitcher /><CodeStudioWindowControls /></div>
   const sharedDialogs = <><CreateProjectDialog open={createOpen} onClose={() => setCreateOpen(false)} /><CodeStudioCloneDialog open={cloneOpen} onClose={() => setCloneOpen(false)} /><CodeStudioShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} /><CodeStudioSettingsDialog open={settingsOpen} sessionId={store.activeSessionId} onCommand={runCommandStable} onClose={() => setSettingsOpen(false)} /></>
 
-  const windowError = windows.error && <ErrorBanner message={windows.error} onClose={windows.clearError} />
+  // Gli errori della finestra e dello store sono toast con la X, non barre rosse che spingono l'editor.
+  useErrorToast(store.error, store.clearError, errorActions(store.error ?? '', store.activeSessionId))
+  useErrorToast(windows.error, windows.clearError)
+  // I messaggi informativi del Code Studio (lsp.message) diventano toast: il rendering è dell'host
+  // condiviso montato nel root della webview (ToastStack), qui resta solo il forwarder.
+  useEffect(() => {
+    const forward = (message: string | null) => {
+      if (!message) return
+      useStudioToastStore.getState().push(message, 'info')
+      useCodeStudioLspStore.getState().clearMessage()
+    }
+    forward(useCodeStudioLspStore.getState().message)
+    return useCodeStudioLspStore.subscribe((state) => forward(state.message))
+  }, [])
   if (!activeSession && pinnedSessionId && store.initialized) {
-    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}{windowError}<CodeStudioElsewhere mode="closed" projectName="" onClose={() => void closeGoIDESessionWindow(windows.context.windowId)} /></div>
+    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}<CodeStudioElsewhere mode="closed" projectName="" onClose={() => void closeGoIDESessionWindow(windows.context.windowId)} /></div>
   }
   if (activeSession && (windows.owners[activeSession.id] ?? 'main') !== windows.context.windowId) {
     return (
       <div className="code-studio-root flex min-h-0 flex-1 flex-col text-text-1">
         <CodeStudioToolbar mainMenu={mainMenu} trailing={<CodeStudioWorkspaceSwitcher />} onSearchEverywhere={() => runCommand('nav.searchEverywhere')} onDebug={() => runCommand('debug.debug')} onTest={() => { const target = configurationTestTarget(activeSession.project, activeConfig); if (target) void useCodeStudioTestsStore.getState().start({ sessionId: activeSession.id, language: target.language, workingDirectory: target.workingDirectory, packages: target.packages }) }} recentProjects={recentNotOpen} onOpenRecent={(path) => void store.openProject(path)} runConfigurations={runConfigurations} activeConfigId={activeConfigId} onSelectConfiguration={(id) => store.selectRunConfiguration(id)} sessions={workspaceSessions} activeSession={activeSession} activeExecution={activeExecution} toolchain={toolchain} loading={store.loading} onSelect={(id) => void store.selectSession(id)} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onDetectToolchain={() => void store.detectToolchain()} onToolchainSettings={() => setToolchainOpen(true)} onDependencies={() => setDependenciesOpen(true)} onConfigure={() => setConfigureOpen(true)} onBuild={() => runCommand('run.build')} onRun={() => runCommand('run.run')} onTidy={() => void tidy()} onStop={() => void store.stopRun()} onClose={() => void useCodeStudioWindowsStore.getState().bringBack(activeSession.id)} />
-        {windowError}
         <CodeStudioElsewhere mode="elsewhere" projectName={activeSession.project.name} onFocus={() => void useCodeStudioWindowsStore.getState().focusOwner(activeSession.id)} onBringBack={() => void useCodeStudioWindowsStore.getState().bringBack(activeSession.id)} />
         {sharedDialogs}
       </div>
@@ -1117,16 +1130,13 @@ export function CodeStudioPanel() {
   }
 
   if (!activeSession) {
-    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}{store.error && <ErrorBanner message={store.error} onClose={store.clearError} actions={errorActions(store.error, store.activeSessionId)} />}<CodeStudioEmptyState loading={store.loading} recentProjects={store.recentProjects} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onOpenRecent={(path) => void store.openProject(path)} onRemoveRecent={(path) => void store.removeRecentProject(path)} />{sharedDialogs}</div>
+    return <div className="code-studio-root flex min-h-0 flex-1 flex-col">{menuBar}<CodeStudioEmptyState loading={store.loading} recentProjects={store.recentProjects} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onOpenRecent={(path) => void store.openProject(path)} onRemoveRecent={(path) => void store.removeRecentProject(path)} />{sharedDialogs}</div>
   }
 
   return (
     <div className="code-studio-root flex min-h-0 flex-1 flex-col text-text-1">
       {!zen && <CodeStudioToolbar mainMenu={mainMenu} trailing={<CodeStudioWorkspaceSwitcher />} onSearchEverywhere={() => runCommand('nav.searchEverywhere')} onDebug={() => runCommand('debug.debug')} onTest={() => { const target = configurationTestTarget(activeSession.project, activeConfig); if (target) void useCodeStudioTestsStore.getState().start({ sessionId: activeSession.id, language: target.language, workingDirectory: target.workingDirectory, packages: target.packages }) }} activeLanguage={summary.activeLanguage ?? undefined} extra={<CodeStudioBranchWidget sessionId={activeSession.id} onCommit={() => setVcsDialog('commit')} />} maximized={codeStudioMaximized} onToggleMaximize={toggleCodeStudioMaximized} recentProjects={recentNotOpen} onOpenRecent={(path) => void store.openProject(path)} runConfigurations={runConfigurations} activeConfigId={activeConfigId} onSelectConfiguration={(id) => store.selectRunConfiguration(id)} sessions={workspaceSessions} activeSession={activeSession} activeExecution={activeExecution} toolchain={toolchain} loading={store.loading} onSelect={(id) => void store.selectSession(id)} onOpenProject={() => void store.openProject()} onCreateProject={() => setCreateOpen(true)} onClone={() => setCloneOpen(true)} onDetectToolchain={() => void store.detectToolchain()} onToolchainSettings={() => setToolchainOpen(true)} onDependencies={() => setDependenciesOpen(true)} onConfigure={() => setConfigureOpen(true)} onBuild={() => runCommand('run.build')} onRun={() => runCommand('run.run')} onTidy={() => void tidy()} onStop={() => void store.stopRun()} onClose={() => void closeFlow.requestCloseSession()} />}
-      {store.error && <ErrorBanner message={store.error} onClose={store.clearError} actions={errorActions(store.error, store.activeSessionId)} />}
-      {windowError}
       {!zen && <CodeStudioWorkspaceBar goSessionId={activeSession.id} />}
-      <CodeStudioToasts />
       <CodeStudioBloodRun sessionId={activeSession.id} />
       <CodeStudioSnapshots sessionId={activeSession.id} />
       <CodeStudioStartupAnalyzer sessionId={activeSession.id} />

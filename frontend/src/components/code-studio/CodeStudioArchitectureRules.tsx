@@ -4,6 +4,7 @@ import * as GoIDE from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goid
 import type { DriftReport } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/ide/graph/models'
 import type { ArchitectureDiff } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useErrorToast } from './codeStudioErrorToast'
 
 const RULE_LABEL: Record<string, string> = {
   layer: 'Layer dependency', 'forbidden-import': 'Forbidden import', domain: 'Domain boundary', service: 'Service boundary', database: 'DB access outside repository', broker: 'Broker call outside allowed layers', cycle: 'Import cycle',
@@ -14,6 +15,7 @@ export function CodeStudioArchitectureRules({ sessionId }: { sessionId: string }
   const [report, setReport] = useState<DriftReport | null>(null)
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const [base, setBase] = useState('main')
   const [diff, setDiff] = useState<ArchitectureDiff | null>(null)
   const [comparing, setComparing] = useState(false)
@@ -51,7 +53,6 @@ export function CodeStudioArchitectureRules({ sessionId }: { sessionId: string }
         </span>
         {report && <span className="text-text-4">{report.packages} packages{Object.keys(report.layers ?? {}).length ? ` · ${Object.entries(report.layers).map(([layer, count]) => `${count} ${layer}`).join(' · ')}` : ''}{report.unassigned?.length ? ` · ${report.unassigned.length} in no layer` : ''}</span>}
       </div>
-      {error && <p className="shrink-0 border-b border-danger/30 bg-danger/10 px-2 py-1 text-danger">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {diff && (
           <section aria-label="Architecture diff" className="mb-3 rounded-md border border-border-1 p-2">

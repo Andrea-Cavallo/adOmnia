@@ -5,6 +5,7 @@ import * as GoIDE from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goid
 import type { ShutdownReport, StartupReport } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
 import { withContentKeys } from '@/lib/contentKeys'
 import { shutdownChecks } from '@/lib/code-studio/shutdownChecks'
+import { useErrorToast } from './codeStudioErrorToast'
 
 const eventKey = (event: { atMs: number; kind: string; detail: string }) => `${event.atMs}:${event.kind}:${event.detail}`
 
@@ -40,6 +41,7 @@ export function CodeStudioStartupAnalyzer({ sessionId }: { sessionId: string }) 
   const [shutdown, setShutdown] = useState<ShutdownReport | null>(null)
   const [grace, setGrace] = useState('10')
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(open ? error : null, () => setError(null))
   if (!open) return null
   const analyze = async () => {
     setBusy(true)
@@ -72,7 +74,6 @@ export function CodeStudioStartupAnalyzer({ sessionId }: { sessionId: string }) 
           <button type="button" onClick={() => void analyzeShutdown()} disabled={busy} title="Start it, send an interrupt once ready and watch it stop" className="flex h-7 items-center gap-1 rounded px-2 text-accent hover:bg-accent/10 disabled:opacity-50">Analyze shutdown</button>
         </span>
       </div>
-      {error && <p className="shrink-0 whitespace-pre-wrap border-b border-danger/30 bg-danger/10 px-3 py-1 text-danger">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {shutdown && (
           <div aria-label="Shutdown result">

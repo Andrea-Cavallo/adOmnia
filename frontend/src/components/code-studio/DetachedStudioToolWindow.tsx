@@ -5,12 +5,14 @@ import { useEffect, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import * as AppBindings from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/app'
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
+import { ToastStack } from '@/components/ui/ToastStack'
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { TitlebarWindowControls, useWindowTitlebar } from '@/components/layout/Titlebar'
 import { useAppInit } from '@/hooks/useAppInit'
 import { useAppearance } from '@/hooks/useAppearance'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { startStudioToolClient, flushStudioToolView } from './studioToolBridge'
+import { useErrorToast } from './codeStudioErrorToast'
 import { toolContext, toolTitle, useStudioTools } from './studioToolState'
 import { CodeStudioRunPanel } from './CodeStudioRunPanel'
 import { CodeStudioCopilotChat } from './CodeStudioCopilotChat'
@@ -34,6 +36,7 @@ export function DetachedStudioToolWindow() {
   useActivityScope(session?.id ? `code-studio:${session.id}` : null, true)
   const document = useCodeStudioStore((state) => state.documents[0] ?? null)
   const error = useStudioTools((state) => state.error)
+  useErrorToast(error, () => useStudioTools.setState({ error: null }))
   useEffect(() => {
     startStudioToolClient(() => setReady(true))
     return Events.On('panelwindow:close-requested', (event) => {
@@ -47,11 +50,11 @@ export function DetachedStudioToolWindow() {
         <StudioToolControls session={context.session} tool={context.tool} />
         <TitlebarWindowControls />
       </div>
-      {error && <p role="alert" className="p-2 text-xs text-danger">{error}</p>}
       {!ready || !session ? <p className="p-4 text-sm text-text-3">Connecting to the project window…</p> : <div className="flex min-h-0 flex-1 flex-col">
         {context.tool === 'local' ? <CodeStudioLocalLlmChat session={session} document={document} /> : isAcpAgent(context.tool) ? <CodeStudioAcpAgentChat agent={context.tool} session={session} document={document} /> : context.tool === 'pi' ? <CodeStudioPiChat session={session} document={document} /> : context.tool === 'milk' ? <CodeStudioMilkChat session={session} document={document} /> : context.tool === 'claude' ? <CodeStudioClaudeChat session={session} document={document} /> : context.tool === 'copilot' ? <CodeStudioCopilotChat session={session} document={document} /> : <CodeStudioRunPanel session={session} fixedView={context.tool === 'terminal' ? 'terminal' : 'run'} logsOnly={context.tool === 'logs'} standalone />}
       </div>}
       {(context.tool === 'milk' || context.tool === 'claude' || context.tool === 'pi' || isAcpAgent(context.tool)) && <CodeStudioAgentReviewDialog />}
+      <ToastStack />
     </div>
   </ThemeProvider></ErrorBoundary>
 }

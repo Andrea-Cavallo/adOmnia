@@ -4,6 +4,7 @@ import { ArrowDownToLine } from 'lucide-react'
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { ConfirmDialogHost } from '@/components/ui/ConfirmDialogHost'
+import { ToastStack } from '@/components/ui/ToastStack'
 import { TitlebarWindowControls, useWindowTitlebar } from '@/components/layout/Titlebar'
 import { useAppInit } from '@/hooks/useAppInit'
 import { useAppearance } from '@/hooks/useAppearance'
@@ -80,6 +81,7 @@ export function DetachedPanelWindow({ rail }: { rail: RailItem }) {
           </div>
         </div>
         <ConfirmDialogHost />
+        <ToastStack />
         <Suspense fallback={null}><RemoteSSHDialogHost /></Suspense>
       </ThemeProvider>
     </ErrorBoundary>

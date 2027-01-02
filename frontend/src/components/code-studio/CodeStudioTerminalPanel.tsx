@@ -10,6 +10,7 @@ import { ContextMenu } from '@/components/ui/ContextMenu'
 import { CodeStudioTerminalView, closeTerminal, terminalHandle } from './CodeStudioTerminalView'
 import { startCodeStudioTerminalBus } from './codeStudioTerminalBus'
 import { detectGoCommand, projectRelativePath, pushHistory, terminalLinkTarget, type CodeStudioDetectedGoCommand, type CodeStudioTerminalLink } from './codeStudioTerminalLinks'
+import { useErrorToast } from './codeStudioErrorToast'
 import { readSavedTerminals, snapshotTerminals, writeSavedTerminals } from './codeStudioTerminalRestore'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
 import { useCodeStudioStore } from '@/stores/codeStudio'
@@ -105,6 +106,7 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const renameRef = useRef<HTMLInputElement | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(visible ? error : null, () => setError(null))
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const authorized = session.project.authorization === 'tooling-permitted'
@@ -532,11 +534,6 @@ export function CodeStudioTerminalPanel({ session, visible }: CodeStudioTerminal
         </div>
       )}
 
-      {error && (
-        <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-[12px] text-danger">
-          {error}
-        </p>
-      )}
       {notice && <p role="status" className="shrink-0 border-b border-border-1 px-3 py-1 text-[12px] text-text-3">{notice}</p>}
 
       <div className="terminal-workspace flex min-h-0 flex-1">

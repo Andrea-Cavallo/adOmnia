@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import cassandraLogo from './logos/cassandra.png'
+import duckdbLogo from './logos/duckdb.svg'
 import elasticsearchLogo from './logos/elasticsearch.svg'
 import oracleLogo from './logos/oracle.png'
 import sqlServerLogo from './logos/sqlserver.png'
@@ -173,7 +174,7 @@ export const WORKSPACE_KEY = 'query-workspace-v1'
 // logo: official brand artwork bundled in ./logos, for brands Simple Icons does not ship.
 export const DRIVER_META: Record<DbDriver, { label: string; short: string; port: number; accent: string; icon?: BrandIconSlug; logo?: string }> = {
   sqlite:   { label: 'SQLite',     short: 'SQLite',     port: 0,     accent: '#3FB950', icon: 'sqlite' },
-  duckdb:   { label: 'DuckDB',     short: 'DuckDB',     port: 0,     accent: '#FFF000' },
+  duckdb:   { label: 'DuckDB',     short: 'DuckDB',     port: 0,     accent: '#FFF000', logo: duckdbLogo },
   postgres: { label: 'PostgreSQL', short: 'PostgreSQL', port: 5432,  accent: '#38BDF8', icon: 'postgresql' },
   mysql:    { label: 'MySQL',      short: 'MySQL',      port: 3306,  accent: '#E3B341', icon: 'mysql' },
   sqlserver: { label: 'SQL Server', short: 'SQL Server', port: 1433, accent: '#CC2927', logo: sqlServerLogo },

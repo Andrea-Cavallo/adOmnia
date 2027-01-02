@@ -5,8 +5,10 @@ import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 import { TitlebarWindowControls, useWindowTitlebar } from '@/components/layout/Titlebar'
 import { ThemeProvider } from '@/components/themes/ThemeProvider'
 import { ConfirmDialogHost } from '@/components/ui/ConfirmDialogHost'
+import { ToastStack } from '@/components/ui/ToastStack'
 import { useAppearance } from '@/hooks/useAppearance'
 import { useAppInit } from '@/hooks/useAppInit'
+import { useErrorToast } from '@/hooks/useErrorToast'
 import { AgentView } from '@/lib/agent-space-api'
 import { windowSearch } from '@/lib/panel-windows-api'
 import { sendTranscript, useAgentSpaceStore } from '@/stores/agentSpace'
@@ -27,6 +29,7 @@ export function AgentWindow() {
   const italian = useSettingsStore((state) => state.settings.appearance.language === 'it')
   const say = useCallback<Say>((it, en) => (italian ? it : en), [italian])
   const { current, error, run, attach } = useAgentSpaceStore()
+  useErrorToast(error || null, () => useAgentSpaceStore.setState({ error: '' }))
   useEffect(() => { void run(() => attach(session)) }, [run, attach, session])
   useEffect(() => {
     const send = () => { if (view === AgentView.AgentTerminal) sendTranscript(agentId) }
@@ -49,7 +52,6 @@ export function AgentWindow() {
             <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-text-2">{title}{current && ` — ${current.project.project.name} / ${current.session.name}`}</span>
             <TitlebarWindowControls />
           </div>
-          {error && <p role="alert" className="px-3 py-2 text-xs text-error">{error}</p>}
           <div className="grid min-h-0 flex-1 p-1.5">
             {agent && current && (view === AgentView.AgentActivity
               ? <ActivityView say={say} agent={agent} />
@@ -57,6 +59,7 @@ export function AgentWindow() {
           </div>
         </div>
         <ConfirmDialogHost />
+        <ToastStack />
       </ThemeProvider>
     </ErrorBoundary>
   )

@@ -6,7 +6,7 @@ import { branchNameError } from '@/lib/git/branchName'
 import { shortBranch, type BranchInfo } from '@/lib/git/overview'
 import type { FileChange } from '@/lib/git/types'
 
-/** Runs a repository mutation, then refreshes; errors surface in the panel banner. */
+/** Runs a repository mutation, then refreshes; errors surface in the panel error toast. */
 export type GitRun = (action: () => Promise<unknown>) => Promise<void>
 
 interface BranchesProps {

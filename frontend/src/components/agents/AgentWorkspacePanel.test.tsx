@@ -5,6 +5,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { blankRequest } from '@/lib/types'
 import { exportSessionView, importSessionView } from '@/lib/sessionViewState'
 import { useAgentSpaceStore } from '@/stores/agentSpace'
+import { useStudioToastStore } from '@/stores/toasts'
+import { ToastStack } from '@/components/ui/ToastStack'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'
 
@@ -34,7 +36,7 @@ vi.mock('@/stores/codeStudio', () => ({ useCodeStudioStore: { getState: () => ({
 
 import { AgentWorkspacePanel } from './AgentWorkspacePanel'
 
-beforeEach(() => { useTabsStore.setState({ tabs: [], activeTabId: null }); importSessionView({}) })
+beforeEach(() => { useTabsStore.setState({ tabs: [], activeTabId: null }); importSessionView({}); useStudioToastStore.setState({ toasts: [] }) })
 
 const work = (name: string) => {
   useTabsStore.setState({ tabs: [{ id: name, request: { ...blankRequest('GET', name), url: `http://${name}` }, dirty: false, response: null, loading: false }] as never, activeTabId: name })
@@ -55,7 +57,7 @@ it('gives each session back its own requests and filters without starting anythi
   const store = useAgentSpaceStore.getState()
   for (const id of ['one', 'two']) { await store.open(id); work(id); await store.close() }
   const root = createRoot(document.body.appendChild(document.createElement('div')))
-  act(() => root.render(<AgentWorkspacePanel />))
+  act(() => root.render(<><AgentWorkspacePanel /><ToastStack /></>))
   await settle()
   for (const [index, id] of ['one', 'two'].entries()) {
     await click('Resume session', index)
@@ -66,9 +68,11 @@ it('gives each session back its own requests and filters without starting anythi
     if (id === 'one') await click('Close session')
   }
   // The local model is off: the user chooses, nothing moves to the cloud.
+  // Retry and Change model now live in the warning toast, not in a bar on top of the panel.
   await click('Start')
   expect(buttons('Retry')).toHaveLength(1)
   expect(buttons('Change model')).toHaveLength(1)
+  expect(useStudioToastStore.getState().toasts.map((toast) => toast.kind)).toEqual(['warning'])
   expect(api.StartAgent).not.toHaveBeenCalled()
   act(() => root.unmount())
   await store.close()

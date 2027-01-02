@@ -10,6 +10,7 @@ import { useCodeStudioVCSStore } from '@/stores/codeStudioVcs'
 import type { FileChange as GitChange } from '@/lib/git/types'
 import { gitPathInProject } from './codeStudioGitPaths'
 import { CodeStudioGitLog } from './CodeStudioGitLog'
+import { useErrorToast } from './codeStudioErrorToast'
 import { changeLabel, isStagedChange, parseGitOverview, parseJSON, type GitOverview } from '@/lib/git/overview'
 import { GitCollaborationSection } from '@/components/workspace/git/GitCollaborationSection'
 import { CodeStudioGitBranches, CodeStudioGitChangesActions } from './CodeStudioGitActions'
@@ -34,6 +35,7 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
   const [selectedHash, setSelectedHash] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  useErrorToast(error || null, () => setError(''))
   const [hunkStage, setHunkStage] = useState<{ path: string; mode: 'stage' | 'unstage' } | null>(null)
   const repoRoot = vcsStatus?.repoRoot ?? ''
   const refreshVersion = useRef(0)
@@ -88,7 +90,7 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
       })
     }
   }
-  /** Mutations on the repository: errors go to the banner, success reloads the overview. */
+  /** Mutations on the repository: errors go to the error toast, success reloads the overview. */
   const run = useCallback(async (action: () => Promise<unknown>) => {
     setLoading(true); setError('')
     let failure = ''
@@ -137,7 +139,6 @@ export function CodeStudioGitPanel({ session, onCommand }: { session: GoIDESessi
         <button type="button" onClick={() => void openRemote()} disabled={loading || !overview?.remotes.length} className="code-studio-icon-button h-7 w-7" title="Open the repository on its remote host" aria-label="Open on remote"><ExternalLink size={13} /></button>
         <button type="button" onClick={() => void refresh()} disabled={loading} className="code-studio-icon-button h-7 w-7" title="Refresh" aria-label="Refresh"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /></button>
       </div>
-      {error && <div role="alert" className="border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-[11.5px] text-danger">{error}</div>}
       {loading && !overview && <div className="grid flex-1 place-items-center text-text-4"><Loader2 size={18} className="animate-spin" /></div>}
 
       {tab === 'git' && overview && <div className="min-h-0 flex-1 overflow-auto">

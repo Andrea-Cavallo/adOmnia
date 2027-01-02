@@ -9,6 +9,7 @@ import { agentSpace, type SpaceAgent } from '@/lib/agent-space-api'
 import { snapshotRail } from '@/lib/agentSpaceSnapshot'
 import { cn } from '@/lib/utils'
 import { useAgentSpaceStore } from '@/stores/agentSpace'
+import { useErrorToast } from '@/hooks/useErrorToast'
 import { useAppStore } from '@/stores/app'
 import { useSettingsStore } from '@/stores/settings'
 import { useTabsStore } from '@/stores/tabs'
@@ -37,6 +38,7 @@ export function AgentWorkspacePanel() {
   const say = useCallback<Say>((it, en) => (italian ? it : en), [italian])
   const store = useAgentSpaceStore()
   const { refresh, run } = store
+  useErrorToast(store.error || null, () => useAgentSpaceStore.setState({ error: '' }))
   const [ask, setAsk] = useState<Ask | null>(null)
   const workspace = useCollectionsStore(state => state.activeWorkspaceId)
   const recentKey = 'adomnia.agents.recent.' + workspace
@@ -95,7 +97,6 @@ export function AgentWorkspacePanel() {
   const link = 'text-text-3 hover:text-text-1 hover:underline'
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-surface-0">
-      {store.error && <p role="alert" className="border-b border-border-1 px-3 py-2 text-xs text-error">{store.error}</p>}
       {store.current ? <SessionView key={sessionId} openSession={openSession} onClosed={() => { try { localStorage.removeItem(recentKey) } catch { /* storage unavailable */ } }} say={say} act={act} moveProject={moveProject} ask={setAsk} /> : (
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 overflow-auto p-6">
           <div className="flex items-center gap-2"><h1 className="flex-1 text-base font-semibold text-text-1">{say('Apri recente', 'Open recent')}</h1><Button size="sm" onClick={() => void newProject()}><Plus size={12} />{say('Nuovo progetto', 'New project')}</Button></div>

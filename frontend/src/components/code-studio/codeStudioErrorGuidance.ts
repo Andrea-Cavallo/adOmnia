@@ -4,17 +4,13 @@ import { installLanguageServer, previewServerInstall } from '@/lib/ide-servers-a
 import { confirm } from '@/lib/confirmDialog'
 import { useCodeStudioStore } from '@/stores/codeStudio'
 import { useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
-import { studioToast } from '@/stores/codeStudioToast'
+import { studioToast, type StudioToastAction } from '@/stores/codeStudioToast'
 import { beginToolInstall, endToolInstall } from '@/stores/codeStudioToolInstall'
 import { openRustToolchainDialog } from './CodeStudioRustToolchain'
 import { runVisibleInstall } from './codeStudioVisibleInstall'
 
-/** Un passo che il banner d'errore propone: l'IDE guida verso la soluzione invece di limitarsi a riportare. */
-export interface ErrorAction {
-  label: string
-  primary?: boolean
-  run: () => void | Promise<void>
-}
+/** Un passo che il toast d'errore propone: l'IDE guida verso la soluzione invece di limitarsi a riportare. */
+export type ErrorAction = StudioToastAction
 
 /**
  * Regole errore → azioni. Aggiungerne una è una riga: il messaggio del backend resta la fonte, qui si
@@ -73,7 +69,7 @@ const offered = new Set<string>()
 
 /**
  * Un Play fallito per un tool assente apre da solo la proposta d'installazione. Una volta sola per
- * progetto e tool: se dopo l'installazione manca ancora, resta il pulsante nel banner, non un ciclo di dialoghi.
+ * progetto e tool: se dopo l'installazione manca ancora, resta il pulsante nel toast, non un ciclo di dialoghi.
  */
 export function offerMissingTool(sessionId: string, message: string): void {
   const tool = missingTool(message)

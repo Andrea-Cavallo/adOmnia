@@ -4,6 +4,7 @@ import { Loader2, Package } from 'lucide-react'
 import * as GoIDE from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/goide'
 import type { BinaryReport } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/languages/golang/models'
 import type { BinaryComparison } from '../../../bindings/github.com/Andrea-Cavallo/adOmnia/internal/codestudio/models'
+import { useErrorToast } from './codeStudioErrorToast'
 
 export function formatBytes(bytes: number): string {
   const sign = bytes < 0 ? '-' : ''
@@ -38,6 +39,7 @@ export function CodeStudioBinaryInspector({ sessionId, targets }: { sessionId: s
   const [comparison, setComparison] = useState<BinaryComparison | null>(null)
   const [busy, setBusy] = useState<'build' | 'compare' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  useErrorToast(error, () => setError(null))
   const act = async (kind: 'build' | 'compare') => {
     setBusy(kind)
     setError(null)
@@ -64,7 +66,6 @@ export function CodeStudioBinaryInspector({ sessionId, targets }: { sessionId: s
           <button type="button" onClick={() => void act('compare')} disabled={!!busy || !base.trim()} className="flex h-6 items-center gap-1 rounded px-1.5 text-accent hover:bg-accent/10 disabled:opacity-50">{busy === 'compare' && <Loader2 size={11} className="animate-spin" />}Compare</button>
         </span>
       </div>
-      {error && <p className="shrink-0 whitespace-pre-wrap border-b border-danger/30 bg-danger/10 px-2 py-1 text-danger">{error}</p>}
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-2">
         {!report && !comparison && !busy && <p className="text-text-4">Builds the package to a temporary file (nothing is written to the project) and shows its size by package and symbol, the embedded files, the Go version, the module versions and the build settings.</p>}
         {comparison && (

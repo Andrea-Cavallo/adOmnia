@@ -40,6 +40,8 @@ const ContextualHelpModal = React.lazy(() => import('@/components/layout/Context
 const CodeStudioCloseGuard = React.lazy(() => import('@/components/code-studio/CodeStudioCloseGuard').then((module) => ({ default: module.CodeStudioCloseGuard })))
 // Live Development Session: the debug bar and its overlays load after the first frame, outside the startup bundle.
 const DebugBar = React.lazy(() => import('@/components/devsession/DebugBar').then((module) => ({ default: module.DebugBar })))
+// Lazy: l'host dei toast resta fuori dal budget di boot (dynamic import esclusi da check:startup).
+const ToastStack = React.lazy(() => import('@/components/ui/ToastStack').then((module) => ({ default: module.ToastStack })))
 const DevSessionHost = React.lazy(() => import('@/components/devsession/DevSessionHost').then((module) => ({ default: module.DevSessionHost })))
 const DevLogOverlay = React.lazy(() => import('@/components/ui/DevLogOverlay').then((module) => ({ default: module.DevLogOverlay })))
 const RemoteSSHDialogHost = React.lazy(() => import('@/components/layout/RequestRoutePicker').then((module) => ({ default: module.RemoteSSHDialogHost })))
@@ -166,6 +168,7 @@ function App() {
           {dragOver && <DropOverlay preview={dropPreview} />}
           {dropFeedback && <DropToast feedback={dropFeedback} />}
           <PluginNotificationToast />
+          <Suspense fallback={null}><ToastStack /></Suspense>
         </div>
         <EnvironmentManagerHost />
         {commandPaletteOpen && <Suspense fallback={null}><CommandPalette open onClose={() => setCommandPaletteOpen(false)} /></Suspense>}
