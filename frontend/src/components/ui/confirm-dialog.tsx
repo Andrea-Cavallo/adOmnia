@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { AlertTriangle, CircleHelp, SquareTerminal, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUiTranslation } from '@/lib/uiI18n'
@@ -67,8 +67,6 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const tr = useUiTranslation()
   const dialogRef = useRef<HTMLDivElement>(null)
-  const confirmRef = useRef<HTMLButtonElement>(null)
-  const cancelRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const messageId = useId()
   const { message, details } = splitConfirmMessage(rawMessage, rawDetails)
@@ -77,12 +75,8 @@ export function ConfirmDialog({
   const resolvedConfirmLabel = confirmLabel === 'Confirm' ? tr('Confirm') : confirmLabel
   const resolvedCancelLabel = cancelLabel === 'Cancel' ? tr('Cancel') : cancelLabel
 
+  // Enter confirms only safe actions: data-autofocus puts the first focus on Cancel for the destructive ones.
   useModalFocusTrap(open, onCancel, dialogRef)
-
-  // Invio conferma solo le azioni sicure: per quelle distruttive il focus parte da Annulla.
-  useEffect(() => {
-    if (open) (isDanger ? cancelRef : confirmRef).current?.focus()
-  }, [isDanger, open])
 
   if (!open) return null
 
@@ -134,7 +128,7 @@ export function ConfirmDialog({
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-1 bg-surface-0/60 px-5 py-3">
           {resolvedCancelLabel && (
             <button
-              ref={cancelRef}
+              data-autofocus={isDanger || undefined}
               type="button"
               onClick={onCancel}
               className="h-8 rounded-lg px-3.5 text-xs font-medium text-text-2 transition-colors hover:bg-surface-3 hover:text-text-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
@@ -143,7 +137,7 @@ export function ConfirmDialog({
             </button>
           )}
           <button
-            ref={confirmRef}
+            data-autofocus={!isDanger || undefined}
             type="button"
             onClick={() => { onConfirm(); onCancel() }}
             className={cn(

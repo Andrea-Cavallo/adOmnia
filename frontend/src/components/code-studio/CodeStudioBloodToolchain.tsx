@@ -85,6 +85,7 @@ export function CodeStudioBloodToolchain() {
   const pinnedMissing = !!report?.installed && !report.error && pinned !== '' && !report.toolchains.some((item) => item.version === pinned)
   const problem = error || report?.error
   const requested = version.trim()
+  const invalid = requested !== '' && !VERSION.test(requested)
   const unpinned = project ? 'The project does not choose a version' : undefined
   const subtitle = pinned ? `The project uses Blood ${pinned}` : unpinned
 
@@ -134,14 +135,17 @@ export function CodeStudioBloodToolchain() {
         )}
       </div>
       {report?.installed && sessionId && (
-        <div className="flex items-center gap-2 border-t border-border-1 px-3 py-2">
-          <input aria-label="Blood version" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.0.30" className="gs-input w-28 font-mono text-[11px]" />
-          <CodeStudioButton small variant="ghost" disabled={!!busy || !VERSION.test(requested)} onClick={() => install(sessionId, requested)}>Install version…</CodeStudioButton>
-        </div>
+        <form className="flex items-center gap-2 border-t border-border-1 px-3 py-2" onSubmit={(event) => { event.preventDefault(); install(sessionId, requested) }}>
+          <input aria-label="Blood version" aria-invalid={invalid} value={version} onChange={(event) => setVersion(event.target.value)} placeholder="0.0.30" className="gs-input w-28 font-mono text-[11px]" />
+          <CodeStudioButton type="submit" small variant="ghost" disabled={!!busy || !VERSION.test(requested)}>Install version…</CodeStudioButton>
+          {invalid && <span className="gs-hint">Use three numbers, such as 0.0.30.</span>}
+        </form>
       )}
-      <p className="border-t border-border-1 px-3 py-2 text-[10.5px] text-text-4">
-        {project?.manifest ? <>The choice is saved in <span className="font-mono">{project.manifest}</span>, shared with the project.</> : 'Open a folder with package.blood to choose its version.'}
-      </p>
+      {report && (
+        <p className="border-t border-border-1 px-3 py-2 text-[10.5px] text-text-4">
+          {project?.manifest ? <>The choice is saved in <span className="break-all font-mono">{project.manifest}</span>, shared with the project.</> : 'Open a folder with package.blood to choose its version.'}
+        </p>
+      )}
     </CodeStudioModal>
   )
 }

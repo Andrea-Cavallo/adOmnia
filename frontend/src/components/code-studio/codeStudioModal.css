@@ -145,7 +145,8 @@
     padding: 0 10px;
     border: 1px solid var(--color-border-2);
     border-radius: 8px;
-    background: var(--color-surface-0);
+    /* Not the shorthand: it would remove the arrow that globals.css draws on a select. */
+    background-color: var(--color-surface-0);
     color: var(--color-text-1);
     font: 400 13px/1.4 var(--skin-font-ui, var(--gs-font-ui, inherit));
     outline: none;
@@ -156,6 +157,7 @@
   .gs-input:hover:not(:disabled) { border-color: var(--color-border-3, var(--color-border-2)); }
   .gs-input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent); }
   .gs-input:disabled { opacity: 0.55; }
+  select.gs-input { padding-right: 28px; }
   textarea.gs-input { height: auto; min-height: 84px; padding: 8px 10px; resize: vertical; }
   .gs-mono, .gs-input.gs-mono { font-family: var(--skin-font-mono, var(--font-mono)); font-size: 12px; }
   .gs-modal input[type='checkbox'], .gs-modal input[type='radio'] { width: 15px; height: 15px; flex-shrink: 0; accent-color: var(--color-accent); }

@@ -195,6 +195,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { activeGoIDEDocument, dirtyGoIDEDocuments, sessionsInWorkspace, useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { useCodeStudioCursorStore } from './codeStudioCursor'
 import { openSettingsSection } from '@/lib/moduleRouting'
+import { serverEntry, serverLanguageForEditor, useIdeLanguageServersStore } from '@/stores/ideLanguageServers'
 import { useQuickLook } from '@/components/themes/useQuickLook'
 import { useCodeStudioLowResources } from '@/stores/codeStudioLowResources'
 import { useCodeStudioLspStore } from '@/stores/codeStudioLsp'
@@ -782,6 +783,8 @@ export function CodeStudioPanel() {
 
   const authorized = activeSessionTrusted
   const lspStatus = activeSession ? lsp.statusInfo : undefined
+  const editorServer = summary.activeLanguage ? serverLanguageForEditor(summary.activeLanguage) : undefined
+  const editorServerState = useIdeLanguageServersStore((state) => activeSession && editorServer ? serverEntry(state, activeSession.id, editorServer).state : undefined)
   const commandContext: CodeStudioCommandContext = {
     workspaceUndo: !!workspaceHistory?.undo.length,
     workspaceRedo: !!workspaceHistory?.redo.length,
@@ -795,6 +798,7 @@ export function CodeStudioPanel() {
     hasClosedDocuments: !!activeSession && (store.closedDocuments[activeSession.id]?.length ?? 0) > 0,
     split: !!activeSession && !!store.splitBySession[activeSession.id],
     lspState: (lspStatus?.state || 'stopped') as CodeStudioCommandContext['lspState'],
+    editorServerState,
     goplsAvailable: !!activeSession && !!lsp.goplsInfo?.available,
     formatOnSave: lsp.preferences.formatOnSave,
     importsOnSave: lsp.preferences.organizeImportsOnSave,

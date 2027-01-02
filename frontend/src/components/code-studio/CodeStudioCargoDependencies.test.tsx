@@ -108,6 +108,28 @@ describe('CodeStudioCargoDependencies', () => {
     expect(document.querySelector('[role="alert"]')!.textContent).toContain('error: the crate `nope` could not be found')
   })
 
+  it('sends to the Run console when a failed command has no error text of Cargo', async () => {
+    await open('add')
+    await type('Crate', 'nope')
+    await click('Add…')
+    const console = (own: string) => useCodeStudioStore.setState({ consoleByRun: { r1: [{ sequence: 1, stream: 'stderr', text: own }, { sequence: 2, stream: 'system', text: '\nProcess finished with exit code 101\n' }] } })
+    act(() => { console('    Updating crates.io index\n'); last().onFailed?.('r1') })
+    const alert = () => document.querySelector('[role="alert"]')!.textContent
+    expect(alert()).toBe('Cargo did not complete. The output is in the Run console.')
+    act(() => console('error: no such crate\n'))
+    expect(alert()).toBe('error: no such crate')
+  })
+
+  it('starts in the crate field, and Enter checks for updates', async () => {
+    await open('add')
+    expect(document.activeElement).toBe(control('Crate'))
+    await open('update')
+    api.previewRustDependencyUpdate.mockReturnValue(Object.assign(Promise.resolve({ plan: {}, changes: [] }), { cancel: vi.fn() }))
+    await act(async () => control<HTMLInputElement>('Crates').form!.requestSubmit())
+    expect(api.previewRustDependencyUpdate).toHaveBeenCalledTimes(1)
+    expect(text()).toContain('Everything is up to date.')
+  })
+
   it('shows a problem only in the project, action and package it belongs to', async () => {
     await open('add')
     await type('Crate', 'nope')
