@@ -11,12 +11,12 @@ const (
 
 // macroExpansionRefusal implements lsp.ServerSpec.MacroExpansionRefusal: in Low-Resource Mode the adapter itself
 // switches procedural macros off (rustAnalyzerSettings), and the user is told where to turn them on again.
-func macroExpansionRefusal(projectRoot string) func(expansion string) string {
+func macroExpansionRefusal(lowResources func() bool) func(expansion string) string {
 	return func(expansion string) string {
 		if expansion != "" && !strings.Contains(expansion, procMacrosDisabledAnswer) {
 			return ""
 		}
-		if !ProjectLowResources(projectRoot) {
+		if !lowResources() {
 			return ""
 		}
 		return proceduralMacrosOff

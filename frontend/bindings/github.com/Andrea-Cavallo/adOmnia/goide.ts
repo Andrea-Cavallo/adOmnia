@@ -3351,8 +3351,8 @@ export function SetPythonInterpreter(sessionID: string, unit: string, path: stri
 }
 
 /**
- * SetRustLowResources stores the "Low resources" option of rust-analyzer (RS-9.5) and reports whether it changed:
- * a running server takes it only when it restarts.
+ * SetRustLowResources turns Low-Resource Mode on or off for the rust-analyzer of the session (RS-9.5) and reports
+ * whether the running server must restart to take it.
  */
 export function SetRustLowResources(sessionID: string, enabled: boolean): $CancellablePromise<boolean> {
     return $Call.ByID(2951935643, sessionID, enabled);

@@ -27,6 +27,8 @@ type Service struct {
 	installing sync.Map
 	// rustDocs is the page of the last `cargo doc` of every crate (rustDocKey → string).
 	rustDocs sync.Map
+	// lowResources is Low-Resource Mode for the servers that take it only while they start.
+	lowResources lowResourceServers
 	// agentWorktrees è la cartella dei worktree dei task: aprirne uno in Code Studio
 	// eredita la fiducia del progetto da cui è stato creato.
 	agentWorktrees atomic.Value

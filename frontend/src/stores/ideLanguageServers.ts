@@ -128,7 +128,7 @@ export const useIdeLanguageServersStore = create<ServersState>((set, get) => {
           setEntry(sessionId, languageId, { state: 'missing', error: info?.error || 'Language server not found', installable: !!info?.installable })
           return
         }
-        // A setting that cannot be stored must not leave the editor without its server.
+        // A setting that cannot be applied must not leave the editor without its server.
         await startPreparations.get(languageId)?.(sessionId).catch(logBackgroundError('prepare language server'))
         setEntry(sessionId, languageId, fromStatus(await startLanguageServer(sessionId, languageId)))
       } catch (error) {

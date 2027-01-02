@@ -1,6 +1,8 @@
 package rust
 
 import (
+	"encoding/json/v2"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -113,16 +115,6 @@ func TestRustAnalyzerChecksOnSaveOnlyWithNormalResources(t *testing.T) {
 	}
 }
 
-func TestSetProjectLowResourcesReportsRealChanges(t *testing.T) {
-	root := t.TempDir()
-	for _, step := range []struct{ enabled, changed bool }{{false, false}, {true, true}, {true, false}, {false, true}, {false, false}} {
-		changed, err := SetProjectLowResources(root, step.enabled)
-		if err != nil || changed != step.changed {
-			t.Fatalf("set %v: changed = %v, %v", step.enabled, changed, err)
-		}
-	}
-}
-
 func TestRustAnalyzerSettingsWithoutTargetDir(t *testing.T) {
 	settings := rustAnalyzerSettings("", false)
 	ra, _ := settings.(map[string]any)["rust-analyzer"].(map[string]any)
@@ -132,33 +124,38 @@ func TestRustAnalyzerSettingsWithoutTargetDir(t *testing.T) {
 	}
 }
 
-func TestProjectLowResourcesPersistsAlongsideTheToolchain(t *testing.T) {
+// An older adOmnia kept the mode in this file, and other tools may keep keys of their own: they stay as they are.
+func TestSetProjectToolchainKeepsTheKeysItDoesNotKnow(t *testing.T) {
 	root := t.TempDir()
-	if ProjectLowResources(root) {
-		t.Fatal("low resources must be off by default")
-	}
-	if err := SetProjectToolchain(root, "", filepath.Join(root, "cargo")); err != nil {
-		// Il cargo deve essere un eseguibile reale: usiamo la persistenza della sola opzione.
-		t.Log(err)
-	}
-	if _, err := SetProjectLowResources(root, true); err != nil {
+	cargo := writeFile(t, root, sdk.ExecutableName("cargo"), "")
+	if err := os.Chmod(cargo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if !ProjectLowResources(root) {
-		t.Fatal("the low resources option must be read back")
+	path := writeFile(t, root, ProjectRustSettingsFile, `{"lowResources": true, "note": {"by": "hand"}}`)
+	keys := func() map[string]any {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found map[string]any
+		if err := json.Unmarshal(data, &found); err != nil {
+			t.Fatal(err)
+		}
+		return found
 	}
-	// Azzerare la toolchain non deve cancellare il file con l'opzione ancora attiva.
-	if err := SetProjectToolchain(root, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if !ProjectLowResources(root) {
-		t.Fatal("the low resources option must survive a toolchain reset")
-	}
-	if _, err := SetProjectLowResources(root, false); err != nil {
-		t.Fatal(err)
-	}
-	if ProjectLowResources(root) {
-		t.Fatal("the option must turn off again")
+	for _, chosen := range []string{cargo, ""} {
+		if err := SetProjectToolchain(root, "", chosen); err != nil {
+			t.Fatal(err)
+		}
+		if got := ProjectToolchain(root, ""); got != chosen {
+			t.Fatalf("toolchain = %q, want %q", got, chosen)
+		}
+		found := keys()
+		note, _ := found["note"].(map[string]any)
+		if found["lowResources"] != true || note["by"] != "hand" {
+			t.Fatalf("keys after choosing %q = %v", chosen, found)
+		}
 	}
 }
 
