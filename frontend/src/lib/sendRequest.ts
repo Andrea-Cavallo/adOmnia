@@ -13,6 +13,8 @@ import { RequestRoute } from '../../bindings/github.com/Andrea-Cavallo/adOmnia/r
 
 export interface SendOptions {
   signal?: AbortSignal
+  /** Only the headers of the request: no cookies of the jar, no Content-Type derived from the body. */
+  headersAsWritten?: boolean
 }
 
 export type RequestSettings = ReturnType<typeof useSettingsStore.getState>['settings']['requests']
@@ -32,7 +34,7 @@ export type PreparedExecution =
  * right before the transport. The hidden parallel send reuses it, so auth,
  * cookies and TLS settings are never re-implemented on a second path.
  */
-export async function prepareExecution(request: RequestItem, vars: Record<string, string>): Promise<PreparedExecution> {
+export async function prepareExecution(request: RequestItem, vars: Record<string, string>, { headersAsWritten = false }: Pick<SendOptions, 'headersAsWritten'> = {}): Promise<PreparedExecution> {
   const psd2Issues = validatePSD2Request(request)
   if (psd2Issues.length > 0) return { kind: 'error', response: errResp('PSD2_ERR', psd2Issues.map((issue) => issue.message).join(' ')) }
   let resolvedVars: Record<string, string>
@@ -73,14 +75,14 @@ export async function prepareExecution(request: RequestItem, vars: Record<string
   {
     const parts = enabledCookies.map((c) => `${substVars(c.key, resolvedVars)}=${substVars(c.value, resolvedVars)}`)
     const explicitKeys = new Set(enabledCookies.map((c) => substVars(c.key, resolvedVars).toLowerCase()))
-    const jarCookies = useCookieJarStore.getState().getCookiesForUrl(fullUrl)
+    const jarCookies = headersAsWritten ? [] : useCookieJarStore.getState().getCookiesForUrl(fullUrl)
     for (const jc of jarCookies) {
       if (!explicitKeys.has(jc.name.toLowerCase())) parts.push(`${jc.name}=${jc.value}`)
     }
     if (parts.length > 0) headers['Cookie'] = parts.join('; ')
   }
 
-  const rawBody = getBody(request, resolvedVars, headers)
+  const rawBody = getBody(request, resolvedVars, headersAsWritten ? { ...headers } : headers)
 
   // FormData (file uploads) still needs browser fetch; Go binding handles strings only.
   if (rawBody instanceof FormData) {
@@ -168,7 +170,7 @@ export async function sendRequest(
   opts?: SendOptions
 ): Promise<ResponseData> {
   if (opts?.signal?.aborted) return errResp('CANCELED', 'Request cancelled')
-  const prepared = await prepareExecution(request, vars)
+  const prepared = await prepareExecution(request, vars, opts)
   if (prepared.kind === 'error') return prepared.response
   if (prepared.kind === 'browser' && !await RequestRoute()) {
     return sendViaBrowserFetch(prepared.method, prepared.fullUrl, prepared.headers, prepared.body, prepared.settings, prepared.timeout, prepared.followRedirects, opts?.signal)

@@ -21,7 +21,7 @@ const BODY = 'func Add(a, b int) int {\n\treturn a + b\n}'
 const target: ScopedExplainTarget = { name: 'Add', scope: 'Add#0', kind: 'function', line: 1, column: 6, startLine: 1, endLine: 3, body: BODY }
 const state = (id = 's') => useFakeRunStore.getState().runs[id]
 const setFiles = (files: Record<string, string>) => useCodeStudioStore.setState({
-  documents: Object.entries(files).map(([relativePath, buffer]) => ({ document: { id: relativePath, sessionId: 's', relativePath }, buffer })),
+  documents: Object.entries(files).map(([relativePath, buffer]) => ({ document: { id: relativePath, sessionId: 's', relativePath }, buffer, savedContent: buffer })),
 } as never)
 const setSessions = (...ids: string[]) => useCodeStudioStore.setState({ sessions: ids.map((id) => ({ id, project: { realPath: '/shop' } })) } as never)
 const open = (next = target, sessionId = 's') => openFakeRun(sessionId, 'add.go', 'add.go', 'go', next)

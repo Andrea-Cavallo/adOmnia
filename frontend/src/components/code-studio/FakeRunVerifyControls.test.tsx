@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ preview: vi.fn(), run: vi.fn(), stop: vi.fn(), authorize: vi.fn(), openLocation: vi.fn(), keepFocus: vi.fn() }))
+// Il runtime Wails interroga il suo server già all'import: qui non c'è.
+vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
 vi.mock('@/lib/code-studio-debug-api', () => ({ previewGoIDEVerification: mocks.preview, runGoIDEVerification: mocks.run, stopGoIDEVerification: mocks.stop }))
 vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: vi.fn() }))
 vi.mock('./codeStudioAuthorize', () => ({ requestProjectTools: mocks.authorize }))
@@ -67,12 +69,12 @@ describe('Verify for real', () => {
     vi.resetAllMocks()
   })
 
-  it('exists only for Go functions, and does nothing by itself', async () => {
+  it('exists only for Go functions and HTTP requests, and does nothing by itself', async () => {
     await render({ language: 'python' })
     expect(button('Verify for real')).toBeUndefined()
-    await render({ language: 'go', http: { method: 'GET', path: '/', headers: {}, body: '' } })
-    expect(button('Verify for real')).toBeUndefined()
-    await render({ http: null })
+    await render({ http: { method: 'GET', path: '/', headers: {}, body: '' } })
+    expect(button('Verify for real')).toBeDefined()
+    await render({ language: 'go', http: null })
     expect(button('Verify for real')).toBeDefined()
     expect(mocks.preview).not.toHaveBeenCalled()
   })

@@ -12,6 +12,7 @@ import { clearFakeRunLookup, highlightFakeRunStep, openFakeRunAtCaret, openFakeR
 import { forgetOtherCase } from './fakeRunLoadedCase'
 import { FakeRunInputs } from './FakeRunInputs'
 import { FakeRunResult, type DoneFakeRun } from './FakeRunResult'
+import { useHandlerRoutes } from './fakeRunRoutes'
 import './understanding.css'
 import './fakeRun.css'
 
@@ -41,6 +42,7 @@ interface FakeRunViewProps { run: FakeRunState; visible: boolean; searching: boo
 
 function FakeRunView({ run, visible, searching, panel, onSteps }: FakeRunViewProps) {
   const { sessionId, target } = run
+  const routes = useHandlerRoutes(run)
   const ai = useSettingsStore((state) => state.settings.ai)
   const canSend = isAICompanionAvailable(ai)
   // Edit input tiene il risultato finché gli input restano quelli: vale per questa simulazione, non per la prossima.
@@ -73,7 +75,7 @@ function FakeRunView({ run, visible, searching, panel, onSteps }: FakeRunViewPro
     {!canSend && <p className="fake-run-strip">Fake Run needs a working AI provider: it reads the code and simulates it. <button type="button" className="cs-card-action" onClick={() => openSettingsSection('ai')}>Open AI settings</button></p>}
     {result
       ? <FakeRunResult run={result} keepFocus={keepFocus} say={setMessage} onEdit={() => setEdited(result.trace)} />
-      : <FakeRunInputs run={run} canSend={canSend} destination={aiDestination(ai, 'the code and the inputs')} keepFocus={keepFocus} say={setMessage} onBack={run.phase === 'done' ? () => setEdited(null) : undefined} />}
+      : <FakeRunInputs run={run} routes={routes} canSend={canSend} destination={aiDestination(ai, 'the code and the inputs')} keepFocus={keepFocus} say={setMessage} onBack={run.phase === 'done' ? () => setEdited(null) : undefined} />}
     {/* Sempre presente, e qui: caricare un caso dal risultato cambia la vista, ma il messaggio resta. */}
     <p role="status" className="fake-run-message">{message}</p>
   </>

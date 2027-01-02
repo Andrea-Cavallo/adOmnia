@@ -24,7 +24,7 @@ export function FakeRunResult({ run, keepFocus, say, onEdit }: { run: DoneFakeRu
   const step = trace.steps[run.step]
   const verification = useFakeRunVerifyStore((state) => state.verifications[run.sessionId])
   // Mentre il codice gira il pulsante Stop deve restare in vista.
-  const verifying = verification?.phase === 'previewing' || verification?.phase === 'running'
+  const verifying = verification?.phase === 'previewing' || verification?.phase === 'running' || verification?.phase === 'requesting'
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const ask = async () => {
@@ -77,7 +77,7 @@ export function FakeRunResult({ run, keepFocus, say, onEdit }: { run: DoneFakeRu
       <button type="button" className="cs-card-action" disabled={verifying} title={verifying ? 'Stop the verification first' : undefined} onClick={() => { keepFocus(); onEdit() }}>Edit input</button>
       <button type="button" className="cs-card-action" aria-disabled={asking} title="Prepares a question about this step in the AI chat. Nothing is sent until you press Enter." onClick={() => void ask()}>Ask why</button>
       <FakeRunCases run={run} keepFocus={keepFocus} say={say} />
-      {run.language === 'go' && !run.http && <FakeRunVerifyControls run={run} verification={verification} keepFocus={keepFocus} />}
+      {(run.http || run.language === 'go') && <FakeRunVerifyControls run={run} verification={verification} keepFocus={keepFocus} />}
     </footer>
   </>
 }

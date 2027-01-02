@@ -32,12 +32,14 @@ function codeSections({ language, target, called, unread }: FakeRunContext): str
   ]
 }
 
-export function buildInputsPrompt(context: FakeRunContext, description: string, http: boolean): { system: string; user: string } {
+/** route: "POST /orders/{id}", la route dell'handler quando è nota. */
+export function buildInputsPrompt(context: FakeRunContext, description: string, http: boolean, route = ''): { system: string; user: string } {
   const shape = http
     ? [
         'The target function is an HTTP handler. Propose one request for it.',
         'Answer with one JSON object and nothing else: {"method": "POST", "path": "/...", "headers": {"name": "value"}, "body": "..."}.',
         'The path starts with "/" and has no host. The body is a string, "" when there is none.',
+        ...(route ? ['The request must reach the given route: use its method (any, when it is ANY) and its path, with a value in place of every {name}.'] : []),
       ]
     : [
         'Propose one value for every parameter of the target function, in order.',
@@ -48,7 +50,7 @@ export function buildInputsPrompt(context: FakeRunContext, description: string, 
   const system = ['You prepare the input values to simulate one function.', ...shape, HIDDEN_RULE, DATA_RULE].join('\n')
   const wanted = description.trim()
   const request = wanted ? `Description of the wanted inputs:\n${fenced(wanted)}` : 'No description: choose ordinary values.'
-  return { system, user: [...codeSections(context), request].join('\n\n') }
+  return { system, user: [...codeSections(context), ...(route ? [`Route: ${route}`] : []), request].join('\n\n') }
 }
 
 export function buildTracePrompt(context: FakeRunContext, inputs: FakeRunInput[] | HttpInput): { system: string; user: string } {

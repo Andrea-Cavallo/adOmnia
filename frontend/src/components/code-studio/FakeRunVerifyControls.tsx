@@ -1,8 +1,11 @@
 import { useEffect, useId, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useCodeStudioStore } from '@/stores/codeStudio'
+import { useDevSessionStore } from '@/stores/devSession'
 import { requestProjectTools } from './codeStudioAuthorize'
 import type { DoneFakeRun } from './FakeRunResult'
+import { FakeRunHttpDialog } from './FakeRunHttpDialog'
+import { confirmHttpVerification, previewHttpVerification } from './fakeRunHttpVerify'
 import { FakeRunVerifyDialog } from './FakeRunVerifyDialog'
 import { confirmVerification, declineVerification, isOutsideProject, previewVerification, stopVerification, type FakeRunVerification } from './fakeRunVerify'
 import './fakeRunVerify.css'
@@ -25,7 +28,13 @@ function obstacle(run: DoneFakeRun, authorized: boolean, verification: FakeRunVe
   return verification?.phase === 'blocked' ? blockedText(verification.reason) : null
 }
 
-/** Il pulsante che esegue davvero la funzione Go, con la conferma, lo stop e il motivo quando non si può. */
+/** La richiesta in corso, o il suo servizio, è ferma a un breakpoint. */
+function usePaused(verification: FakeRunVerification | undefined): boolean {
+  const { runId, liveSessionId } = verification?.phase === 'requesting' ? verification : { runId: null, liveSessionId: null }
+  return useDevSessionStore(({ runs, sessions }) => runs[runId ?? '']?.state === 'paused' || sessions[liveSessionId ?? '']?.state === 'paused')
+}
+
+/** Il pulsante che esegue davvero la funzione Go o invia la richiesta all'handler, con la conferma, lo stop e il motivo quando non si può. */
 export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: DoneFakeRun; verification: FakeRunVerification | undefined; keepFocus: () => void }) {
   const { sessionId } = run
   const reasonId = useId()
@@ -37,12 +46,20 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
     setPermitting(true)
     await requestProjectTools(sessionId).finally(() => setPermitting(false))
   }
-  const working = verification && WORKING[verification.phase]
+  const paused = usePaused(verification)
+  const progress = verification?.phase === 'requesting' ? verification.message : verification && WORKING[verification.phase]
+  const working = paused ? 'Paused at a breakpoint. The comparison continues when the response arrives.' : progress
   const blocked = obstacle(run, authorized, verification)
   const problem = verification?.phase === 'stopping' ? verification.problem : null
   const reason = problem ?? (working ? null : blocked ?? (verification?.phase === 'refused' ? verification.reason : null))
-  const canStop = verification?.phase === 'running' || problem !== null
+  const canStop = verification?.phase === 'running' || verification?.phase === 'requesting' || problem !== null
   const disabled = !!working || blocked !== null
+
+  const verify = () => {
+    if (disabled) return
+    if (run.http) previewHttpVerification(sessionId)
+    else void previewVerification(sessionId)
+  }
 
   return <div className="fake-run-verify">
     {reason && <span id={reasonId} role="status" className="fake-run-warning">{reason}</span>}
@@ -50,7 +67,8 @@ export function FakeRunVerifyControls({ run, verification, keepFocus }: { run: D
     {working && <span role="status" className="fake-run-busy"><Loader2 size={13} className="animate-spin" aria-hidden="true" />{working}</span>}
     {canStop && <button type="button" className="cs-card-action" onClick={() => { keepFocus(); void stopVerification(sessionId) }}>Stop</button>}
     {/* aria-disabled: chiusa la conferma il focus torna qui, e si può leggere perché è spento. */}
-    <button type="button" className="cs-card-action" aria-disabled={disabled} aria-describedby={reason ? reasonId : undefined} title="Shows a test that runs this function with these values. It runs only after you confirm." onClick={() => { if (!disabled) void previewVerification(sessionId) }}>Verify for real</button>
+    <button type="button" className="cs-card-action" aria-disabled={disabled} aria-describedby={reason ? reasonId : undefined} title={run.http ? 'Shows the request to your service. It is sent only after you confirm.' : 'Shows a test that runs this function with these values. It runs only after you confirm.'} onClick={verify}>Verify for real</button>
     {verification?.phase === 'confirm' && <FakeRunVerifyDialog name={run.target.name} preview={verification.preview} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmVerification(sessionId)} />}
+    {verification?.phase === 'confirm-http' && <FakeRunHttpDialog plan={verification.plan} onCancel={() => declineVerification(sessionId)} onConfirm={() => void confirmHttpVerification(sessionId)} />}
   </div>
 }

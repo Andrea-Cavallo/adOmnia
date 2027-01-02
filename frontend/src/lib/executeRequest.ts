@@ -15,7 +15,7 @@ export interface ExecuteRequestResult {
 export async function executeRequest(
   request: RequestItem,
   vars: Record<string, string>,
-  opts?: { signal?: AbortSignal; recordingEnvironment?: { id: string; name: string } | null; record?: boolean },
+  opts?: { signal?: AbortSignal; headersAsWritten?: boolean; recordingEnvironment?: { id: string; name: string } | null; record?: boolean },
 ): Promise<ExecuteRequestResult> {
   const nextVars = { ...vars }
   const mutations: Record<string, string | null> = {}

@@ -1,4 +1,4 @@
-/** "Verify for real": esegue la funzione Go con i valori della simulazione e confronta i risultati. */
+/** "Verify for real": esegue la funzione Go con i valori della simulazione e confronta i risultati. Gli handler HTTP sono in fakeRunHttpVerify.ts. */
 import { create } from 'zustand'
 import { subscribeGoIDEEvents } from '@/lib/code-studio-api'
 import { previewGoIDEVerification, runGoIDEVerification, stopGoIDEVerification, type GoIDEVerifyPreview, type GoIDEVerifyRequest } from '@/lib/code-studio-debug-api'
@@ -8,9 +8,10 @@ import type { FakeRunTrace } from '@/lib/code-studio/fakeRunTypes'
 import { useCodeStudioStore, type GoIDEEditorDocument } from '@/stores/codeStudio'
 import { fakeRunTargetLocation, useFakeRunStore, type FakeRunState } from '@/stores/codeStudioFakeRun'
 import type { Verdict } from './FakeRunVerdict'
+import type { HttpPlan } from './fakeRunHttpVerify'
 import { readable, verdictOf } from './fakeRunVerifyOutcome'
 
-type DoneRun = Extract<FakeRunState, { phase: 'done' }>
+export type DoneRun = Extract<FakeRunState, { phase: 'done' }>
 
 type Phase =
   | { phase: 'previewing' | 'running' }
@@ -20,6 +21,9 @@ type Phase =
   | { phase: 'refused'; reason: string }
   /** Ciò che si conferma è ciò che parte: la stessa richiesta e lo stesso testo. */
   | { phase: 'confirm'; request: GoIDEVerifyRequest; preview: GoIDEVerifyPreview }
+  | { phase: 'confirm-http'; plan: HttpPlan }
+  /** Il servizio parte, poi si aspetta la risposta: runId è la sua richiesta, null finché nulla è stato inviato. */
+  | { phase: 'requesting'; message: string; controller: AbortController; liveSessionId: string | null; runId: string | null }
   /** Si aspetta la fine del processo; la sua risposta non vale più. problem: lo stop non è riuscito. */
   | { phase: 'stopping'; reason: string; problem: string | null }
   | { phase: 'done'; verdict: Verdict }
@@ -31,21 +35,30 @@ export const useFakeRunVerifyStore = create<{ verifications: Readonly<Record<str
 
 const CODE_CHANGED = 'The code changed meanwhile. Verify again.'
 const STOPPED = 'Stopped. Nothing was compared.'
+const ALREADY_SENT = 'The request was already sent: it may have changed data.'
 
 /** Ciò che il backend non è riuscito a togliere: si dice sempre, anche se il risultato non serve più. */
 const LEFT_BEHIND = /could not remove the temporary folder|may still be running/
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const current = (sessionId: string) => useFakeRunVerifyStore.getState().verifications[sessionId]
 const set = (sessionId: string, next: FakeRunVerification | undefined): void =>
   useFakeRunVerifyStore.setState(({ verifications }) => ({ verifications: { ...verifications, [sessionId]: next } }))
 
-const isGo = ({ document }: GoIDEEditorDocument, sessionId: string) => document.sessionId === sessionId && !document.external && document.relativePath.endsWith('.go')
-const goDocuments = (documents: GoIDEEditorDocument[], sessionId: string) => documents.filter((item) => isGo(item, sessionId))
+export { current as currentVerification, set as setVerification }
+
+/** I file che contano sono quelli del linguaggio della funzione; solo un handler HTTP può non essere Go. */
+const sourceExtension = (sessionId: string): string => /\.[^./]+$/.exec(useFakeRunStore.getState().runs[sessionId]?.relativePath ?? '')?.[0] ?? '.go'
+
+/** I file sorgente del progetto aperti nell'editor. */
+export function sourceDocuments(documents: GoIDEEditorDocument[], sessionId: string): GoIDEEditorDocument[] {
+  const extension = sourceExtension(sessionId)
+  return documents.filter(({ document }) => document.sessionId === sessionId && !document.external && document.relativePath.endsWith(extension))
+}
 
 /** Porta nello store ciò che si sta ancora scrivendo. */
-function flushTyping(sessionId: string): void {
-  for (const { document } of goDocuments(useCodeStudioStore.getState().documents, sessionId)) flushBufferSync(document.id)
+export function flushTyping(sessionId: string): void {
+  for (const { document } of sourceDocuments(useCodeStudioStore.getState().documents, sessionId)) flushBufferSync(document.id)
 }
 
 /** Una funzione di libreria: il suo percorso è assoluto e il backend verifica solo il progetto. */
@@ -58,7 +71,7 @@ export function verifyRequest(run: DoneRun, documents: GoIDEEditorDocument[]): G
   const values = run.inputs.map(({ value }) => value)
   // Anche una funzione può avere un parametro che si chiama receiver.
   const receiver = run.target.kind === 'method' && run.inputs[0]?.name === 'receiver' ? values.shift() ?? '' : ''
-  const unsaved = goDocuments(documents, run.sessionId).filter(({ dirty }) => dirty)
+  const unsaved = sourceDocuments(documents, run.sessionId).filter(({ dirty }) => dirty)
   return {
     ...location,
     buffers: Object.fromEntries(unsaved.map(({ document, buffer }) => [document.relativePath, buffer])),
@@ -95,7 +108,7 @@ export async function previewVerification(sessionId: string): Promise<void> {
 /** Chiude la conferma, o lascia perdere il test che si stava preparando. */
 export function declineVerification(sessionId: string): void {
   const phase = current(sessionId)?.phase
-  if (phase === 'confirm' || phase === 'previewing') set(sessionId, undefined)
+  if (phase === 'confirm' || phase === 'confirm-http' || phase === 'previewing') set(sessionId, undefined)
 }
 
 /** La risposta di un'esecuzione fermata non si usa; detail è ciò che il backend dice della sua fine, se conta. */
@@ -131,9 +144,17 @@ export async function confirmVerification(sessionId: string): Promise<void> {
   }
 }
 
+/** La risposta non si aspetta più; il servizio resta avviato. */
+function stopRequest(sessionId: string, state: Extract<FakeRunVerification, { phase: 'requesting' }>, reason: string): void {
+  const { trace, inputs, attempt, controller, runId } = state
+  set(sessionId, belongs(sessionId, state) ? { trace, inputs, attempt, phase: 'refused', reason: runId ? `${reason} ${ALREADY_SENT}` : reason } : undefined)
+  controller.abort()
+}
+
 /** Ferma il processo. Finché non è finito non se ne avvia un altro. */
 export async function stopVerification(sessionId: string, reason = STOPPED): Promise<void> {
   const state = current(sessionId)
+  if (state?.phase === 'requesting') return stopRequest(sessionId, state, reason)
   const again = state?.phase === 'stopping' && state.problem !== null
   if (!state || (state.phase !== 'running' && !again)) return
   const { trace, inputs, attempt } = state
@@ -148,7 +169,7 @@ export async function stopVerification(sessionId: string, reason = STOPPED): Pro
 }
 
 /** La simulazione è ancora quella verificata. */
-function belongs(sessionId: string, { trace, inputs }: FakeRunVerification): boolean {
+export function belongs(sessionId: string, { trace, inputs }: FakeRunVerification): boolean {
   const run = useFakeRunStore.getState().runs[sessionId]
   return run?.trace === trace && run.inputs === inputs
 }
@@ -156,15 +177,15 @@ function belongs(sessionId: string, { trace, inputs }: FakeRunVerification): boo
 /** Il risultato non vale più: sparisce, e se il processo è in corso si ferma. */
 function invalidate(sessionId: string, state: FakeRunVerification): void {
   if (state.phase === 'stopping') return
-  if (state.phase === 'running') return void stopVerification(sessionId, CODE_CHANGED)
-  const waiting = (state.phase === 'previewing' || state.phase === 'confirm') && belongs(sessionId, state)
+  if (state.phase === 'running' || state.phase === 'requesting') return void stopVerification(sessionId, CODE_CHANGED)
+  const waiting = (state.phase === 'previewing' || state.phase === 'confirm' || state.phase === 'confirm-http') && belongs(sessionId, state)
   const { trace, inputs, attempt } = state
   set(sessionId, waiting ? { trace, inputs, attempt, phase: 'refused', reason: CODE_CHANGED } : undefined)
 }
 
-/** Il codice Go che il backend leggerebbe è diverso: aprire, salvare o chiudere un file non lo cambia, scartare le modifiche sì. */
+/** Il codice che il backend leggerebbe è diverso: aprire, salvare o chiudere un file non lo cambia, scartare le modifiche sì. */
 export function goCodeChanged(sessionId: string, before: GoIDEEditorDocument[], after: GoIDEEditorDocument[]): boolean {
-  const byPath = (documents: GoIDEEditorDocument[]) => new Map(goDocuments(documents, sessionId).map((item) => [item.document.relativePath, item]))
+  const byPath = (documents: GoIDEEditorDocument[]) => new Map(sourceDocuments(documents, sessionId).map((item) => [item.document.relativePath, item]))
   const old = byPath(before)
   const now = byPath(after)
   return [...new Set([...old.keys(), ...now.keys()])].some((path) => {
@@ -174,15 +195,16 @@ export function goCodeChanged(sessionId: string, before: GoIDEEditorDocument[], 
   })
 }
 
-/** Un file Go chiuso, o una cartella eliminata: di un file aperto conta il testo dell'editor, che si aggiorna da solo. */
+/** Un file sorgente chiuso, o una cartella eliminata: di un file aperto conta il testo dell'editor, che si aggiorna da solo. */
 function diskChangeCounts(sessionId: string, { changes, overflow }: GoIDEFilesChanged): boolean {
-  const open = new Set(goDocuments(useCodeStudioStore.getState().documents, sessionId).map(({ document }) => document.relativePath))
-  return overflow || changes.some(({ relativePath, kind }) => (relativePath.endsWith('.go') && !open.has(relativePath)) || (kind === 3 && !/\.[^/]*$/.test(relativePath)))
+  const open = new Set(sourceDocuments(useCodeStudioStore.getState().documents, sessionId).map(({ document }) => document.relativePath))
+  const extension = sourceExtension(sessionId)
+  return overflow || changes.some(({ relativePath, kind }) => (relativePath.endsWith(extension) && !open.has(relativePath)) || (kind === 3 && !/\.[^/]*$/.test(relativePath)))
 }
 
 let stopWatching: (() => void) | undefined
 /** Dalla prima verifica: prima non c'è nulla da togliere. */
-function watchDisk(): void {
+export function watchDisk(): void {
   stopWatching ??= subscribeGoIDEEvents(({ type, sessionId, payload }) => {
     if (type !== 'files.changed' || !sessionId) return
     const state = current(sessionId)
@@ -198,7 +220,11 @@ useFakeRunStore.subscribe(() => {
 useCodeStudioStore.subscribe((now, previous) => {
   if (now.sessions !== previous.sessions) {
     // Il backend ferma da solo ciò che girava in un progetto chiuso.
-    for (const [sessionId] of active()) if (!now.sessions.some(({ id }) => id === sessionId)) set(sessionId, undefined)
+    for (const [sessionId, state] of active()) {
+      if (now.sessions.some(({ id }) => id === sessionId)) continue
+      set(sessionId, undefined)
+      if (state.phase === 'requesting') state.controller.abort()
+    }
   }
   // Pannello nascosto: una conferma non deve comparire da sola quando si riapre.
   if (now.layout !== previous.layout && !now.layout.bottomOpen) for (const [sessionId] of active()) declineVerification(sessionId)

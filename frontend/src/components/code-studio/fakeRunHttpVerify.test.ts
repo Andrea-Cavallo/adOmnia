@@ -1,0 +1,245 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Il runtime Wails interroga il suo server già all'import: qui non c'è.
+vi.hoisted(() => { vi.stubGlobal('fetch', () => new Promise(() => {})) })
+const mocks = vi.hoisted(() => ({ ensure: vi.fn(), wait: vi.fn(), begin: vi.fn(), end: vi.fn(), execute: vi.fn(), events: new Set<(event: object) => void>() }))
+vi.mock('@/lib/devsession/debugRequest', () => ({ ensureDebugSession: mocks.ensure, waitForService: mocks.wait }))
+vi.mock('@/lib/devsession-api', () => ({ CORRELATION_HEADER: 'X-AdOmnia-Request-ID', beginLiveRequest: mocks.begin, endLiveRequest: mocks.end }))
+vi.mock('@/lib/executeRequest', () => ({ executeRequest: mocks.execute }))
+vi.mock('@/lib/code-studio-debug-api', () => ({}))
+vi.mock('@/lib/code-studio-api', () => ({ subscribeGoIDEEvents: (listener: (event: object) => void) => { mocks.events.add(listener) } }))
+vi.mock('./fakeRunEngine', () => ({}))
+vi.mock('@/stores/codeStudio', async () => {
+  const { create } = await import('zustand')
+  return { useCodeStudioStore: create(() => ({ sessions: [], documents: [] })) }
+})
+
+import { useApiCodeLinkStore } from '@/lib/api-code-link/linkStore'
+import type { LiveSession } from '@/lib/devsession-api'
+import type { ScopedExplainTarget } from '@/lib/code-studio/explainTarget'
+import { blankRequest, type RequestItem, type ResponseData } from '@/lib/types'
+import { useCodeStudioStore } from '@/stores/codeStudio'
+import { openFakeRun, setHttp, useFakeRunStore } from '@/stores/codeStudioFakeRun'
+import { useDevContextStore } from '@/stores/devcontext'
+import { useDevSessionStore } from '@/stores/devSession'
+import { useEnvironmentsStore } from '@/stores/environments'
+import { useTabsStore } from '@/stores/tabs'
+import { confirmHttpVerification, previewHttpVerification } from './fakeRunHttpVerify'
+import { declineVerification, stopVerification, useFakeRunVerifyStore } from './fakeRunVerify'
+
+const BODY = 'func get(w http.ResponseWriter, r *http.Request) {\n}'
+const target: ScopedExplainTarget = { name: 'get', scope: 'get#0', kind: 'function', line: 1, column: 6, startLine: 1, endLine: 2, body: BODY }
+const trace = { steps: [{ path: 'orders.go', line: 1, function: 'get', note: '', stack: [], variables: [] }], returns: ['200', '{"id":42}'], panic: null, assumptions: [] }
+const http = { method: 'POST', path: '/orders/{{id}}?full=1', headers: { Authorization: 'Bearer abc' }, body: '{"n":1}' }
+const service = (changes: Partial<LiveSession> = {}): LiveSession => ({ id: 'live', goSessionId: 's', service: 'shop', projectRoot: '/shop', kind: 'debug', resourceId: 'r', title: 'shop', port: 8080, state: 'running', startedAt: '2027-01-02T10:00:00Z', ...changes })
+const answer = (changes: Partial<ResponseData> = {}): ResponseData => ({ status: 200, statusText: 'OK', headers: {}, body: '{"id":42}', contentType: 'application/json', ms: 1, size: 9, ...changes })
+const route = (method: string, path: string) => ({ id: `${method} ${path}`, kind: 'route', label: path, confidence: 'certain', sources: [], attrs: { method, path, declFile: 'orders.go', declLine: '1', declName: 'get' } })
+const document = (changes: object = {}) => ({ document: { id: 'd', sessionId: 's', relativePath: 'orders.go' }, buffer: BODY, savedContent: BODY, dirty: false, modifiedAt: '2027-01-02T09:00:00Z', ...changes })
+
+const state = () => useFakeRunVerifyStore.getState().verifications.s
+const tabs = () => useTabsStore.getState().tabs
+const setService = (...sessions: LiveSession[]) => useDevSessionStore.setState({ sessions: Object.fromEntries(sessions.map((item) => [item.id, item])), order: sessions.map(({ id }) => id) })
+const setDocuments = (...documents: object[]) => useCodeStudioStore.setState({ documents } as never)
+const setRoutes = (...entities: object[]) => useDevContextStore.setState({ snapshots: { s: { root: '/shop', entities } } } as never)
+const showDone = (request: object = {}, changes: object = {}) => {
+  setHttp('s', { ...http, ...request })
+  useFakeRunStore.setState(({ runs }) => ({ runs: { s: { ...runs.s, phase: 'done', trace, sources: [{ path: 'orders.go', name: 'get', startLine: 1, code: BODY }], step: 0, error: null, stale: false, ...changes } as never } }))
+}
+const confirmUrl = () => { const now = state(); return now?.phase === 'confirm-http' ? `${now.plan.base}${now.plan.path}` : null }
+
+/** Fino alla richiesta inviata; restituisce come rispondere. */
+async function sent() {
+  let respond!: (response: ResponseData) => void
+  mocks.execute.mockImplementation(() => new Promise((resolve) => { respond = (response) => resolve({ response }) }))
+  previewHttpVerification('s')
+  const finished = confirmHttpVerification('s')
+  await vi.waitFor(() => expect(mocks.execute).toHaveBeenCalled())
+  return async (response = answer()) => { respond(response); await finished }
+}
+const signal = (): AbortSignal => mocks.execute.mock.calls[0][2].signal
+
+beforeEach(() => {
+  mocks.ensure.mockImplementation(async (found) => found ?? service())
+  mocks.wait.mockImplementation(async (found) => found)
+  mocks.begin.mockImplementation(async ({ tabId, sessionId }) => ({ id: 'run-1', sessionId, tabId, correlationId: 'c', state: 'sent', startedAt: '2027-01-02T10:01:00Z', hits: [] }))
+  mocks.end.mockImplementation(async (id) => ({ ...useDevSessionStore.getState().runs[id], state: 'completed' }))
+  useCodeStudioStore.setState({ sessions: [{ id: 's', project: { realPath: '/shop' } }], documents: [document()] } as never)
+  useEnvironmentsStore.setState({ getResolvedVars: () => ({ id: '42' }) })
+  useTabsStore.setState({ tabs: [], activeTabId: null })
+  useDevSessionStore.setState({ runs: {}, runOrder: [], runByTab: {} })
+  setService(service())
+  setRoutes(route('POST', '/orders/{id}'))
+  openFakeRun('s', 'd', 'orders.go', 'go', target)
+  showDone()
+})
+afterEach(() => {
+  useFakeRunStore.setState({ runs: {} })
+  useFakeRunVerifyStore.setState({ verifications: {} })
+  vi.clearAllMocks()
+})
+
+describe('verify an HTTP handler', () => {
+  it('shows the final request first, and starts or sends nothing until it is confirmed', async () => {
+    previewHttpVerification('s')
+    expect(confirmUrl()).toBe('http://localhost:8080/orders/42?full=1')
+    declineVerification('s')
+    await confirmHttpVerification('s')
+    expect(mocks.ensure).not.toHaveBeenCalled()
+    expect(mocks.execute).not.toHaveBeenCalled()
+    expect(tabs()).toEqual([])
+  })
+
+  it('sends exactly what was confirmed and compares the answer', async () => {
+    const respond = await sent()
+    useEnvironmentsStore.setState({ getResolvedVars: () => ({ id: '43' }) })
+    const [request, , options] = mocks.execute.mock.calls[0]
+    expect(request).toMatchObject({ method: 'POST', url: 'http://localhost:8080/orders/42?full=1', followRedirects: false, bodies: [{ raw: '{"n":1}' }] })
+    expect(request.headers.slice(0, 1)).toMatchObject([{ key: 'Authorization', value: 'Bearer abc' }])
+    expect(options).toMatchObject({ headersAsWritten: true, record: false })
+    await respond()
+    expect(state()).toMatchObject({ phase: 'done', verdict: { outcome: 'matches' } })
+    expect(tabs()[0]).toMatchObject({ loading: false, response: { status: 200 } })
+    expect(mocks.end).toHaveBeenCalledWith('run-1', 200, 1, '')
+  })
+
+  it('opens its own tab, linked to the route, and leaves a saved request for the same route alone', async () => {
+    const saved: RequestItem = { ...blankRequest('POST', 'Saved'), url: 'http://localhost:8080/orders/1' }
+    useTabsStore.getState().openTab(saved, 'collection')
+    const before = structuredClone(tabs()[0])
+    const respond = await sent()
+    await respond(answer({ status: 500 }))
+    expect(tabs()).toHaveLength(2)
+    expect(tabs()[0]).toEqual(before)
+    expect(tabs()[1]).toMatchObject({ request: { url: '{{service:shop}}/orders/{{id}}?full=1', name: 'Fake Run: get' } })
+    expect(tabs()[1].collectionId).toBeUndefined()
+    expect(useApiCodeLinkStore.getState().link).toMatchObject({ routeId: 'POST /orders/{id}', requestTabId: tabs()[1].id })
+    expect(state()).toMatchObject({ verdict: { outcome: 'different' } })
+  })
+
+  it('goes to the local service even when its name points to a remote target', async () => {
+    const { prefs } = useDevSessionStore.getState()
+    useDevSessionStore.setState({ prefs: { ...prefs, targets: { shop: { kind: 'remote', url: 'https://prod.example' } } } })
+    const respond = await sent()
+    expect(mocks.execute.mock.calls[0][0].url).toBe('http://localhost:8080/orders/42?full=1')
+    expect(tabs()[0].request.url).toMatch(/^http:\/\/localhost:8080/)
+    await respond()
+    useDevSessionStore.setState({ prefs })
+  })
+
+  it('starts the service of this project when none is running, and says that its port is not known yet', async () => {
+    setService()
+    previewHttpVerification('s')
+    expect(state()).toMatchObject({ phase: 'confirm-http', plan: { base: null } })
+    mocks.execute.mockResolvedValue({ response: answer() })
+    await confirmHttpVerification('s')
+    expect(mocks.ensure).toHaveBeenCalledWith(null, null, expect.any(Function), 's')
+    expect(state()?.phase).toBe('refused')
+    expect(mocks.execute).not.toHaveBeenCalled()
+    // La sessione avviata adesso è nota.
+    previewHttpVerification('s')
+    mocks.ensure.mockImplementationOnce(async () => { setService(service({ port: 9000 })); return service({ port: 9000 }) })
+    await confirmHttpVerification('s')
+    expect(mocks.execute.mock.calls[0][0].url).toBe('http://localhost:9000/orders/42?full=1')
+    expect(state()?.phase).toBe('done')
+  })
+
+  it('does not send to an address that is not the confirmed one', async () => {
+    previewHttpVerification('s')
+    mocks.wait.mockResolvedValueOnce(service({ port: 9999 }))
+    await confirmHttpVerification('s')
+    expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining('address of the service changed') })
+    expect(mocks.execute).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['unsaved code', () => setDocuments(document(), document({ document: { id: 't', sessionId: 's', relativePath: 'tax.go' }, dirty: true })), 'Save tax.go first'],
+    ['a service older than the code', () => setDocuments(document({ modifiedAt: '2027-01-02T12:00:00+01:00' })), 'started before the last change to orders.go'],
+    ['a route that is gone', () => setRoutes(), 'no longer the handler'],
+    ['more routes and none chosen', () => { setRoutes(route('GET', '/a'), route('GET', '/b')) }, 'Choose the route'],
+    ['a path still to fill in', () => showDone({ path: '/orders/{id}' }), 'Replace {id}'],
+    ['a variable with no value', () => showDone({ path: '/orders/{{nope}}' }), '{{nope}}'],
+  ])('refuses %s before asking', (_, arrange, reason) => {
+    arrange()
+    previewHttpVerification('s')
+    expect(state()).toMatchObject({ phase: 'refused', reason: expect.stringContaining(reason) })
+  })
+
+  it('warns when the request does not look like the route, also next to the verdict', async () => {
+    showDone({ path: '/carts/1' })
+    const respond = await sent()
+    await respond()
+    expect(state()).toMatchObject({ phase: 'done', verdict: { note: expect.stringContaining('another handler may answer') } })
+  })
+
+  it('waits through a breakpoint for the answer of its own request', async () => {
+    const respond = await sent()
+    const tabId = tabs()[0].id
+    const apply = useDevSessionStore.getState().apply
+    apply({ type: 'request.updated', sessionId: 'live', payload: { ...useDevSessionStore.getState().runs['run-1'], state: 'paused' } })
+    apply({ type: 'request.completed', sessionId: 'live', payload: { id: 'run-2', sessionId: 'live', tabId, startedAt: '2027-01-02T11:00:00Z', state: 'completed', status: 404, hits: [] } })
+    expect(state()).toMatchObject({ phase: 'requesting', runId: 'run-1' })
+    await respond()
+    expect(state()).toMatchObject({ phase: 'done', verdict: { outcome: 'matches' } })
+  })
+
+  it('a failed request has a reason and no verdict', async () => {
+    const respond = await sent()
+    await respond(answer({ status: 0, error: { code: 'TIMEOUT', message: 'request timed out' } }))
+    expect(state()).toMatchObject({ phase: 'refused', reason: 'The request failed: request timed out' })
+  })
+
+  it.each([
+    ['stopped', () => void stopVerification('s'), 'Stopped.'],
+    ['cancelled in its tab', () => { window.document.dispatchEvent(new CustomEvent('adomnia:cancel-request', { detail: { tabId: tabs()[0].id } })) }, 'cancelled'],
+    ['left without its tab', () => useTabsStore.setState({ tabs: [] }), 'tab was closed'],
+    ['left without its service', () => setService(service({ endedAt: '2027-01-02T10:02:00Z' })), 'service stopped'],
+    ['overtaken by an edit', () => setDocuments(document({ buffer: `${BODY}\n`, dirty: true })), 'code changed'],
+  ])('a request %s is given up, says it was sent, and its late answer is ignored', async (_, act, reason) => {
+    const respond = await sent()
+    window.document.dispatchEvent(new CustomEvent('adomnia:cancel-request', { detail: { tabId: 'another' } }))
+    expect(state()?.phase).toBe('requesting')
+    act()
+    expect(signal().aborted).toBe(true)
+    const given = state()
+    expect(given).toMatchObject({ phase: 'refused', reason: expect.stringContaining(reason) })
+    expect(given).toMatchObject({ reason: expect.stringContaining('already sent') })
+    await respond()
+    expect(state()).toBe(given)
+    expect(mocks.end).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['the inputs change', () => setHttp('s', http)],
+    ['the project is closed', () => useCodeStudioStore.setState({ sessions: [] })],
+  ])('when %s the request is dropped with its answer', async (_, act) => {
+    const respond = await sent()
+    act()
+    expect(signal().aborted).toBe(true)
+    expect(state()).toBeUndefined()
+    await respond()
+    expect(state()).toBeUndefined()
+  })
+
+  it('another project on screen does not stop the request, and the answer stays with its own', async () => {
+    const respond = await sent()
+    useCodeStudioStore.setState({ activeSessionId: 'z' } as never)
+    await respond()
+    expect(useFakeRunVerifyStore.getState().verifications).toMatchObject({ s: { phase: 'done' } })
+    expect(useFakeRunVerifyStore.getState().verifications.z).toBeUndefined()
+  })
+
+  it('stopped while the service starts, sends nothing when it is ready', async () => {
+    let ready!: (value: LiveSession) => void
+    mocks.wait.mockReturnValueOnce(new Promise((resolve) => { ready = resolve }))
+    previewHttpVerification('s')
+    const finished = confirmHttpVerification('s')
+    await vi.waitFor(() => expect(mocks.wait).toHaveBeenCalled())
+    await stopVerification('s')
+    ready(service())
+    await finished
+    expect(state()).toMatchObject({ phase: 'refused', reason: 'Stopped. Nothing was compared.' })
+    expect(mocks.begin).not.toHaveBeenCalled()
+    expect(tabs()).toEqual([])
+  })
+})

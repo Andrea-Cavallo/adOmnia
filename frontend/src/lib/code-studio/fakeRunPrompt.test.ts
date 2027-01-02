@@ -33,6 +33,13 @@ describe('buildInputsPrompt', () => {
     expect(system).not.toContain('"receiver"')
   })
 
+  it('names the route of the handler, when it is known', () => {
+    const { system, user } = buildInputsPrompt(context, '', true, 'POST /orders/{id}')
+    expect(user).toContain('Route: POST /orders/{id}')
+    expect(system).toContain('must reach the given route')
+    expect(buildInputsPrompt(context, '', true).system).not.toContain('given route')
+  })
+
   it('explains hidden values', () => {
     for (const { system } of [buildInputsPrompt(context, '', false), buildInputsPrompt(context, '', true), buildTracePrompt(context, [])]) expect(system).toContain('ADOMNIA_REDACTED_n stands for')
   })

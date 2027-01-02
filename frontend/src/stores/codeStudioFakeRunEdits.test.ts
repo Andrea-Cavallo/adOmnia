@@ -22,7 +22,7 @@ const BODY = 'func Add(a, b int) int {\n\treturn a + b\n}'
 const target: ScopedExplainTarget = { name: 'Add', scope: 'Add#0', kind: 'function', line: 1, column: 6, startLine: 1, endLine: 3, body: BODY }
 const state = () => useFakeRunStore.getState().runs.s
 const setFiles = (files: Record<string, string>) => useCodeStudioStore.setState({
-  documents: Object.entries(files).map(([relativePath, buffer]) => ({ document: { id: relativePath, sessionId: 's', relativePath }, buffer })),
+  documents: Object.entries(files).map(([relativePath, buffer]) => ({ document: { id: relativePath, sessionId: 's', relativePath }, buffer, savedContent: buffer })),
 } as never)
 const open = (next = target, documentId = 'add.go') => openFakeRun('s', documentId, 'add.go', 'go', next)
 const trace = (line = 2, extra = {}) => JSON.stringify({ steps: [1, line].map((at) => ({ path: 'add.go', line: at, function: 'Add', note: 'Adds', stack: [], variables: [] })), returns: ['3'], panic: null, assumptions: [], ...extra })

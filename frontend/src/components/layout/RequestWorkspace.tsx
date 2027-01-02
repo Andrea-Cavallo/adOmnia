@@ -477,6 +477,8 @@ export function RequestWorkspace({ standaloneTabId, standalonePane, rail = 'coll
 
   const handleCancel = () => {
     sendAbortRef.current?.abort()
+    // A request sent from elsewhere (Verify for real) has its own controller.
+    if (activeTab) document.dispatchEvent(new CustomEvent('adomnia:cancel-request', { detail: { tabId: activeTab.id } }))
   }
 
   useEffect(() => {

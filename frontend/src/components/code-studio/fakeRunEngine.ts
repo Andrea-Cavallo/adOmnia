@@ -12,6 +12,7 @@ import { pathForAI } from './aiPolicyGate'
 import { askAboutCode } from './askAI'
 import { flushCodeStudioDocument } from './codeStudioLspSync'
 import { collectFakeRunContext, freshDocuments } from './fakeRunContext'
+import { routeOfRun } from './fakeRunRoutes'
 
 const INPUTS_MAX_TOKENS = 2048
 const TRACE_MAX_TOKENS = 8192
@@ -89,7 +90,7 @@ async function askAboutRun(request: FakeRunRequest, documentId: string, target: 
 export async function prepareFakeRun(request: FakeRunRequest): Promise<{ target: ScopedExplainTarget; inputs: FakeRunInput[]; http: HttpInput | null; secrets: string[] }> {
   const { documentId, target } = await currentTarget(request)
   const { answer, restore, remember } = await askAboutRun(request, documentId, target, INPUTS_MAX_TOKENS,
-    (context, redact) => buildInputsPrompt(context, redactText(redact, request.description), request.http !== null))
+    (context, redact) => buildInputsPrompt(context, redactText(redact, request.description), request.http !== null, redactText(redact, routeOfRun(request.sessionId))))
   if (request.http) {
     const http = parseHttpInput(answer)
     if (!http) throw new Error(UNREADABLE)
