@@ -1,5 +1,5 @@
-import { safeSetItem } from '@/lib/safeLocalStorage'
 import type { Explanation } from './explainPrompt'
+import { readStoredList, writeStoredList } from './storedList'
 
 export const EXPLAIN_CACHE_KEY = 'adomnia.codestudio.explanations'
 const MAX_ENTRIES = 200
@@ -12,15 +12,7 @@ function isEntry(item: unknown): item is Entry {
   return typeof value?.what === 'string' && (value.why === null || typeof value.why === 'string')
 }
 
-/** Dal più vecchio al più nuovo; vuoto se lo storage è illeggibile o corrotto. */
-function load(): Entry[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(EXPLAIN_CACHE_KEY) ?? '[]')
-    return Array.isArray(stored) ? stored.filter((item) => isEntry(item)) : []
-  } catch {
-    return []
-  }
-}
+const load = (): Entry[] => readStoredList(EXPLAIN_CACHE_KEY, isEntry)
 
 export function readExplanation(key: string): Explanation | null {
   return load().find(([stored]) => stored === key)?.[1] ?? null
@@ -29,5 +21,5 @@ export function readExplanation(key: string): Explanation | null {
 export function writeExplanation(key: string, value: Explanation): void {
   const entries = load().filter(([stored]) => stored !== key)
   entries.push([key, value])
-  safeSetItem(EXPLAIN_CACHE_KEY, JSON.stringify(entries.slice(-MAX_ENTRIES)))
+  writeStoredList(EXPLAIN_CACHE_KEY, entries, MAX_ENTRIES)
 }

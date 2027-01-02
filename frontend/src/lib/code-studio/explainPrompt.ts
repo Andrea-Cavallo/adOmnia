@@ -1,4 +1,5 @@
 import type { ExplainTarget } from './explainTarget'
+import { fenced } from './promptFence'
 
 export interface Explanation {
   what: string
@@ -32,15 +33,13 @@ function section(title: string, items: string[]): string | null {
 
 export function buildExplainPrompt({ relativePath, language, target, comment, callers, commits }: ExplainEvidence): { system: string; user: string } {
   const body = target.body.slice(0, MAX_BODY_CHARS)
-  // Più lunga di ogni sequenza di backtick nel corpo, che quindi non può chiuderla.
-  const fence = '`'.repeat(Math.max(3, ...Array.from(body.matchAll(/`+/g), (match) => match[0].length + 1)))
   const user = [
     `File: ${relativePath}\nLanguage: ${language}\nName: ${target.name} (${target.kind})`,
     comment.trim() ? `Comment:\n${comment.trim()}` : null,
     section('Callers', callers),
     section('Recent commits', commits),
     body.length < target.body.length ? `The code is clipped to the first ${MAX_BODY_CHARS} characters.` : null,
-    `${fence}${language}\n${body}\n${fence}`,
+    fenced(body, language),
   ]
   return { system: SYSTEM, user: user.filter((part) => part !== null).join('\n\n') }
 }
