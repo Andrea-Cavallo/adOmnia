@@ -32,6 +32,13 @@ export function RespondPermission(id: string, permission: string, allow: boolean
     return $Call.ByID(4160087896, id, permission, allow);
 }
 
+/**
+ * RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+ */
+export function RespondPermissionChoice(id: string, permission: string, optionID: string): $CancellablePromise<void> {
+    return $Call.ByID(1304791555, id, permission, optionID);
+}
+
 export function Restart(id: string): $CancellablePromise<void> {
     return $Call.ByID(3718883201, id);
 }

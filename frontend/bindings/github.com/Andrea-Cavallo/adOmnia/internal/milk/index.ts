@@ -7,6 +7,7 @@ export {
     Capabilities,
     Command,
     ControlValue,
+    HistoryMessage,
     ImageAttachment,
     MCPServer,
     PromptRequest,
@@ -14,7 +15,9 @@ export {
     ProviderStatus,
     SessionControl,
     SessionControls,
+    SessionSummary,
     Settings,
     State,
-    Status
+    Status,
+    ToolUpdate
 } from "./models.js";

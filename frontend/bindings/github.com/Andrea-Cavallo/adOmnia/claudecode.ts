@@ -86,6 +86,13 @@ export function RespondPermission(requestID: string, allow: boolean): $Cancellab
 }
 
 /**
+ * RespondPermissionChoice risponde con l'opzione esatta scelta (anche allow_always/reject_always).
+ */
+export function RespondPermissionChoice(requestID: string, optionID: string): $CancellablePromise<void> {
+    return $Call.ByID(1824352174, requestID, optionID);
+}
+
+/**
  * Restart riavvia l'adapter azzerando il contatore dei crash.
  */
 export function Restart(): $CancellablePromise<void> {

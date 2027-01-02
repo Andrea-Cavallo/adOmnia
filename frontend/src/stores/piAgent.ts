@@ -8,5 +8,6 @@ export const usePiAgentStore = createAgentChatStore({
   setWorkspace: root => Pi.SetActiveWorkspace(root), prompt: request => Pi.Prompt(request),
   cancelPrompt: token => Pi.CancelPrompt(token), resetSession: root => Pi.ResetSession(root),
   respondPermission: (id, allow) => Pi.RespondPermission(id, allow),
+  respondPermissionChoice: (id, optionId) => Pi.RespondPermissionChoice(id, optionId),
   subscribe: handlers => subscribeAgentEvents('pi', handlers), install: () => Pi.Install(),
 })

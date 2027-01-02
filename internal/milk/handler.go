@@ -27,6 +27,8 @@ func (h *handler) HandleNotification(method string, params jsonv1.RawMessage) {
 		h.handleRoute(params)
 	case "_milk/warning":
 		h.handleWarning(params)
+	case "_milk/notification":
+		h.handleNotification(params)
 	case "_auth/status_update":
 		h.handleAuthStatus(params)
 	}
@@ -111,6 +113,10 @@ func (h *handler) handleSessionUpdate(params jsonv1.RawMessage) {
 		}
 	}
 	if token == "" {
+		// Nessun turno attivo: o è lo storico che session/new (adozione) o
+		// session/resume sta replayando — va raccolto e mostrato — o è rumore
+		// senza destinatario e resta droppato come prima.
+		h.manager.collectReplay(notification.SessionID, discriminator.SessionUpdate, notification.Update)
 		return
 	}
 	root := h.manager.rootForSession(notification.SessionID)
@@ -243,6 +249,20 @@ func (h *handler) handleWarning(params jsonv1.RawMessage) {
 	h.manager.publish("chat", ChatEvent{Token: token, Kind: "warning", Reply: warning.Message})
 }
 
+// handleNotification pubblica un toast ADR-0048 (_milk/notification) come evento
+// notification: non è legato a un turno, quindi non passa per il thread di chat.
+func (h *handler) handleNotification(params jsonv1.RawMessage) {
+	var toast struct {
+		Severity    string `json:"severity"`
+		CommandHint string `json:"command_hint"`
+		Body        string `json:"body"`
+	}
+	if json.Unmarshal(params, &toast) != nil || toast.Body == "" {
+		return
+	}
+	h.manager.publish("notification", NotificationToast{Severity: toast.Severity, CommandHint: toast.CommandHint, Body: toast.Body})
+}
+
 // handleCommands registra le slash command che l'agente esegue (milk le annuncia
 // subito dopo session/new) e le pubblica per il completamento nell'input.
 func (h *handler) handleCommands(sessionID string, update jsonv1.RawMessage) {
@@ -285,15 +305,11 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 		return nil, ErrMethodNotFound
 	}
 	var request struct {
-		SessionID   string `json:"sessionId"`
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		Options     []struct {
-			OptionID string `json:"optionId"`
-			Name     string `json:"name"`
-			Kind     string `json:"kind"`
-		} `json:"options"`
-		Subject *struct {
+		SessionID   string             `json:"sessionId"`
+		Title       string             `json:"title"`
+		Description string             `json:"description"`
+		Options     []PermissionOption `json:"options"`
+		Subject     *struct {
 			ToolCall struct {
 				ToolCallID string `json:"toolCallId"`
 				Kind       string `json:"kind"`
@@ -309,7 +325,7 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 	if json.Unmarshal(params, &request) != nil {
 		return nil, ErrMethodNotFound
 	}
-	allowID, denyID := permissionOptionIDs(request.Options)
+	allowID, denyID := binaryOptionID(request.Options, true), binaryOptionID(request.Options, false)
 	toolKind := ""
 	if request.Subject != nil {
 		toolKind = request.Subject.ToolCall.Kind
@@ -344,10 +360,8 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 		}
 	}
 	options := make([]PermissionOption, 0, len(request.Options))
-	for _, option := range request.Options {
-		options = append(options, PermissionOption{OptionID: option.OptionID, Name: option.Name, Kind: option.Kind})
-	}
-	perm := &permission{ch: make(chan bool, 1)}
+	options = append(options, request.Options...)
+	perm := &permission{ch: make(chan permissionChoice, 1), options: request.Options}
 	h.manager.mu.Lock()
 	h.manager.pending[requestID] = perm
 	h.manager.mu.Unlock()
@@ -368,12 +382,11 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 	timeout := time.NewTimer(permissionTimeout)
 	defer timeout.Stop()
 	select {
-	case allow := <-perm.ch:
-		if allow {
+	case choice := <-perm.ch:
+		if choice.allow {
 			outcome = "allowed"
-			return permissionResponse(allowID), nil
 		}
-		return permissionResponse(denyID), nil
+		return permissionResponse(choice.optionID), nil
 	case <-ctx.Done():
 		outcome = "cancelled"
 		return permissionResponse(denyID), nil
@@ -383,26 +396,25 @@ func (h *handler) HandleRequest(ctx context.Context, method string, params jsonv
 	}
 }
 
-func permissionOptionIDs(options []struct {
-	OptionID string `json:"optionId"`
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-}) (allowID, denyID string) {
+// binaryOptionID estrae l'opzione per la scelta binaria allow/deny:
+// la variante *_once se c'è, altrimenti *_always. Senza un'opzione del tipo
+// giusto la risposta è "cancelled" (optionId vuoto): un id inventato non
+// sarebbe riconosciuto dall'agente.
+func binaryOptionID(options []PermissionOption, allow bool) string {
+	want, fallback := "reject_once", "reject_always"
+	if allow {
+		want, fallback = "allow_once", "allow_always"
+	}
+	deferred := ""
 	for _, option := range options {
-		switch option.Kind {
-		case "allow_once", "allow_always":
-			if allowID == "" {
-				allowID = option.OptionID
-			}
-		case "reject_once", "reject_always":
-			if denyID == "" {
-				denyID = option.OptionID
-			}
+		if option.Kind == want {
+			return option.OptionID
+		}
+		if option.Kind == fallback && deferred == "" {
+			deferred = option.OptionID
 		}
 	}
-	// Senza un'opzione del tipo giusto la risposta è "cancelled" (optionId vuoto):
-	// un id inventato non sarebbe riconosciuto da milk.
-	return allowID, denyID
+	return deferred
 }
 
 func permissionResponse(optionID string) map[string]any {

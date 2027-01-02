@@ -1,13 +1,17 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import { prepareStudioChat, type StudioChatContext } from '@/lib/code-studio/studioChatContext'
+import { studioToast } from './codeStudioToast'
 import type {
   MilkChatEvent,
   MilkCommand,
   MilkCommandEvent,
+  MilkHistoryMessage,
+  MilkNotificationToast,
   MilkPermissionEvent,
   MilkPromptRequest,
   MilkPromptResponse,
   MilkRouteInfo,
+  MilkSessionSummary,
   MilkSettings,
   MilkStatus,
   MilkToolUpdate,
@@ -29,12 +33,23 @@ export interface AgentChatApi {
   cancelPrompt: (token: string) => Promise<void>
   resetSession: (root: string) => Promise<void>
   respondPermission: (requestId: string, allow: boolean) => Promise<void>
+  /** Answers with the agent's exact option id (allow_always, reject_always…). */
+  respondPermissionChoice: (requestId: string, optionId: string) => Promise<void>
+  /** Saved conversations of a project (only agents with session persistence). */
+  listSessions?: (root: string) => Promise<MilkSessionSummary[]>
+  /** Resumes a saved conversation and returns its replayed history. */
+  resumeSession?: (root: string, sessionId: string) => Promise<MilkHistoryMessage[]>
+  /** Deletes a saved conversation. */
+  deleteSession?: (sessionId: string) => Promise<void>
   subscribe: (handlers: {
     status: (status: MilkStatus) => void
     chat: (event: MilkChatEvent) => void
     permission: (event: MilkPermissionEvent) => void
     permissionResolved: (requestId: string) => void
     commands?: (event: MilkCommandEvent) => void
+    notification?: (event: MilkNotificationToast) => void
+    /** The replayed history of a conversation the agent adopted on session/new. */
+    history?: (event: { root: string; sessionId: string; messages: MilkHistoryMessage[] }) => void
   }) => () => void
   /** Only agents adOmnia can download itself (milk). */
   install?: () => Promise<MilkStatus>
@@ -78,6 +93,8 @@ export interface AgentChatState {
   permissions: MilkPermissionEvent[]
   /** Slash commands advertised by the agent, per project root. */
   commandsByRoot: Record<string, MilkCommand[]>
+  /** The agent keeps saved conversations resumable from the history picker. */
+  historyEnabled: boolean
   ensure: () => Promise<void>
   saveSettings: (settings: MilkSettings) => Promise<boolean>
   setEnabled: (enabled: boolean) => Promise<boolean>
@@ -90,6 +107,14 @@ export interface AgentChatState {
   stopChat: (root: string) => Promise<void>
   newChat: (root: string, resetSession?: boolean) => Promise<void>
   respondPermission: (requestId: string, allow: boolean) => Promise<void>
+  /** Answers with the agent's exact option id (allow_always, reject_always…). */
+  respondPermissionChoice: (requestId: string, optionId: string) => Promise<void>
+  /** The saved conversations of a project, newest first. */
+  listHistory: (root: string) => Promise<MilkSessionSummary[]>
+  /** Replaces the thread with a saved conversation's history. */
+  resumeHistory: (root: string, sessionId: string) => Promise<boolean>
+  /** Deletes a saved conversation. */
+  deleteHistory: (sessionId: string) => Promise<boolean>
 }
 
 export type AgentChatStore = UseBoundStore<StoreApi<AgentChatState>>
@@ -172,6 +197,30 @@ function stoppedThread(thread: AgentChatThread, token: string): AgentChatThread 
   return { ...thread, busyToken: null, error: null, messages: thread.messages.map((entry) => (entry.id === `${token}-assistant` ? { ...entry, stopped: true } : entry)) }
 }
 
+/** A replayed history message becomes a plain thread message. */
+function historyMessage(message: MilkHistoryMessage): AgentChatMessage {
+  return { id: message.id, role: message.role === 'user' ? 'user' : 'assistant', content: message.content, thought: message.thought || undefined, tools: message.tools }
+}
+
+/**
+ * Merges an adopted session's replayed history into the thread. The replay is
+ * the conversation the agent just resumed: it replaces everything the thread
+ * shows of it — but only then. Once the thread shows live conversation of its
+ * own (any message outside the running turn), a later replay is ignored: the
+ * display stays what the user saw, and the agent's memory needs no mirror.
+ * Idempotent — a second replay of the same history changes nothing.
+ */
+export function applyAgentHistory(threads: Record<string, AgentChatThread>, event: { root: string; messages: MilkHistoryMessage[] }): Record<string, AgentChatThread> {
+  const thread = threads[event.root] ?? emptyThread()
+  const busy = thread.busyToken
+  const inFlight = busy ? thread.messages.filter((message) => message.id.startsWith(`${busy}-`)) : []
+  if (inFlight.length !== thread.messages.length) return threads
+  const kept = new Set(inFlight.map((message) => message.id))
+  const replay = event.messages.filter((message) => message.id && !kept.has(message.id)).map(historyMessage)
+  if (!replay.length) return threads
+  return { ...threads, [event.root]: { ...thread, messages: [...replay, ...inFlight] } }
+}
+
 export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
   let subscribed = false
   // Turns the user stopped: the agent answers a cancel with an error ("Cancelled by user", a JSON-RPC
@@ -201,6 +250,7 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
       chatThreads: {},
       permissions: [],
       commandsByRoot: {},
+      historyEnabled: !!api.listSessions,
 
       ensure: async () => {
         set({ error: null })
@@ -214,6 +264,8 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
             permission: (event) => set((state) => ({ permissions: [...state.permissions, event] })),
             permissionResolved: (requestId) => set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) })),
             commands: (event) => set((state) => ({ commandsByRoot: { ...state.commandsByRoot, [event.root]: event.commands } })),
+            notification: (event) => studioToast(event.commandHint ? `${event.body} (${event.commandHint})` : event.body, 'info'),
+            history: (event) => set((state) => ({ chatThreads: applyAgentHistory(state.chatThreads, event) })),
           })
         }
         try {
@@ -323,6 +375,45 @@ export function createAgentChatStore(api: AgentChatApi): AgentChatStore {
       respondPermission: async (requestId, allow) => {
         set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) }))
         await api.respondPermission(requestId, allow).catch(() => undefined)
+      },
+
+      respondPermissionChoice: async (requestId, optionId) => {
+        set((state) => ({ permissions: state.permissions.filter((entry) => entry.requestId !== requestId) }))
+        await api.respondPermissionChoice(requestId, optionId).catch(() => undefined)
+      },
+
+      listHistory: async (root) => {
+        try {
+          return await api.listSessions?.(root) ?? []
+        } catch {
+          return []
+        }
+      },
+
+      resumeHistory: async (root, sessionId) => {
+        const resume = api.resumeSession
+        if (!resume || get().chatThreads[root]?.busyToken) return false
+        try {
+          const messages = await resume(root, sessionId)
+          set((state) => ({
+            chatThreads: { ...state.chatThreads, [root]: { ...emptyThread(), messages: messages.map(historyMessage) } },
+          }))
+          return true
+        } catch (error) {
+          set((state) => ({
+            chatThreads: { ...state.chatThreads, [root]: { ...(state.chatThreads[root] ?? emptyThread()), error: messageOf(error) } },
+          }))
+          return false
+        }
+      },
+
+      deleteHistory: async (sessionId) => {
+        try {
+          await api.deleteSession?.(sessionId)
+          return true
+        } catch {
+          return false
+        }
       },
     }
   })
