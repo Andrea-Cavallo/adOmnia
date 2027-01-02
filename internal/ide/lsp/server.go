@@ -53,6 +53,9 @@ type ServerSpec struct {
 	// CompletionFallback answers completion for a server that does not announce completionProvider.
 	// It must not start processes: it runs while the user types.
 	CompletionFallback func(ctx context.Context, request CompletionRequest) []CompletionItem
+	// ReferencesFallback answers Find Usages for a server that does not announce referencesProvider. It may
+	// start a process, so it sets its own timeout. The declaration is part of the answer.
+	ReferencesFallback func(ctx context.Context, request ReferencesRequest) ([]Location, error)
 	// FileOperations advertises create/rename/delete of files in workspace edits. JDT LS renames the file of a
 	// public class only when all three are declared; a delete is still refused when it arrives (Normalize).
 	FileOperations bool
@@ -79,6 +82,14 @@ type CompletionRequest struct {
 	Position   Position
 	// OpenTexts holds the open documents of the language in the session, unsaved changes included, by path.
 	OpenTexts map[string]string
+}
+
+// ReferencesRequest is what a ServerSpec.ReferencesFallback gets.
+type ReferencesRequest struct {
+	Path, Text string
+	Position   Position
+	// UnsavedFiles: an open document of the language differs from its file on disk.
+	UnsavedFiles bool
 }
 
 // MatchesKind reports whether kind is one of kinds or a sub-kind of one ("source.doc.x" matches "source.doc").

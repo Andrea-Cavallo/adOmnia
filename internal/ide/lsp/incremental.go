@@ -42,10 +42,11 @@ func IncrementalChange(before, after string) ContentChange {
 		oldEnd++
 		newEnd++
 	}
-	return ContentChange{Range: &Range{Start: positionAt(before, start), End: positionAt(before, oldEnd)}, Text: after[start:newEnd]}
+	return ContentChange{Range: &Range{Start: PositionAt(before, start), End: PositionAt(before, oldEnd)}, Text: after[start:newEnd]}
 }
 
-func positionAt(text string, end int) Position {
+// PositionAt is the inverse of OffsetForPosition: the UTF-16 position of a byte offset.
+func PositionAt(text string, end int) Position {
 	position := Position{}
 	for offset := 0; offset < end; {
 		r, size := utf8.DecodeRuneInString(text[offset:])

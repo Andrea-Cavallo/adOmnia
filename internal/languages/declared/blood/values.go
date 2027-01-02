@@ -2,6 +2,7 @@ package blood
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 )
 
@@ -24,14 +25,37 @@ type bindingWalk struct {
 	scopes []scope
 	// pending belong to the next block: the parameters of a function, the variable of a for.
 	pending []binding
+	// watched is a name whose declarations are counted, also those out of scope at the end of the walk.
+	watched  string
+	declared int
 }
 
 // bindingsAt lists the parameters and the variables visible at offset in item, innermost last. A name whose
 // type is not known is listed too, because it hides an outer one.
 func (s source) bindingsAt(item definition, offset int) []binding {
 	w := &bindingWalk{source: s, limit: offset}
-	c := &cursor{code: s.code, at: item.start, end: len(s.code)}
-	for c.at < offset {
+	w.run(item.start)
+	return append(w.names, w.pending...)
+}
+
+// declarationsOf counts how many times name is declared between two offsets.
+func (s source) declarationsOf(name string, start, end int) int {
+	w := &bindingWalk{source: s, limit: end, watched: name}
+	w.run(start)
+	return w.declared
+}
+
+// declare counts the watched name; a pattern that repeats it (`.A(x) | .B(x)`) declares it once.
+func (w *bindingWalk) declare(found []binding) []binding {
+	if w.watched != "" && slices.ContainsFunc(found, func(item binding) bool { return item.name == w.watched }) {
+		w.declared++
+	}
+	return found
+}
+
+func (w *bindingWalk) run(start int) {
+	c := &cursor{code: w.source.code, at: start, end: len(w.source.code)}
+	for c.at < w.limit {
 		if isWord(c.peek()) {
 			w.word(c)
 			continue
@@ -45,13 +69,12 @@ func (s source) bindingsAt(item definition, offset int) []binding {
 		case '\n':
 			w.pending = nil
 		case '=':
-			if c.at+1 < offset && c.code[c.at+1] == '>' {
+			if c.at+1 < w.limit && c.code[c.at+1] == '>' {
 				w.arm(c.at)
 			}
 		}
 		c.at++
 	}
-	return append(w.names, w.pending...)
 }
 
 func (w *bindingWalk) close() {
@@ -80,7 +103,7 @@ func (w *bindingWalk) word(c *cursor) {
 		if c.space(); c.peek() == '(' {
 			open := c.at
 			c.group()
-			w.pending = w.source.typedNames(open+1, c.at-1)
+			w.pending = w.declare(w.source.typedNames(open+1, c.at-1))
 		}
 	case "is":
 		ahead := *c
@@ -89,7 +112,7 @@ func (w *bindingWalk) word(c *cursor) {
 		ahead.word()
 		if open := ahead.at; ahead.peek() == '(' {
 			ahead.group()
-			w.pending = append(w.pending, w.source.patternNames(open, ahead.at)...)
+			w.pending = append(w.pending, w.declare(w.source.patternNames(open, ahead.at))...)
 		}
 	}
 }
@@ -111,6 +134,7 @@ func (w *bindingWalk) function(c *cursor) {
 	for _, parameter := range item.Parameters {
 		w.pending = append(w.pending, binding{name: parameter.Name, typed: parameter.Type})
 	}
+	w.declare(w.pending)
 }
 
 func (w *bindingWalk) let(c *cursor) {
@@ -129,6 +153,7 @@ func (w *bindingWalk) let(c *cursor) {
 		from := c.at
 		found = w.source.patternNames(from, statement.until("=\n;"))
 	}
+	w.declare(found)
 	if statement.take('=') && len(found) == 1 {
 		statement.inlineSpace()
 		found[0].initialiser = statement.at
@@ -148,7 +173,7 @@ func (w *bindingWalk) forLoop(c *cursor) {
 			if len(names) == 0 || strings.ContainsAny(string(c.code[start:before]), "(,") {
 				names = w.source.patternNames(start, before)
 			}
-			w.pending = names
+			w.pending = w.declare(names)
 			return
 		}
 		if c.at == before {
@@ -182,7 +207,24 @@ func (w *bindingWalk) arm(offset int) {
 		}
 		current.arm = len(w.names)
 	}
-	w.names = append(w.names, w.source.patternNames(start, offset)...)
+	w.names = append(w.names, w.declare(w.source.patternNames(w.source.afterPreviousArm(start, offset), offset))...)
+}
+
+// afterPreviousArm skips the body of the arm before, when both are on one line: `.Some(v) => v, .None =>`.
+func (s source) afterPreviousArm(start, end int) int {
+	if start == 0 || s.code[start-1] != '>' {
+		return start
+	}
+	c := &cursor{code: s.code, at: start, end: end}
+	if c.space(); c.peek() == '{' {
+		c.group()
+		c.take(',')
+		return c.at
+	}
+	if c.until(","); c.take(',') {
+		return c.at
+	}
+	return start
 }
 
 // patternNames lists the names a pattern binds: its lower-case words. A field name that is only matched is
@@ -195,6 +237,9 @@ func (s source) patternNames(start, end int) []binding {
 		if name == "" {
 			c.at++
 			continue
+		}
+		if name == "if" {
+			break // the guard declares nothing
 		}
 		if first := name[0]; !qualified && (first >= 'a' && first <= 'z' || first == '_') && !strings.Contains(name, ".") && !bloodKeywords[name] {
 			found = append(found, binding{name: name})

@@ -36,13 +36,16 @@ func (a adapter) ServerSpec(root, toolsRoot string) (lsp.ServerSpec, error) {
 	return a.UnitServerSpec(root, root, toolsRoot)
 }
 
-// UnitServerSpec adds what `blood lsp` leaves out: the definitions of the standard library and completion.
+// UnitServerSpec adds what `blood lsp` leaves out: the definitions of the standard library, completion and
+// Find Usages.
 func (a adapter) UnitServerSpec(projectRoot, root, toolsRoot string) (lsp.ServerSpec, error) {
 	spec, err := a.Native.UnitServerSpec(projectRoot, root, toolsRoot)
 	if err != nil {
 		return lsp.ServerSpec{}, err
 	}
 	spec.DefinitionFallback = newBloodDefinitions(spec.Binary).find
-	spec.CompletionFallback = newIndex(projectRoot).complete
+	names := newIndex(projectRoot)
+	spec.CompletionFallback = names.complete
+	spec.ReferencesFallback = (&bloodReferences{binary: spec.Binary, unit: root, index: names}).find
 	return spec, nil
 }

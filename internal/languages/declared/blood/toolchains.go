@@ -2,6 +2,7 @@ package blood
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -91,32 +92,47 @@ func WithRunning(toolchains []Toolchain, running, pin string) []Toolchain {
 	return append([]Toolchain{{Version: running, Active: true, Pinned: running == pin}}, toolchains...)
 }
 
-// toolchainQuery is how to start a blood command that only reads. A nil environment is the one of adOmnia.
+// toolchainQuery is how to start a blood command that only reads. A nil environment is the one of adOmnia,
+// and no limit is toolchainReadTimeout.
 type toolchainQuery struct {
 	binary, directory string
 	environment       []string
+	limit             time.Duration
 }
 
 // run returns the output of the command, or Blood's own error.
 func (q toolchainQuery) run(ctx context.Context, arguments ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, toolchainReadTimeout)
+	output, stderr, err := q.output(ctx, arguments...)
+	if err == nil {
+		return string(output), nil
+	}
+	return "", commandError(err, append(output, stderr...))
+}
+
+// output returns what the command printed, also when it failed. At the limit, or when ctx is cancelled, the
+// command and the processes it started are killed.
+func (q toolchainQuery) output(ctx context.Context, arguments ...string) (output, stderr []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(q.limit, toolchainReadTimeout))
 	defer cancel()
 	command := procutil.CommandContext(ctx, q.binary, arguments...)
 	command.Dir, command.Env, command.WaitDelay = q.directory, q.environment, toolchainWaitDelay
 	process.Configure(command, false)
-	var stderr bytes.Buffer
-	command.Stderr = &stderr
-	output, err := command.Output()
+	command.Cancel = func() error { return process.TerminateTree(command) }
+	var problems bytes.Buffer
+	command.Stderr = &problems
+	output, err = command.Output()
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("the command did not finish: %w", ctx.Err())
+		return nil, nil, fmt.Errorf("the command did not finish: %w", ctx.Err())
 	}
-	if err == nil {
-		return string(output), nil
+	return output, problems.Bytes(), err
+}
+
+// commandError is what Blood printed when it failed with err, or err itself when it printed nothing.
+func commandError(err error, printed []byte) error {
+	if message := process.CleanToolError(printed, toolchainErrorLimit); message != "" {
+		return errors.New(strings.TrimPrefix(message, "blood: "))
 	}
-	if message := process.CleanToolError(append(output, stderr.Bytes()...), toolchainErrorLimit); message != "" {
-		return "", errors.New(strings.TrimPrefix(message, "blood: "))
-	}
-	return "", err
+	return err
 }
 
 func parseToolchains(output string) ([]Toolchain, error) {

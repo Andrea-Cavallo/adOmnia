@@ -18,6 +18,9 @@ import (
 // accidental invocation into a silent helper (a child without the marker fails loudly instead).
 func TestMain(m *testing.M) {
 	if os.Getenv(bloodHelperEnv) == "1" && len(os.Args) > 3 && os.Args[1] == "--json" && os.Args[2] == "show" {
+		if os.Args[3] == "--callers" {
+			os.Exit(fakeBloodCallers(os.Args[1:]))
+		}
 		os.Exit(fakeBloodShow(os.Args[3]))
 	}
 	os.Exit(m.Run())

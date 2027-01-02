@@ -187,18 +187,16 @@ func (m *LSPManager) Locations(ctx context.Context, sessionID SessionID, documen
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := withRequestTimeout(ctx)
-	defer cancel()
-	params := map[string]any{"textDocument": lsp.TextDocumentIdentifier{URI: document.uri}, "position": lspPosition(line, column)}
-	if kind == "references" {
-		params["context"] = map[string]bool{"includeDeclaration": true}
+	state, _ := m.forDocument(sessionID, documentID)
+	var locations []lsp.Location
+	if fallback := state.referencesFallback(process); kind == "references" && fallback != nil {
+		locations, err = fallback(ctx, m.referencesRequest(state, document, lspPosition(line, column)))
+	} else {
+		locations, err = process.locations(ctx, method, document, lspPosition(line, column))
 	}
-	var raw jsonv1.RawMessage
-	if err := process.conn.Call(ctx, method, params, &raw); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	locations := decodeLocations(raw)
-	state, _ := m.forDocument(sessionID, documentID)
 	if fallback := state.options.DefinitionFallback; len(locations) == 0 && kind == "definition" && fallback != nil {
 		locations = fallback(ctx, document.text, lspPosition(line, column))
 	}
